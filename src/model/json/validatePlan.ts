@@ -20,11 +20,17 @@ import type {
 } from "./Document";
 
 type PlanShell = Omit<JsonPlan, "buildings" | "fences" | "georeference" | "colours" | "defaults"> & {
-  buildings?: unknown[]; fences?: unknown[]; colours?: unknown[]; georeference?: unknown; defaults?: unknown;
+  buildings?: unknown[];
+  fences?: unknown[];
+  colours?: unknown[];
+  georeference?: unknown;
+  defaults?: unknown;
 };
 type BuildingShell = Omit<JsonBuilding, "levels" | "defaults"> & { levels: unknown[]; defaults?: unknown };
 type LevelShell = Omit<JsonLevel, "walls" | "rooms" | "defaults"> & {
-  walls?: unknown[]; rooms?: unknown[]; defaults?: unknown;
+  walls?: unknown[];
+  rooms?: unknown[];
+  defaults?: unknown;
 };
 type WallShell = Omit<JsonWall, "openings"> & { openings?: unknown[] };
 type OpeningShell = Omit<JsonOpening, "contents"> & { contents?: unknown[] };
@@ -46,7 +52,14 @@ const shallowSchema = <T extends { properties: object }>(source: T, children: st
 
 const validatePlan = ajv.compile<PlanShell>({
   ...shallowSchema(schema, ["fences", "buildings", "colours"]),
-  properties: { ...schema.properties, fences: { type: "array" }, buildings: { type: "array" }, colours: { type: "array" }, georeference: {}, defaults: {} },
+  properties: {
+    ...schema.properties,
+    fences: { type: "array" },
+    buildings: { type: "array" },
+    colours: { type: "array" },
+    georeference: {},
+    defaults: {},
+  },
 });
 const validateDefaults = ajv.compile<JsonDefaults>({ ...schema.$defs.defaults, $defs: schema.$defs });
 const validateRoomDefaults = ajv.compile<JsonRoomDefaults>({ ...schema.$defs.roomDefaults, $defs: schema.$defs });
@@ -77,7 +90,9 @@ const describeError = (error: ErrorObject | undefined) => {
 const isValid = <T>(validator: ValidateFunction<T>, value: unknown, path: string, warnings: string[]): value is T => {
   if (validator(value)) return true;
   const errors = validator.errors ?? [];
-  const invalid = errors.find((error) => error.keyword !== "unevaluatedProperties" && error.keyword !== "additionalProperties");
+  const invalid = errors.find(
+    (error) => error.keyword !== "unevaluatedProperties" && error.keyword !== "additionalProperties",
+  );
   if (invalid || errors.length === 0) {
     warnings.push(`${path}: ${describeError(invalid)}; ignored.`);
     return false;
@@ -150,7 +165,8 @@ const withoutUnknownProperties = <T>(value: T, errors: readonly ErrorObject[] | 
       .split("/")
       .slice(1)
       .reduce<unknown>((object, key) => (object as Record<string, unknown> | undefined)?.[key], copy);
-    if (parent !== null && typeof parent === "object") delete (parent as Record<string, unknown>)[error.params.unevaluatedProperty];
+    if (parent !== null && typeof parent === "object")
+      delete (parent as Record<string, unknown>)[error.params.unevaluatedProperty];
   }
   return copy;
 };
@@ -195,9 +211,10 @@ const withDefaults = <T extends object>(shell: T & { defaults?: unknown }, defau
 export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings: string[] } => {
   const warnings: string[] = [];
   if (!isValid(validatePlan, input, "plan", warnings)) return { document: {}, warnings };
-  const georeference = input.georeference !== undefined &&
-    isValid(validateGeoreference, input.georeference, "georeference", warnings)
-    ? input.georeference : undefined;
+  const georeference =
+    input.georeference !== undefined && isValid(validateGeoreference, input.georeference, "georeference", warnings)
+      ? input.georeference
+      : undefined;
 
   const colours: JsonColour[] = [];
   const colourIds = new Set<string>();
@@ -205,8 +222,12 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
     const path = `colours[${index}]`;
     if (!isValid(validateColour, value, path, warnings)) return;
     if (duplicate(colourIds, value.id, "colour id", path, warnings)) return;
-    colours.push({ id: value.id, name: value.name,
-      ...(value.description === undefined ? {} : { description: value.description }), value: value.value });
+    colours.push({
+      id: value.id,
+      name: value.name,
+      ...(value.description === undefined ? {} : { description: value.description }),
+      value: value.value,
+    });
   });
 
   const fences: JsonFence[] = [];
@@ -270,20 +291,40 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
               return;
             }
             if (!isValid(openingItemValidators[type], item, itemPath, warnings)) return;
-            if (!validDimensions({ width: item.width, height: item.height,
-              ...((item.type === "StandardDoor" || item.type === "SlidingDoor") ? { thickness: item.thickness } : {}) },
-            itemPath, warnings))
+            if (
+              !validDimensions(
+                {
+                  width: item.width,
+                  height: item.height,
+                  ...(item.type === "StandardDoor" || item.type === "SlidingDoor" ? { thickness: item.thickness } : {}),
+                },
+                itemPath,
+                warnings,
+              )
+            )
               return;
-            if (item.type === "Window" && item.sash &&
-              !validDimensions(Object.fromEntries(sashFields.map((field) => [field, item.sash?.[field]])), `${itemPath}.sash`, warnings)) return;
-            if ((item.x !== undefined && !isValidPositionInMillimetres(item.x)) ||
-              (item.y !== undefined && !isValidPositionInMillimetres(item.y))) {
+            if (
+              item.type === "Window" &&
+              item.sash &&
+              !validDimensions(
+                Object.fromEntries(sashFields.map((field) => [field, item.sash?.[field]])),
+                `${itemPath}.sash`,
+                warnings,
+              )
+            )
+              return;
+            if (
+              (item.x !== undefined && !isValidPositionInMillimetres(item.x)) ||
+              (item.y !== undefined && !isValidPositionInMillimetres(item.y))
+            ) {
               warnings.push(`${itemPath}: position cannot be accurately represented in integer millimetres; ignored.`);
               return;
             }
             const height = openingValue.height ?? DEFAULT_OPENING_HEIGHT_METRES * 1000;
-            if ((item.x ?? 0) + (item.width ?? openingValue.width) > openingValue.width ||
-                (item.y ?? 0) + (item.height ?? height) > height) {
+            if (
+              (item.x ?? 0) + (item.width ?? openingValue.width) > openingValue.width ||
+              (item.y ?? 0) + (item.height ?? height) > height
+            ) {
               warnings.push(`${itemPath}: item extends outside the opening; ignored.`);
               return;
             }
@@ -300,7 +341,9 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
         if (!isValid(validateRoom, roomValue, roomPath, warnings)) return;
         if (!validDimensions({ fontSize: roomValue.label?.fontSize }, roomPath, warnings)) return;
         if (roomValue.label?.position && !roomValue.label.position.every(isValidPositionInMillimetres)) {
-          warnings.push(`${roomPath}: label position cannot be accurately represented in integer millimetres; ignored.`);
+          warnings.push(
+            `${roomPath}: label position cannot be accurately represented in integer millimetres; ignored.`,
+          );
           return;
         }
         const missing = roomValue.walls.find(({ ref }) => !wallIds.has(ref));
@@ -308,15 +351,33 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
           warnings.push(`${roomPath}: references unknown wall '${missing.ref}'; ignored.`);
           return;
         }
-        rooms.push(withDefaults(roomValue, validDefaults(validateRoomDefaults, roomValue.defaults, `${roomPath}.defaults`, colourIds, warnings)));
+        rooms.push(
+          withDefaults(
+            roomValue,
+            validDefaults(validateRoomDefaults, roomValue.defaults, `${roomPath}.defaults`, colourIds, warnings),
+          ),
+        );
       });
-      levels.push(withDefaults({ ...levelValue, walls, rooms },
-        validDefaults(validateDefaults, levelValue.defaults, `${levelPath}.defaults`, colourIds, warnings)));
+      levels.push(
+        withDefaults(
+          { ...levelValue, walls, rooms },
+          validDefaults(validateDefaults, levelValue.defaults, `${levelPath}.defaults`, colourIds, warnings),
+        ),
+      );
     });
-    buildings.push(withDefaults({ ...buildingValue, levels },
-      validDefaults(validateDefaults, buildingValue.defaults, `${buildingPath}.defaults`, colourIds, warnings)));
+    buildings.push(
+      withDefaults(
+        { ...buildingValue, levels },
+        validDefaults(validateDefaults, buildingValue.defaults, `${buildingPath}.defaults`, colourIds, warnings),
+      ),
+    );
   });
 
-  return { document: withDefaults({ ...input, georeference, colours, fences, buildings },
-    validDefaults(validateDefaults, input.defaults, "defaults", colourIds, warnings)), warnings };
+  return {
+    document: withDefaults(
+      { ...input, georeference, colours, fences, buildings },
+      validDefaults(validateDefaults, input.defaults, "defaults", colourIds, warnings),
+    ),
+    warnings,
+  };
 };

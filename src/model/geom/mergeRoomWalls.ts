@@ -10,21 +10,26 @@ const tolerance = 1e-7;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const area = (points: Point[]) => {
   const origin = points[0];
-  return Math.abs(points.reduce((sum, point, index) => {
-    const next = points[(index + 1) % points.length];
-    return sum + (point.x - origin.x) * (next.y - origin.y) - (next.x - origin.x) * (point.y - origin.y);
-  }, 0)) / 2;
+  return (
+    Math.abs(
+      points.reduce((sum, point, index) => {
+        const next = points[(index + 1) % points.length];
+        return sum + (point.x - origin.x) * (next.y - origin.y) - (next.x - origin.x) * (point.y - origin.y);
+      }, 0),
+    ) / 2
+  );
 };
-const polygon = (points: Point[]): Polygon => [
-  [...points.map(({ x, y }): Pair => [x, y]), [points[0].x, points[0].y]],
-];
+const polygon = (points: Point[]): Polygon => [[...points.map(({ x, y }): Pair => [x, y]), [points[0].x, points[0].y]]];
 const onSegment = (point: Point, start: Point, end: Point) =>
   Math.abs(distance(start, point) + distance(point, end) - distance(start, end)) <= tolerance;
 const onLine = (point: Point, wall: Wall) => {
   const start = { x: wall.from.x.metres, y: wall.from.y.metres };
   const end = { x: wall.to.x.metres, y: wall.to.y.metres };
-  return Math.abs((point.x - start.x) * (end.y - start.y) - (point.y - start.y) * (end.x - start.x)) /
-    distance(start, end) <= tolerance;
+  return (
+    Math.abs((point.x - start.x) * (end.y - start.y) - (point.y - start.y) * (end.x - start.x)) /
+      distance(start, end) <=
+    tolerance
+  );
 };
 
 export const mergeRoomWalls = (rooms: readonly Room[]): Wall[] | undefined => {
@@ -66,9 +71,9 @@ export const mergeRoomWalls = (rooms: readonly Room[]): Wall[] | undefined => {
       const b = points[j + 1];
       if (distance(a, b) <= tolerance) continue;
       const midpoint = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const edge = edges.find((candidate) =>
-        onSegment(midpoint, candidate.start, candidate.end) &&
-        onLine(a, candidate.wall) && onLine(b, candidate.wall),
+      const edge = edges.find(
+        (candidate) =>
+          onSegment(midpoint, candidate.start, candidate.end) && onLine(a, candidate.wall) && onLine(b, candidate.wall),
       );
       if (!edge) return;
       if (walls.at(-1) !== edge.wall) walls.push(edge.wall);
@@ -79,8 +84,15 @@ export const mergeRoomWalls = (rooms: readonly Room[]): Wall[] | undefined => {
   const result = roomPolygon(new Room("", walls));
   if (result.length < 3) return;
   const difference = xor(merged, polygon(result));
-  const differenceArea = difference.reduce((sum, shape) => sum + shape.reduce((shapeArea, ring, index) =>
-    shapeArea + (index === 0 ? 1 : -1) * area(ring.map(([x, y]) => ({ x, y }))), 0), 0);
+  const differenceArea = difference.reduce(
+    (sum, shape) =>
+      sum +
+      shape.reduce(
+        (shapeArea, ring, index) => shapeArea + (index === 0 ? 1 : -1) * area(ring.map(([x, y]) => ({ x, y }))),
+        0,
+      ),
+    0,
+  );
   if (differenceArea > Math.max(tolerance, mergedArea * 1e-9)) return;
   return walls;
 };

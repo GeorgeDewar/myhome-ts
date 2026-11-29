@@ -22,10 +22,12 @@ It is designed to store its data in a human-readable, version-controllable JSON 
 The data captured will be renderable in 2D and 3D, and also exportable in tabular format, e.g. to support energy calculations. However this program itself will eventually include sophisticated energy calculations by allowing thermal properties to be captured (e.g. insulation status of walls, R-value on windows).
 
 Other key features include:
+
 - Capturing design alternatives (e.g. for an alteration, easily switch between current-state, Option 1 and Option 2), whether it's as small as different curtains, or as large as a whole new room
 - Rendering the landscape around the house so you can see the view from the windows
 
 Inspiration:
+
 - Chief Architect Home Designer Suite
 - Sweet Home 3D
 
@@ -86,6 +88,7 @@ Underneath the plan, a 1mx1m grid is shown.
 #### Base maps
 
 It should be possible to display georeferenced base map layers under the plan, to provide additional context. Key requirements:
+
 - WebMercatorQuad projection is used
 - Choice of standard street map OR aerial imagery
 - Property boundaries (can be always on when the base map is on)
@@ -117,6 +120,7 @@ Clicking a level in the Plan Explorer switches the current view to show that lev
 ### Editing
 
 The Add menu provides editing tools including:
+
 - Create wall
 - Create opening
 - Create room (by clicking inside an enclosed space - eligible spaces will be highlighted)

@@ -1,25 +1,37 @@
 import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { PlanContext } from "../context/PlanContext";
 import type { LayerVisibility } from "../gui/Layers";
-import {
-  isSelectionTarget,
-  selectedTargets,
-  type SelectionState,
-  type SelectionTarget,
-} from "../gui/selection";
+import { isSelectionTarget, selectedTargets, type SelectionState, type SelectionTarget } from "../gui/selection";
 import type { JsonPosition } from "../model/json/Document";
 import type { PlanEditor } from "../model/PlanEditor";
 import type { Room } from "../model/Room";
 import type { Opening } from "../model/Opening";
 import type { Wall } from "../model/Wall";
 import {
-  doubleClickSelection, drawFences, drawGrid, drawOpenings, drawSelection, drawWalls,
-  drawOpeningPreview, isVisibleTarget, mapRotationHandle, rotateMapFromDrag, selectionAtPoint, targetsAtPoint,
-  visibleWalls, wallPositionAtPoint, type WallPosition,
+  doubleClickSelection,
+  drawFences,
+  drawGrid,
+  drawOpenings,
+  drawSelection,
+  drawWalls,
+  drawOpeningPreview,
+  isVisibleTarget,
+  mapRotationHandle,
+  rotateMapFromDrag,
+  selectionAtPoint,
+  targetsAtPoint,
+  visibleWalls,
+  wallPositionAtPoint,
+  type WallPosition,
 } from "./planView2DHelpers";
 import { toPoint } from "./renderPolygons";
 import {
-  drawRoomLabel, labelDragUpdate, labelHit, labelLayout, oppositeLabelCorner, type LabelLayout,
+  drawRoomLabel,
+  labelDragUpdate,
+  labelHit,
+  labelLayout,
+  oppositeLabelCorner,
+  type LabelLayout,
 } from "./roomLabel";
 import type { JsonRoomLabel } from "../model/json/Document";
 import type { JsonGeoreference } from "../model/json/Document";
@@ -85,9 +97,13 @@ export const PlanView2D = ({
   const doubleClickStartRef = useRef<SelectionState>(undefined);
   const alignmentRef = useRef(alignment);
   const renderRef = useRef<() => void>(() => undefined);
-  useLayoutEffect(() => { alignmentRef.current = alignment; }, [alignment]);
+  useLayoutEffect(() => {
+    alignmentRef.current = alignment;
+  }, [alignment]);
 
-  useEffect(() => { renderRef.current(); }, [alignment]);
+  useEffect(() => {
+    renderRef.current();
+  }, [alignment]);
 
   const drawingLine = tool === "wall" || tool === "fence";
   useEffect(() => {
@@ -105,22 +121,26 @@ export const PlanView2D = ({
     const rooms = plan.getRoomsOnLevel(level);
     const viewport = viewportRef.current;
     const active = selection.targets[selection.activeIndex];
-    selectedLabelRef.current = layerVisibility.roomLabels && active?.kind === "roomLabel" && rooms.includes(active.item)
-      ? active.item : undefined;
+    selectedLabelRef.current =
+      layerVisibility.roomLabels && active?.kind === "roomLabel" && rooms.includes(active.item)
+        ? active.item
+        : undefined;
     let dragOrigin: Point | undefined;
     let dragStart: Point | undefined;
     let hasPanned = false;
     let mapDragReference: JsonGeoreference | undefined;
     let mapRotationDrag: { pivot: Point; start: Point } | undefined;
-    let labelDrag: {
-      room: Room;
-      mode: "move" | "resize" | "rotate";
-      start: Point;
-      layout: LabelLayout;
-      oppositeCorner?: Point;
-      previousSelected?: Room;
-      update?: JsonRoomLabel;
-    } | undefined;
+    let labelDrag:
+      | {
+          room: Room;
+          mode: "move" | "resize" | "rotate";
+          start: Point;
+          layout: LabelLayout;
+          oppositeCorner?: Point;
+          previousSelected?: Room;
+          update?: JsonRoomLabel;
+        }
+      | undefined;
     let cursor = { x: 0, y: 0 };
     let openingHover: WallPosition | undefined;
     const hoverTolerance = () => 6 / viewport.scale;
@@ -181,19 +201,30 @@ export const PlanView2D = ({
       );
       drawGrid(context, canvas, viewport);
       drawFences(context, fences, viewport.scale);
-      drawWalls(context, walls.filter((wall) => !wall.virtual && !wall.attic), viewport.scale);
-      drawWalls(context, walls.filter((wall) => wall.virtual || wall.attic), viewport.scale, true);
+      drawWalls(
+        context,
+        walls.filter((wall) => !wall.virtual && !wall.attic),
+        viewport.scale,
+      );
+      drawWalls(
+        context,
+        walls.filter((wall) => wall.virtual || wall.attic),
+        viewport.scale,
+        true,
+      );
       drawOpenings(context, walls, viewport.scale, layerVisibility.doors);
       drawSelection(
         context,
-        selectedTargets(selection).filter((target) => isVisibleTarget(target, walls, rooms, fences, layerVisibility.doors)),
+        selectedTargets(selection).filter((target) =>
+          isVisibleTarget(target, walls, rooms, fences, layerVisibility.doors),
+        ),
         selection.targets[selection.activeIndex],
         viewport.scale,
       );
       if (layerVisibility.roomLabels) {
         for (const room of rooms) {
-          const label = labelDrag?.room === room && labelDrag.update
-            ? { ...room.label, ...labelDrag.update } : room.label;
+          const label =
+            labelDrag?.room === room && labelDrag.update ? { ...room.label, ...labelDrag.update } : room.label;
           const layout = labelLayout(context, room, label);
           if (layout) drawRoomLabel(context, layout, selectedLabelRef.current === room, viewport.scale);
         }
@@ -269,15 +300,18 @@ export const PlanView2D = ({
         if (room && rooms.includes(room)) {
           const layout = labelLayout(context, room);
           const mode = layout && labelHit(layout, point, viewport.scale, selected === room);
-          const hits = mode && selectionAtPoint(
-            context, point, walls, rooms, fences, layerVisibility.roomLabels, viewport.scale,
-          );
+          const hits =
+            mode && selectionAtPoint(context, point, walls, rooms, fences, layerVisibility.roomLabels, viewport.scale);
           const top = hits && hits.targets[hits.activeIndex];
           const otherLabelHasPriority = top?.kind === "roomLabel" && top.item !== room;
           if (layout && mode && !otherLabelHasPriority && (!event.ctrlKey || mode !== "move")) {
             selectedLabelRef.current = room;
             labelDrag = {
-              room, mode, start: point, layout, previousSelected: selected,
+              room,
+              mode,
+              start: point,
+              layout,
+              previousSelected: selected,
               ...(mode === "resize" ? { oppositeCorner: oppositeLabelCorner(layout, point, viewport.scale) } : {}),
             };
             canvas.setPointerCapture(event.pointerId);
@@ -300,27 +334,34 @@ export const PlanView2D = ({
         if (Math.hypot(dx, dy) * viewport.scale > 3) hasPanned = true;
         if (hasPanned && mapRotationDrag) {
           if (Math.hypot(cursor.x - mapRotationDrag.pivot.x, cursor.y - mapRotationDrag.pivot.y) * viewport.scale > 3) {
-            currentAlignment.onReferenceChange(rotateMapFromDrag(
-              mapDragReference, mapRotationDrag.pivot, mapRotationDrag.start, cursor,
-            ));
+            currentAlignment.onReferenceChange(
+              rotateMapFromDrag(mapDragReference, mapRotationDrag.pivot, mapRotationDrag.start, cursor),
+            );
           }
         } else if (hasPanned && !currentAlignment.choosingPivot) {
           const location = planToGeographic(mapDragReference, {
-            x: currentAlignment.pivot.x - dx, y: currentAlignment.pivot.y - dy,
+            x: currentAlignment.pivot.x - dx,
+            y: currentAlignment.pivot.y - dy,
           });
-          currentAlignment.onReferenceChange(referenceAt(currentAlignment.pivot, location.latitude, location.longitude,
-            mapDragReference.bearing));
+          currentAlignment.onReferenceChange(
+            referenceAt(currentAlignment.pivot, location.latitude, location.longitude, mapDragReference.bearing),
+          );
         }
         reportStatus();
         return;
       }
       if (currentAlignment && !dragStart) {
         const handle = mapRotationHandle(currentAlignment.pivot, currentAlignment.reference.bearing, viewport.scale);
-        canvas.style.cursor = !currentAlignment.choosingPivot &&
-          Math.hypot(cursor.x - handle.x, cursor.y - handle.y) * viewport.scale <= 10 ? "crosshair" : "";
+        canvas.style.cursor =
+          !currentAlignment.choosingPivot && Math.hypot(cursor.x - handle.x, cursor.y - handle.y) * viewport.scale <= 10
+            ? "crosshair"
+            : "";
       }
       if (labelDrag) {
-        if (labelDrag.update || Math.hypot(cursor.x - labelDrag.start.x, cursor.y - labelDrag.start.y) * viewport.scale > 2) {
+        if (
+          labelDrag.update ||
+          Math.hypot(cursor.x - labelDrag.start.x, cursor.y - labelDrag.start.y) * viewport.scale > 2
+        ) {
           labelDrag.update = labelDragUpdate(labelDrag.layout, labelDrag.mode, labelDrag.start, cursor, {
             free: event.ctrlKey,
             ...(event.shiftKey && labelDrag.mode === "resize" ? { oppositeCorner: labelDrag.oppositeCorner } : {}),
@@ -357,10 +398,16 @@ export const PlanView2D = ({
         if (currentAlignment.choosingPivot && !hasPanned) {
           const point = worldPoint(event);
           const endpoints = [...allWalls, ...plan.fences].flatMap((item) => [toPoint(item.from), toPoint(item.to)]);
-          const nearest = endpoints.reduce<Point | undefined>((best, candidate) =>
-            Math.hypot(candidate.x - point.x, candidate.y - point.y) <= 10 / viewport.scale &&
-            (!best || Math.hypot(candidate.x - point.x, candidate.y - point.y) < Math.hypot(best.x - point.x, best.y - point.y))
-              ? candidate : best, undefined);
+          const nearest = endpoints.reduce<Point | undefined>(
+            (best, candidate) =>
+              Math.hypot(candidate.x - point.x, candidate.y - point.y) <= 10 / viewport.scale &&
+              (!best ||
+                Math.hypot(candidate.x - point.x, candidate.y - point.y) <
+                  Math.hypot(best.x - point.x, best.y - point.y))
+                ? candidate
+                : best,
+            undefined,
+          );
           currentAlignment.onPivotChange(nearest ?? point);
         }
         dragOrigin = undefined;
@@ -378,14 +425,18 @@ export const PlanView2D = ({
           if (!result.ok) window.alert(result.error);
         }
         const next = selectionAtPoint(
-          context, worldPoint(event), walls, rooms, fences, layerVisibility.roomLabels, viewport.scale,
+          context,
+          worldPoint(event),
+          walls,
+          rooms,
+          fences,
+          layerVisibility.roomLabels,
+          viewport.scale,
         );
         const index = next.targets.findIndex((target) => target.kind === "roomLabel" && target.item === room);
         const layout = labelLayout(context, room);
         if (index >= 0) onSelectionChange({ ...next, activeIndex: index });
-        else if (layout) onSelectionChange({
-          targets: [{ kind: "roomLabel", item: room }], activeIndex: 0,
-        });
+        else if (layout) onSelectionChange({ targets: [{ kind: "roomLabel", item: room }], activeIndex: 0 });
         render();
         return;
       }
@@ -413,7 +464,13 @@ export const PlanView2D = ({
             return;
           }
           const next = selectionAtPoint(
-            context, point, walls, rooms, fences, layerVisibility.roomLabels, viewport.scale,
+            context,
+            point,
+            walls,
+            rooms,
+            fences,
+            layerVisibility.roomLabels,
+            viewport.scale,
           );
           const targets = next.targets;
           selectedLabelRef.current = undefined;
@@ -452,9 +509,7 @@ export const PlanView2D = ({
       doubleClickStartRef.current = undefined;
       const priorActive = before.targets[before.activeIndex];
       const point = worldPoint(event);
-      const hits = selectionAtPoint(
-        context, point, walls, rooms, fences, layerVisibility.roomLabels, viewport.scale,
-      );
+      const hits = selectionAtPoint(context, point, walls, rooms, fences, layerVisibility.roomLabels, viewport.scale);
       const top = hits.targets[hits.activeIndex];
       const otherLabelHasPriority = top?.kind === "roomLabel" && top.item !== priorActive?.item;
       if (priorActive?.kind === "roomLabel" && layerVisibility.roomLabels) {
@@ -486,7 +541,8 @@ export const PlanView2D = ({
         }
       }
       const hits = targetsAtPoint(point, walls, rooms, fences);
-      const target = hits.find((candidate) => activeTarget && isSelectionTarget(activeTarget, candidate)) ??
+      const target =
+        hits.find((candidate) => activeTarget && isSelectionTarget(activeTarget, candidate)) ??
         hits.find((candidate) => candidate.kind === "room" && selection.rooms?.includes(candidate.item)) ??
         hits.find((candidate) => candidate.kind === "opening" && selection.openings?.includes(candidate.item));
       if (target) {
@@ -540,11 +596,30 @@ export const PlanView2D = ({
       canvas.removeEventListener("wheel", wheel);
       canvas.style.cursor = "";
     };
-  }, [tool, drawingLine, editPlan, layerVisibility, level, onContextMenu, onDrawLine, onPlaceOpening, onEdit, onSelectionChange, onStatusChange, onToggleRoom, onToggleOpening, plan, selection, version]);
+  }, [
+    tool,
+    drawingLine,
+    editPlan,
+    layerVisibility,
+    level,
+    onContextMenu,
+    onDrawLine,
+    onPlaceOpening,
+    onEdit,
+    onSelectionChange,
+    onStatusChange,
+    onToggleRoom,
+    onToggleOpening,
+    plan,
+    selection,
+    version,
+  ]);
 
-  return <div className="plan-view-host">
-    {baseMap && <BaseMap {...baseMap} rooms={plan?.getRoomsOnLevel(level) ?? []} version={version} level={level} />}
-    <canvas className={`plan-view-2d${tool ? " is-drawing" : ""}`} ref={canvasRef} tabIndex={0} />
-    {layerVisibility.compass && <Compass bearing={alignment?.reference.bearing ?? plan?.georeference?.bearing} />}
-  </div>;
+  return (
+    <div className="plan-view-host">
+      {baseMap && <BaseMap {...baseMap} rooms={plan?.getRoomsOnLevel(level) ?? []} version={version} level={level} />}
+      <canvas className={`plan-view-2d${tool ? " is-drawing" : ""}`} ref={canvasRef} tabIndex={0} />
+      {layerVisibility.compass && <Compass bearing={alignment?.reference.bearing ?? plan?.georeference?.bearing} />}
+    </div>
+  );
 };

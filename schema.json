@@ -26,7 +26,10 @@
         "required": ["id", "name", "value"],
         "unevaluatedProperties": false,
         "properties": {
-          "id": { "type": "string", "description": "Unique identifier for the colour, used internally to reference it" },
+          "id": {
+            "type": "string",
+            "description": "Unique identifier for the colour, used internally to reference it"
+          },
           "name": {
             "type": "string",
             "description": "Display name of the colour. It is not required to be unique.",
@@ -127,7 +130,10 @@
           "$ref": "#/$defs/wallFace",
           "description": "Overrides for face A of the wall (the face viewed with the start of the wall on the left)"
         },
-        "faceB": { "$ref": "#/$defs/wallFace", "description": "Overrides for face B of the wall (the opposite face to face A)" },
+        "faceB": {
+          "$ref": "#/$defs/wallFace",
+          "description": "Overrides for face B of the wall (the opposite face to face A)"
+        },
         "openings": {
           "type": "array",
           "items": {
@@ -298,14 +304,8 @@
         }
       }
     },
-    "colourRef": {
-      "type": "string",
-      "description": "The id of a colour defined in the plan's colours"
-    },
-    "colourProperties": {
-      "type": "object",
-      "properties": { "colour": { "$ref": "#/$defs/colourRef" } }
-    },
+    "colourRef": { "type": "string", "description": "The id of a colour defined in the plan's colours" },
+    "colourProperties": { "type": "object", "properties": { "colour": { "$ref": "#/$defs/colourRef" } } },
     "ceilingProperties": {
       "type": "object",
       "properties": {
@@ -317,10 +317,7 @@
         }
       }
     },
-    "trimProperties": {
-      "type": "object",
-      "properties": { "colour": { "$ref": "#/$defs/colourRef" } }
-    },
+    "trimProperties": { "type": "object", "properties": { "colour": { "$ref": "#/$defs/colourRef" } } },
     "liningThickness": {
       "type": "number",
       "minimum": 0,
@@ -338,8 +335,14 @@
       "properties": {
         "colour": { "$ref": "#/$defs/colourRef" },
         "thickness": { "$ref": "#/$defs/liningThickness" },
-        "interiorProjection": { "$ref": "#/$defs/liningProjection", "description": "Projection beyond an interior wall face, in millimetres" },
-        "exteriorProjection": { "$ref": "#/$defs/liningProjection", "description": "Projection beyond an exterior wall face, in millimetres" }
+        "interiorProjection": {
+          "$ref": "#/$defs/liningProjection",
+          "description": "Projection beyond an interior wall face, in millimetres"
+        },
+        "exteriorProjection": {
+          "$ref": "#/$defs/liningProjection",
+          "description": "Projection beyond an exterior wall face, in millimetres"
+        }
       }
     },
     "liningDefaults": {
@@ -358,8 +361,14 @@
       "properties": {
         "colour": { "$ref": "#/$defs/colourRef" },
         "thickness": { "$ref": "#/$defs/liningThickness" },
-        "projectionA": { "$ref": "#/$defs/liningProjection", "description": "Projection beyond face A of the wall, in millimetres" },
-        "projectionB": { "$ref": "#/$defs/liningProjection", "description": "Projection beyond face B of the wall, in millimetres" }
+        "projectionA": {
+          "$ref": "#/$defs/liningProjection",
+          "description": "Projection beyond face A of the wall, in millimetres"
+        },
+        "projectionB": {
+          "$ref": "#/$defs/liningProjection",
+          "description": "Projection beyond face B of the wall, in millimetres"
+        }
       }
     },
     "openingLining": {
@@ -386,10 +395,7 @@
         }
       }
     },
-    "windowProperties": {
-      "type": "object",
-      "properties": { "sash": { "$ref": "#/$defs/sash" } }
-    },
+    "windowProperties": { "type": "object", "properties": { "sash": { "$ref": "#/$defs/sash" } } },
     "wallProperties": {
       "type": "object",
       "properties": {

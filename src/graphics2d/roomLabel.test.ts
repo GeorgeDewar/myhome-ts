@@ -5,24 +5,45 @@ import { Room } from "../model/Room";
 import { Wall } from "../model/Wall";
 import type { JsonWall } from "../model/json/Document";
 import { doubleClickSelection, selectionAtPoint } from "./planView2DHelpers";
-import { drawRoomLabel, labelDragUpdate, labelHandles, labelHit, labelLayout, labelWorldPoint, oppositeLabelCorner } from "./roomLabel";
+import {
+  drawRoomLabel,
+  labelDragUpdate,
+  labelHandles,
+  labelHit,
+  labelLayout,
+  labelWorldPoint,
+  oppositeLabelCorner,
+} from "./roomLabel";
 
 const setup = () => {
   const plan = Plan.fromJson({
-    buildings: [{ name: "House", levels: [{
-      number: 0, name: "Ground",
-      walls: [
-        { id: "a", start: [0, 0], end: [4000, 0] },
-        { id: "b", start: [4000, 0], end: [4000, 4000] },
-        { id: "c", start: [4000, 4000], end: [0, 4000] },
-        { id: "d", start: [0, 4000], end: [0, 0] },
-      ],
-      rooms: [{ name: "Room", walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }, { ref: "d" }] }],
-    }] }],
+    buildings: [
+      {
+        name: "House",
+        levels: [
+          {
+            number: 0,
+            name: "Ground",
+            walls: [
+              { id: "a", start: [0, 0], end: [4000, 0] },
+              { id: "b", start: [4000, 0], end: [4000, 4000] },
+              { id: "c", start: [4000, 4000], end: [0, 4000] },
+              { id: "d", start: [0, 4000], end: [0, 0] },
+            ],
+            rooms: [{ name: "Room", walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }, { ref: "d" }] }],
+          },
+        ],
+      },
+    ],
   });
   const room = plan.getRoomsOnLevel(0)[0];
   const context = {
-    font: "", textAlign: "", textBaseline: "", fillStyle: "", strokeStyle: "", lineWidth: 0,
+    font: "",
+    textAlign: "",
+    textBaseline: "",
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 0,
     measureText(text: string) {
       const size = parseFloat(this.font);
       return {
@@ -33,9 +54,18 @@ const setup = () => {
         actualBoundingBoxDescent: size * 0.4,
       };
     },
-    save: vi.fn(), restore: vi.fn(), translate: vi.fn(), rotate: vi.fn(), fillText: vi.fn(),
-    strokeRect: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
-    stroke: vi.fn(), rect: vi.fn(), fill: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    translate: vi.fn(),
+    rotate: vi.fn(),
+    fillText: vi.fn(),
+    strokeRect: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    stroke: vi.fn(),
+    rect: vi.fn(),
+    fill: vi.fn(),
   };
   return { room, context, canvas: context as unknown as CanvasRenderingContext2D };
 };
@@ -49,8 +79,11 @@ describe("room labels", () => {
     expect(selection.targets[selection.activeIndex]).toEqual({ kind: "room", item: room });
     const hidden = selectionAtPoint(canvas, point, [...room.walls], [room], [], false, 40);
     expect(hidden.targets.map((target) => target.kind)).toEqual(["room"]);
-    expect(selectionAtPoint(canvas, { x: 1, y: 1 }, [...room.walls], [room], [], true, 40)
-      .targets.map((target) => target.kind)).toEqual(["room"]);
+    expect(
+      selectionAtPoint(canvas, { x: 1, y: 1 }, [...room.walls], [room], [], true, 40).targets.map(
+        (target) => target.kind,
+      ),
+    ).toEqual(["room"]);
   });
 
   it("selects an outside label immediately, including on a double-click", () => {
@@ -69,7 +102,9 @@ describe("room labels", () => {
     const outside = selectionAtPoint(canvas, { x: 4.2, y: 2 }, [...room.walls], [room], [], true, 40);
     expect(inside.targets[inside.activeIndex]).toEqual({ kind: "room", item: room });
     expect(outside.targets[outside.activeIndex]).toMatchObject({ kind: "roomLabel", item: room });
-    expect(doubleClickSelection({ targets: [], activeIndex: -1 }, inside).targets[inside.activeIndex].kind).toBe("room");
+    expect(doubleClickSelection({ targets: [], activeIndex: -1 }, inside).targets[inside.activeIndex].kind).toBe(
+      "room",
+    );
     const outsideDoubleClick = doubleClickSelection({ targets: [], activeIndex: -1 }, outside);
     expect(outsideDoubleClick.targets[outsideDoubleClick.activeIndex].kind).toBe("roomLabel");
   });
@@ -87,7 +122,15 @@ describe("room labels", () => {
     const otherWalls = walls.map((wall) => Wall.fromJson(wall));
     const other = new Room("Other", otherWalls);
     other.label = { position: [5500, 5500] };
-    const hits = selectionAtPoint(canvas, { x: 6, y: 6 }, [...room.walls, ...otherWalls], [room, other], [fence], true, 40);
+    const hits = selectionAtPoint(
+      canvas,
+      { x: 6, y: 6 },
+      [...room.walls, ...otherWalls],
+      [room, other],
+      [fence],
+      true,
+      40,
+    );
     expect(hits.targets.map((target) => target.kind)).toEqual(["room", "fence", "roomLabel"]);
     expect(hits.targets[hits.activeIndex]).toMatchObject({ kind: "roomLabel", item: room });
     const doubleClick = doubleClickSelection({ targets: [{ kind: "room", item: other }], activeIndex: 0 }, hits);
@@ -143,17 +186,18 @@ describe("room labels", () => {
     const { room, canvas } = setup();
     const layout = labelLayout(canvas, room)!;
     const start = { x: 3, y: 2 };
-    expect(labelDragUpdate(layout, "move", start, { x: 3.1254, y: 1.75 }, { free: false }))
-      .toEqual({ position: [2125, 1750] });
+    expect(labelDragUpdate(layout, "move", start, { x: 3.1254, y: 1.75 }, { free: false })).toEqual({
+      position: [2125, 1750],
+    });
     expect(labelDragUpdate(layout, "resize", start, { x: 3.51, y: 2 }, { free: false }).fontSize).toBe(450);
     expect(labelDragUpdate(layout, "resize", start, { x: 3.51, y: 2 }, { free: true }).fontSize).toBe(453);
     expect(labelDragUpdate(layout, "resize", start, { x: 1, y: 2 }, { free: false }).fontSize).toBe(30);
     expect(labelDragUpdate(layout, "resize", start, { x: 1, y: 2 }, { free: true }).fontSize).toBe(1);
-    const angle = 20 * Math.PI / 180;
+    const angle = (20 * Math.PI) / 180;
     const end = { x: 2 + Math.cos(angle), y: 2 - Math.sin(angle) };
     expect(labelDragUpdate(layout, "rotate", start, end, { free: false }).rotation).toBe(0);
     expect(labelDragUpdate(layout, "rotate", start, end, { free: true }).rotation).toBeCloseTo(20);
-    const end70 = { x: 2 + Math.cos(70 * Math.PI / 180), y: 2 - Math.sin(70 * Math.PI / 180) };
+    const end70 = { x: 2 + Math.cos((70 * Math.PI) / 180), y: 2 - Math.sin((70 * Math.PI) / 180) };
     expect(labelDragUpdate(layout, "rotate", start, end70, { free: false }).rotation).toBe(90);
     const acrossStart = { x: 2 - Math.cos(angle), y: 2 + Math.sin(angle) };
     const acrossEnd = { x: 2 - Math.cos(angle), y: 2 - Math.sin(angle) };

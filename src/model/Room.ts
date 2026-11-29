@@ -21,12 +21,18 @@ export class Room {
       return wall;
     });
     const label = json.label;
-    const room = new Room(json.name, walls, label === undefined ? undefined : {
-      ...(label.text !== undefined ? { text: label.text } : {}),
-      ...(label.position !== undefined ? { position: [...label.position] } : {}),
-      ...(label.rotation !== undefined ? { rotation: label.rotation } : {}),
-      ...(label.fontSize !== undefined ? { fontSize: label.fontSize } : {}),
-    });
+    const room = new Room(
+      json.name,
+      walls,
+      label === undefined
+        ? undefined
+        : {
+            ...(label.text !== undefined ? { text: label.text } : {}),
+            ...(label.position !== undefined ? { position: [...label.position] } : {}),
+            ...(label.rotation !== undefined ? { rotation: label.rotation } : {}),
+            ...(label.fontSize !== undefined ? { fontSize: label.fontSize } : {}),
+          },
+    );
     if (json.defaults) room.defaults = structuredClone(json.defaults);
     return room;
   }
@@ -36,10 +42,14 @@ export class Room {
       name: this.name,
       ...(this.defaults === undefined ? {} : { defaults: structuredClone(this.defaults) }),
       walls: this.walls.map((wall) => ({ ref: wall.id })),
-      ...(this.label !== undefined ? { label: {
-        ...this.label,
-        ...(this.label.position !== undefined ? { position: [...this.label.position] as [number, number] } : {}),
-      } } : {}),
+      ...(this.label !== undefined
+        ? {
+            label: {
+              ...this.label,
+              ...(this.label.position !== undefined ? { position: [...this.label.position] as [number, number] } : {}),
+            },
+          }
+        : {}),
     };
   }
 

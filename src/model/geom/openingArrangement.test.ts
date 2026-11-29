@@ -1,15 +1,44 @@
 import { describe, expect, it, vi } from "vitest";
 import { Plan } from "../Plan";
 import { PlanEditor } from "../PlanEditor";
-import { arrangementWarnings, emptySpaceMarkers, itemGeometry, itemRectangle, largestEmptyRectangle } from "./openingArrangement";
+import {
+  arrangementWarnings,
+  emptySpaceMarkers,
+  itemGeometry,
+  itemRectangle,
+  largestEmptyRectangle,
+} from "./openingArrangement";
 
 const setup = () => {
-  const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
-    id: "wall", start: [0, 0], end: [4000, 0], openings: [{
-      id: "opening", width: 2000, distanceAlongWall: 2000, height: 2000,
-      contents: [{ type: "Window", windowType: "awning" }],
-    }],
-  }] }] }] });
+  const plan = Plan.fromJson({
+    buildings: [
+      {
+        name: "House",
+        levels: [
+          {
+            number: 0,
+            name: "Ground",
+            walls: [
+              {
+                id: "wall",
+                start: [0, 0],
+                end: [4000, 0],
+                openings: [
+                  {
+                    id: "opening",
+                    width: 2000,
+                    distanceAlongWall: 2000,
+                    height: 2000,
+                    contents: [{ type: "Window", windowType: "awning" }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
   const opening = plan.buildings[0].levels[0].walls[0].openings[0];
   const notify = vi.fn();
   return { plan, opening, item: opening.contents[0], notify, editor: new PlanEditor(plan, notify) };
@@ -31,8 +60,7 @@ describe("opening arrangements", () => {
 
   it("finds the largest empty rectangle containing the click, not just a grid cell", () => {
     const items = [{ x: 0, y: 0, width: 60, height: 40 }];
-    expect(largestEmptyRectangle(100, 100, items, { x: 70, y: 60 }))
-      .toEqual({ x: 0, y: 40, width: 100, height: 60 });
+    expect(largestEmptyRectangle(100, 100, items, { x: 70, y: 60 })).toEqual({ x: 0, y: 40, width: 100, height: 60 });
     expect(largestEmptyRectangle(100, 100, items, { x: 20, y: 20 })).toBeUndefined();
     expect(largestEmptyRectangle(100, 100, items, { x: 100, y: 20 })).toBeUndefined();
   });
@@ -42,8 +70,12 @@ describe("opening arrangements", () => {
       { x: 0, y: 0, width: 300, height: 400.5 },
       { x: 300, y: 0, width: 200, height: 1000 },
     ];
-    expect(largestEmptyRectangle(500, 1000, items, { x: 150, y: 700 }))
-      .toEqual({ x: 0, y: 401, width: 300, height: 599 });
+    expect(largestEmptyRectangle(500, 1000, items, { x: 150, y: 700 })).toEqual({
+      x: 0,
+      y: 401,
+      width: 300,
+      height: 599,
+    });
     expect(largestEmptyRectangle(500, 1000, items, { x: 150, y: 400.75 })).toBeUndefined();
   });
 
@@ -83,7 +115,9 @@ describe("opening arrangements", () => {
 
   it("places new items in the remaining space after the rightmost item", () => {
     const { plan, opening, item, editor } = setup();
-    expect(editor.updateOpeningItemGeometry(opening, item, { x: 400, y: 200, width: 600.5, height: 800 }).ok).toBe(true);
+    expect(editor.updateOpeningItemGeometry(opening, item, { x: 400, y: 200, width: 600.5, height: 800 }).ok).toBe(
+      true,
+    );
     const post = editor.addOpeningItem(opening, "Post");
     if (!post.ok) throw new Error(post.error);
     expect(itemRectangle(opening, post.item)).toEqual({ x: 1001, y: 0, width: 999, height: 2000 });
@@ -97,7 +131,9 @@ describe("opening arrangements", () => {
     expect(editor.updateOpeningItemGeometry(opening, item, { x: 500, y: 0, width: 500, height: 2000 }).ok).toBe(true);
     const second = editor.addOpeningItem(opening, "Window");
     if (!second.ok) throw new Error(second.error);
-    expect(editor.updateOpeningItemGeometry(opening, second.item, { x: 0, y: 0, width: 250, height: 2000 }).ok).toBe(true);
+    expect(editor.updateOpeningItemGeometry(opening, second.item, { x: 0, y: 0, width: 250, height: 2000 }).ok).toBe(
+      true,
+    );
     const third = editor.addOpeningItem(opening, "StandardDoor");
     if (!third.ok) throw new Error(third.error);
     expect(itemRectangle(opening, third.item)).toEqual({ x: 1000, y: 0, width: 1000, height: 2000 });
@@ -109,16 +145,24 @@ describe("opening arrangements", () => {
   it("uses opening dimensions as defaults, saves changed geometry and round-trips posts", () => {
     const { plan, opening, item, editor, notify } = setup();
     expect(itemRectangle(opening, item)).toEqual({ x: 0, y: 0, width: 2000, height: 2000 });
-    expect(editor.updateOpeningItemGeometry(opening, item, { x: 400, y: 200, width: 600.5, height: 1800 }).ok).toBe(true);
+    expect(editor.updateOpeningItemGeometry(opening, item, { x: 400, y: 200, width: 600.5, height: 1800 }).ok).toBe(
+      true,
+    );
     const post = editor.addOpeningItem(opening, "Post");
     if (!post.ok) throw new Error(post.error);
-    expect(editor.updateOpeningItemGeometry(opening, post.item, { x: 1001, y: 0, width: 100, height: 2000 }).ok).toBe(true);
+    expect(editor.updateOpeningItemGeometry(opening, post.item, { x: 1001, y: 0, width: 100, height: 2000 }).ok).toBe(
+      true,
+    );
     const saved = plan.toJson();
     const loaded = Plan.fromJson(saved);
     expect(loaded.loadWarnings).toEqual([]);
     expect(loaded.toJson()).toEqual(saved);
-    expect(itemRectangle(loaded.buildings[0].levels[0].walls[0].openings[0], loaded.buildings[0].levels[0].walls[0].openings[0].contents[0]))
-      .toEqual({ x: 400, y: 200, width: 600.5, height: 1800 });
+    expect(
+      itemRectangle(
+        loaded.buildings[0].levels[0].walls[0].openings[0],
+        loaded.buildings[0].levels[0].walls[0].openings[0].contents[0],
+      ),
+    ).toEqual({ x: 400, y: 200, width: 600.5, height: 1800 });
     expect(notify).toHaveBeenCalledTimes(3);
   });
 
@@ -128,7 +172,9 @@ describe("opening arrangements", () => {
     const before = plan.toJson();
     notify.mockClear();
     expect(editor.updateOpeningItemGeometry(opening, item, { x: 101, y: 0, width: 1900, height: 2000 }).ok).toBe(false);
-    expect(editor.updateOpeningItemGeometry(opening, item, { x: 100.5, y: 0, width: 100, height: 2000 }).ok).toBe(false);
+    expect(editor.updateOpeningItemGeometry(opening, item, { x: 100.5, y: 0, width: 100, height: 2000 }).ok).toBe(
+      false,
+    );
     expect(editor.updateOpeningItemGeometry(opening, item, { x: 100, y: 0, width: 0, height: 2000 }).ok).toBe(false);
     expect(editor.updateOpening(opening, { width: 1999 }).ok).toBe(false);
     expect(plan.toJson()).toEqual(before);
@@ -150,10 +196,14 @@ describe("opening arrangements", () => {
 
   it("detects gaps and overlaps but not touching edges", () => {
     const left = { x: 0, y: 0, width: 500, height: 1000 };
-    expect(arrangementWarnings(1000, 1000, [left, { x: 500, y: 0, width: 500, height: 1000 }]))
-      .toEqual({ gap: false, overlap: false });
-    expect(arrangementWarnings(1000, 1000, [left, { x: 499, y: 0, width: 500, height: 1000 }]))
-      .toEqual({ gap: true, overlap: true });
+    expect(arrangementWarnings(1000, 1000, [left, { x: 500, y: 0, width: 500, height: 1000 }])).toEqual({
+      gap: false,
+      overlap: false,
+    });
+    expect(arrangementWarnings(1000, 1000, [left, { x: 499, y: 0, width: 500, height: 1000 }])).toEqual({
+      gap: true,
+      overlap: true,
+    });
     expect(arrangementWarnings(1000, 1000, [])).toEqual({ gap: true, overlap: false });
   });
 });

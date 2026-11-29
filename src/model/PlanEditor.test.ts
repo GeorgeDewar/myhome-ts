@@ -281,7 +281,9 @@ describe("PlanEditor.updateWall", () => {
       const before = plan.toJson();
       expect(door.effectiveOpenAngle).toBe(90);
       expect(editor.updateDoor(door, { openAngle: 181, hingeSide: "right" })).toEqual({
-        ok: false, field: "openAngle", error: "Enter an angle between 0 and 180 degrees.",
+        ok: false,
+        field: "openAngle",
+        error: "Enter an angle between 0 and 180 degrees.",
       });
       expect(plan.toJson()).toEqual(before);
       expect(notify).not.toHaveBeenCalled();

@@ -9,7 +9,13 @@ import { Room } from "../model/Room";
 import { Opening } from "../model/Opening";
 import { Distance } from "../model/geom/Distance";
 import {
-  drawFences, drawOpenings, isVisibleTarget, mapRotationHandle, rotateMapFromDrag, targetsAtPoint, visibleWalls,
+  drawFences,
+  drawOpenings,
+  isVisibleTarget,
+  mapRotationHandle,
+  rotateMapFromDrag,
+  targetsAtPoint,
+  visibleWalls,
 } from "./planView2DHelpers";
 import { planToGeographic, referenceAt } from "./georeference";
 import { Compass } from "./Compass";
@@ -19,14 +25,14 @@ describe("plan compass", () => {
   it("is absent without a bearing and shows all cardinal directions at zero", () => {
     expect(renderToStaticMarkup(createElement(Compass, {}))).toBe("");
     const markup = renderToStaticMarkup(createElement(Compass, { bearing: 0 }));
-    expect(markup).toContain('rotate(0)');
+    expect(markup).toContain("rotate(0)");
     for (const direction of ["N", "E", "S", "W"]) expect(markup).toContain(`>${direction}</text>`);
   });
 
   it("rotates the directions opposite to the bearing while keeping labels upright", () => {
     const markup = renderToStaticMarkup(createElement(Compass, { bearing: 90 }));
-    expect(markup).toContain('rotate(-90)');
-    expect(markup).toContain('rotate(90 0 -27)');
+    expect(markup).toContain("rotate(-90)");
+    expect(markup).toContain("rotate(90 0 -27)");
   });
 });
 
@@ -57,25 +63,53 @@ describe("basemap rotation handle", () => {
 });
 
 it.each([
-  ["left", "in", 0], ["left", "in", 45], ["left", "in", 90], ["left", "in", 180],
-  ["left", "out", 45], ["right", "in", 45], ["right", "out", 45],
+  ["left", "in", 0],
+  ["left", "in", 45],
+  ["left", "in", 90],
+  ["left", "in", 180],
+  ["left", "out", 45],
+  ["right", "in", 45],
+  ["right", "out", 45],
 ] as const)("draws a %s-hinged %s door at %s degrees", (hingeSide, swingDirection, openAngle) => {
   const plan = Plan.fromJson({
-    buildings: [{
-      name: "House", levels: [{
-        number: 0, name: "Ground", walls: [{
-          id: "wall", start: [0, 0], end: [4000, 0],
-          openings: [{
-            id: "opening", width: 1000, distanceAlongWall: 2000,
-            contents: [{ type: "StandardDoor", hingeSide, swingDirection, ...(openAngle === 90 ? {} : { openAngle }) }],
-          }],
-        }],
-      }],
-    }],
+    buildings: [
+      {
+        name: "House",
+        levels: [
+          {
+            number: 0,
+            name: "Ground",
+            walls: [
+              {
+                id: "wall",
+                start: [0, 0],
+                end: [4000, 0],
+                openings: [
+                  {
+                    id: "opening",
+                    width: 1000,
+                    distanceAlongWall: 2000,
+                    contents: [
+                      { type: "StandardDoor", hingeSide, swingDirection, ...(openAngle === 90 ? {} : { openAngle }) },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
   });
   const context = {
-    beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(),
-    stroke: vi.fn(), arc: vi.fn(), strokeStyle: "", lineWidth: 0,
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    closePath: vi.fn(),
+    stroke: vi.fn(),
+    arc: vi.fn(),
+    strokeStyle: "",
+    lineWidth: 0,
   };
   drawOpenings(context as unknown as CanvasRenderingContext2D, plan.getWallsOnLevel(0), 20, true);
   const hingeX = hingeSide === "left" ? 1.5 : 2.5;
@@ -83,10 +117,10 @@ it.each([
   const sweep = (hingeSide === "left") === (swingDirection === "out") ? -openAngle : openAngle;
   const direction = hingeSide === "left" ? 1 : -1;
   expect(context.moveTo).toHaveBeenCalledWith(hingeX, hingeY);
-  expect(context.lineTo.mock.calls[0][0]).toBeCloseTo(hingeX + direction * Math.cos(sweep * Math.PI / 180));
-  expect(context.lineTo.mock.calls[0][1]).toBeCloseTo(hingeY + direction * Math.sin(sweep * Math.PI / 180));
+  expect(context.lineTo.mock.calls[0][0]).toBeCloseTo(hingeX + direction * Math.cos((sweep * Math.PI) / 180));
+  expect(context.lineTo.mock.calls[0][1]).toBeCloseTo(hingeY + direction * Math.sin((sweep * Math.PI) / 180));
   const arc = context.arc.mock.calls[0];
-  expect(Math.abs(arc[4] - arc[3])).toBeCloseTo(openAngle * Math.PI / 180);
+  expect(Math.abs(arc[4] - arc[3])).toBeCloseTo((openAngle * Math.PI) / 180);
 });
 
 describe("room multi-selection", () => {
@@ -95,11 +129,17 @@ describe("room multi-selection", () => {
     const second = new Room("Second", []);
     const fence = Fence.fromJson({ id: "f", start: [0, 0], end: [1000, 0] });
     const initial = {
-      targets: [{ kind: "room" as const, item: first }, { kind: "fence" as const, item: fence }],
+      targets: [
+        { kind: "room" as const, item: first },
+        { kind: "fence" as const, item: fence },
+      ],
       activeIndex: 0,
     };
     const both = toggleRoomSelection(initial, second);
-    expect(selectedTargets(both)).toEqual([{ kind: "room", item: first }, { kind: "room", item: second }]);
+    expect(selectedTargets(both)).toEqual([
+      { kind: "room", item: first },
+      { kind: "room", item: second },
+    ]);
     expect(both.targets[both.activeIndex]).toEqual({ kind: "room", item: second });
     const one = toggleRoomSelection(both, first);
     expect(selectedTargets(one)).toEqual([{ kind: "room", item: second }]);
@@ -112,7 +152,10 @@ describe("room multi-selection", () => {
       const second = new Opening("second", Distance.fromJson(1000), Distance.fromJson(2000));
       const initial = { targets: [{ kind: "opening" as const, item: first }], activeIndex: 0 };
       const both = toggleOpeningSelection(initial, second);
-      expect(selectedTargets(both)).toEqual([{ kind: "opening", item: first }, { kind: "opening", item: second }]);
+      expect(selectedTargets(both)).toEqual([
+        { kind: "opening", item: first },
+        { kind: "opening", item: second },
+      ]);
       const one = toggleOpeningSelection(both, first);
       expect(selectedTargets(one)).toEqual([{ kind: "opening", item: second }]);
       expect(toggleOpeningSelection(one, second)).toEqual({ targets: [], activeIndex: -1 });
@@ -122,13 +165,14 @@ describe("room multi-selection", () => {
   it("only highlights selected rooms on the displayed level", () => {
     const plan = Plan.fromJson({
       buildings: [
-        { name: "House", levels: [
-          { number: 0, name: "Ground", rooms: [{ name: "Room", walls: [] }] },
-          { number: 1, name: "Upper", rooms: [{ name: "Room", walls: [] }] },
-        ] },
-        { name: "Garage", levels: [
-          { number: 0, name: "Ground", rooms: [{ name: "Room", walls: [] }] },
-        ] },
+        {
+          name: "House",
+          levels: [
+            { number: 0, name: "Ground", rooms: [{ name: "Room", walls: [] }] },
+            { number: 1, name: "Upper", rooms: [{ name: "Room", walls: [] }] },
+          ],
+        },
+        { name: "Garage", levels: [{ number: 0, name: "Ground", rooms: [{ name: "Room", walls: [] }] }] },
       ],
     });
     const groundRooms = plan.getRoomsOnLevel(0);
@@ -174,39 +218,62 @@ describe("drawFences", () => {
 
   describe("2D layers", () => {
     const visibility: LayerVisibility = {
-      fences: true, normalWalls: true, virtualWalls: false, atticWalls: false, roomLabels: true, doors: true, compass: true,
+      fences: true,
+      normalWalls: true,
+      virtualWalls: false,
+      atticWalls: false,
+      roomLabels: true,
+      doors: true,
+      compass: true,
     };
     const setup = () => {
       const plan = Plan.fromJson({
-        buildings: [{
-          name: "House",
-          levels: [{
-            number: 0,
-            name: "Ground",
-            walls: [
+        buildings: [
+          {
+            name: "House",
+            levels: [
               {
-                id: "normal",
-                start: [0, 0],
-                end: [4000, 0],
-                openings: [{
-                  id: "opening",
-                  width: 1000,
-                  distanceAlongWall: 2000,
-                  contents: [
-                    { type: "StandardDoor", hingeSide: "left", swingDirection: "in" },
-                    { type: "SlidingDoor" },
-                    { type: "Window", windowType: "awning" },
-                  ],
-                }],
+                number: 0,
+                name: "Ground",
+                walls: [
+                  {
+                    id: "normal",
+                    start: [0, 0],
+                    end: [4000, 0],
+                    openings: [
+                      {
+                        id: "opening",
+                        width: 1000,
+                        distanceAlongWall: 2000,
+                        contents: [
+                          { type: "StandardDoor", hingeSide: "left", swingDirection: "in" },
+                          { type: "SlidingDoor" },
+                          { type: "Window", windowType: "awning" },
+                        ],
+                      },
+                    ],
+                  },
+                  { id: "virtual", start: [0, 1000], end: [4000, 1000], virtual: true },
+                  {
+                    id: "attic",
+                    start: [0, 2000],
+                    end: [4000, 2000],
+                    attic: true,
+                    openings: [
+                      {
+                        id: "attic-opening",
+                        width: 1000,
+                        distanceAlongWall: 2000,
+                        contents: [{ type: "Window", windowType: "awning" }],
+                      },
+                    ],
+                  },
+                  { id: "both", start: [0, 3000], end: [4000, 3000], virtual: true, attic: true },
+                ],
               },
-              { id: "virtual", start: [0, 1000], end: [4000, 1000], virtual: true },
-              { id: "attic", start: [0, 2000], end: [4000, 2000], attic: true, openings: [
-                { id: "attic-opening", width: 1000, distanceAlongWall: 2000, contents: [{ type: "Window", windowType: "awning" }] },
-              ] },
-              { id: "both", start: [0, 3000], end: [4000, 3000], virtual: true, attic: true },
             ],
-          }],
-        }],
+          },
+        ],
       });
 
       const walls = plan.buildings[0].levels[0].walls;
@@ -214,9 +281,7 @@ describe("drawFences", () => {
     };
 
     it("renders all layer controls with the supplied visibility", () => {
-      const markup = renderToStaticMarkup(
-        createElement(Layers, { visibility, onChange: () => {} }),
-      );
+      const markup = renderToStaticMarkup(createElement(Layers, { visibility, onChange: () => {} }));
       expect(markup).toContain('<input type="checkbox"/>Walls, virtual');
       expect(markup).toContain('<input type="checkbox"/>Walls, attic');
       for (const label of ["Fences", "Walls, normal", "Room labels", "Doors", "Compass"]) {
@@ -238,14 +303,28 @@ describe("drawFences", () => {
       const { walls } = setup();
       const atticOpening = walls[2].openings[0];
       expect(visibleWalls(walls, visibility)).toEqual([walls[0]]);
-      expect(visibleWalls(walls, { ...visibility, normalWalls: false, atticWalls: true })).toEqual([walls[2], walls[3]]);
-      expect(visibleWalls(walls, { ...visibility, normalWalls: false, virtualWalls: true })).toEqual([walls[1], walls[3]]);
-      expect(visibleWalls(walls, { ...visibility, normalWalls: false, virtualWalls: true, atticWalls: true }))
-        .toEqual([walls[1], walls[2], walls[3]]);
-      expect(isVisibleTarget({ kind: "opening", item: atticOpening }, visibleWalls(walls, visibility), [], [], true)).toBe(false);
+      expect(visibleWalls(walls, { ...visibility, normalWalls: false, atticWalls: true })).toEqual([
+        walls[2],
+        walls[3],
+      ]);
+      expect(visibleWalls(walls, { ...visibility, normalWalls: false, virtualWalls: true })).toEqual([
+        walls[1],
+        walls[3],
+      ]);
+      expect(visibleWalls(walls, { ...visibility, normalWalls: false, virtualWalls: true, atticWalls: true })).toEqual([
+        walls[1],
+        walls[2],
+        walls[3],
+      ]);
+      expect(
+        isVisibleTarget({ kind: "opening", item: atticOpening }, visibleWalls(walls, visibility), [], [], true),
+      ).toBe(false);
       expect(targetsAtPoint({ x: 2, y: 2 }, visibleWalls(walls, visibility), [], [])).toEqual([]);
-      expect(targetsAtPoint({ x: 2, y: 2 }, visibleWalls(walls, { ...visibility, atticWalls: true }), [], [])
-        .some((target) => target.kind === "wall" && target.item === walls[2])).toBe(true);
+      expect(
+        targetsAtPoint({ x: 2, y: 2 }, visibleWalls(walls, { ...visibility, atticWalls: true }), [], []).some(
+          (target) => target.kind === "wall" && target.item === walls[2],
+        ),
+      ).toBe(true);
     });
 
     it("does not select or highlight a hidden fence", () => {
@@ -258,8 +337,14 @@ describe("drawFences", () => {
     it("hides both kinds of doors without hiding windows or openings", () => {
       const { walls, opening } = setup();
       const context = {
-        beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(),
-        stroke: vi.fn(), arc: vi.fn(), strokeStyle: "", lineWidth: 0,
+        beginPath: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        closePath: vi.fn(),
+        stroke: vi.fn(),
+        arc: vi.fn(),
+        strokeStyle: "",
+        lineWidth: 0,
       };
       drawOpenings(context as unknown as CanvasRenderingContext2D, [walls[0]], 20, false);
       expect(context.stroke).toHaveBeenCalledTimes(3);
@@ -269,12 +354,16 @@ describe("drawFences", () => {
       const [door, slidingDoor] = opening.contents;
       if (door.type !== "StandardDoor" || slidingDoor.type !== "SlidingDoor") throw new Error("Unexpected door type");
       expect(isVisibleTarget({ kind: "door", item: door, opening }, [walls[0]], [], [], false)).toBe(false);
-      expect(isVisibleTarget({ kind: "slidingDoor", item: slidingDoor, opening }, [walls[0]], [], [], false)).toBe(false);
+      expect(isVisibleTarget({ kind: "slidingDoor", item: slidingDoor, opening }, [walls[0]], [], [], false)).toBe(
+        false,
+      );
 
       drawOpenings(context as unknown as CanvasRenderingContext2D, [walls[0]], 20, true);
       expect(context.arc).toHaveBeenCalledOnce();
-      expect(targetsAtPoint({ x: 2, y: 0 }, [walls[0]], [], []).map((target) => target.kind))
-        .toEqual(["wall", "opening"]);
+      expect(targetsAtPoint({ x: 2, y: 0 }, [walls[0]], [], []).map((target) => target.kind)).toEqual([
+        "wall",
+        "opening",
+      ]);
     });
   });
 

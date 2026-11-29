@@ -84,7 +84,12 @@ export const PlanView3D = ({
         if (event.ctrlKey || event.metaKey) {
           if (target?.kind === "room") onToggleRoom(target.item);
           else if (target?.kind === "opening") onToggleOpening(target.item);
-          else if (target?.kind === "door" || target?.kind === "slidingDoor" || target?.kind === "window" || target?.kind === "post") {
+          else if (
+            target?.kind === "door" ||
+            target?.kind === "slidingDoor" ||
+            target?.kind === "window" ||
+            target?.kind === "post"
+          ) {
             onToggleOpening(target.opening);
           }
           return;
@@ -101,16 +106,26 @@ export const PlanView3D = ({
       const current = selectionRef.current;
       const active = current.targets[current.activeIndex];
       const hits = targetsAt(event);
-      const selectedItem = hits.find((candidate) =>
-        (candidate.kind === "door" || candidate.kind === "slidingDoor" || candidate.kind === "window" || candidate.kind === "post") &&
-        ((active?.kind === "opening" && active.item === candidate.opening) ||
-          current.openings?.includes(candidate.opening)),
+      const selectedItem = hits.find(
+        (candidate) =>
+          (candidate.kind === "door" ||
+            candidate.kind === "slidingDoor" ||
+            candidate.kind === "window" ||
+            candidate.kind === "post") &&
+          ((active?.kind === "opening" && active.item === candidate.opening) ||
+            current.openings?.includes(candidate.opening)),
       );
-      const target = hits.find((candidate) => active && isSelectionTarget(active, candidate)) ??
+      const target =
+        hits.find((candidate) => active && isSelectionTarget(active, candidate)) ??
         hits.find((candidate) => candidate.kind === "room" && current.rooms?.includes(candidate.item)) ??
         hits.find((candidate) => candidate.kind === "opening" && current.openings?.includes(candidate.item)) ??
-        (selectedItem && (selectedItem.kind === "door" || selectedItem.kind === "slidingDoor" || selectedItem.kind === "window" || selectedItem.kind === "post")
-          ? { kind: "opening" as const, item: selectedItem.opening } : undefined);
+        (selectedItem &&
+        (selectedItem.kind === "door" ||
+          selectedItem.kind === "slidingDoor" ||
+          selectedItem.kind === "window" ||
+          selectedItem.kind === "post")
+          ? { kind: "opening" as const, item: selectedItem.opening }
+          : undefined);
       if (target) {
         if (contextMenuRef.current(target, event.clientX, event.clientY)) event.preventDefault();
       }

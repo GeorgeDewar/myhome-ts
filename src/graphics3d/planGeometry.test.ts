@@ -13,12 +13,36 @@ const meshesFor = (group: THREE.Group, item: object) => {
 
 describe("3D plan geometry", () => {
   it("positions opening items from the top left and gives posts wall depth", () => {
-    const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
-      id: "wall", start: [0, 0], end: [4000, 0], width: 100, openings: [{
-        id: "opening", width: 2000, height: 2000, distanceAlongWall: 2000,
-        contents: [{ type: "Post", x: 500, y: 250, width: 200, height: 1000 }],
-      }],
-    }] }] }] });
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [4000, 0],
+                  width: 100,
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 2000,
+                      height: 2000,
+                      distanceAlongWall: 2000,
+                      contents: [{ type: "Post", x: 500, y: 250, width: 200, height: 1000 }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
     const post = plan.buildings[0].levels[0].walls[0].openings[0].contents[0];
     const group = createPlanGeometry(plan);
     group.updateMatrixWorld(true);
@@ -128,14 +152,34 @@ describe("3D plan geometry", () => {
 
   it("draws lining pieces around openings in their colours, projecting from each face", () => {
     const plan = Plan.fromJson({
-      colours: [{ id: "red", name: "Red", value: "FF0000" }, { id: "blue", name: "Blue", value: "0000FF" }],
+      colours: [
+        { id: "red", name: "Red", value: "FF0000" },
+        { id: "blue", name: "Blue", value: "0000FF" },
+      ],
       defaults: { lining: { colour: "red", thickness: 20, interiorProjection: 8, bottom: { colour: "blue" } } },
-      buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
-        id: "wall", start: [0, 0], end: [4000, 0], width: 100, openings: [
-          { id: "window", width: 1000, height: 1000, distanceAlongWall: 1000, distanceFromFloor: 900 },
-          { id: "door", width: 800, distanceAlongWall: 3000, lining: { bottom: { thickness: 0 } } },
-        ],
-      }] }] }],
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [4000, 0],
+                  width: 100,
+                  openings: [
+                    { id: "window", width: 1000, height: 1000, distanceAlongWall: 1000, distanceFromFloor: 900 },
+                    { id: "door", width: 800, distanceAlongWall: 3000, lining: { bottom: { thickness: 0 } } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
     });
     const [window, door] = plan.buildings[0].levels[0].walls[0].openings;
     const group = createPlanGeometry(plan);
@@ -158,17 +202,46 @@ describe("3D plan geometry", () => {
   });
 
   it("draws sash widths and depth in 3D, clipping to the wall and omitting a direct window's sash", () => {
-    const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
-      id: "wall", start: [0, 0], end: [2000, 0], width: 100, openings: [{
-        id: "opening", width: 1000, height: 1000, distanceAlongWall: 250,
-        contents: [
-          { type: "Window", windowType: "fixed", width: 1000, height: 1000,
-            sash: { widthTop: 50, widthRight: 60, widthBottom: 70, widthLeft: 80, depth: 90 } },
-          { type: "Window", windowType: "direct", width: 1000, height: 1000 },
-          { type: "Window", windowType: "awning", width: 1000, height: 1000, sash: { depth: 5 } },
-        ],
-      }],
-    }] }] }] });
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [2000, 0],
+                  width: 100,
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 1000,
+                      height: 1000,
+                      distanceAlongWall: 250,
+                      contents: [
+                        {
+                          type: "Window",
+                          windowType: "fixed",
+                          width: 1000,
+                          height: 1000,
+                          sash: { widthTop: 50, widthRight: 60, widthBottom: 70, widthLeft: 80, depth: 90 },
+                        },
+                        { type: "Window", windowType: "direct", width: 1000, height: 1000 },
+                        { type: "Window", windowType: "awning", width: 1000, height: 1000, sash: { depth: 5 } },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
     const [window, direct, shallowSash] = plan.buildings[0].levels[0].walls[0].openings[0].contents;
     const group = createPlanGeometry(plan);
     group.updateMatrixWorld(true);
@@ -191,19 +264,46 @@ describe("3D plan geometry", () => {
 
   it("colours doors and sashes from their own colour or the defaults, falling back to the built-in colour", () => {
     const plan = Plan.fromJson({
-      colours: [{ id: "red", name: "Red", value: "FF0000" }, { id: "blue", name: "Blue", value: "0000FF" }],
-      defaults: { interiorDoor: { colour: "red" }, exteriorDoor: { colour: "red" }, window: { sash: { colour: "blue" } } },
-      buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
-        id: "wall", start: [0, 0], end: [4000, 0], openings: [{
-          id: "opening", width: 3000, distanceAlongWall: 1500,
-          contents: [
-            { type: "StandardDoor", hingeSide: "left", swingDirection: "in", x: 0, width: 800 },
-            { type: "SlidingDoor", colour: "blue", x: 800, width: 800 },
-            { type: "Window", windowType: "fixed", x: 1600, width: 700 },
-            { type: "Window", windowType: "fixed", x: 2300, width: 700, sash: { colour: "red" } },
+      colours: [
+        { id: "red", name: "Red", value: "FF0000" },
+        { id: "blue", name: "Blue", value: "0000FF" },
+      ],
+      defaults: {
+        interiorDoor: { colour: "red" },
+        exteriorDoor: { colour: "red" },
+        window: { sash: { colour: "blue" } },
+      },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [4000, 0],
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 3000,
+                      distanceAlongWall: 1500,
+                      contents: [
+                        { type: "StandardDoor", hingeSide: "left", swingDirection: "in", x: 0, width: 800 },
+                        { type: "SlidingDoor", colour: "blue", x: 800, width: 800 },
+                        { type: "Window", windowType: "fixed", x: 1600, width: 700 },
+                        { type: "Window", windowType: "fixed", x: 2300, width: 700, sash: { colour: "red" } },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
           ],
-        }],
-      }] }] }],
+        },
+      ],
     });
     const [door, slidingDoor, window, redSash] = plan.buildings[0].levels[0].walls[0].openings[0].contents;
     const group = createPlanGeometry(plan);
@@ -214,33 +314,79 @@ describe("3D plan geometry", () => {
     expect(colour(meshesFor(group, redSash)[1])).toBe(0xff0000);
     disposePlanGeometry(group);
 
-    const plain = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
-      id: "wall", start: [0, 0], end: [4000, 0], openings: [{
-        id: "opening", width: 1000, distanceAlongWall: 1500,
-        contents: [{ type: "StandardDoor", hingeSide: "left", swingDirection: "in" }],
-      }],
-    }] }] }] });
+    const plain = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [4000, 0],
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 1000,
+                      distanceAlongWall: 1500,
+                      contents: [{ type: "StandardDoor", hingeSide: "left", swingDirection: "in" }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
     const plainGroup = createPlanGeometry(plain);
-    expect(colour(meshesFor(plainGroup, plain.buildings[0].levels[0].walls[0].openings[0].contents[0])[0])).toBe(0xa57952);
+    expect(colour(meshesFor(plainGroup, plain.buildings[0].levels[0].walls[0].openings[0].contents[0])[0])).toBe(
+      0xa57952,
+    );
     disposePlanGeometry(plainGroup);
   });
 
   it.each([
-    ["left", "in", 0], ["left", "in", 45], ["left", "in", 90], ["left", "in", 180],
-    ["left", "out", 45], ["right", "in", 45], ["right", "out", 45],
+    ["left", "in", 0],
+    ["left", "in", 45],
+    ["left", "in", 90],
+    ["left", "in", 180],
+    ["left", "out", 45],
+    ["right", "in", 45],
+    ["right", "out", 45],
   ] as const)("positions a %s-hinged %s door at %s degrees", (hingeSide, swingDirection, openAngle) => {
     const plan = Plan.fromJson({
-      buildings: [{
-        name: "House", levels: [{
-          number: 0, name: "Ground", walls: [{
-            id: "wall", start: [0, 0], end: [4000, 0],
-            openings: [{
-              id: "opening", width: 1000, distanceAlongWall: 2000,
-              contents: [{ type: "StandardDoor", hingeSide, swingDirection, ...(openAngle === 90 ? {} : { openAngle }) }],
-            }],
-          }],
-        }],
-      }],
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [4000, 0],
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 1000,
+                      distanceAlongWall: 2000,
+                      contents: [
+                        { type: "StandardDoor", hingeSide, swingDirection, ...(openAngle === 90 ? {} : { openAngle }) },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
     });
     const group = createPlanGeometry(plan);
     group.updateMatrixWorld(true);
@@ -254,24 +400,39 @@ describe("3D plan geometry", () => {
     const direction = hingeSide === "left" ? 1 : -1;
     expect(start.x).toBeCloseTo(hingeX);
     expect(start.z).toBeCloseTo(hingeZ);
-    expect(end.x).toBeCloseTo(hingeX + direction * Math.cos(sweep * Math.PI / 180));
-    expect(end.z).toBeCloseTo(hingeZ + direction * Math.sin(sweep * Math.PI / 180));
+    expect(end.x).toBeCloseTo(hingeX + direction * Math.cos((sweep * Math.PI) / 180));
+    expect(end.z).toBeCloseTo(hingeZ + direction * Math.sin((sweep * Math.PI) / 180));
     disposePlanGeometry(group);
   });
 
   it("orients the open door with a rotated wall", () => {
     const plan = Plan.fromJson({
-      buildings: [{
-        name: "House", levels: [{
-          number: 0, name: "Ground", walls: [{
-            id: "wall", start: [1000, 2000], end: [1000, 6000],
-            openings: [{
-              id: "opening", width: 1000, distanceAlongWall: 2000,
-              contents: [{ type: "StandardDoor", hingeSide: "left", swingDirection: "in" }],
-            }],
-          }],
-        }],
-      }],
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [1000, 2000],
+                  end: [1000, 6000],
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 1000,
+                      distanceAlongWall: 2000,
+                      contents: [{ type: "StandardDoor", hingeSide: "left", swingDirection: "in" }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
     });
     const group = createPlanGeometry(plan);
     group.updateMatrixWorld(true);
@@ -301,9 +462,20 @@ describe("3D plan geometry", () => {
                 { id: "b", start: [2000, 0], end: [2000, 2000] },
                 { id: "c", start: [2000, 2000], end: [0, 2000] },
                 { id: "d", start: [0, 2000], end: [0, 0], virtual: true },
-                { id: "attic", start: [0, 3000], end: [2000, 3000], attic: true, openings: [
-                  { id: "opening", width: 1000, distanceAlongWall: 1000, contents: [{ type: "Window", windowType: "awning" }] },
-                ] },
+                {
+                  id: "attic",
+                  start: [0, 3000],
+                  end: [2000, 3000],
+                  attic: true,
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 1000,
+                      distanceAlongWall: 1000,
+                      contents: [{ type: "Window", windowType: "awning" }],
+                    },
+                  ],
+                },
               ],
               rooms: [{ name: "Room", walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }, { ref: "d" }] }],
             },
@@ -370,34 +542,37 @@ describe("3D plan geometry", () => {
 
   it("highlights every selected room in 3D", () => {
     const plan = Plan.fromJson({
-      buildings: [{
-        name: "House",
-        levels: [{
-          number: 0,
-          name: "Ground",
-          walls: [
-            { id: "a", start: [0, 0], end: [1000, 0] },
-            { id: "b", start: [1000, 0], end: [1000, 1000] },
-            { id: "c", start: [1000, 1000], end: [0, 1000] },
-            { id: "d", start: [0, 1000], end: [0, 0] },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                { id: "a", start: [0, 0], end: [1000, 0] },
+                { id: "b", start: [1000, 0], end: [1000, 1000] },
+                { id: "c", start: [1000, 1000], end: [0, 1000] },
+                { id: "d", start: [0, 1000], end: [0, 0] },
+              ],
+              rooms: [
+                { name: "First", walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }, { ref: "d" }] },
+                { name: "Second", walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }, { ref: "d" }] },
+              ],
+            },
           ],
-          rooms: [
-            { name: "First", walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }, { ref: "d" }] },
-            { name: "Second", walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }, { ref: "d" }] },
-          ],
-        }],
-      }],
+        },
+      ],
     });
     const [first, second] = plan.buildings[0].levels[0].rooms;
     const group = createPlanGeometry(plan);
-    highlightSelection(group, {
-      targets: [{ kind: "room", item: second }],
-      activeIndex: 0,
-      rooms: [first, second],
-    });
+    highlightSelection(group, { targets: [{ kind: "room", item: second }], activeIndex: 0, rooms: [first, second] });
     const firstMaterial = meshesFor(group, first)[0].material;
     const secondMaterial = meshesFor(group, second)[0].material;
-    if (!(firstMaterial instanceof THREE.MeshStandardMaterial) || !(secondMaterial instanceof THREE.MeshStandardMaterial))
+    if (
+      !(firstMaterial instanceof THREE.MeshStandardMaterial) ||
+      !(secondMaterial instanceof THREE.MeshStandardMaterial)
+    )
       throw new Error("Unexpected room material");
     expect(firstMaterial.emissive.getHex()).toBe(0x155177);
     expect(secondMaterial.emissive.getHex()).toBe(0x8b1111);

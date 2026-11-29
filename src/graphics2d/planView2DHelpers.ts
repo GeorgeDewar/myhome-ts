@@ -9,7 +9,11 @@ import type { JsonGeoreference } from "../model/json/Document";
 import { Distance } from "../model/geom/Distance";
 import { doorSweep } from "../model/geom/doorSweep";
 import { itemRectangle } from "../model/geom/openingArrangement";
-import { DEFAULT_NEW_OPENING_WIDTH_MM, placeOpeningOnWall, wallLengthMillimetres } from "../model/geom/openingPlacement";
+import {
+  DEFAULT_NEW_OPENING_WIDTH_MM,
+  placeOpeningOnWall,
+  wallLengthMillimetres,
+} from "../model/geom/openingPlacement";
 import { roomPolygon } from "../model/geom/roomPolygon";
 import { planToGeographic, referenceAt } from "./georeference";
 import { drawMultiPolygon, slidingDoorLeaves, toPoint, toPolygon } from "./renderPolygons";
@@ -22,14 +26,14 @@ const GRID_SIZE_METRES = 1;
 const GRID_COLOR = "#d9e2ec";
 
 export const mapRotationHandle = (pivot: Point, bearing: number, scale: number): Point => {
-  const angle = bearing * Math.PI / 180;
-  return { x: pivot.x - 42 * Math.sin(angle) / scale, y: pivot.y - 42 * Math.cos(angle) / scale };
+  const angle = (bearing * Math.PI) / 180;
+  return { x: pivot.x - (42 * Math.sin(angle)) / scale, y: pivot.y - (42 * Math.cos(angle)) / scale };
 };
 
 export const rotateMapFromDrag = (reference: JsonGeoreference, pivot: Point, start: Point, current: Point) => {
   const startAngle = Math.atan2(start.y - pivot.y, start.x - pivot.x);
   const currentAngle = Math.atan2(current.y - pivot.y, current.x - pivot.x);
-  const bearing = Math.round((reference.bearing - (currentAngle - startAngle) * 180 / Math.PI) * 10) / 10;
+  const bearing = Math.round((reference.bearing - ((currentAngle - startAngle) * 180) / Math.PI) * 10) / 10;
   const location = planToGeographic(reference, pivot);
   return referenceAt(pivot, location.latitude, location.longitude, bearing);
 };
@@ -85,8 +89,7 @@ export const wallPositionAtPoint = (walls: Wall[], point: Point, tolerance: numb
 // Shows where a click would place an opening, or a red marker if there is no room.
 export const drawOpeningPreview = (context: CanvasRenderingContext2D, hit: WallPosition, scale: number) => {
   const placement = placeOpeningOnWall(hit.wall, hit.distance);
-  const centre = placement?.distanceAlongWall ??
-    Math.min(Math.max(hit.distance, 0), wallLengthMillimetres(hit.wall));
+  const centre = placement?.distanceAlongWall ?? Math.min(Math.max(hit.distance, 0), wallLengthMillimetres(hit.wall));
   const width = placement?.width ?? DEFAULT_NEW_OPENING_WIDTH_MM;
   const polygon = openingPolygon(hit.wall, new Opening("preview", Distance.fromJson(width), Distance.fromJson(centre)));
   drawPolygon(context, polygon);
@@ -175,7 +178,13 @@ export const drawFences = (context: CanvasRenderingContext2D, fences: Fence[], s
   context.stroke();
 };
 
-const drawWindow = (context: CanvasRenderingContext2D, wall: Wall, opening: Opening, item: OpeningItem, scale: number) => {
+const drawWindow = (
+  context: CanvasRenderingContext2D,
+  wall: Wall,
+  opening: Opening,
+  item: OpeningItem,
+  scale: number,
+) => {
   const { end, normal, start } = openingPoints(wall, opening, item);
   const halfWallWidth = wall.width.metres / 2;
   context.strokeStyle = "#1f2933";
@@ -208,10 +217,7 @@ const drawDoor = (
     x: closedDirection.x * Math.cos(sweep) - closedDirection.y * Math.sin(sweep),
     y: closedDirection.x * Math.sin(sweep) + closedDirection.y * Math.cos(sweep),
   };
-  const leafEnd = {
-    x: hinge.x + rotatedDirection.x * width,
-    y: hinge.y + rotatedDirection.y * width,
-  };
+  const leafEnd = { x: hinge.x + rotatedDirection.x * width, y: hinge.y + rotatedDirection.y * width };
   const leafNormal = { x: -rotatedDirection.y, y: rotatedDirection.x };
   const leafThickness = opening.doorThickness(door).metres;
   const leafSide = { x: -leafNormal.x * leafThickness, y: -leafNormal.y * leafThickness };
@@ -289,9 +295,7 @@ const isInsidePolygon = (point: Point, polygon: Point[]) => {
   return isInside;
 };
 
-export const targetsAtPoint = (
-  point: Point, walls: Wall[], rooms: Room[], fences: Fence[],
-): SelectionTarget[] => {
+export const targetsAtPoint = (point: Point, walls: Wall[], rooms: Room[], fences: Fence[]): SelectionTarget[] => {
   const targets: SelectionTarget[] = [];
   rooms.forEach((room) => {
     const corners = roomPolygon(room);
@@ -344,22 +348,30 @@ export const doubleClickSelection = (before: SelectionState, hits: SelectionStat
   }
   const active = before.targets[before.activeIndex];
   const labels = hits.targets.filter((target) => target.kind === "roomLabel");
-  const selectedLabel = labels.find((label) =>
-    ((active?.kind === "room" || active?.kind === "roomLabel") && active.item === label.item) ||
-    before.rooms?.includes(label.item),
+  const selectedLabel = labels.find(
+    (label) =>
+      ((active?.kind === "room" || active?.kind === "roomLabel") && active.item === label.item) ||
+      before.rooms?.includes(label.item),
   );
   if (selectedLabel) return { ...hits, activeIndex: hits.targets.indexOf(selectedLabel) };
 
-  const label = labels.findLast((candidate) =>
-    hits.targets.some((target) => target.kind === "room" && target.item === candidate.item),
-  ) ?? labels.at(-1);
+  const label =
+    labels.findLast((candidate) =>
+      hits.targets.some((target) => target.kind === "room" && target.item === candidate.item),
+    ) ?? labels.at(-1);
   if (!label) return hits;
   const roomIndex = hits.targets.findIndex((target) => target.kind === "room" && target.item === label.item);
   if (roomIndex >= 0) return { ...hits, activeIndex: roomIndex };
   return { targets: [...hits.targets, { kind: "room", item: label.item }], activeIndex: hits.targets.length };
 };
 
-export const isVisibleTarget = (target: SelectionTarget, walls: Wall[], rooms: Room[], fences: Fence[], showDoors: boolean) => {
+export const isVisibleTarget = (
+  target: SelectionTarget,
+  walls: Wall[],
+  rooms: Room[],
+  fences: Fence[],
+  showDoors: boolean,
+) => {
   if (target.kind === "room") return rooms.includes(target.item);
   if (target.kind === "roomLabel") return false;
   if (target.kind === "fence") return fences.includes(target.item);
@@ -407,4 +419,3 @@ export const drawSelection = (
     context.stroke();
   });
 };
-

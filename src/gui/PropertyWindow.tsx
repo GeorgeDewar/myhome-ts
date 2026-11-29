@@ -35,7 +35,11 @@ const DistanceField = ({
     | "distanceAlongWall"
     | "distanceFromFloor"
     | "thickness"
-    | "widthTop" | "widthRight" | "widthBottom" | "widthLeft" | "depth";
+    | "widthTop"
+    | "widthRight"
+    | "widthBottom"
+    | "widthLeft"
+    | "depth";
   values: Values;
   errors: PropertyErrors;
   onChange: (values: Partial<Values>) => void;
@@ -107,9 +111,11 @@ export const PropertyWindow = ({ target, editPlan, onClose, embedded = false, on
 
   const updateValues = (values: Partial<Values>) => {
     const nextValues = { ...draft.values, ...values };
-    onDirtyChange?.(Object.keys(nextValues).some((key) =>
-      nextValues[key as keyof Values] !== draft.initialValues[key as keyof Values],
-    ));
+    onDirtyChange?.(
+      Object.keys(nextValues).some(
+        (key) => nextValues[key as keyof Values] !== draft.initialValues[key as keyof Values],
+      ),
+    );
     setEditor((current) => ({
       draft: { ...current.draft, values: { ...current.draft.values, ...values } },
       errors: Object.fromEntries(Object.entries(current.errors).filter(([field]) => !(field in values))),
@@ -117,10 +123,14 @@ export const PropertyWindow = ({ target, editPlan, onClose, embedded = false, on
   };
 
   const apply = (close: boolean) => {
-    if (target.kind === "window" && draft.values.windowType === "direct" &&
+    if (
+      target.kind === "window" &&
+      draft.values.windowType === "direct" &&
       draft.initialValues.windowType !== "direct" &&
       (target.item.sash !== undefined || sashFields.some((field) => (draft.values[field] ?? "").trim() !== "")) &&
-      !window.confirm("Switching to direct glazing will discard sash properties. Continue?")) return;
+      !window.confirm("Switching to direct glazing will discard sash properties. Continue?")
+    )
+      return;
     const errors = applyPropertyDraft(draft, editPlan);
     if (Object.keys(errors).length > 0) {
       setEditor({ draft, errors });
@@ -134,14 +144,19 @@ export const PropertyWindow = ({ target, editPlan, onClose, embedded = false, on
   };
 
   return (
-    <section className={`property-window${embedded ? " property-window-embedded" : ""}`}
-      style={embedded ? undefined : { left: position.x, top: position.y }} aria-label={title}>
+    <section
+      className={`property-window${embedded ? " property-window-embedded" : ""}`}
+      style={embedded ? undefined : { left: position.x, top: position.y }}
+      aria-label={title}
+    >
       <header className="property-window-titlebar" onMouseDown={embedded ? undefined : startDrag}>
         {!embedded && <GripVertical size={16} aria-hidden="true" />}
         <span>{title}</span>
-        {!embedded && <button type="button" className="property-window-close" aria-label="Close properties" onClick={onClose}>
-          <X size={16} />
-        </button>}
+        {!embedded && (
+          <button type="button" className="property-window-close" aria-label="Close properties" onClick={onClose}>
+            <X size={16} />
+          </button>
+        )}
       </header>
       <form
         className="property-window-body"
@@ -179,26 +194,37 @@ export const PropertyWindow = ({ target, editPlan, onClose, embedded = false, on
             <label>
               Font size (mm)
               <input
-                type="number" step="1" min="1"
+                type="number"
+                step="1"
+                min="1"
                 value={draft.values.fontSize ?? ""}
                 placeholder="Automatic"
                 aria-invalid={!!errors.fontSize}
                 aria-describedby={errors.fontSize ? "property-fontSize-error" : undefined}
                 onChange={(event) => updateValues({ fontSize: event.target.value })}
               />
-              {errors.fontSize && <span className="property-error" id="property-fontSize-error" role="alert">{errors.fontSize}</span>}
+              {errors.fontSize && (
+                <span className="property-error" id="property-fontSize-error" role="alert">
+                  {errors.fontSize}
+                </span>
+              )}
             </label>
             <label>
               Rotation (degrees)
               <input
-                type="number" step="any"
+                type="number"
+                step="any"
                 value={draft.values.rotation ?? ""}
                 placeholder="0"
                 aria-invalid={!!errors.rotation}
                 aria-describedby={errors.rotation ? "property-rotation-error" : undefined}
                 onChange={(event) => updateValues({ rotation: event.target.value })}
               />
-              {errors.rotation && <span className="property-error" id="property-rotation-error" role="alert">{errors.rotation}</span>}
+              {errors.rotation && (
+                <span className="property-error" id="property-rotation-error" role="alert">
+                  {errors.rotation}
+                </span>
+              )}
             </label>
           </>
         )}
@@ -420,26 +446,75 @@ export const PropertyWindow = ({ target, editPlan, onClose, embedded = false, on
             <div>
               <label>
                 Window type
-                <select value={draft.values.windowType} aria-invalid={!!errors.windowType}
+                <select
+                  value={draft.values.windowType}
+                  aria-invalid={!!errors.windowType}
                   aria-describedby="window-type-description"
                   onChange={(event) => {
                     const value = event.target.value;
                     if (isWindowType(value)) updateValues({ windowType: value });
-                  }}>
-                  {Object.keys(windowTypes).map((type) =>
-                    <option key={type} value={type}>{type[0].toUpperCase() + type.slice(1)}</option>)}
+                  }}
+                >
+                  {Object.keys(windowTypes).map((type) => (
+                    <option key={type} value={type}>
+                      {type[0].toUpperCase() + type.slice(1)}
+                    </option>
+                  ))}
                 </select>
-                {errors.windowType && <span className="property-error" role="alert">{errors.windowType}</span>}
+                {errors.windowType && (
+                  <span className="property-error" role="alert">
+                    {errors.windowType}
+                  </span>
+                )}
               </label>
-              <p id="window-type-description" className="property-description">{windowTypes[draft.values.windowType ?? target.item.windowType].description}</p>
+              <p id="window-type-description" className="property-description">
+                {windowTypes[draft.values.windowType ?? target.item.windowType].description}
+              </p>
             </div>
-            {windowTypes[draft.values.windowType ?? target.item.windowType].sashRequired && <>
-            <DistanceField label="Sash top width (mm, optional)" field="widthTop" values={draft.values} errors={errors} onChange={updateValues} placeholder={String(DEFAULT_SASH_DIMENSION_MM)} />
-            <DistanceField label="Sash right width (mm, optional)" field="widthRight" values={draft.values} errors={errors} onChange={updateValues} placeholder={String(DEFAULT_SASH_DIMENSION_MM)} />
-            <DistanceField label="Sash bottom width (mm, optional)" field="widthBottom" values={draft.values} errors={errors} onChange={updateValues} placeholder={String(DEFAULT_SASH_DIMENSION_MM)} />
-            <DistanceField label="Sash left width (mm, optional)" field="widthLeft" values={draft.values} errors={errors} onChange={updateValues} placeholder={String(DEFAULT_SASH_DIMENSION_MM)} />
-            <DistanceField label="Sash depth (mm, optional)" field="depth" values={draft.values} errors={errors} onChange={updateValues} placeholder={String(DEFAULT_SASH_DIMENSION_MM)} />
-            </>}
+            {windowTypes[draft.values.windowType ?? target.item.windowType].sashRequired && (
+              <>
+                <DistanceField
+                  label="Sash top width (mm, optional)"
+                  field="widthTop"
+                  values={draft.values}
+                  errors={errors}
+                  onChange={updateValues}
+                  placeholder={String(DEFAULT_SASH_DIMENSION_MM)}
+                />
+                <DistanceField
+                  label="Sash right width (mm, optional)"
+                  field="widthRight"
+                  values={draft.values}
+                  errors={errors}
+                  onChange={updateValues}
+                  placeholder={String(DEFAULT_SASH_DIMENSION_MM)}
+                />
+                <DistanceField
+                  label="Sash bottom width (mm, optional)"
+                  field="widthBottom"
+                  values={draft.values}
+                  errors={errors}
+                  onChange={updateValues}
+                  placeholder={String(DEFAULT_SASH_DIMENSION_MM)}
+                />
+                <DistanceField
+                  label="Sash left width (mm, optional)"
+                  field="widthLeft"
+                  values={draft.values}
+                  errors={errors}
+                  onChange={updateValues}
+                  placeholder={String(DEFAULT_SASH_DIMENSION_MM)}
+                />
+                <DistanceField
+                  label="Sash depth (mm, optional)"
+                  field="depth"
+                  values={draft.values}
+                  errors={errors}
+                  onChange={updateValues}
+                  placeholder={String(DEFAULT_SASH_DIMENSION_MM)}
+                />
+              </>
+            )}
           </>
         )}
         {target.kind === "post" && <p>No other properties are available yet.</p>}

@@ -106,9 +106,15 @@ const wallGroup = (wall: Wall, height: number, elevation: number) => {
     }
   }
 
-  const lining = { wallLength: length, wallHeight: height, revealA: wall.width.metres / 2, revealB: -wall.width.metres / 2 };
+  const lining = {
+    wallLength: length,
+    wallHeight: height,
+    revealA: wall.width.metres / 2,
+    revealB: -wall.width.metres / 2,
+  };
   for (const { opening, left, right, bottom, top } of openings) {
-    const liningColour = (side: LiningSide) => hexColour(opening.colourValue(opening.liningColour(side)), DEFAULT_LINING_COLOUR);
+    const liningColour = (side: LiningSide) =>
+      hexColour(opening.colourValue(opening.liningColour(side)), DEFAULT_LINING_COLOUR);
     for (const piece of liningPieces(opening, lining)) {
       box(
         group,
@@ -134,7 +140,8 @@ const wallGroup = (wall: Wall, height: number, elevation: number) => {
     for (const item of opening.contents) {
       const rect = itemRectangle(opening, item);
       const openingLeft = opening.distanceAlongWall.metres - opening.width.metres / 2;
-      const openingTop = (opening.distanceFromFloor?.metres ?? 0) + (opening.height?.metres ?? DEFAULT_OPENING_HEIGHT_METRES);
+      const openingTop =
+        (opening.distanceFromFloor?.metres ?? 0) + (opening.height?.metres ?? DEFAULT_OPENING_HEIGHT_METRES);
       const itemLeft = Math.max(left, openingLeft + rect.x / 1000);
       const itemRight = Math.min(right, openingLeft + (rect.x + rect.width) / 1000);
       const itemTop = Math.min(top, openingTop - rect.y / 1000);
@@ -169,19 +176,24 @@ const wallGroup = (wall: Wall, height: number, elevation: number) => {
         const thickness = opening.doorThickness(item).metres;
         const doorColour = hexColour(opening.colourValue(opening.doorColour(item)), DEFAULT_ITEM_COLOUR);
         const hinge = leftHinged ? itemLeft : itemRight;
-        const hingeDepth = (item.swingDirection === "out" ? -1 : 1) * wall.width.metres / 2;
+        const hingeDepth = ((item.swingDirection === "out" ? -1 : 1) * wall.width.metres) / 2;
         const mesh = box(
           group,
           [width, itemHeight, thickness],
-          [hinge + dx * width / 2 + dz * thickness / 2, (itemBottom + itemTop) / 2, hingeDepth + dz * width / 2 - dx * thickness / 2],
+          [
+            hinge + (dx * width) / 2 + (dz * thickness) / 2,
+            (itemBottom + itemTop) / 2,
+            hingeDepth + (dz * width) / 2 - (dx * thickness) / 2,
+          ],
           doorColour,
           selectionTargetForOpeningItem(item, opening),
         );
         mesh.rotation.y = -Math.atan2(dz, dx);
       } else {
-        const glassDepth = item.type === "Window" && windowTypes[item.windowType].sashRequired
-          ? Math.min(0.02, opening.sashDimension(item, "depth") / 1000 / 2)
-          : 0.02;
+        const glassDepth =
+          item.type === "Window" && windowTypes[item.windowType].sashRequired
+            ? Math.min(0.02, opening.sashDimension(item, "depth") / 1000 / 2)
+            : 0.02;
         box(
           group,
           [width, itemHeight, item.type === "Post" ? wall.width.metres : glassDepth],

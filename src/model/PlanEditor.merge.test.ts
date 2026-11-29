@@ -9,32 +9,39 @@ import type { JsonOpening } from "./json/Document";
 
 const setup = () => {
   const plan = Plan.fromJson({
-    buildings: [{
-      name: "House",
-      levels: [{
-        number: 0,
-        name: "Ground",
-        walls: [
-          { id: "v0", start: [0, 0], end: [0, 1000] },
-          { id: "v1", start: [1000, 0], end: [1000, 1000], openings: [
-            { id: "door", width: 500, distanceAlongWall: 500 },
-          ] },
-          { id: "v2", start: [2000, 0], end: [2000, 1000] },
-          { id: "v3", start: [3000, 0], end: [3000, 1000] },
-          { id: "t0", start: [0, 0], end: [1000, 0] },
-          { id: "t1", start: [1000, 0], end: [2000, 0] },
-          { id: "t2", start: [2000, 0], end: [3000, 0] },
-          { id: "b0", start: [0, 1000], end: [1000, 1000] },
-          { id: "b1", start: [1000, 1000], end: [2000, 1000] },
-          { id: "b2", start: [2000, 1000], end: [3000, 1000] },
+    buildings: [
+      {
+        name: "House",
+        levels: [
+          {
+            number: 0,
+            name: "Ground",
+            walls: [
+              { id: "v0", start: [0, 0], end: [0, 1000] },
+              {
+                id: "v1",
+                start: [1000, 0],
+                end: [1000, 1000],
+                openings: [{ id: "door", width: 500, distanceAlongWall: 500 }],
+              },
+              { id: "v2", start: [2000, 0], end: [2000, 1000] },
+              { id: "v3", start: [3000, 0], end: [3000, 1000] },
+              { id: "t0", start: [0, 0], end: [1000, 0] },
+              { id: "t1", start: [1000, 0], end: [2000, 0] },
+              { id: "t2", start: [2000, 0], end: [3000, 0] },
+              { id: "b0", start: [0, 1000], end: [1000, 1000] },
+              { id: "b1", start: [1000, 1000], end: [2000, 1000] },
+              { id: "b2", start: [2000, 1000], end: [3000, 1000] },
+            ],
+            rooms: [
+              { name: "First", walls: [{ ref: "t0" }, { ref: "v1" }, { ref: "b0" }, { ref: "v0" }] },
+              { name: "Second", walls: [{ ref: "t1" }, { ref: "v2" }, { ref: "b1" }, { ref: "v1" }] },
+              { name: "Third", walls: [{ ref: "t2" }, { ref: "v3" }, { ref: "b2" }, { ref: "v2" }] },
+            ],
+          },
         ],
-        rooms: [
-          { name: "First", walls: [{ ref: "t0" }, { ref: "v1" }, { ref: "b0" }, { ref: "v0" }] },
-          { name: "Second", walls: [{ ref: "t1" }, { ref: "v2" }, { ref: "b1" }, { ref: "v1" }] },
-          { name: "Third", walls: [{ ref: "t2" }, { ref: "v3" }, { ref: "b2" }, { ref: "v2" }] },
-        ],
-      }],
-    }],
+      },
+    ],
   });
   const level = plan.buildings[0].levels[0];
   const notify = vi.fn();
@@ -45,14 +52,38 @@ const unmergedFamilyPlan = () => {
   const plan = Plan.fromJson(testPlan);
   const wall = plan.buildings[0].levels[0].walls.find((item) => item.id === "wall30")!;
   const json: JsonOpening[] = [
-    { id: "door16", distanceAlongWall: 1795, width: 900, height: 2100, distanceFromFloor: 0,
-      contents: [{ type: "StandardDoor", hingeSide: "left", swingDirection: "out" }] },
-    { id: "door17", distanceAlongWall: 2676, width: 842, height: 2100, distanceFromFloor: 0,
-      contents: [{ type: "StandardDoor", hingeSide: "right", swingDirection: "out" }] },
-    { id: "window22", distanceAlongWall: 1110, width: 450, height: 2000, distanceFromFloor: 0,
-      contents: [{ type: "Window", windowType: "awning" }] },
-    { id: "window23", distanceAlongWall: 3332, width: 450, height: 2000, distanceFromFloor: 0,
-      contents: [{ type: "Window", windowType: "awning" }] },
+    {
+      id: "door16",
+      distanceAlongWall: 1795,
+      width: 900,
+      height: 2100,
+      distanceFromFloor: 0,
+      contents: [{ type: "StandardDoor", hingeSide: "left", swingDirection: "out" }],
+    },
+    {
+      id: "door17",
+      distanceAlongWall: 2676,
+      width: 842,
+      height: 2100,
+      distanceFromFloor: 0,
+      contents: [{ type: "StandardDoor", hingeSide: "right", swingDirection: "out" }],
+    },
+    {
+      id: "window22",
+      distanceAlongWall: 1110,
+      width: 450,
+      height: 2000,
+      distanceFromFloor: 0,
+      contents: [{ type: "Window", windowType: "awning" }],
+    },
+    {
+      id: "window23",
+      distanceAlongWall: 3332,
+      width: 450,
+      height: 2000,
+      distanceFromFloor: 0,
+      contents: [{ type: "Window", windowType: "awning" }],
+    },
   ];
   const originals = json.map((item) => Opening.fromJson(item));
   for (const opening of originals) opening.wall = wall;
@@ -94,28 +125,52 @@ describe("merging rooms", () => {
       expect(editor.canMergeOpenings(selected)).toBe(true);
       expect(editor.mergeOpenings(selected, retained)).toEqual({ ok: true });
       expect(retained.toJson()).toMatchObject({
-        id: "door17", distanceAlongWall: 2221, width: 2672, height: 2100, distanceFromFloor: 0,
+        id: "door17",
+        distanceAlongWall: 2221,
+        width: 2672,
+        height: 2100,
+        distanceFromFloor: 0,
       });
-      expect(retained.contents.map((item) => item.type)).toEqual([
-        "Window", "StandardDoor", "StandardDoor", "Window",
-      ]);
+      expect(retained.contents.map((item) => item.type)).toEqual(["Window", "StandardDoor", "StandardDoor", "Window"]);
       expect(wall.openings).toEqual(expect.arrayContaining([retained, ...remaining]));
       expect(wall.openings).toHaveLength(remaining.length + 1);
       expect(selected[0].wall).toBeUndefined();
       expect(notify).toHaveBeenCalledOnce();
       const reloaded = Plan.fromJson(plan.toJson());
       expect(reloaded.loadWarnings).toEqual([]);
-      expect(reloaded.buildings[0].levels[0].walls.find((item) => item.id === "wall30")!
-        .openings.find((opening) => opening.id === "door17")!.toJson()).toEqual(retained.toJson());
+      expect(
+        reloaded.buildings[0].levels[0].walls
+          .find((item) => item.id === "wall30")!
+          .openings.find((opening) => opening.id === "door17")!
+          .toJson(),
+      ).toEqual(retained.toJson());
     });
 
     it("encloses fractional centre bounds, using the existing default height and a rectangle", () => {
-      const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
-        id: "w", start: [0, 0], end: [5000, 0], openings: [
-          { id: "a", distanceAlongWall: 500, width: 1000, shape: "halfCircleArch" },
-          { id: "b", distanceAlongWall: 2001, width: 1000, height: 1000, distanceFromFloor: 500 },
+      const plan = Plan.fromJson({
+        buildings: [
+          {
+            name: "House",
+            levels: [
+              {
+                number: 0,
+                name: "Ground",
+                walls: [
+                  {
+                    id: "w",
+                    start: [0, 0],
+                    end: [5000, 0],
+                    openings: [
+                      { id: "a", distanceAlongWall: 500, width: 1000, shape: "halfCircleArch" },
+                      { id: "b", distanceAlongWall: 2001, width: 1000, height: 1000, distanceFromFloor: 500 },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
         ],
-      }] }] }] });
+      });
       const [a, b] = plan.buildings[0].levels[0].walls[0].openings;
       const editor = new PlanEditor(plan, () => {});
       expect(editor.mergeOpenings([a, b], a)).toEqual({ ok: true });
@@ -175,26 +230,38 @@ describe("merging rooms", () => {
 
   it("preserves the exposed portion of a partially shared wall in a concave perimeter", () => {
     const plan = Plan.fromJson({
-      buildings: [{
-        name: "House",
-        levels: [{
-          number: 0,
-          name: "Ground",
-          walls: [
-            { id: "top", start: [0, 0], end: [2000, 0] },
-            { id: "shared", start: [2000, 0], end: [2000, 2000] },
-            { id: "bottom", start: [2000, 2000], end: [0, 2000] },
-            { id: "left", start: [0, 2000], end: [0, 0] },
-            { id: "extension-top", start: [2000, 1000], end: [3000, 1000] },
-            { id: "extension-right", start: [3000, 1000], end: [3000, 2000] },
-            { id: "extension-bottom", start: [3000, 2000], end: [2000, 2000] },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                { id: "top", start: [0, 0], end: [2000, 0] },
+                { id: "shared", start: [2000, 0], end: [2000, 2000] },
+                { id: "bottom", start: [2000, 2000], end: [0, 2000] },
+                { id: "left", start: [0, 2000], end: [0, 0] },
+                { id: "extension-top", start: [2000, 1000], end: [3000, 1000] },
+                { id: "extension-right", start: [3000, 1000], end: [3000, 2000] },
+                { id: "extension-bottom", start: [3000, 2000], end: [2000, 2000] },
+              ],
+              rooms: [
+                { name: "Main", walls: [{ ref: "top" }, { ref: "shared" }, { ref: "bottom" }, { ref: "left" }] },
+                {
+                  name: "Extension",
+                  walls: [
+                    { ref: "extension-top" },
+                    { ref: "extension-right" },
+                    { ref: "extension-bottom" },
+                    { ref: "shared" },
+                  ],
+                },
+              ],
+            },
           ],
-          rooms: [
-            { name: "Main", walls: [{ ref: "top" }, { ref: "shared" }, { ref: "bottom" }, { ref: "left" }] },
-            { name: "Extension", walls: [{ ref: "extension-top" }, { ref: "extension-right" }, { ref: "extension-bottom" }, { ref: "shared" }] },
-          ],
-        }],
-      }],
+        },
+      ],
     });
     const level = plan.buildings[0].levels[0];
     const [main, extension] = level.rooms;
@@ -202,34 +269,47 @@ describe("merging rooms", () => {
 
     expect(editor.mergeRooms([main, extension], main)).toEqual({ ok: true });
     expect(main.walls).toContain(level.walls[1]);
-    expect(roomPolygon(main)).toEqual(expect.arrayContaining([
-      { x: 2, y: 1 }, { x: 3, y: 1 }, { x: 3, y: 2 }, { x: 0, y: 2 },
-    ]));
+    expect(roomPolygon(main)).toEqual(
+      expect.arrayContaining([
+        { x: 2, y: 1 },
+        { x: 3, y: 1 },
+        { x: 3, y: 2 },
+        { x: 0, y: 2 },
+      ]),
+    );
     expect(roomPolygon(main)).toHaveLength(7);
   });
 
   it.each([false, true])("merges rooms with angled walls (extended shared wall: %s)", (extended) => {
     const plan = Plan.fromJson({
-      buildings: [{
-        name: "House",
-        levels: [{
-          number: 0,
-          name: "Ground",
-          walls: [
-            { id: "left", start: [0, 0], end: [-100, 1000] },
-            { id: "shared", start: extended ? [1100, -700] : [1000, 300], end: extended ? [800, 2300] : [900, 1300] },
-            { id: "right", start: [2000, 600], end: [1900, 1600] },
-            { id: "top1", start: [0, 0], end: [1000, 300] },
-            { id: "top2", start: [1000, 300], end: [2000, 600] },
-            { id: "bottom1", start: [-100, 1000], end: [900, 1300] },
-            { id: "bottom2", start: [900, 1300], end: [1900, 1600] },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                { id: "left", start: [0, 0], end: [-100, 1000] },
+                {
+                  id: "shared",
+                  start: extended ? [1100, -700] : [1000, 300],
+                  end: extended ? [800, 2300] : [900, 1300],
+                },
+                { id: "right", start: [2000, 600], end: [1900, 1600] },
+                { id: "top1", start: [0, 0], end: [1000, 300] },
+                { id: "top2", start: [1000, 300], end: [2000, 600] },
+                { id: "bottom1", start: [-100, 1000], end: [900, 1300] },
+                { id: "bottom2", start: [900, 1300], end: [1900, 1600] },
+              ],
+              rooms: [
+                { name: "First", walls: [{ ref: "top1" }, { ref: "shared" }, { ref: "bottom1" }, { ref: "left" }] },
+                { name: "Second", walls: [{ ref: "top2" }, { ref: "right" }, { ref: "bottom2" }, { ref: "shared" }] },
+              ],
+            },
           ],
-          rooms: [
-            { name: "First", walls: [{ ref: "top1" }, { ref: "shared" }, { ref: "bottom1" }, { ref: "left" }] },
-            { name: "Second", walls: [{ ref: "top2" }, { ref: "right" }, { ref: "bottom2" }, { ref: "shared" }] },
-          ],
-        }],
-      }],
+        },
+      ],
     });
     const [first, second] = plan.buildings[0].levels[0].rooms;
     const editor = new PlanEditor(plan, () => {});
@@ -258,7 +338,9 @@ describe("merging rooms", () => {
         });
       }
     }
-    const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls, rooms }] }] });
+    const plan = Plan.fromJson({
+      buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls, rooms }] }],
+    });
     const level = plan.buildings[0].levels[0];
     const editor = new PlanEditor(plan, () => {});
 

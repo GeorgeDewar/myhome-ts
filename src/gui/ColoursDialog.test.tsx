@@ -29,14 +29,18 @@ it("manages named colours with generated IDs, field errors, draft protection and
     return open ? <ColoursDialog plan={plan} editor={editor} onClose={() => setOpen(false)} /> : null;
   };
   await act(() => root.render(createElement(Harness)));
-  const input = (label: string) => host.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`)!;
+  const input = (label: string) =>
+    host.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`)!;
   const button = (name: string) => {
-    const found = [...host.querySelectorAll("button")].find((item) =>
-      item.textContent === name || item.getAttribute("aria-label") === name);
+    const found = [...host.querySelectorAll("button")].find(
+      (item) => item.textContent === name || item.getAttribute("aria-label") === name,
+    );
     if (!found) throw new Error(`Missing button: ${name}`);
     return found;
   };
-  const click = async (name: string) => { await act(() => button(name).click()); };
+  const click = async (name: string) => {
+    await act(() => button(name).click());
+  };
   const fill = async (label: string, value: string) => {
     const field = input(label);
     const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -89,7 +93,9 @@ it("manages named colours with generated IDs, field errors, draft protection and
   expect(input("Hex value").value).toBe("8B5A2B");
 
   const header = host.querySelector("header")!;
-  await act(() => header.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: 10, clientY: 10 })));
+  await act(() =>
+    header.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: 10, clientY: 10 })),
+  );
   await act(() => window.dispatchEvent(new MouseEvent("mousemove", { clientX: 40, clientY: 25 })));
   await act(() => window.dispatchEvent(new MouseEvent("mouseup")));
   expect(host.querySelector("dialog")!.style.transform).toBe("translate(30px, 15px)");

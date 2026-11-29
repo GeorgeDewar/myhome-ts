@@ -12,7 +12,12 @@ import { formatPlanJson } from "./json/formatPlanJson";
 describe("Plan", () => {
   it("preserves the fixture's white colour through formatted JSON and loading", async () => {
     const plan = Plan.fromJson(testPlan);
-    expect(plan.colours).toContainEqual({ id: "white", name: "White", description: "Used for most doors and interior trim", value: "FFFFFF" });
+    expect(plan.colours).toContainEqual({
+      id: "white",
+      name: "White",
+      description: "Used for most doors and interior trim",
+      value: "FFFFFF",
+    });
     const reloaded = Plan.fromJson(JSON.parse(await formatPlanJson(plan)));
     expect(reloaded.loadWarnings).toEqual([]);
     expect(reloaded.colours).toEqual(plan.colours);
@@ -42,24 +47,50 @@ describe("Plan", () => {
   });
 
   it("exports opening items by x then y without changing their in-memory order", () => {
-    const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
-      id: "wall", start: [0, 0], end: [4000, 0], openings: [{
-        id: "opening", width: 2000, height: 2000, distanceAlongWall: 2000,
-        contents: [
-          { type: "Post", x: 500, y: 0, width: 100, height: 100 },
-          { type: "Window", windowType: "awning", x: 0, y: 700, width: 100, height: 100 },
-          { type: "SlidingDoor", x: 0, y: 100, width: 100, height: 100 },
-          { type: "Window", windowType: "awning", width: 100, height: 100 },
-          { type: "Post", width: 100, height: 100 },
-        ],
-      }],
-    }] }] }] });
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [4000, 0],
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 2000,
+                      height: 2000,
+                      distanceAlongWall: 2000,
+                      contents: [
+                        { type: "Post", x: 500, y: 0, width: 100, height: 100 },
+                        { type: "Window", windowType: "awning", x: 0, y: 700, width: 100, height: 100 },
+                        { type: "SlidingDoor", x: 0, y: 100, width: 100, height: 100 },
+                        { type: "Window", windowType: "awning", width: 100, height: 100 },
+                        { type: "Post", width: 100, height: 100 },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
     const opening = plan.buildings[0].levels[0].walls[0].openings[0];
     const original = [...opening.contents];
     const saved = plan.toJson().buildings![0].levels[0].walls![0].openings![0].contents!;
     expect(saved.map((item) => [item.type, item.x ?? 0, item.y ?? 0])).toEqual([
-      ["Window", 0, 0], ["Post", 0, 0], ["SlidingDoor", 0, 100],
-      ["Window", 0, 700], ["Post", 500, 0],
+      ["Window", 0, 0],
+      ["Post", 0, 0],
+      ["SlidingDoor", 0, 100],
+      ["Window", 0, 700],
+      ["Post", 500, 0],
     ]);
     expect(opening.contents).toEqual(original);
     expect(Plan.fromJson(plan.toJson()).loadWarnings).toEqual([]);
@@ -67,20 +98,26 @@ describe("Plan", () => {
 
   it("omits explicit default opening shapes while preserving attic flags", () => {
     const document = {
-      buildings: [{
-        name: "House",
-        levels: [{
-          number: 0,
-          name: "Ground",
-          walls: [{
-            id: "wall",
-            start: [0, 0],
-            end: [1000, 0],
-            attic: false,
-            openings: [{ id: "opening", width: 800, distanceAlongWall: 500, shape: "rectangle" }],
-          }],
-        }],
-      }],
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [1000, 0],
+                  attic: false,
+                  openings: [{ id: "opening", width: 800, distanceAlongWall: 500, shape: "rectangle" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
     } satisfies JsonPlan;
 
     const savedWall = Plan.fromJson(document).toJson().buildings![0].levels[0].walls![0];
@@ -105,23 +142,36 @@ describe("Plan", () => {
 
   it("round-trips optional door angles and ignores invalid values", () => {
     const plan = Plan.fromJson({
-      buildings: [{
-        name: "House",
-        levels: [{
-          number: 0, name: "Ground",
-          walls: [{
-            id: "wall", start: [0, 0], end: [1000, 0],
-            openings: [{
-              id: "opening", width: 800, distanceAlongWall: 500,
-              contents: [
-                { type: "StandardDoor", hingeSide: "left", swingDirection: "in" },
-                { type: "StandardDoor", hingeSide: "right", swingDirection: "out", openAngle: 45 },
-                { type: "StandardDoor", hingeSide: "left", swingDirection: "out", openAngle: 181 },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [1000, 0],
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 800,
+                      distanceAlongWall: 500,
+                      contents: [
+                        { type: "StandardDoor", hingeSide: "left", swingDirection: "in" },
+                        { type: "StandardDoor", hingeSide: "right", swingDirection: "out", openAngle: 45 },
+                        { type: "StandardDoor", hingeSide: "left", swingDirection: "out", openAngle: 181 },
+                      ],
+                    },
+                  ],
+                },
               ],
-            }],
-          }],
-        }],
-      }],
+            },
+          ],
+        },
+      ],
     });
     const [defaultDoor, angled] = plan.buildings[0].levels[0].walls[0].openings[0].contents;
     if (defaultDoor.type !== "StandardDoor" || angled.type !== "StandardDoor") throw new Error("Expected doors");
@@ -135,18 +185,22 @@ describe("Plan", () => {
 
   it("serializes room wall references from the ordered wall objects", () => {
     const plan = Plan.fromJson({
-      buildings: [{
-        name: "House",
-        levels: [{
-          number: 0,
-          name: "Ground",
-          walls: [
-            { id: "a", start: [0, 0], end: [1000, 0] },
-            { id: "b", start: [1000, 0], end: [1000, 1000] },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                { id: "a", start: [0, 0], end: [1000, 0] },
+                { id: "b", start: [1000, 0], end: [1000, 1000] },
+              ],
+              rooms: [{ name: "Room", walls: [{ ref: "b" }, { ref: "a" }] }],
+            },
           ],
-          rooms: [{ name: "Room", walls: [{ ref: "b" }, { ref: "a" }] }],
-        }],
-      }],
+        },
+      ],
     });
     const level = plan.buildings[0].levels[0];
     expect(level.rooms[0].walls).toEqual([level.walls[1], level.walls[0]]);
@@ -181,31 +235,40 @@ describe("Plan", () => {
 
   it("round-trips optional sliding-door thickness", () => {
     const document = {
-      buildings: [{
-        name: "House",
-        levels: [{
-          number: 0,
-          name: "Ground",
-          walls: [{
-            id: "wall",
-            start: [0, 0],
-            end: [4000, 0],
-            openings: [{
-              id: "opening",
-              width: 2000,
-              distanceAlongWall: 2000,
-              contents: [{ type: "SlidingDoor" }, { type: "SlidingDoor", thickness: 60 }],
-            }],
-          }],
-        }],
-      }],
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [4000, 0],
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 2000,
+                      distanceAlongWall: 2000,
+                      contents: [{ type: "SlidingDoor" }, { type: "SlidingDoor", thickness: 60 }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
     } satisfies JsonPlan;
 
     const plan = Plan.fromJson(document);
     const [defaultDoor, customDoor] = plan.buildings[0].levels[0].walls[0].openings[0].contents;
     expect(defaultDoor).toBeInstanceOf(SlidingDoor);
     expect(customDoor).toBeInstanceOf(SlidingDoor);
-    if (defaultDoor.type !== "SlidingDoor" || customDoor.type !== "SlidingDoor") throw new Error("Expected sliding doors");
+    if (defaultDoor.type !== "SlidingDoor" || customDoor.type !== "SlidingDoor")
+      throw new Error("Expected sliding doors");
     const opening = plan.buildings[0].levels[0].walls[0].openings[0];
     expect(opening.doorThickness(defaultDoor).metres).toBe(0.035);
     expect(opening.doorThickness(customDoor).metres).toBe(0.06);
@@ -304,10 +367,12 @@ describe("Plan", () => {
 
   it("ignores zero-length walls and fences when loading a plan", () => {
     const zeroWall = {
-      buildings: [{
-        name: "House",
-        levels: [{ number: 0, name: "Ground", walls: [{ id: "wall", start: [100, 200], end: [100, 200] }] }],
-      }],
+      buildings: [
+        {
+          name: "House",
+          levels: [{ number: 0, name: "Ground", walls: [{ id: "wall", start: [100, 200], end: [100, 200] }] }],
+        },
+      ],
     } satisfies JsonPlan;
     const zeroFence = { fences: [{ id: "fence", start: [-100, 200], end: [-100, 200] }] } satisfies JsonPlan;
 
@@ -321,19 +386,25 @@ describe("Plan", () => {
 
   it("does not silently round fractional positions introduced outside the editor", () => {
     const plan = Plan.fromJson({
-      buildings: [{
-        name: "House",
-        levels: [{
-          number: 0,
-          name: "Ground",
-          walls: [{
-            id: "wall",
-            start: [0, 0],
-            end: [1000, 0],
-            openings: [{ id: "opening", width: 800, distanceAlongWall: 500 }],
-          }],
-        }],
-      }],
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [1000, 0],
+                  openings: [{ id: "opening", width: 800, distanceAlongWall: 500 }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
     });
     const wall = plan.buildings[0].levels[0].walls[0];
     wall.from.x = Distance.fromJson(1e-10);

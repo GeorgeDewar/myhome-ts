@@ -66,9 +66,9 @@ describe("opening editor", () => {
 
   it("opens a selected item's properties in the same editor", () => {
     const { opening, door, editor } = setup();
-    const markup = renderToStaticMarkup(createElement(OpeningEditor, {
-      opening, initialItem: door, editPlan: editor, onClose: () => {},
-    }));
+    const markup = renderToStaticMarkup(
+      createElement(OpeningEditor, { opening, initialItem: door, editPlan: editor, onClose: () => {} }),
+    );
     expect(markup).toContain("Standard Door Properties");
     expect(markup).toContain("Hinge side");
     expect(markup).toContain("Swing direction");
@@ -77,7 +77,8 @@ describe("opening editor", () => {
   it("draws sash widths and defaults, but not a sash for direct glazing", () => {
     const { opening, window, editor } = setup();
     expect(editor.updateWindow(window, { sash: { widthLeft: 20, widthTop: 50, widthRight: 60 } }).ok).toBe(true);
-    const render = () => renderToStaticMarkup(createElement(OpeningEditor, { opening, editPlan: editor, onClose: () => {} }));
+    const render = () =>
+      renderToStaticMarkup(createElement(OpeningEditor, { opening, editPlan: editor, onClose: () => {} }));
     expect(render()).toContain('d="M 0 0 h 1000 v 2100 h -1000 Z M 20 50 H 940 V 2065 H 20 Z"');
     expect(editor.updateWindow(window, { windowType: "direct" }).ok).toBe(true);
     expect(render()).not.toContain('fill-rule="evenodd"');
@@ -139,9 +140,9 @@ describe("property drafts", () => {
     expect(markup).toContain("Rotation (degrees)");
     expect(markup).toContain('placeholder="Automatic"');
     expect(markup).toContain('placeholder="0"');
-    const roomMarkup = renderToStaticMarkup(createElement(PropertyWindow, {
-      target: { kind: "room", item: room }, editPlan: editor, onClose: () => {},
-    }));
+    const roomMarkup = renderToStaticMarkup(
+      createElement(PropertyWindow, { target: { kind: "room", item: room }, editPlan: editor, onClose: () => {} }),
+    );
     expect(roomMarkup).not.toContain("Label text (optional)");
   });
 
@@ -262,9 +263,13 @@ describe("property drafts", () => {
     expect(applyPropertyDraft(draft, editor)).toEqual({});
     expect(window.toJson()).toEqual({ type: "Window", windowType: "direct" });
     expect(editor.updateWindow(window, { sash: { depth: 30 } }).ok).toBe(false);
-    const markup = renderToStaticMarkup(createElement(PropertyWindow, {
-      target: { kind: "window", item: window, opening }, editPlan: editor, onClose: () => {},
-    }));
+    const markup = renderToStaticMarkup(
+      createElement(PropertyWindow, {
+        target: { kind: "window", item: window, opening },
+        editPlan: editor,
+        onClose: () => {},
+      }),
+    );
     expect(markup).toContain("Direct");
     expect(markup).not.toContain("Sash depth");
   });
@@ -472,7 +477,11 @@ describe("property drafts", () => {
     const { opening, editor } = setup();
     const render = () =>
       renderToStaticMarkup(
-        createElement(PropertyWindow, { target: { kind: "opening", item: opening }, editPlan: editor, onClose: () => {} }),
+        createElement(PropertyWindow, {
+          target: { kind: "opening", item: opening },
+          editPlan: editor,
+          onClose: () => {},
+        }),
       );
     expect(render()).toContain('<option value="rectangle" selected="">Rectangle</option>');
     opening.shape = "halfCircleArch";

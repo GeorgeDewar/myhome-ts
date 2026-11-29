@@ -72,7 +72,10 @@ describe("defaults resolution", () => {
   it("applies plan, building and level defaults to a level, and room defaults only inside the room", () => {
     const document = buildPlan();
     document.buildings![0].levels[0].defaults = { ceiling: { height: 2700 } };
-    document.buildings![0].levels[0].rooms![0].defaults = { interiorWall: { colour: "blue" }, ceiling: { colour: "green" } };
+    document.buildings![0].levels[0].rooms![0].defaults = {
+      interiorWall: { colour: "blue" },
+      ceiling: { colour: "green" },
+    };
     const plan = Plan.fromJson(document);
     const level = plan.buildings[0].levels[0];
     const room = level.rooms[0];
@@ -153,7 +156,13 @@ describe("openings", () => {
     expect(opening.liningColour("head")).toBeUndefined();
 
     opening.wall!.level!.defaults = {
-      lining: { colour: "white", thickness: 20, interiorProjection: 8, exteriorProjection: 2, bottom: { colour: "brown" } },
+      lining: {
+        colour: "white",
+        thickness: 20,
+        interiorProjection: 8,
+        exteriorProjection: 2,
+        bottom: { colour: "brown" },
+      },
     };
     expect(opening.liningColour("head")).toBe("white");
     expect(opening.liningColour("bottom")).toBe("brown");
@@ -203,10 +212,12 @@ describe("openings", () => {
   });
 
   it("resolves the sash colour from the window, then defaults, independently of dimensions", () => {
-    const opening = withOpening(0, { contents: [
-      { type: "Window", windowType: "awning", sash: { widthTop: 60 } },
-      { type: "Window", windowType: "awning", sash: { colour: "blue" } },
-    ] });
+    const opening = withOpening(0, {
+      contents: [
+        { type: "Window", windowType: "awning", sash: { widthTop: 60 } },
+        { type: "Window", windowType: "awning", sash: { colour: "blue" } },
+      ],
+    });
     const [plain, blue] = opening.contents;
     if (plain.type !== "Window" || blue.type !== "Window") throw new Error("Expected windows");
     const level = opening.wall!.level!;
@@ -234,7 +245,11 @@ describe("round-tripping and validation", () => {
     const document = buildPlan();
     const level = document.buildings![0].levels[0];
     level.defaults = { ceiling: { height: 2700, colour: "white" }, roof: { colour: "green" } };
-    level.rooms![0].defaults = { interiorWall: { colour: "blue" }, ceiling: { colour: "green" }, interiorTrim: { colour: "brown" } };
+    level.rooms![0].defaults = {
+      interiorWall: { colour: "blue" },
+      ceiling: { colour: "green" },
+      interiorTrim: { colour: "brown" },
+    };
     level.defaults.lining = { thickness: 18, interiorProjection: 8, head: { colour: "green", exteriorProjection: 0 } };
     level.walls![0] = {
       ...squareWalls[0],
@@ -261,10 +276,13 @@ describe("round-tripping and validation", () => {
 
   it("ignores openings with a negative lining thickness, and unexpected lining properties", () => {
     const document = buildPlan();
-    document.buildings![0].levels[0].walls![0] = { ...squareWalls[0], openings: [
-      { id: "negative", width: 900, distanceAlongWall: 1000, lining: { head: { thickness: -1 } } },
-      { id: "unexpected", width: 900, distanceAlongWall: 3000, lining: { thickness: 0, depth: 5 } },
-    ] } as never;
+    document.buildings![0].levels[0].walls![0] = {
+      ...squareWalls[0],
+      openings: [
+        { id: "negative", width: 900, distanceAlongWall: 1000, lining: { head: { thickness: -1 } } },
+        { id: "unexpected", width: 900, distanceAlongWall: 3000, lining: { thickness: 0, depth: 5 } },
+      ],
+    } as never;
     const plan = Plan.fromJson(document);
     const openings = plan.buildings[0].levels[0].walls[0].openings;
     expect(openings.map((opening) => opening.id)).toEqual(["unexpected"]);

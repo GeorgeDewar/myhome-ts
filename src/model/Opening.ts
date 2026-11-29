@@ -55,7 +55,9 @@ export class StandardDoor extends ItemGeometry {
     public swingDirection: "in" | "out",
     public thickness?: Distance,
     public openAngle?: number,
-  ) { super(); }
+  ) {
+    super();
+  }
 
   get effectiveOpenAngle() {
     return this.openAngle ?? 90;
@@ -91,7 +93,9 @@ export class Window extends ItemGeometry {
   sash?: Partial<Record<SashField, Distance>>;
   sashColour?: string;
 
-  constructor(public windowType: WindowType) { super(); }
+  constructor(public windowType: WindowType) {
+    super();
+  }
 
   static fromJson(json: Extract<JsonOpeningItem, { type: "Window" }>) {
     const item = new Window(json.windowType);
@@ -113,8 +117,12 @@ export class Window extends ItemGeometry {
       const value = this.sash?.[field];
       if (value !== undefined) sash[field] = value.toJson();
     }
-    return { type: this.type, windowType: this.windowType, ...this.geometryJson(),
-      ...(this.sash === undefined && this.sashColour === undefined ? {} : { sash }) };
+    return {
+      type: this.type,
+      windowType: this.windowType,
+      ...this.geometryJson(),
+      ...(this.sash === undefined && this.sashColour === undefined ? {} : { sash }),
+    };
   }
 }
 
@@ -136,7 +144,9 @@ export class SlidingDoor extends ItemGeometry {
   readonly type = "SlidingDoor" as const;
   colour?: string;
 
-  constructor(public thickness?: Distance) { super(); }
+  constructor(public thickness?: Distance) {
+    super();
+  }
 
   static fromJson(json: Extract<JsonOpeningItem, { type: "SlidingDoor" }>) {
     const item = new SlidingDoor(json.thickness === undefined ? undefined : Distance.fromJson(json.thickness));
@@ -230,10 +240,13 @@ export class Opening {
       ...(this.faceA ? { faceA: copyFace(this.faceA) } : {}),
       ...(this.faceB ? { faceB: copyFace(this.faceB) } : {}),
       ...(this.lining ? { lining: copyLining(this.lining) } : {}),
-      ...(this.contents.length > 0 ? {
-        contents: this.contents.map((content) => content.toJson()).sort((a, b) =>
-          (a.x ?? 0) - (b.x ?? 0) || (a.y ?? 0) - (b.y ?? 0)),
-      } : {}),
+      ...(this.contents.length > 0
+        ? {
+            contents: this.contents
+              .map((content) => content.toJson())
+              .sort((a, b) => (a.x ?? 0) - (b.x ?? 0) || (a.y ?? 0) - (b.y ?? 0)),
+          }
+        : {}),
     };
   }
 
@@ -258,7 +271,9 @@ export class Opening {
   }
 
   sashDimension(window: Window, field: SashField) {
-    return window.sash?.[field]?.toJson() ?? resolveSashProperty(this.levelScopes(), field) ?? DEFAULT_SASH_DIMENSION_MM;
+    return (
+      window.sash?.[field]?.toJson() ?? resolveSashProperty(this.levelScopes(), field) ?? DEFAULT_SASH_DIMENSION_MM
+    );
   }
 
   sashColour(window: Window) {
@@ -267,7 +282,8 @@ export class Opening {
 
   // The colour's six-digit hex value (without #) if the colour id is defined in the plan
   colourValue(id: string | undefined) {
-    const value = id === undefined ? undefined : this.wall?.level?.building?.plan?.colours.find((c) => c.id === id)?.value;
+    const value =
+      id === undefined ? undefined : this.wall?.level?.building?.plan?.colours.find((c) => c.id === id)?.value;
     return value !== undefined && /^[0-9a-fA-F]{6}$/.test(value) ? value : undefined;
   }
 
@@ -288,19 +304,23 @@ export class Opening {
 
   /** Thickness in millimetres; zero means there is no lining on that side. */
   liningThickness(side: LiningSide) {
-    return this.liningOverride(side, "thickness") ??
+    return (
+      this.liningOverride(side, "thickness") ??
       resolveLiningProperty(this.levelScopes(), side, "thickness") ??
-      DEFAULT_LINING_THICKNESS_MM;
+      DEFAULT_LINING_THICKNESS_MM
+    );
   }
 
   /** How far the lining stands out from the given wall face, in millimetres. */
   liningProjection(side: LiningSide, face: WallFace) {
-    return this.liningOverride(side, face === "A" ? "projectionA" : "projectionB") ??
+    return (
+      this.liningOverride(side, face === "A" ? "projectionA" : "projectionB") ??
       resolveLiningProperty(
         this.levelScopes(),
         side,
         this.wall?.isFaceExterior(face) ? "exteriorProjection" : "interiorProjection",
       ) ??
-      0;
+      0
+    );
   }
 }

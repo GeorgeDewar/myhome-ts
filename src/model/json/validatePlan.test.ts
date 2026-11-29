@@ -11,13 +11,16 @@ const expectValidPlan = (document: unknown) => {
 
 describe("plan loading validation", () => {
   it("retains valid colours while warning about invalid, duplicate and unexpected properties", () => {
-    const plan = Plan.fromJson({ colours: [
-      { id: "white", name: "White", value: "FFFFFF", description: "Trim", extra: true },
-      { id: "missing", name: "Missing" },
-      { id: "white", name: "Duplicate", value: "000000" },
-      { id: "nameless", value: "000000" },
-      { id: "blue", name: "Blue", value: "0088ff" },
-    ], fences: [{ id: "f", start: [0, 0], end: [1000, 0] }] });
+    const plan = Plan.fromJson({
+      colours: [
+        { id: "white", name: "White", value: "FFFFFF", description: "Trim", extra: true },
+        { id: "missing", name: "Missing" },
+        { id: "white", name: "Duplicate", value: "000000" },
+        { id: "nameless", value: "000000" },
+        { id: "blue", name: "Blue", value: "0088ff" },
+      ],
+      fences: [{ id: "f", start: [0, 0], end: [1000, 0] }],
+    });
     expect(plan.loadWarnings).toHaveLength(4);
     expect(plan.loadWarnings[0]).toContain("unexpected property 'extra'");
     expect(plan.loadWarnings[1]).toContain("missing required property 'value'");
@@ -36,43 +39,103 @@ describe("plan loading validation", () => {
   });
 
   it("loads direct glazing without a sash and rejects a direct window with a sash", () => {
-    const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
-      id: "wall", start: [0, 0], end: [3000, 0], openings: [{
-        id: "opening", width: 900, distanceAlongWall: 1000, contents: [
-          { type: "Window", windowType: "direct" },
-          { type: "Window", windowType: "direct", sash: { depth: 35 } },
-        ],
-      }],
-    }] }] }] });
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [3000, 0],
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 900,
+                      distanceAlongWall: 1000,
+                      contents: [
+                        { type: "Window", windowType: "direct" },
+                        { type: "Window", windowType: "direct", sash: { depth: 35 } },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
     expect(plan.loadWarnings).toHaveLength(1);
     const saved = plan.toJson();
-    expect(saved.buildings![0].levels[0].walls![0].openings![0].contents)
-      .toEqual([{ type: "Window", windowType: "direct" }]);
+    expect(saved.buildings![0].levels[0].walls![0].openings![0].contents).toEqual([
+      { type: "Window", windowType: "direct" },
+    ]);
     expectValidPlan(saved);
     expect(Plan.fromJson(saved).loadWarnings).toEqual([]);
   });
 
   it("round-trips sash windows and rejects invalid sash properties", () => {
-    const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
-      id: "wall", start: [0, 0], end: [3000, 0], openings: [{
-        id: "opening", width: 900, distanceAlongWall: 1000, contents: [
-          { type: "Window", windowType: "fixed", sash: {
-            widthTop: 20.5, widthRight: 30, widthBottom: 35, widthLeft: 40, depth: 50, extra: true,
-          } },
-          { type: "Window", windowType: "awning", sash: {} },
-          { type: "Window", windowType: "fixed", sash: { depth: 0 } },
-          { type: "Window", windowType: "awning", sash: { widthTop: 1e-12 } },
-          { type: "Window" },
-        ],
-      }],
-    }] }] }] });
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [3000, 0],
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 900,
+                      distanceAlongWall: 1000,
+                      contents: [
+                        {
+                          type: "Window",
+                          windowType: "fixed",
+                          sash: {
+                            widthTop: 20.5,
+                            widthRight: 30,
+                            widthBottom: 35,
+                            widthLeft: 40,
+                            depth: 50,
+                            extra: true,
+                          },
+                        },
+                        { type: "Window", windowType: "awning", sash: {} },
+                        { type: "Window", windowType: "fixed", sash: { depth: 0 } },
+                        { type: "Window", windowType: "awning", sash: { widthTop: 1e-12 } },
+                        { type: "Window" },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
     expect(plan.loadWarnings).toHaveLength(4);
     expect(plan.loadWarnings.some((warning) => warning.includes("unexpected property 'extra'"))).toBe(true);
     expect(plan.loadWarnings.some((warning) => warning.includes("too small to save"))).toBe(true);
     const saved = plan.toJson();
     const items = saved.buildings![0].levels[0].walls![0].openings![0].contents!;
     expect(items).toEqual([
-      { type: "Window", windowType: "fixed", sash: { widthTop: 20.5, widthRight: 30, widthBottom: 35, widthLeft: 40, depth: 50 } },
+      {
+        type: "Window",
+        windowType: "fixed",
+        sash: { widthTop: 20.5, widthRight: 30, widthBottom: 35, widthLeft: 40, depth: 50 },
+      },
       { type: "Window", windowType: "awning", sash: {} },
     ]);
     expectValidPlan(saved);
@@ -80,16 +143,34 @@ describe("plan loading validation", () => {
   });
 
   it("round-trips label overrides and warns about unknown label properties", () => {
-    const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{
-      number: 0, name: "Ground", rooms: [{
-        name: "Room", walls: [], label: { text: "First\nSecond", position: [100, -200], rotation: 45, fontSize: 251, extra: true },
-      }],
-    }] }] });
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              rooms: [
+                {
+                  name: "Room",
+                  walls: [],
+                  label: { text: "First\nSecond", position: [100, -200], rotation: 45, fontSize: 251, extra: true },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
     expect(plan.loadWarnings).toHaveLength(1);
     expect(plan.loadWarnings[0]).toContain("unexpected property 'extra'");
     const saved = plan.toJson();
     expect(saved.buildings![0].levels[0].rooms![0].label).toEqual({
-      text: "First\nSecond", position: [100, -200], rotation: 45, fontSize: 251,
+      text: "First\nSecond",
+      position: [100, -200],
+      rotation: 45,
+      fontSize: 251,
     });
     expect(JSON.stringify(saved)).toContain("First\\nSecond");
     expectValidPlan(saved);
@@ -99,13 +180,24 @@ describe("plan loading validation", () => {
   });
 
   it("rejects invalid label positions and font sizes with warnings", () => {
-    const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{
-      number: 0, name: "Ground", rooms: [
-        { name: "Bad position", walls: [], label: { position: [1.5, 0] } },
-        { name: "Bad size", walls: [], label: { fontSize: 0 } },
-        { name: "Fractional size", walls: [], label: { fontSize: 250.5 } },
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              rooms: [
+                { name: "Bad position", walls: [], label: { position: [1.5, 0] } },
+                { name: "Bad size", walls: [], label: { fontSize: 0 } },
+                { name: "Fractional size", walls: [], label: { fontSize: 250.5 } },
+              ],
+            },
+          ],
+        },
       ],
-    }] }] });
+    });
     expect(plan.getRoomsOnLevel(0)).toEqual([]);
     expect(plan.loadWarnings).toHaveLength(3);
     expect(plan.loadWarnings[0]).toContain("/label/position/0");
@@ -426,33 +518,41 @@ describe("plan loading validation", () => {
       extraRoot: true,
       anotherRoot: "unused",
       fences: [{ id: "f", start: [0, 0], end: [1000, 0], color: "red" }],
-      buildings: [{
-        name: "House",
-        extraBuilding: true,
-        levels: [{
-          number: 0,
-          name: "Ground",
-          extraLevel: true,
-          walls: [{
-            id: "wall",
-            start: [0, 0],
-            end: [3000, 0],
-            extraWall: true,
-            openings: [{
-              id: "opening",
-              width: 900,
-              distanceAlongWall: 1000,
-              extraOpening: true,
-              contents: [
-                { type: "StandardDoor", hingeSide: "left", swingDirection: "in", extraDoor: true },
-                { type: "SlidingDoor", extraSlidingDoor: true },
-                { type: "Window", windowType: "awning", extraWindow: true },
+      buildings: [
+        {
+          name: "House",
+          extraBuilding: true,
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              extraLevel: true,
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [3000, 0],
+                  extraWall: true,
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 900,
+                      distanceAlongWall: 1000,
+                      extraOpening: true,
+                      contents: [
+                        { type: "StandardDoor", hingeSide: "left", swingDirection: "in", extraDoor: true },
+                        { type: "SlidingDoor", extraSlidingDoor: true },
+                        { type: "Window", windowType: "awning", extraWindow: true },
+                      ],
+                    },
+                  ],
+                },
               ],
-            }],
-          }],
-          rooms: [{ name: "Room", extraRoom: true, walls: [{ ref: "wall", extraRef: true }] }],
-        }],
-      }],
+              rooms: [{ name: "Room", extraRoom: true, walls: [{ ref: "wall", extraRef: true }] }],
+            },
+          ],
+        },
+      ],
     };
     const original = structuredClone(document);
     const plan = Plan.fromJson(document);
@@ -460,13 +560,28 @@ describe("plan loading validation", () => {
     expect(document).toEqual(original);
     expect(plan.fences).toHaveLength(1);
     expect(level.rooms[0].walls).toEqual([level.walls[0]]);
-    expect(level.walls[0].openings[0].contents.map((item) => item.type))
-      .toEqual(["StandardDoor", "SlidingDoor", "Window"]);
+    expect(level.walls[0].openings[0].contents.map((item) => item.type)).toEqual([
+      "StandardDoor",
+      "SlidingDoor",
+      "Window",
+    ]);
     for (const property of [
-      "extraRoot", "anotherRoot", "color", "extraBuilding", "extraLevel", "extraWall", "extraOpening",
-      "extraDoor", "extraSlidingDoor", "extraWindow", "extraRoom", "extraRef",
+      "extraRoot",
+      "anotherRoot",
+      "color",
+      "extraBuilding",
+      "extraLevel",
+      "extraWall",
+      "extraOpening",
+      "extraDoor",
+      "extraSlidingDoor",
+      "extraWindow",
+      "extraRoom",
+      "extraRef",
     ]) {
-      expect(plan.loadWarnings.filter((warning) => warning.includes(`unexpected property '${property}'`))).toHaveLength(1);
+      expect(plan.loadWarnings.filter((warning) => warning.includes(`unexpected property '${property}'`))).toHaveLength(
+        1,
+      );
     }
     expect(plan.loadWarnings).toHaveLength(12);
     expect(plan.loadWarnings.find((warning) => warning.includes("extraRef"))).toContain("rooms[0]/walls/0");
@@ -480,10 +595,16 @@ describe("plan loading validation", () => {
     const plan = Plan.fromJson({
       buildings: [
         { name: "Invalid", extra: true },
-        { name: "House", levels: [{
-          number: 0, name: "Ground",
-          walls: [{ id: "invalid", extra: true, openings: [{ unexpectedChild: true }] }],
-        }] },
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [{ id: "invalid", extra: true, openings: [{ unexpectedChild: true }] }],
+            },
+          ],
+        },
       ],
     });
     expect(plan.buildings).toHaveLength(1);

@@ -45,8 +45,11 @@ export const isSelectionTarget = (target: SelectionTarget, candidate: SelectionT
   target.kind === candidate.kind && target.item === candidate.item;
 
 export const selectedTargets = (selection: SelectionState): SelectionTarget[] =>
-  selection.rooms ? selection.rooms.map((item) => ({ kind: "room", item }))
-    : selection.openings ? selection.openings.map((item) => ({ kind: "opening", item })) : selection.targets;
+  selection.rooms
+    ? selection.rooms.map((item) => ({ kind: "room", item }))
+    : selection.openings
+      ? selection.openings.map((item) => ({ kind: "opening", item }))
+      : selection.targets;
 
 export const toggleRoomSelection = (selection: SelectionState, room: Room): SelectionState => {
   const active = selection.targets[selection.activeIndex];
@@ -54,11 +57,7 @@ export const toggleRoomSelection = (selection: SelectionState, room: Room): Sele
   const next = rooms.includes(room) ? rooms.filter((item) => item !== room) : [...rooms, room];
   const selected = next.at(-1);
   if (!selected) return { targets: [], activeIndex: -1 };
-  return {
-    targets: [{ kind: "room", item: selected }],
-    activeIndex: 0,
-    ...(next.length > 1 ? { rooms: next } : {}),
-  };
+  return { targets: [{ kind: "room", item: selected }], activeIndex: 0, ...(next.length > 1 ? { rooms: next } : {}) };
 };
 
 export const toggleOpeningSelection = (selection: SelectionState, opening: Opening): SelectionState => {

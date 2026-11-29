@@ -4,9 +4,26 @@ import { mergeRoomWalls } from "./geom/mergeRoomWalls";
 import { Fence } from "./Fence";
 import type { JsonColour, JsonGeoreference, JsonPosition, JsonRoomLabel } from "./json/Document";
 import type { Level } from "./Level";
-import { DEFAULT_OPENING_HEIGHT_METRES, Opening, Post, SlidingDoor, StandardDoor, Window, sashFields, type OpeningItem, type SashField } from "./Opening";
+import {
+  DEFAULT_OPENING_HEIGHT_METRES,
+  Opening,
+  Post,
+  SlidingDoor,
+  StandardDoor,
+  Window,
+  sashFields,
+  type OpeningItem,
+  type SashField,
+} from "./Opening";
 import { placeOpeningOnWall } from "./geom/openingPlacement";
-import { defaultItemRectangle, itemGeometry, itemRectangle, openingSize, type ItemGeometry, type ItemRectangle } from "./geom/openingArrangement";
+import {
+  defaultItemRectangle,
+  itemGeometry,
+  itemRectangle,
+  openingSize,
+  type ItemGeometry,
+  type ItemRectangle,
+} from "./geom/openingArrangement";
 import type { Plan } from "./Plan";
 import type { Room } from "./Room";
 import { Wall } from "./Wall";
@@ -82,7 +99,8 @@ export class PlanEditor {
   ) {}
 
   saveColour(colour: JsonColour, existing?: JsonColour): EditResult<"name" | "id" | "value"> {
-    if (existing && !this.plan.colours.includes(existing)) return { ok: false, error: "This colour is no longer in the plan." };
+    if (existing && !this.plan.colours.includes(existing))
+      return { ok: false, error: "This colour is no longer in the plan." };
     if (!colour.name.trim()) return { ok: false, field: "name", error: "Enter a colour name." };
     if (!colour.id.trim()) return { ok: false, field: "id", error: "Enter a colour ID." };
     if (!/^[0-9a-fA-F]{6}$/.test(colour.value)) {
@@ -92,8 +110,13 @@ export class PlanEditor {
       return { ok: false, field: "id", error: "A colour with this ID already exists." };
     }
     if (existing) {
-      if (existing.id === colour.id && existing.name === colour.name && existing.value === colour.value &&
-        existing.description === colour.description) return { ok: true };
+      if (
+        existing.id === colour.id &&
+        existing.name === colour.name &&
+        existing.value === colour.value &&
+        existing.description === colour.description
+      )
+        return { ok: true };
       Object.assign(existing, { id: colour.id, name: colour.name, value: colour.value });
       if (colour.description === undefined) delete existing.description;
       else existing.description = colour.description;
@@ -112,9 +135,15 @@ export class PlanEditor {
   }
 
   updateGeoreference(reference: JsonGeoreference): EditResult {
-    if (!Number.isFinite(reference.latitude) || Math.abs(reference.latitude) > 85.05112878 ||
-      !Number.isFinite(reference.longitude) || Math.abs(reference.longitude) > 180 ||
-      !Number.isFinite(reference.bearing) || reference.bearing < 0 || reference.bearing >= 360) {
+    if (
+      !Number.isFinite(reference.latitude) ||
+      Math.abs(reference.latitude) > 85.05112878 ||
+      !Number.isFinite(reference.longitude) ||
+      Math.abs(reference.longitude) > 180 ||
+      !Number.isFinite(reference.bearing) ||
+      reference.bearing < 0 ||
+      reference.bearing >= 360
+    ) {
       return { ok: false, error: "Enter a valid latitude, longitude and bearing." };
     }
     if (JSON.stringify(this.plan.georeference) !== JSON.stringify(reference)) {
@@ -264,8 +293,12 @@ export class PlanEditor {
       const x = Math.ceil(rightEdge);
       const openingWidth = openingSize(opening).width;
       const width = openingWidth - x;
-      if (x > 0 && isValidPositionInMillimetres(x) && isValidPositiveDistance(width) &&
-        x + Distance.fromJson(width).toJson() <= openingWidth) {
+      if (
+        x > 0 &&
+        isValidPositionInMillimetres(x) &&
+        isValidPositiveDistance(width) &&
+        x + Distance.fromJson(width).toJson() <= openingWidth
+      ) {
         item.x = Distance.fromJson(x);
         item.width = Distance.fromJson(width);
       }
@@ -276,7 +309,11 @@ export class PlanEditor {
   }
 
   // Undefined fields are cleared so that the item fills the opening in that dimension.
-  updateOpeningItemGeometry(opening: Opening, item: OpeningItem, geometry: ItemGeometry): EditResult<keyof ItemRectangle> {
+  updateOpeningItemGeometry(
+    opening: Opening,
+    item: OpeningItem,
+    geometry: ItemGeometry,
+  ): EditResult<keyof ItemRectangle> {
     if (!this.ownsOpening(opening) || !opening.contents.includes(item)) {
       return { ok: false, error: "This opening item is no longer in the plan." };
     }
@@ -396,8 +433,11 @@ export class PlanEditor {
 
   private mergedOpeningBounds(openings: readonly Opening[]) {
     if (openings.length < 2 || new Set(openings).size !== openings.length) return;
-    const wall = this.levels.flatMap((level) => level.walls)
-      .find((candidate) => openings.every((opening) => candidate.openings.includes(opening) && opening.wall === candidate));
+    const wall = this.levels
+      .flatMap((level) => level.walls)
+      .find((candidate) =>
+        openings.every((opening) => candidate.openings.includes(opening) && opening.wall === candidate),
+      );
     if (!wall) return;
     const bounds = (opening: Opening) => {
       const centre = opening.distanceAlongWall.toJson();
@@ -417,14 +457,26 @@ export class PlanEditor {
     const centre = Math.round((left + right) / 2);
     const width = 2 * Math.max(centre - left, right - centre);
     const height = top - bottom;
-    if (!isValidPositionInMillimetres(centre) || !isValidPositionInMillimetres(bottom) ||
-      !isValidPositiveDistance(width) || !isValidPositiveDistance(height)) return;
-    if (wall.openings.some((opening) => {
-      if (openings.includes(opening)) return false;
-      const other = bounds(opening);
-      return other.left < centre + width / 2 && other.right > centre - width / 2 &&
-        other.bottom < top && other.top > bottom;
-    })) return;
+    if (
+      !isValidPositionInMillimetres(centre) ||
+      !isValidPositionInMillimetres(bottom) ||
+      !isValidPositiveDistance(width) ||
+      !isValidPositiveDistance(height)
+    )
+      return;
+    if (
+      wall.openings.some((opening) => {
+        if (openings.includes(opening)) return false;
+        const other = bounds(opening);
+        return (
+          other.left < centre + width / 2 &&
+          other.right > centre - width / 2 &&
+          other.bottom < top &&
+          other.top > bottom
+        );
+      })
+    )
+      return;
     return { wall, centre, width, bottom, height };
   }
 
@@ -602,12 +654,15 @@ export class PlanEditor {
     }
 
     const width = update.width ?? opening.width.toJson();
-    const height = update.height === undefined
-      ? opening.height?.toJson() ?? DEFAULT_OPENING_HEIGHT_METRES * 1000
-      : update.height ?? DEFAULT_OPENING_HEIGHT_METRES * 1000;
+    const height =
+      update.height === undefined
+        ? (opening.height?.toJson() ?? DEFAULT_OPENING_HEIGHT_METRES * 1000)
+        : (update.height ?? DEFAULT_OPENING_HEIGHT_METRES * 1000);
     for (const item of opening.contents) {
-      if ((item.x?.toJson() ?? 0) + (item.width?.toJson() ?? width) > width ||
-          (item.y?.toJson() ?? 0) + (item.height?.toJson() ?? height) > height) {
+      if (
+        (item.x?.toJson() ?? 0) + (item.width?.toJson() ?? width) > width ||
+        (item.y?.toJson() ?? 0) + (item.height?.toJson() ?? height) > height
+      ) {
         return { ok: false, error: "Opening items must fit within the opening." };
       }
     }
@@ -651,10 +706,16 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  updateDoor(door: StandardDoor, update: DoorUpdate): EditResult<"hingeSide" | "swingDirection" | "thickness" | "openAngle"> {
+  updateDoor(
+    door: StandardDoor,
+    update: DoorUpdate,
+  ): EditResult<"hingeSide" | "swingDirection" | "thickness" | "openAngle"> {
     if (!this.ownsOpeningItem(door)) return { ok: false, error: "This door is no longer in the plan." };
 
-    if (update.openAngle !== undefined && (!Number.isFinite(update.openAngle) || update.openAngle < 0 || update.openAngle > 180)) {
+    if (
+      update.openAngle !== undefined &&
+      (!Number.isFinite(update.openAngle) || update.openAngle < 0 || update.openAngle > 180)
+    ) {
       return { ok: false, field: "openAngle", error: "Enter an angle between 0 and 180 degrees." };
     }
     if (update.hingeSide !== undefined && update.hingeSide !== "left" && update.hingeSide !== "right") {
@@ -695,8 +756,7 @@ export class PlanEditor {
       return { ok: false, field: "windowType", error: "Select a valid window type." };
     }
     const windowType = update.windowType ?? window.windowType;
-    if (!windowTypes[windowType].sashRequired &&
-      sashFields.some((field) => update.sash?.[field] != null)) {
+    if (!windowTypes[windowType].sashRequired && sashFields.some((field) => update.sash?.[field] != null)) {
       return { ok: false, error: "Direct glazing cannot have a sash." };
     }
     for (const field of sashFields) {

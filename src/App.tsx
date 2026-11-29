@@ -55,9 +55,15 @@ function App() {
   const [tool, setTool] = useState<PlanTool>();
   const [toolMessage, setToolMessage] = useState<string>();
   const [panelLayout, setPanelLayout] = useState(loadPanelLayout);
-  useEffect(() => { savePanelLayout(panelLayout); }, [panelLayout]);
+  useEffect(() => {
+    savePanelLayout(panelLayout);
+  }, [panelLayout]);
   const [baseMapSettings, setBaseMapSettings] = useState<BaseMapSettings>({
-    enabled: storedSettings.basemapEnabled, key: storedSettings.apiKey, type: "street", outsideOpacity: 1, insideOpacity: 0.3,
+    enabled: storedSettings.basemapEnabled,
+    key: storedSettings.apiKey,
+    type: "street",
+    outsideOpacity: 1,
+    insideOpacity: 0.3,
   });
   useEffect(() => {
     saveSettings({ apiKey: baseMapSettings.key, basemapEnabled: baseMapSettings.enabled, layerVisibility });
@@ -97,47 +103,65 @@ function App() {
         ? toggleRoomSelection(current, target.item)
         : toggle && target.kind === "opening"
           ? toggleOpeningSelection(current, target.item)
-        : { targets: [target], activeIndex: 0 },
+          : { targets: [target], activeIndex: 0 },
     );
-  const toggleRoom = useCallback((room: Room) => {
-    setSelection((current) => toggleRoomSelection(current, room));
-  }, [setSelection]);
-  const toggleOpening = useCallback((opening: Opening) => {
-    setSelection((current) => toggleOpeningSelection(current, opening));
-  }, [setSelection]);
+  const toggleRoom = useCallback(
+    (room: Room) => {
+      setSelection((current) => toggleRoomSelection(current, room));
+    },
+    [setSelection],
+  );
+  const toggleOpening = useCallback(
+    (opening: Opening) => {
+      setSelection((current) => toggleOpeningSelection(current, opening));
+    },
+    [setSelection],
+  );
 
-  const failTool = useCallback((message: string) => {
-    setToolMessage(message);
-    return false;
-  }, [setToolMessage]);
+  const failTool = useCallback(
+    (message: string) => {
+      setToolMessage(message);
+      return false;
+    },
+    [setToolMessage],
+  );
 
-  const drawLine = useCallback((kind: "wall" | "fence", start: JsonPosition, end: JsonPosition) => {
-    if (kind === "wall") {
-      if (!currentLevel) return failTool("Select a level first.");
-      const result = editPlan.addWall(currentLevel, start, end);
+  const drawLine = useCallback(
+    (kind: "wall" | "fence", start: JsonPosition, end: JsonPosition) => {
+      if (kind === "wall") {
+        if (!currentLevel) return failTool("Select a level first.");
+        const result = editPlan.addWall(currentLevel, start, end);
+        if (!result.ok) return failTool(result.error);
+        setSelection({ targets: [{ kind: "wall", item: result.item }], activeIndex: 0 });
+      } else {
+        const result = editPlan.addFence(start, end);
+        if (!result.ok) return failTool(result.error);
+        setSelection({ targets: [{ kind: "fence", item: result.item }], activeIndex: 0 });
+      }
+      setToolMessage(undefined);
+      return true;
+    },
+    [currentLevel, editPlan, failTool, setSelection, setToolMessage],
+  );
+
+  const placeOpening = useCallback(
+    (wall: Wall, distanceAlongWall: number) => {
+      const result = editPlan.addOpeningAt(wall, distanceAlongWall);
       if (!result.ok) return failTool(result.error);
-      setSelection({ targets: [{ kind: "wall", item: result.item }], activeIndex: 0 });
-    } else {
-      const result = editPlan.addFence(start, end);
-      if (!result.ok) return failTool(result.error);
-      setSelection({ targets: [{ kind: "fence", item: result.item }], activeIndex: 0 });
-    }
-    setToolMessage(undefined);
-    return true;
-  }, [currentLevel, editPlan, failTool, setSelection, setToolMessage]);
+      setSelection({ targets: [{ kind: "opening", item: result.item }], activeIndex: 0 });
+      setToolMessage(undefined);
+      return true;
+    },
+    [editPlan, failTool, setSelection, setToolMessage],
+  );
 
-  const placeOpening = useCallback((wall: Wall, distanceAlongWall: number) => {
-    const result = editPlan.addOpeningAt(wall, distanceAlongWall);
-    if (!result.ok) return failTool(result.error);
-    setSelection({ targets: [{ kind: "opening", item: result.item }], activeIndex: 0 });
-    setToolMessage(undefined);
-    return true;
-  }, [editPlan, failTool, setSelection, setToolMessage]);
-
-  const chooseTool = useCallback((next?: PlanTool) => {
-    setTool(next);
-    setToolMessage(undefined);
-  }, [setTool, setToolMessage]);
+  const chooseTool = useCallback(
+    (next?: PlanTool) => {
+      setTool(next);
+      setToolMessage(undefined);
+    },
+    [setTool, setToolMessage],
+  );
 
   const openContextMenu = useCallback(
     (target: SelectionTarget, x: number, y: number) => {
@@ -163,11 +187,11 @@ function App() {
           ? editPlan.deleteWall(target.item)
           : target.kind === "fence"
             ? editPlan.deleteFence(target.item)
-          : target.kind === "room"
-            ? editPlan.deleteRoom(target.item)
-            : target.kind === "opening"
-              ? editPlan.deleteOpening(target.item)
-              : editPlan.deleteOpeningItem(target.item);
+            : target.kind === "room"
+              ? editPlan.deleteRoom(target.item)
+              : target.kind === "opening"
+                ? editPlan.deleteOpening(target.item)
+                : editPlan.deleteOpeningItem(target.item);
       setContextMenu(undefined);
       if (!result.ok) {
         window.alert(result.error);
@@ -207,9 +231,12 @@ function App() {
 
   const mergeOpenings = (retained: Opening) => {
     if (!selection.openings) return;
-    if (!window.confirm(
-      "Merge these openings into one rectangle? Their separate dimensions will be lost, and their items will overlap until arranged in the opening editor.",
-    )) return;
+    if (
+      !window.confirm(
+        "Merge these openings into one rectangle? Their separate dimensions will be lost, and their items will overlap until arranged in the opening editor.",
+      )
+    )
+      return;
     const result = editPlan.mergeOpenings(selection.openings, retained);
     setContextMenu(undefined);
     if (!result.ok) {
@@ -248,11 +275,15 @@ function App() {
         event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLSelectElement ||
         event.target instanceof HTMLTextAreaElement
-      ) return;
+      )
+        return;
       if (
         event.target instanceof Element &&
-        event.target.closest(".property-window, .opening-editor, .colours-dialog, .object-context-menu, [contenteditable='true']")
-      ) return;
+        event.target.closest(
+          ".property-window, .opening-editor, .colours-dialog, .object-context-menu, [contenteditable='true']",
+        )
+      )
+        return;
       if (tool || mapDraft) return;
       if (event.key === "Alt" && !event.repeat && selection.targets.length > 1) {
         event.preventDefault();
@@ -285,9 +316,10 @@ function App() {
   const toolsUnavailable = activeView.kind !== "2d" || !!mapDraft;
   const lockedPanels = { basemap: !!mapDraft };
   const sidebarVisible = Object.values(panelLayout).some((panel) => panel.open) || !!mapDraft;
-  const toolHint = tool === "opening"
-    ? "Add opening — click the wall where its centre should go · Esc to finish"
-    : tool && `Add ${tool} — click the start point, then the end point · Esc to finish`;
+  const toolHint =
+    tool === "opening"
+      ? "Add opening — click the wall where its centre should go · Esc to finish"
+      : tool && `Add ${tool} — click the start point, then the end point · Esc to finish`;
 
   return (
     <PlanContext value={plan}>
@@ -295,14 +327,26 @@ function App() {
         <MenuBar
           onDownload={handleDownload}
           onEditSelected={activeTarget ? () => setEditingTarget(activeTarget) : undefined}
-          onDeleteSelected={activeTarget && activeTarget.kind !== "roomLabel" ? () => deleteTarget(activeTarget) : undefined}
-          onMergeRooms={activeTarget?.kind === "room" && selection.rooms && editPlan.canMergeRooms(selection.rooms)
-            ? () => mergeRooms(activeTarget.item) : undefined}
-          onMergeOpenings={activeTarget?.kind === "opening" && selection.openings && editPlan.canMergeOpenings(selection.openings)
-            ? () => mergeOpenings(activeTarget.item) : undefined}
+          onDeleteSelected={
+            activeTarget && activeTarget.kind !== "roomLabel" ? () => deleteTarget(activeTarget) : undefined
+          }
+          onMergeRooms={
+            activeTarget?.kind === "room" && selection.rooms && editPlan.canMergeRooms(selection.rooms)
+              ? () => mergeRooms(activeTarget.item)
+              : undefined
+          }
+          onMergeOpenings={
+            activeTarget?.kind === "opening" && selection.openings && editPlan.canMergeOpenings(selection.openings)
+              ? () => mergeOpenings(activeTarget.item)
+              : undefined
+          }
           onManageColours={() => setManagingColours(true)}
           tool={tool}
-          disabledTools={{ wall: toolsUnavailable || !currentLevel, fence: toolsUnavailable, opening: toolsUnavailable || !currentLevel }}
+          disabledTools={{
+            wall: toolsUnavailable || !currentLevel,
+            fence: toolsUnavailable,
+            opening: toolsUnavailable || !currentLevel,
+          }}
           onToolChange={chooseTool}
           layout={panelLayout}
           onLayoutChange={setPanelLayout}
@@ -315,10 +359,14 @@ function App() {
         {plan.loadWarnings.length > 0 && (
           <section className="load-warnings" role="alert" aria-label="Plan loading warnings">
             <details open>
-              <summary>{plan.loadWarnings.length} plan loading warning{plan.loadWarnings.length === 1 ? "" : "s"}</summary>
+              <summary>
+                {plan.loadWarnings.length} plan loading warning{plan.loadWarnings.length === 1 ? "" : "s"}
+              </summary>
               <p>Ignored items and unexpected properties will not be included in downloaded JSON.</p>
               <ol>
-                {plan.loadWarnings.map((warning, index) => <li key={index}>{warning}</li>)}
+                {plan.loadWarnings.map((warning, index) => (
+                  <li key={index}>{warning}</li>
+                ))}
               </ol>
             </details>
           </section>
@@ -331,62 +379,76 @@ function App() {
             locked={lockedPanels}
             panels={{
               layers: <Layers visibility={layerVisibility} onChange={setLayerVisibility} />,
-              basemap: <BaseMapControls
-              settings={baseMapSettings}
-              onSettingsChange={setBaseMapSettings}
-              reference={mapDraft ?? plan.georeference}
-              aligning={!!mapDraft}
-              choosingPivot={choosingMapPivot}
-              onStart={(latitude, longitude) => {
-                const pivot = planCentre();
-                setMapPivot(pivot);
-                setMapDraft(referenceAt(pivot, latitude, longitude, 0));
-                setChoosingMapPivot(false);
-                setBaseMapSettings((current) => ({ ...current, enabled: true }));
-                chooseTool();
-                setActiveViewId("plan-2d");
-              }}
-              onAdjust={() => {
-                if (!plan.georeference) return;
-                setMapPivot(planCentre());
-                setMapDraft({ ...plan.georeference });
-                setChoosingMapPivot(false);
-                setBaseMapSettings((current) => ({ ...current, enabled: true }));
-                chooseTool();
-                setActiveViewId("plan-2d");
-              }}
-              onChoosePivot={() => setChoosingMapPivot(true)}
-              onBearing={(bearing) => {
-                if (!mapDraft) return;
-                const location = planToGeographic(mapDraft, mapPivot);
-                setMapDraft(referenceAt(mapPivot, location.latitude, location.longitude, bearing));
-              }}
-              onApply={() => {
-                if (!mapDraft) return;
-                const result = editPlan.updateGeoreference(mapDraft);
-                if (!result.ok) { window.alert(result.error); return; }
-                setMapDraft(undefined);
-                setChoosingMapPivot(false);
-              }}
-              onCancel={() => { setMapDraft(undefined); setChoosingMapPivot(false); }}
-            />,
-              plan: <PlanTree
-                plan={plan}
-                activeLevel={activeLevel}
-                selectedTargets={selectedTargets(selection)}
-                activeTarget={activeTarget}
-                onLevelSelect={selectLevel}
-                onSelect={selectTarget}
-                onEdit={setEditingTarget}
-                onContextMenu={openContextMenu}
-              />,
+              basemap: (
+                <BaseMapControls
+                  settings={baseMapSettings}
+                  onSettingsChange={setBaseMapSettings}
+                  reference={mapDraft ?? plan.georeference}
+                  aligning={!!mapDraft}
+                  choosingPivot={choosingMapPivot}
+                  onStart={(latitude, longitude) => {
+                    const pivot = planCentre();
+                    setMapPivot(pivot);
+                    setMapDraft(referenceAt(pivot, latitude, longitude, 0));
+                    setChoosingMapPivot(false);
+                    setBaseMapSettings((current) => ({ ...current, enabled: true }));
+                    chooseTool();
+                    setActiveViewId("plan-2d");
+                  }}
+                  onAdjust={() => {
+                    if (!plan.georeference) return;
+                    setMapPivot(planCentre());
+                    setMapDraft({ ...plan.georeference });
+                    setChoosingMapPivot(false);
+                    setBaseMapSettings((current) => ({ ...current, enabled: true }));
+                    chooseTool();
+                    setActiveViewId("plan-2d");
+                  }}
+                  onChoosePivot={() => setChoosingMapPivot(true)}
+                  onBearing={(bearing) => {
+                    if (!mapDraft) return;
+                    const location = planToGeographic(mapDraft, mapPivot);
+                    setMapDraft(referenceAt(mapPivot, location.latitude, location.longitude, bearing));
+                  }}
+                  onApply={() => {
+                    if (!mapDraft) return;
+                    const result = editPlan.updateGeoreference(mapDraft);
+                    if (!result.ok) {
+                      window.alert(result.error);
+                      return;
+                    }
+                    setMapDraft(undefined);
+                    setChoosingMapPivot(false);
+                  }}
+                  onCancel={() => {
+                    setMapDraft(undefined);
+                    setChoosingMapPivot(false);
+                  }}
+                />
+              ),
+              plan: (
+                <PlanTree
+                  plan={plan}
+                  activeLevel={activeLevel}
+                  selectedTargets={selectedTargets(selection)}
+                  activeTarget={activeTarget}
+                  onLevelSelect={selectLevel}
+                  onSelect={selectTarget}
+                  onEdit={setEditingTarget}
+                  onContextMenu={openContextMenu}
+                />
+              ),
             }}
           />
 
-          <Tabs.Root className="view-host" value={activeView.id} onValueChange={(id) => {
-            setActiveViewId(id);
-            if (id !== "plan-2d") chooseTool();
-          }}>
+          <Tabs.Root
+            className="view-host"
+            value={activeView.id}
+            onValueChange={(id) => {
+              setActiveViewId(id);
+              if (id !== "plan-2d") chooseTool();
+            }}
+          >
             <Tabs.List className="view-tabs" aria-label="Plan views">
               {initialViews.map((view) => (
                 <Tabs.Trigger className="view-tab" key={view.id} value={view.id}>
@@ -410,15 +472,31 @@ function App() {
                 onPlaceOpening={placeOpening}
                 editPlan={editPlan}
                 version={planVersion}
-                baseMap={baseMapSettings.enabled && baseMapSettings.key && (mapDraft ?? plan.georeference)
-                  ? { settings: baseMapSettings, reference: (mapDraft ?? plan.georeference)!, status: twoDStatus } : undefined}
-                alignment={mapDraft ? {
-                  reference: mapDraft, pivot: mapPivot, choosingPivot: choosingMapPivot,
-                  onReferenceChange: setMapDraft,
-                  onPivotChange: (pivot) => { setMapPivot(pivot); setChoosingMapPivot(false); },
-                } : undefined}
+                baseMap={
+                  baseMapSettings.enabled && baseMapSettings.key && (mapDraft ?? plan.georeference)
+                    ? { settings: baseMapSettings, reference: (mapDraft ?? plan.georeference)!, status: twoDStatus }
+                    : undefined
+                }
+                alignment={
+                  mapDraft
+                    ? {
+                        reference: mapDraft,
+                        pivot: mapPivot,
+                        choosingPivot: choosingMapPivot,
+                        onReferenceChange: setMapDraft,
+                        onPivotChange: (pivot) => {
+                          setMapPivot(pivot);
+                          setChoosingMapPivot(false);
+                        },
+                      }
+                    : undefined
+                }
               />
-              {toolHint && <div className="tool-hint" role="status">{toolMessage ?? toolHint}</div>}
+              {toolHint && (
+                <div className="tool-hint" role="status">
+                  {toolMessage ?? toolHint}
+                </div>
+              )}
             </Tabs.Content>
             <Tabs.Content className="view-panel" value="plan-3d">
               <PlanView3D
@@ -511,33 +589,37 @@ function App() {
                 Merge rooms
               </button>
             )}
-            {contextMenu.target.kind === "opening" && selection.openings && editPlan.canMergeOpenings(selection.openings) && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  if (contextMenu.target.kind === "opening") mergeOpenings(contextMenu.target.item);
-                }}
-              >
-                Merge openings
-              </button>
-            )}
+            {contextMenu.target.kind === "opening" &&
+              selection.openings &&
+              editPlan.canMergeOpenings(selection.openings) && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    if (contextMenu.target.kind === "opening") mergeOpenings(contextMenu.target.item);
+                  }}
+                >
+                  Merge openings
+                </button>
+              )}
           </div>
         )}
-        {editingTarget && (editingTarget.kind === "opening" || editingTarget.kind === "door" ||
-          editingTarget.kind === "slidingDoor" || editingTarget.kind === "window" || editingTarget.kind === "post") ? (
+        {editingTarget &&
+        (editingTarget.kind === "opening" ||
+          editingTarget.kind === "door" ||
+          editingTarget.kind === "slidingDoor" ||
+          editingTarget.kind === "window" ||
+          editingTarget.kind === "post") ? (
           <OpeningEditor
             opening={editingTarget.kind === "opening" ? editingTarget.item : editingTarget.opening}
             initialItem={editingTarget.kind === "opening" ? undefined : editingTarget.item}
             editPlan={editPlan}
             onClose={() => setEditingTarget(undefined)}
           />
-        ) : editingTarget && (
-          <PropertyWindow
-            target={editingTarget}
-            editPlan={editPlan}
-            onClose={() => setEditingTarget(undefined)}
-          />
+        ) : (
+          editingTarget && (
+            <PropertyWindow target={editingTarget} editPlan={editPlan} onClose={() => setEditingTarget(undefined)} />
+          )
         )}
         {managingColours && <ColoursDialog plan={plan} editor={editPlan} onClose={() => setManagingColours(false)} />}
       </main>

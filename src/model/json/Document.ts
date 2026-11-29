@@ -21,7 +21,12 @@ export type JsonLiningSideDefaults = {
   exteriorProjection?: number;
 };
 export type JsonLiningDefaults = JsonLiningSideDefaults & Partial<Record<LiningSide, JsonLiningSideDefaults>>;
-export type JsonOpeningLiningSide = { colour?: JsonColourRef; thickness?: number; projectionA?: number; projectionB?: number };
+export type JsonOpeningLiningSide = {
+  colour?: JsonColourRef;
+  thickness?: number;
+  projectionA?: number;
+  projectionB?: number;
+};
 export type JsonOpeningLining = JsonOpeningLiningSide & Partial<Record<LiningSide, JsonOpeningLiningSide>>;
 export type JsonDoorProperties = { colour?: JsonColourRef; thickness?: number };
 export type JsonWallProperties = { width?: number };
@@ -50,13 +55,7 @@ export type JsonRoomDefaults = {
 export type JsonWallFace = { exterior?: boolean; colour?: JsonColourRef };
 export type JsonOpeningFace = { trim?: JsonTrimProperties };
 
-export type JsonFence = {
-  id: string;
-  start: JsonPosition;
-  end: JsonPosition;
-  width?: number;
-  height?: number;
-};
+export type JsonFence = { id: string; start: JsonPosition; end: JsonPosition; width?: number; height?: number };
 
 export type JsonBuilding = { name: string; defaults?: JsonDefaults; levels: JsonLevel[] };
 
@@ -104,11 +103,15 @@ export type JsonStandardDoor = JsonItemGeometry & {
   swingDirection: "in" | "out";
 } & JsonDoorProperties;
 
-export type JsonSash = { colour?: JsonColourRef; widthTop?: number; widthRight?: number; widthBottom?: number; widthLeft?: number; depth?: number };
-export type JsonWindow = JsonItemGeometry & {
-  type: "Window";
-  windowType: WindowType;
-} & JsonWindowProperties;
+export type JsonSash = {
+  colour?: JsonColourRef;
+  widthTop?: number;
+  widthRight?: number;
+  widthBottom?: number;
+  widthLeft?: number;
+  depth?: number;
+};
+export type JsonWindow = JsonItemGeometry & { type: "Window"; windowType: WindowType } & JsonWindowProperties;
 export type JsonPost = JsonItemGeometry & { type: "Post" };
 
 export type JsonSlidingDoor = JsonItemGeometry & { type: "SlidingDoor" } & JsonDoorProperties;
@@ -121,4 +124,3 @@ export type JsonRoom = { name: string; defaults?: JsonRoomDefaults; walls: JsonW
 
 export type JsonPosition = [number, number];
 import type { WindowType } from "../windowTypes";
-

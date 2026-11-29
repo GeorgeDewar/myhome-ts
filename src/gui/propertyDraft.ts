@@ -32,16 +32,37 @@ type PropertyValues = {
   depth?: string;
 };
 
-export type PropertyDraft = {
-  target: SelectionTarget;
-  values: PropertyValues;
-  initialValues: PropertyValues;
-};
+export type PropertyDraft = { target: SelectionTarget; values: PropertyValues; initialValues: PropertyValues };
 
 type DistanceField =
-  "width" | "height" | "startX" | "startY" | "endX" | "endY" | "distanceAlongWall" | "distanceFromFloor" | "thickness" |
-  "widthTop" | "widthRight" | "widthBottom" | "widthLeft" | "depth";
-export type PropertyErrors = Partial<Record<DistanceField | "fontSize" | "rotation" | "openAngle" | "shape" | "hingeSide" | "swingDirection" | "windowType" | "form", string>>;
+  | "width"
+  | "height"
+  | "startX"
+  | "startY"
+  | "endX"
+  | "endY"
+  | "distanceAlongWall"
+  | "distanceFromFloor"
+  | "thickness"
+  | "widthTop"
+  | "widthRight"
+  | "widthBottom"
+  | "widthLeft"
+  | "depth";
+export type PropertyErrors = Partial<
+  Record<
+    | DistanceField
+    | "fontSize"
+    | "rotation"
+    | "openAngle"
+    | "shape"
+    | "hingeSide"
+    | "swingDirection"
+    | "windowType"
+    | "form",
+    string
+  >
+>;
 
 export const createPropertyDraft = (target: SelectionTarget): PropertyDraft => {
   let values: PropertyValues;
@@ -115,7 +136,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     }
     return value;
   };
-  const optionalDistance = (field: "height" | "distanceFromFloor" | typeof sashFields[number]) => {
+  const optionalDistance = (field: "height" | "distanceFromFloor" | (typeof sashFields)[number]) => {
     if (values[field] === undefined || values[field] === initialValues[field]) return undefined;
     return values[field].trim() === "" ? null : parseDistance(field);
   };
@@ -129,18 +150,16 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     const y = parseDistance(yField);
     return x === undefined || y === undefined ? undefined : [x, y];
   };
-  const report = (result: { ok: true } | { ok: false; error: string; field?: Exclude<keyof PropertyErrors, "form"> }) => {
+  const report = (
+    result: { ok: true } | { ok: false; error: string; field?: Exclude<keyof PropertyErrors, "form"> },
+  ) => {
     if (result.ok) return;
     errors[result.field ?? "form"] = result.error;
   };
 
   switch (target.kind) {
     case "room":
-      report(
-        editPlan.updateRoom(target.item, {
-          name: values.name !== initialValues.name ? values.name : undefined,
-        }),
-      );
+      report(editPlan.updateRoom(target.item, { name: values.name !== initialValues.name ? values.name : undefined }));
       break;
     case "roomLabel": {
       const fontSizeText = values.fontSize ?? initialValues.fontSize ?? "";
@@ -152,14 +171,20 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       }
       if (rotation !== null && !Number.isFinite(rotation)) errors.rotation = "Enter a finite angle.";
       if (Object.keys(errors).length > 0) break;
-      report(editPlan.updateRoom(target.item, {
-        label: {
-          text: values.labelText !== undefined && values.labelText !== initialValues.labelText
-            ? (values.labelText === "" ? null : values.labelText) : undefined,
-          fontSize: fontSizeText !== initialValues.fontSize ? fontSize : undefined,
-          rotation: rotationText !== initialValues.rotation ? rotation : undefined,
-        },
-      }));
+      report(
+        editPlan.updateRoom(target.item, {
+          label: {
+            text:
+              values.labelText !== undefined && values.labelText !== initialValues.labelText
+                ? values.labelText === ""
+                  ? null
+                  : values.labelText
+                : undefined,
+            fontSize: fontSizeText !== initialValues.fontSize ? fontSize : undefined,
+            rotation: rotationText !== initialValues.rotation ? rotation : undefined,
+          },
+        }),
+      );
       break;
     }
     case "wall": {
@@ -171,7 +196,11 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       const attic = values.attic !== initialValues.attic ? values.attic : undefined;
       if (
         Object.keys(errors).length === 0 &&
-        (width !== undefined || start !== undefined || end !== undefined || virtual !== undefined || attic !== undefined)
+        (width !== undefined ||
+          start !== undefined ||
+          end !== undefined ||
+          virtual !== undefined ||
+          attic !== undefined)
       ) {
         report(editPlan.updateWall(target.item, { width, start, end, virtual, attic }));
       }
@@ -234,11 +263,15 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     case "window": {
       const windowType = values.windowType ?? target.item.windowType;
       const sash = windowTypes[windowType].sashRequired
-        ? Object.fromEntries(sashFields.map((field) => [field, optionalDistance(field)])) : undefined;
-      if (Object.keys(errors).length === 0) report(editPlan.updateWindow(target.item, {
-        windowType: values.windowType !== initialValues.windowType ? values.windowType : undefined,
-        sash,
-      }));
+        ? Object.fromEntries(sashFields.map((field) => [field, optionalDistance(field)]))
+        : undefined;
+      if (Object.keys(errors).length === 0)
+        report(
+          editPlan.updateWindow(target.item, {
+            windowType: values.windowType !== initialValues.windowType ? values.windowType : undefined,
+            sash,
+          }),
+        );
       break;
     }
     case "post":
