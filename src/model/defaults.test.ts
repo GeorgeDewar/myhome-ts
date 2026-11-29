@@ -246,6 +246,19 @@ describe("openings", () => {
     expect(opening.inheritedGlassInset()).toBe(30);
   });
 
+  it("resolves sash bevels from the window, then defaults, falling back to square edges", () => {
+    const opening = withOpening(0, {
+      contents: [{ type: "Window", windowType: "awning", sash: { interior: { bevelWidth: 3 } } }],
+    });
+    const window = opening.contents[0];
+    if (window.type !== "Window") throw new Error("Expected a window");
+    expect(opening.sashBevelDimension(window, "exteriorBevelWidth")).toBe(0);
+    opening.wall!.level!.defaults = { window: { sash: { interior: { bevelWidth: 5, bevelDepth: 17 } } } };
+    expect(opening.sashBevelDimension(window, "interiorBevelWidth")).toBe(3);
+    expect(opening.inheritedSashBevelDimension("interiorBevelWidth")).toBe(5);
+    expect(opening.sashBevelDimension(window, "interiorBevelDepth")).toBe(17);
+  });
+
   it("resolves glazing bars from the window, then defaults, falling back to the sash and square edges", () => {
     const opening = withOpening(0, {
       contents: [
@@ -310,7 +323,11 @@ describe("round-tripping and validation", () => {
           lining: { colour: "white", projectionA: 8, bottom: { thickness: 0 }, head: { projectionB: 3 } },
           contents: [
             { type: "SlidingDoor", colour: "blue", thickness: 40 },
-            { type: "Window", windowType: "fixed", sash: { colour: "green", depth: 40, glassInset: 30 } },
+            {
+              type: "Window",
+              windowType: "fixed",
+              sash: { colour: "green", depth: 40, glassInset: 30, interior: { bevelWidth: 3, bevelDepth: 17 } },
+            },
             {
               type: "Window",
               windowType: "direct",
@@ -322,7 +339,10 @@ describe("round-tripping and validation", () => {
         },
       ],
     } as never;
-    level.defaults.window = { glazingBars: { width: 20, exterior: { bevelWidth: 5, bevelDepth: 8 } } };
+    level.defaults.window = {
+      sash: { exterior: { bevelWidth: 7.5, bevelDepth: 15 } },
+      glazingBars: { width: 20, exterior: { bevelWidth: 5, bevelDepth: 8 } },
+    };
 
     const plan = Plan.fromJson(document);
     expect(plan.loadWarnings).toEqual([]);

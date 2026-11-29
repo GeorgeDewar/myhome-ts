@@ -366,8 +366,9 @@ describe("3D plan geometry", () => {
     const window = wall.openings[0].contents[0];
     const group = createPlanGeometry(plan);
     group.updateMatrixWorld(true);
-    const bars = meshesFor(group, window).filter((mesh) => mesh.geometry instanceof THREE.ExtrudeGeometry);
-    expect(bars).toHaveLength(2);
+    // The glass comes first, then the bars and then the sash
+    const bars = meshesFor(group, window).slice(1, 3);
+    expect(bars.every((mesh) => mesh.geometry instanceof THREE.ExtrudeGeometry)).toBe(true);
     const [vertical, horizontal] = bars.map((mesh) => new THREE.Box3().setFromObject(mesh));
     // The glass is 930mm square inside the 35mm sash, so the bars cross at its centre
     expect(vertical.max.x - vertical.min.x).toBeCloseTo(0.02);
@@ -389,6 +390,70 @@ describe("3D plan geometry", () => {
     };
     expect(widthAt(0.02)).toBeCloseTo(0.004);
     expect(widthAt(-0.02)).toBeCloseTo(0.012);
+    disposePlanGeometry(group);
+  });
+
+  it("bevels the sash's inner edges, mitring them at the corners and with the glazing bars", () => {
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [3000, 0],
+                  end: [0, 0],
+                  width: 100,
+                  // Face A is exterior and face B interior
+                  faceB: { exterior: false },
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 1000,
+                      height: 1000,
+                      distanceAlongWall: 500,
+                      contents: [
+                        {
+                          type: "Window",
+                          windowType: "fixed",
+                          lites: { columns: 2 },
+                          sash: { depth: 40, exterior: { bevelWidth: 5, bevelDepth: 10 } },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const window = plan.buildings[0].levels[0].walls[0].openings[0].contents[0];
+    const group = createPlanGeometry(plan);
+    group.updateMatrixWorld(true);
+    const [bar, top, , left] = meshesFor(group, window).slice(1);
+    const leftBounds = new THREE.Box3().setFromObject(left);
+    expect(leftBounds.max.y - leftBounds.min.y).toBeCloseTo(1);
+    // The bar runs 5mm into the sash at each end, as far as the bevel reaches, so their bevels mitre together
+    const barBounds = new THREE.Box3().setFromObject(bar);
+    expect(barBounds.max.y - barBounds.min.y).toBeCloseTo(0.94);
+
+    // Face A, the exterior, is towards local +z, and the top's profile runs down across it
+    const position = top.geometry.getAttribute("position");
+    const local = Array.from({ length: position.count }, (_, index) =>
+      new THREE.Vector3().fromBufferAttribute(position, index),
+    );
+    const heightAt = (z: number) => {
+      const ys = local.filter((point) => Math.abs(point.z - z) < 1e-9).map((point) => point.y);
+      return Math.max(...ys) - Math.min(...ys);
+    };
+    expect(heightAt(0.02)).toBeCloseTo(0.03);
+    expect(heightAt(-0.02)).toBeCloseTo(0.035);
     disposePlanGeometry(group);
   });
 

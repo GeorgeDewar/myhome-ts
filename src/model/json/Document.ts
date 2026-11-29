@@ -111,15 +111,18 @@ export type JsonSash = {
   widthLeft?: number;
   depth?: number;
   glassInset?: number;
+  interior?: JsonBevel;
+  exterior?: JsonBevel;
 };
-export type GlazingBarFace = "interior" | "exterior";
-export type JsonGlazingBarFace = { bevelWidth?: number; bevelDepth?: number };
+export type BevelFace = "interior" | "exterior";
+/** A bevel along the edges of a face that border the glass. */
+export type JsonBevel = { bevelWidth?: number; bevelDepth?: number };
 export type JsonGlazingBars = {
   colour?: JsonColourRef;
   width?: number;
   depth?: number;
-  interior?: JsonGlazingBarFace;
-  exterior?: JsonGlazingBarFace;
+  interior?: JsonBevel;
+  exterior?: JsonBevel;
 };
 export type JsonLites = { columns?: number; rows?: number };
 export type JsonWindow = JsonItemGeometry & {

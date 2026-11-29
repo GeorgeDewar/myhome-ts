@@ -288,6 +288,27 @@ describe("property drafts", () => {
     expect(window.toJson()).not.toHaveProperty("glazingBars");
   });
 
+  it("edits sash bevels, which direct glazing discards", () => {
+    const { opening, window, editor } = setup();
+    const target = { kind: "window" as const, item: window, opening };
+    const draft = createPropertyDraft(target);
+    expect(draft.values).toMatchObject({ sashExteriorBevelWidth: "" });
+    draft.values = { ...draft.values, sashExteriorBevelWidth: "-1" };
+    expect(Object.keys(applyPropertyDraft(draft, editor))).toEqual(["sashExteriorBevelWidth"]);
+    draft.values = { ...draft.values, sashExteriorBevelWidth: "7.5", sashExteriorBevelDepth: "15" };
+    expect(applyPropertyDraft(draft, editor)).toEqual({});
+    expect(window.toJson().sash).toEqual({ exterior: { bevelWidth: 7.5, bevelDepth: 15 } });
+    expect(
+      renderToStaticMarkup(createElement(PropertyWindow, { target, editPlan: editor, onClose: () => {} })),
+    ).toContain("Sash exterior bevel width");
+
+    const direct = createPropertyDraft(target);
+    direct.values = { ...direct.values, windowType: "direct" };
+    expect(applyPropertyDraft(direct, editor)).toEqual({});
+    expect(window.toJson()).toEqual({ type: "Window", windowType: "direct" });
+    expect(editor.updateWindow(window, { sashBevels: { interiorBevelWidth: 3 } }).ok).toBe(false);
+  });
+
   it("switches to direct glazing without saving hidden sash overrides", () => {
     const { opening, window, editor } = setup();
     expect(editor.updateWindow(window, { sash: { depth: 45 } }).ok).toBe(true);
