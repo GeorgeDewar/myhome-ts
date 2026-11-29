@@ -326,7 +326,13 @@ describe("round-tripping and validation", () => {
             {
               type: "Window",
               windowType: "fixed",
-              sash: { colour: "green", depth: 40, glassInset: 30, interior: { bevelWidth: 3, bevelDepth: 17 } },
+              sash: {
+                colour: "green",
+                depth: 40,
+                glassInset: 30,
+                setback: 0,
+                interior: { bevelWidth: 3, bevelDepth: 17 },
+              },
             },
             {
               type: "Window",
@@ -340,7 +346,7 @@ describe("round-tripping and validation", () => {
       ],
     } as never;
     level.defaults.window = {
-      sash: { exterior: { bevelWidth: 7.5, bevelDepth: 15 } },
+      sash: { setback: 10, exterior: { bevelWidth: 7.5, bevelDepth: 15 } },
       glazingBars: { width: 20, exterior: { bevelWidth: 5, bevelDepth: 8 } },
     };
 

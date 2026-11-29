@@ -13,6 +13,7 @@ import {
   Window,
   bevelFields,
   glazingBarFields,
+  positiveSashFields,
   sashBevelFieldNames,
   sashFields,
   type BevelField,
@@ -780,12 +781,20 @@ export class PlanEditor {
     ) {
       return { ok: false, error: "Direct glazing cannot have a sash." };
     }
-    for (const field of sashFields) {
+    for (const field of positiveSashFields) {
       const value = update.sash?.[field];
       if (value !== undefined && value !== null) {
         const error = positiveDistanceError(value, "Sash dimension");
         if (error) return { ok: false, field, error };
       }
+    }
+    const setback = update.sash?.setback;
+    if (setback !== undefined && setback !== null && (!Number.isFinite(setback) || setback < 0)) {
+      return {
+        ok: false,
+        field: "setback",
+        error: "Sash setback must be zero or a positive, finite number of millimetres.",
+      };
     }
     const bevelError = "Bevel dimensions must be zero or a positive, finite number of millimetres.";
     for (const field of bevelFields) {

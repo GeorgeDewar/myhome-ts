@@ -25,7 +25,9 @@ export const DEFAULT_LINING_THICKNESS_MM = 19;
 export const liningSides = ["head", "left", "right", "bottom"] as const satisfies readonly LiningSide[];
 export const sashSizeFields = ["widthTop", "widthRight", "widthBottom", "widthLeft", "depth"] as const;
 export type SashSizeField = (typeof sashSizeFields)[number];
-export const sashFields = [...sashSizeFields, "glassInset"] as const;
+/** Sash fields that must be positive distances. */
+export const positiveSashFields = [...sashSizeFields, "glassInset"] as const;
+export const sashFields = [...positiveSashFields, "setback"] as const;
 export type SashField = (typeof sashFields)[number];
 /** Thickness the glass is drawn at, in millimetres. */
 export const GLASS_THICKNESS_MM = 4;
@@ -393,6 +395,16 @@ export class Opening {
       if (value !== undefined) return value;
     }
     return 0;
+  }
+
+  /** Distance from the wall's exterior face to the sash's exterior face, in millimetres. */
+  sashSetback(window: Window) {
+    return window.sash?.setback?.toJson() ?? this.inheritedSashSetback();
+  }
+
+  /** The sash setback a window would have without its own override, in millimetres. */
+  inheritedSashSetback() {
+    return resolveSashProperty(this.levelScopes(), "setback") ?? 0;
   }
 
   sashColour(window: Window) {

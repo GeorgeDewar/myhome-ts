@@ -49,6 +49,7 @@ const DistanceField = ({
     | "widthLeft"
     | "depth"
     | "glassInset"
+    | "setback"
     | "liteColumns"
     | "liteRows"
     | SashBevelFieldName
@@ -538,6 +539,14 @@ export const PropertyWindow = ({ target, editPlan, onClose, embedded = false, on
                   errors={errors}
                   onChange={updateValues}
                   placeholder={String(target.opening.inheritedGlassInset() ?? "Centred")}
+                />
+                <DistanceField
+                  label="Sash setback from exterior face (mm, optional)"
+                  field="setback"
+                  values={draft.values}
+                  errors={errors}
+                  onChange={updateValues}
+                  placeholder={String(target.opening.inheritedSashSetback())}
                 />
                 {(
                   [

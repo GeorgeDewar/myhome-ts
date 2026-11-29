@@ -262,7 +262,7 @@ describe("3D plan geometry", () => {
     disposePlanGeometry(group);
   });
 
-  it("draws 4mm glass centred in the sash, or inset from the sash's interior face", () => {
+  it("draws the sash flush with the wall's exterior face or set back from it, with 4mm glass centred or inset", () => {
     const window = (sash: object) => ({
       type: "Window",
       windowType: "fixed",
@@ -289,7 +289,13 @@ describe("3D plan geometry", () => {
                       id: "opening",
                       width: 1500,
                       distanceAlongWall: 1500,
-                      contents: [window({}), window({ glassInset: 30 }), window({ glassInset: 100 })],
+                      contents: [
+                        window({}),
+                        window({ glassInset: 30 }),
+                        window({ glassInset: 100 }),
+                        window({ setback: 20 }),
+                        window({ setback: 100 }),
+                      ],
                     },
                   ],
                 },
@@ -302,15 +308,20 @@ describe("3D plan geometry", () => {
     const wall = plan.buildings[0].levels[0].walls[0];
     expect(wall.isFaceExterior("A")).toBe(false);
     const group = createPlanGeometry(plan);
-    const [centred, inset, tooFar] = wall.openings[0].contents.map((item) => {
-      const glass = meshesFor(group, item)[0];
+    const positions = wall.openings[0].contents.map((item) => {
+      const [glass, sash] = meshesFor(group, item);
       expect((glass.geometry as THREE.BoxGeometry).parameters.depth).toBeCloseTo(0.004);
-      return glass.position.z;
+      return { glass: glass.position.z, sash: sash.position.z };
     });
-    expect(centred).toBeCloseTo(0);
-    // The interior face is at +20mm, so the glass spans 10mm to 6mm from the centre
-    expect(inset).toBeCloseTo(-0.008);
-    expect(tooFar).toBeCloseTo(-0.018);
+    const [centred, inset, tooFar, setBack, tooDeep] = positions;
+    // The 40mm sash is flush with the exterior face of the 100mm wall, at -50mm, so its centre is at -30mm
+    expect(centred).toEqual({ glass: expect.closeTo(-0.03), sash: expect.closeTo(-0.03) });
+    // Its interior face is at -10mm, so the glass spans 30mm to 34mm from that face
+    expect(inset.glass).toBeCloseTo(-0.038);
+    expect(tooFar.glass).toBeCloseTo(-0.048);
+    expect(setBack).toEqual({ glass: expect.closeTo(-0.01), sash: expect.closeTo(-0.01) });
+    // A setback is kept within the wall, leaving the sash flush with its interior face
+    expect(tooDeep.sash).toBeCloseTo(0.03);
     disposePlanGeometry(group);
   });
 

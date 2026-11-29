@@ -288,6 +288,21 @@ describe("property drafts", () => {
     expect(window.toJson()).not.toHaveProperty("glazingBars");
   });
 
+  it("edits the sash setback, which can be zero, with the inherited setback as a placeholder", () => {
+    const { opening, window, editor } = setup();
+    const target = { kind: "window" as const, item: window, opening };
+    const draft = createPropertyDraft(target);
+    draft.values = { ...draft.values, setback: "-1" };
+    expect(Object.keys(applyPropertyDraft(draft, editor))).toEqual(["setback"]);
+    draft.values = { ...draft.values, setback: "0" };
+    expect(applyPropertyDraft(draft, editor)).toEqual({});
+    expect(window.toJson().sash).toEqual({ setback: 0 });
+    opening.wall!.level!.defaults = { window: { sash: { setback: 12 } } };
+    const markup = renderToStaticMarkup(createElement(PropertyWindow, { target, editPlan: editor, onClose: () => {} }));
+    expect(markup).toContain("Sash setback from exterior face");
+    expect(markup).toContain('placeholder="12"');
+  });
+
   it("edits sash bevels, which direct glazing discards", () => {
     const { opening, window, editor } = setup();
     const target = { kind: "window" as const, item: window, opening };
