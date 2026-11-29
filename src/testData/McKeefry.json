@@ -14,7 +14,7 @@
       "glazingBars": {
         "width": 24,
         "interior": { "bevelDepth": 17, "bevelWidth": 3 },
-        "exterior": { "bevelDepth": 11, "bevelWidth": 10 }
+        "exterior": { "bevelDepth": 15, "bevelWidth": 7 }
       }
     },
     "interiorDoor": { "colour": "white" }
