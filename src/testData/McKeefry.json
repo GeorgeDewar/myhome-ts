@@ -198,20 +198,15 @@
               "end": [25144, 10730],
               "openings": [
                 {
-                  "id": "door5",
-                  "distanceAlongWall": 2863,
-                  "width": 800,
-                  "height": 2100,
-                  "distanceFromFloor": 0,
-                  "contents": [{ "type": "StandardDoor", "hingeSide": "left", "swingDirection": "in" }]
-                },
-                {
                   "id": "door6",
-                  "distanceAlongWall": 3673,
-                  "width": 800,
+                  "distanceAlongWall": 3268,
+                  "width": 1610,
                   "height": 2100,
                   "distanceFromFloor": 0,
-                  "contents": [{ "type": "StandardDoor", "hingeSide": "right", "swingDirection": "in" }]
+                  "contents": [
+                    { "type": "StandardDoor", "width": 805, "hingeSide": "left", "swingDirection": "in" },
+                    { "type": "StandardDoor", "x": 805, "width": 805, "hingeSide": "right", "swingDirection": "in" }
+                  ]
                 }
               ]
             },
