@@ -46,7 +46,7 @@ All of these use `PlanEditor`, which validates the parent, positions and dimensi
 
 The level buttons to the right of the menus switch the active level. Layers, Basemap and Plan are side panels that can be minimised, closed, and restored from the View menu (Reset panel layout restores all three). The Basemap panel cannot be collapsed or closed during alignment because it holds the alignment controls. Panel state is stored in local storage under `openhome.panels`.
 
-The Layers panel controls visibility in the 2D plan only. Fences, normal walls, room labels, doors and the compass are visible by default; virtual and attic walls are hidden by default and shown with a dashed gray outline when enabled. A wall marked both virtual and attic is visible when either layer is enabled. Doors and windows are hidden when their wall is hidden. Hidden objects remain available in the hierarchy. Layer visibility settings are stored locally, not in the plan.
+The Layers panel controls visibility in the 2D plan only. Fences, normal walls, room labels, doors, the compass and the camera are visible by default; virtual and attic walls are hidden by default and shown with a dashed gray outline when enabled. A wall marked both virtual and attic is visible when either layer is enabled. Doors and windows are hidden when their wall is hidden. Hidden objects remain available in the hierarchy. Layer visibility settings are stored locally, not in the plan.
 
 Positions use integer millimetres in JSON and floating-point metres in memory. This includes wall and fence endpoints and opening offsets; widths and other dimensions may be fractional. Position edits must be integers that round-trip accurately through the in-memory representation.
 
@@ -57,6 +57,8 @@ The 3D view shows all levels, room floors, fences, wall openings and their conte
 Selections in the hierarchy and 2D plan are highlighted in 3D. Clicking a 3D object selects it and locks the pointer for camera movement; Escape releases the pointer. The 3D context menu and double-click editing use the same selection and property windows as the other views.
 
 Openings are clipped to their wall, and overlapping openings are combined when cutting the wall. Items are positioned within the opening in 3D; posts use the wall depth. The 2D plan shows their horizontal extents but does not distinguish items at different heights. Virtual and attic walls have no 3D solid for now.
+
+The 3D camera can be placed from the 2D plan: drag with the right mouse button from where the camera should stand towards where it should look. A ghost of the camera follows the drag, and releasing places the camera at that point, 1.6m above the floor of the level being shown, looking horizontally along the drag, and switches to the 3D view; a context menu event following the release is ignored. A right click without dragging still opens the context menu, which appears when the button is released. The Camera layer draws the camera on the plan as an icon with lines showing its horizontal field of view, faded when the camera is not within the height of the level being shown. The camera is shared between the views through `CameraState` (`src/graphics3d/camera.ts`) in `App`, so it is kept while switching views; it is not saved in the plan. When the app starts, the camera looks down at the whole plan from above one corner (`initialCameraState`). There is one camera for now.
 
 Opening shapes do not yet affect plan or 3D rendering; openings are displayed as rectangular there.
 

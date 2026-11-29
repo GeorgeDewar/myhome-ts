@@ -45,6 +45,17 @@ describe("local settings", () => {
     });
   });
 
+  it("shows the camera layer when saved settings predate it", () => {
+    const { camera: _camera, ...oldLayers } = defaultLayerVisibility;
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: () =>
+          JSON.stringify({ apiKey: "", basemapEnabled: false, layerVisibility: { ...oldLayers, compass: false } }),
+      },
+    });
+    expect(loadSettings().layerVisibility).toEqual({ ...defaultLayerVisibility, compass: false, camera: true });
+  });
+
   it("keeps valid settings when another stored setting is invalid", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("window", {

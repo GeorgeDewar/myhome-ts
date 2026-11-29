@@ -10,15 +10,19 @@ export const defaultLayerVisibility: LayerVisibility = {
   roomLabels: true,
   doors: true,
   compass: true,
+  camera: true,
 };
+
+// Layers added after settings were first saved, which take their default when missing from saved settings
+const laterLayers: ReadonlySet<string> = new Set<keyof LayerVisibility>(["compass", "camera"]);
 
 export type StoredSettings = { apiKey: string; layerVisibility: LayerVisibility; basemapEnabled: boolean };
 
-const isLayerVisibility = (value: unknown): value is Omit<LayerVisibility, "compass"> & { compass?: boolean } => {
+const isLayerVisibility = (value: unknown): value is Partial<LayerVisibility> => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const layers = value as Record<string, unknown>;
   return Object.keys(defaultLayerVisibility).every(
-    (key) => typeof layers[key] === "boolean" || (key === "compass" && !Object.hasOwn(layers, key)),
+    (key) => typeof layers[key] === "boolean" || (laterLayers.has(key) && !Object.hasOwn(layers, key)),
   );
 };
 
@@ -43,7 +47,7 @@ export const loadSettings = (): StoredSettings => {
       apiKey: typeof settings.apiKey === "string" ? settings.apiKey : defaults.apiKey,
       basemapEnabled: typeof settings.basemapEnabled === "boolean" ? settings.basemapEnabled : defaults.basemapEnabled,
       layerVisibility: isLayerVisibility(settings.layerVisibility)
-        ? { ...settings.layerVisibility, compass: settings.layerVisibility.compass ?? defaults.layerVisibility.compass }
+        ? { ...defaults.layerVisibility, ...settings.layerVisibility }
         : defaults.layerVisibility,
     };
   } catch (error) {

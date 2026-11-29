@@ -6,6 +6,14 @@ import { PlanView2D, type PlanTool, type PlanView2DStatus } from "./graphics2d/P
 import type { BaseMapSettings } from "./graphics2d/BaseMap";
 import { planToGeographic, referenceAt, type Point } from "./graphics2d/georeference";
 import { PlanView3D, type PlanView3DStatus } from "./graphics3d/PlanView3D";
+import {
+  CAMERA_EYE_HEIGHT_METRES,
+  initialCameraState,
+  yawForPlanDirection,
+  type CameraState,
+} from "./graphics3d/camera";
+import { levelElevations, levelHeight } from "./graphics3d/planGeometry";
+import type { PlanCamera } from "./graphics2d/cameraIcon";
 import { PlanTree } from "./gui/PlanTree";
 import { MenuBar } from "./gui/MenuBar";
 import { Sidebar } from "./gui/Sidebar";
@@ -85,6 +93,9 @@ function App() {
     position: { x: 0, y: 15, z: 45 },
     rotation: { x: 0, y: 0, z: 0 },
   });
+  const [camera, setCamera] = useState<CameraState>(() =>
+    initialCameraState(plan, window.innerWidth / window.innerHeight),
+  );
   const activeLevelIndex = levels.findIndex((level) => level.number === activeLevel);
   const currentLevel = levels[activeLevelIndex];
   const activeView = initialViews.find((view) => view.id === activeViewId) ?? initialViews[0];
@@ -313,6 +324,29 @@ function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [activeTarget, chooseTool, deleteTarget, tool, mapDraft, selection.activeIndex, selection.targets.length]);
 
+  const levelElevation = (level: typeof currentLevel) =>
+    (level?.building && levelElevations(level.building.levels).get(level)) ?? 0;
+  const currentElevation = levelElevation(currentLevel);
+  const planCamera: PlanCamera = {
+    position: { x: camera.x, y: camera.z },
+    yaw: camera.yaw,
+    horizontalFov: camera.horizontalFov,
+    onLevel:
+      !!currentLevel && camera.y >= currentElevation && camera.y < currentElevation + levelHeight(currentLevel),
+  };
+  // Places the camera at eye height on the level being shown, looking horizontally along the direction
+  // and shows the 3D view from there
+  const placeCamera = (position: Point, direction: Point) => {
+    setCamera((current) => ({
+      x: position.x,
+      y: currentElevation + CAMERA_EYE_HEIGHT_METRES,
+      z: position.y,
+      yaw: yawForPlanDirection(direction.x, direction.y),
+      pitch: 0,
+      horizontalFov: current.horizontalFov,
+    }));
+    setActiveViewId("plan-3d");
+  };
   const toolsUnavailable = activeView.kind !== "2d" || !!mapDraft;
   const lockedPanels = { basemap: !!mapDraft };
   const sidebarVisible = Object.values(panelLayout).some((panel) => panel.open) || !!mapDraft;
@@ -472,6 +506,8 @@ function App() {
                 onPlaceOpening={placeOpening}
                 editPlan={editPlan}
                 version={planVersion}
+                camera={planCamera}
+                onPlaceCamera={placeCamera}
                 baseMap={
                   baseMapSettings.enabled && baseMapSettings.key && (mapDraft ?? plan.georeference)
                     ? { settings: baseMapSettings, reference: (mapDraft ?? plan.georeference)!, status: twoDStatus }
@@ -500,6 +536,8 @@ function App() {
             </Tabs.Content>
             <Tabs.Content className="view-panel" value="plan-3d">
               <PlanView3D
+                camera={camera}
+                onCameraChange={setCamera}
                 onStatusChange={setThreeDStatus}
                 selection={selection}
                 onSelectionChange={setSelection}

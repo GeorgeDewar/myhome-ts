@@ -15,7 +15,14 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const mount = async (tool?: PlanTool, onPlaceOpening: (...args: unknown[]) => boolean = () => false) => {
+const mount = async (
+  tool?: PlanTool,
+  onPlaceOpening: (...args: unknown[]) => boolean = () => false,
+  { onPlaceCamera = () => {}, onContextMenu = () => false }: {
+    onPlaceCamera?: (...args: unknown[]) => void;
+    onContextMenu?: (...args: unknown[]) => boolean;
+  } = {},
+) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
     "ResizeObserver",
@@ -58,6 +65,7 @@ const mount = async (tool?: PlanTool, onPlaceOpening: (...args: unknown[]) => bo
           roomLabels: true,
           doors: true,
           compass: true,
+          camera: true,
         },
         onStatusChange: () => {},
         selection,
@@ -68,19 +76,20 @@ const mount = async (tool?: PlanTool, onPlaceOpening: (...args: unknown[]) => bo
         onToggleRoom: () => {},
         onToggleOpening: () => {},
         onEdit: () => {},
-        onContextMenu: () => false,
+        onContextMenu,
         tool,
         onDrawLine: () => false,
         onPlaceOpening,
         editPlan: new PlanEditor(plan, () => {}),
         version: 0,
+        onPlaceCamera,
       }),
     );
   };
   await act(() => root.render(createElement(Harness)));
   const canvas = host.querySelector("canvas")!;
-  const pointer = (type: string, x: number, y: number) =>
-    canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y }));
+  const pointer = (type: string, x: number, y: number, button = 0) =>
+    canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button, clientX: x, clientY: y }));
   return { wall, onSelectionChange, pointer, root };
 };
 
@@ -113,6 +122,58 @@ describe("plan pointer gestures", () => {
       pointer("pointerup", 230, 220);
     });
     expect(onSelectionChange).not.toHaveBeenCalled();
+    await act(() => root.unmount());
+  });
+
+  it("places the camera where a right-button drag starts, facing along the drag, without a context menu", async () => {
+    const onPlaceCamera = vi.fn();
+    const onContextMenu = vi.fn(() => true);
+    const { pointer, root } = await mount(undefined, undefined, { onPlaceCamera, onContextMenu });
+    await act(() => {
+      // The middle of the wall, at (2m, 0)
+      pointer("pointerdown", 200, 200, 2);
+      pointer("contextmenu", 200, 200, 2);
+      pointer("pointermove", 200, 230, 2);
+      pointer("pointerup", 200, 260, 2);
+    });
+    // Placing the camera switches views, so a context menu event after the release may go elsewhere
+    const elsewhere = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    document.body.dispatchEvent(elsewhere);
+    expect(elsewhere.defaultPrevented).toBe(true);
+    const later = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    document.body.dispatchEvent(later);
+    expect(later.defaultPrevented).toBe(false);
+    expect(onPlaceCamera).toHaveBeenCalledOnce();
+    const [position, direction] = onPlaceCamera.mock.calls[0] as [{ x: number; y: number }, { x: number; y: number }];
+    expect(position.x).toBeCloseTo(2);
+    expect(position.y).toBeCloseTo(0);
+    expect(direction.x).toBeCloseTo(0);
+    expect(direction.y).toBeCloseTo(1);
+    expect(onContextMenu).not.toHaveBeenCalled();
+    await act(() => root.unmount());
+  });
+
+  it("opens the context menu once on a right click without dragging, whichever order the events come in", async () => {
+    const onPlaceCamera = vi.fn();
+    const onContextMenu = vi.fn(() => true);
+    const { wall, pointer, root } = await mount(undefined, undefined, { onPlaceCamera, onContextMenu });
+    await act(() => {
+      pointer("pointerdown", 200, 200);
+      pointer("pointerup", 200, 200);
+    });
+    await act(() => {
+      pointer("pointerdown", 200, 200, 2);
+      pointer("contextmenu", 200, 200, 2);
+      pointer("pointerup", 200, 200, 2);
+    });
+    await act(() => {
+      pointer("pointerdown", 200, 200, 2);
+      pointer("pointerup", 200, 200, 2);
+      pointer("contextmenu", 200, 200, 2);
+    });
+    expect(onContextMenu).toHaveBeenCalledTimes(2);
+    expect(onContextMenu).toHaveBeenCalledWith({ kind: "wall", item: wall }, 200, 200);
+    expect(onPlaceCamera).not.toHaveBeenCalled();
     await act(() => root.unmount());
   });
 

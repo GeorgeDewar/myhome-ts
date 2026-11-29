@@ -5,6 +5,13 @@ import { PlanContext } from "../context/PlanContext";
 import { isSelectionTarget, type SelectionState, type SelectionTarget } from "../gui/selection";
 import type { Room } from "../model/Room";
 import type { Opening } from "../model/Opening";
+import {
+  applyCameraPose,
+  CAMERA_VERTICAL_FOV_DEGREES,
+  cameraState,
+  fittedCameraState,
+  type CameraState,
+} from "./camera";
 import { createPlanGeometry, disposePlanGeometry, highlightSelection } from "./planGeometry";
 
 export type PlanView3DStatus = {
@@ -13,6 +20,8 @@ export type PlanView3DStatus = {
 };
 
 export const PlanView3D = ({
+  camera: cameraProp,
+  onCameraChange,
   onStatusChange,
   selection,
   onSelectionChange,
@@ -22,6 +31,9 @@ export const PlanView3D = ({
   onContextMenu,
   version,
 }: {
+  /** The camera to show, if one has been set; otherwise the view is fitted to the plan. */
+  camera?: CameraState;
+  onCameraChange: (camera: CameraState) => void;
   onStatusChange: (status: PlanView3DStatus) => void;
   selection: SelectionState;
   onSelectionChange: (selection: SelectionState) => void;
@@ -38,6 +50,10 @@ export const PlanView3D = ({
   const hasFittedRef = useRef(false);
   const selectionRef = useRef(selection);
   const contextMenuRef = useRef(onContextMenu);
+  // The camera as given and as last reported, so that changes made elsewhere can be told apart from our own
+  const cameraPropRef = useRef(cameraProp);
+  const reportedCameraRef = useRef<CameraState>(undefined);
+  const reportStatusRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     contextMenuRef.current = onContextMenu;
@@ -47,13 +63,16 @@ export const PlanView3D = ({
     const canvas = canvasRef.current!;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#ffffff");
-    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const camera = new THREE.PerspectiveCamera(CAMERA_VERTICAL_FOV_DEGREES, window.innerWidth / window.innerHeight, 0.1, 1000);
     cameraRef.current = camera;
 
     const controls = new PointerLockControls(camera, canvas);
     const pressedKeys = new Set<string>();
     const movementSpeed = 6;
     const reportStatus = () => {
+      const state = cameraState(camera);
+      reportedCameraRef.current = state;
+      onCameraChange(state);
       onStatusChange({
         position: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
         rotation: {
@@ -168,7 +187,13 @@ export const PlanView3D = ({
     camera.position.y = 15;
     camera.position.z = 45;
     camera.lookAt(0, 0, 0);
+    // A camera that was set before this view opened replaces fitting the view to the plan
+    if (cameraPropRef.current) {
+      applyCameraPose(camera, cameraPropRef.current);
+      hasFittedRef.current = true;
+    }
     reportStatus();
+    reportStatusRef.current = reportStatus;
 
     scene.add(controls.object);
 
@@ -179,6 +204,7 @@ export const PlanView3D = ({
       camera.aspect = clientWidth / clientHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(clientWidth, clientHeight, false);
+      reportStatus();
     };
     const resizeObserver = new ResizeObserver(resizeRenderer);
     resizeObserver.observe(renderer.domElement);
@@ -240,10 +266,20 @@ export const PlanView3D = ({
       else grid.material.dispose();
       planGroupRef.current = null;
       cameraRef.current = null;
+      reportStatusRef.current = () => undefined;
       hasFittedRef.current = false;
       renderer.dispose();
     };
-  }, [onEdit, onSelectionChange, onStatusChange, onToggleRoom, onToggleOpening]);
+  }, [onCameraChange, onEdit, onSelectionChange, onStatusChange, onToggleRoom, onToggleOpening]);
+
+  useEffect(() => {
+    cameraPropRef.current = cameraProp;
+    const camera = cameraRef.current;
+    if (!camera || !cameraProp || cameraProp === reportedCameraRef.current) return;
+    applyCameraPose(camera, cameraProp);
+    hasFittedRef.current = true;
+    reportStatusRef.current();
+  }, [cameraProp]);
 
   useEffect(() => {
     const group = planGroupRef.current;
@@ -252,31 +288,22 @@ export const PlanView3D = ({
     group.add(geometry);
     const camera = cameraRef.current;
     const bounds = new THREE.Box3().setFromObject(geometry);
-    if (camera && !hasFittedRef.current && !bounds.isEmpty()) {
-      const sphere = bounds.getBoundingSphere(new THREE.Sphere());
-      const verticalAngle = THREE.MathUtils.degToRad(camera.fov) / 2;
-      const horizontalAngle = Math.atan(Math.tan(verticalAngle) * camera.aspect);
-      const distance = Math.max(1, (sphere.radius / Math.sin(Math.min(verticalAngle, horizontalAngle))) * 1.15);
-      camera.position.copy(sphere.center).add(new THREE.Vector3(1, 0.8, 1).normalize().multiplyScalar(distance));
-      camera.far = Math.max(1000, distance * 6);
-      camera.lookAt(sphere.center);
+    if (camera && !bounds.isEmpty()) {
+      // Far enough to see the whole plan from wherever the fitted camera would be
+      camera.far = Math.max(1000, bounds.getBoundingSphere(new THREE.Sphere()).radius * 15);
       camera.updateProjectionMatrix();
-      hasFittedRef.current = true;
-      onStatusChange({
-        position: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
-        rotation: {
-          x: THREE.MathUtils.radToDeg(camera.rotation.x),
-          y: THREE.MathUtils.radToDeg(camera.rotation.y),
-          z: THREE.MathUtils.radToDeg(camera.rotation.z),
-        },
-      });
+      if (!hasFittedRef.current) {
+        applyCameraPose(camera, fittedCameraState(bounds, camera.aspect));
+        hasFittedRef.current = true;
+        reportStatusRef.current();
+      }
     }
 
     return () => {
       group.remove(geometry);
       disposePlanGeometry(geometry);
     };
-  }, [plan, version, onStatusChange]);
+  }, [plan, version]);
 
   useEffect(() => {
     selectionRef.current = selection;

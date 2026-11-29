@@ -240,13 +240,17 @@ const wallGroup = (wall: Wall, height: number, elevation: number) => {
   return group;
 };
 
+/** The height used to stack a level on the one below it. */
+export const levelHeight = (level: Level) =>
+  level.totalHeight?.metres ?? level.ceilingHeight?.metres ?? DEFAULT_LEVEL_HEIGHT;
+
 export const levelElevations = (levels: readonly Level[]) => {
   const sorted = [...levels].sort((a, b) => a.number - b.number);
   const positions = new Map<Level, number>();
   let elevation = 0;
   for (const level of sorted) {
     positions.set(level, elevation);
-    elevation += level.totalHeight?.metres ?? level.ceilingHeight?.metres ?? DEFAULT_LEVEL_HEIGHT;
+    elevation += levelHeight(level);
   }
   const ground = sorted.find((level) => level.number === 0) ?? sorted[0];
   const groundElevation = ground ? positions.get(ground)! : 0;

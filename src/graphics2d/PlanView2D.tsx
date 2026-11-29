@@ -37,6 +37,8 @@ import type { JsonRoomLabel } from "../model/json/Document";
 import type { JsonGeoreference } from "../model/json/Document";
 import { BaseMap, type BaseMapSettings } from "./BaseMap";
 import { Compass } from "./Compass";
+import { drawCamera, type PlanCamera } from "./cameraIcon";
+import { DEFAULT_HORIZONTAL_FOV, yawForPlanDirection } from "../graphics3d/camera";
 import { planToGeographic, referenceAt } from "./georeference";
 import "./PlanView2D.css";
 
@@ -51,6 +53,22 @@ export type MapAlignment = {
   choosingPivot: boolean;
   onReferenceChange: (reference: JsonGeoreference) => void;
   onPivotChange: (pivot: Point) => void;
+};
+
+// Placing the camera switches views, so a context menu event that follows the button release (as on Windows) would
+// reach whatever is now under the pointer. Swallow it, unless another press comes first.
+const suppressNextContextMenu = () => {
+  const swallow = (event: Event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    stop();
+  };
+  const stop = () => {
+    window.removeEventListener("contextmenu", swallow, true);
+    window.removeEventListener("pointerdown", stop, true);
+  };
+  window.addEventListener("contextmenu", swallow, true);
+  window.addEventListener("pointerdown", stop, true);
 };
 
 export const PlanView2D = ({
@@ -70,6 +88,8 @@ export const PlanView2D = ({
   version,
   baseMap,
   alignment,
+  camera,
+  onPlaceCamera,
 }: {
   level: number;
   layerVisibility: LayerVisibility;
@@ -87,6 +107,10 @@ export const PlanView2D = ({
   version: number;
   baseMap?: { settings: BaseMapSettings; reference: JsonGeoreference; status: PlanView2DStatus };
   alignment?: MapAlignment;
+  /** The 3D camera, drawn when the camera layer is visible. */
+  camera?: PlanCamera;
+  /** Called when the camera is placed by dragging with the right mouse button, with a unit direction. */
+  onPlaceCamera: (position: Point, direction: Point) => void;
 }) => {
   const plan = useContext(PlanContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -96,14 +120,19 @@ export const PlanView2D = ({
   const selectedLabelRef = useRef<Room>(undefined);
   const doubleClickStartRef = useRef<SelectionState>(undefined);
   const alignmentRef = useRef(alignment);
+  const cameraRef = useRef(camera);
+  // Kept in a ref so that a new callback doesn't interrupt a drag in progress
+  const onPlaceCameraRef = useRef(onPlaceCamera);
   const renderRef = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
     alignmentRef.current = alignment;
-  }, [alignment]);
+    cameraRef.current = camera;
+    onPlaceCameraRef.current = onPlaceCamera;
+  }, [alignment, camera, onPlaceCamera]);
 
   useEffect(() => {
     renderRef.current();
-  }, [alignment]);
+  }, [alignment, camera]);
 
   const drawingLine = tool === "wall" || tool === "fence";
   useEffect(() => {
@@ -141,6 +170,9 @@ export const PlanView2D = ({
           update?: JsonRoomLabel;
         }
       | undefined;
+    // Dragging with the right mouse button places the camera; without moving, it opens the context menu
+    let cameraDrag: { startClient: Point; start: Point; moved: boolean } | undefined;
+    let suppressContextMenu = false;
     let cursor = { x: 0, y: 0 };
     let openingHover: WallPosition | undefined;
     const hoverTolerance = () => 6 / viewport.scale;
@@ -240,6 +272,22 @@ export const PlanView2D = ({
         context.stroke();
         context.setLineDash([]);
       }
+      const currentCamera = cameraRef.current;
+      if (layerVisibility.camera && currentCamera) drawCamera(context, currentCamera, viewport.scale);
+      if (cameraDrag?.moved) {
+        const direction = { x: cursor.x - cameraDrag.start.x, y: cursor.y - cameraDrag.start.y };
+        drawCamera(
+          context,
+          {
+            position: cameraDrag.start,
+            yaw: yawForPlanDirection(direction.x, direction.y),
+            horizontalFov: currentCamera?.horizontalFov ?? DEFAULT_HORIZONTAL_FOV,
+            onLevel: true,
+          },
+          viewport.scale,
+          true,
+        );
+      }
       const currentAlignment = alignmentRef.current;
       if (currentAlignment) {
         const { pivot } = currentAlignment;
@@ -276,6 +324,13 @@ export const PlanView2D = ({
       if (event.button === 0 && event.detail % 2 === 1) doubleClickStartRef.current = selection;
     };
     const pointerDown = (event: PointerEvent) => {
+      suppressContextMenu = false;
+      if (event.button === 2) {
+        if (tool || alignmentRef.current) return;
+        cameraDrag = { startClient: { x: event.clientX, y: event.clientY }, start: worldPoint(event), moved: false };
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
       if (event.button !== 0) return;
       canvas.focus();
       if (alignmentRef.current) {
@@ -327,6 +382,14 @@ export const PlanView2D = ({
     };
     const pointerMove = (event: PointerEvent) => {
       cursor = worldPoint(event);
+      if (cameraDrag) {
+        if (Math.hypot(event.clientX - cameraDrag.startClient.x, event.clientY - cameraDrag.startClient.y) > 3) {
+          cameraDrag.moved = true;
+        }
+        render();
+        reportStatus();
+        return;
+      }
       const currentAlignment = alignmentRef.current;
       if (currentAlignment && dragStart && mapDragReference) {
         const dx = (event.clientX - dragStart.x) / viewport.scale;
@@ -393,6 +456,24 @@ export const PlanView2D = ({
       reportStatus();
     };
     const pointerUp = (event: PointerEvent) => {
+      if (cameraDrag && event.button === 2) {
+        const { start, moved } = cameraDrag;
+        cameraDrag = undefined;
+        // On some platforms the context menu event follows the button release
+        suppressContextMenu = true;
+        if (moved) {
+          const end = worldPoint(event);
+          const length = Math.hypot(end.x - start.x, end.y - start.y);
+          if (length > 0) {
+            suppressNextContextMenu();
+            onPlaceCameraRef.current(start, { x: (end.x - start.x) / length, y: (end.y - start.y) / length });
+          }
+          render();
+        } else {
+          openContextMenuAt(event.clientX, event.clientY);
+        }
+        return;
+      }
       const currentAlignment = alignmentRef.current;
       if (currentAlignment && dragStart) {
         if (currentAlignment.choosingPivot && !hasPanned) {
@@ -488,6 +569,7 @@ export const PlanView2D = ({
       dragOrigin = undefined;
     };
     const pointerCancel = () => {
+      cameraDrag = undefined;
       if (alignmentRef.current && mapDragReference) alignmentRef.current.onReferenceChange(mapDragReference);
       dragOrigin = undefined;
       dragStart = undefined;
@@ -525,19 +607,17 @@ export const PlanView2D = ({
       onSelectionChange(next);
       if (activeTarget) onEdit(activeTarget);
     };
-    const contextMenu = (event: MouseEvent) => {
-      if (tool || alignmentRef.current) return;
+    const openContextMenuAt = (clientX: number, clientY: number) => {
       const bounds = canvas.getBoundingClientRect();
       const point = {
-        x: (event.clientX - bounds.left - viewport.offsetX) / viewport.scale,
-        y: (event.clientY - bounds.top - viewport.offsetY) / viewport.scale,
+        x: (clientX - bounds.left - viewport.offsetX) / viewport.scale,
+        y: (clientY - bounds.top - viewport.offsetY) / viewport.scale,
       };
       const activeTarget = selection.targets[selection.activeIndex];
       if (activeTarget?.kind === "roomLabel" && layerVisibility.roomLabels) {
         const layout = labelLayout(context, activeTarget.item);
         if (layout && labelHit(layout, point, viewport.scale, true)) {
-          if (onContextMenu(activeTarget, event.clientX, event.clientY)) event.preventDefault();
-          return;
+          return onContextMenu(activeTarget, clientX, clientY);
         }
       }
       const hits = targetsAtPoint(point, walls, rooms, fences);
@@ -545,9 +625,17 @@ export const PlanView2D = ({
         hits.find((candidate) => activeTarget && isSelectionTarget(activeTarget, candidate)) ??
         hits.find((candidate) => candidate.kind === "room" && selection.rooms?.includes(candidate.item)) ??
         hits.find((candidate) => candidate.kind === "opening" && selection.openings?.includes(candidate.item));
-      if (target) {
-        if (onContextMenu(target, event.clientX, event.clientY)) event.preventDefault();
+      return target ? onContextMenu(target, clientX, clientY) : false;
+    };
+    const contextMenu = (event: MouseEvent) => {
+      if (tool || alignmentRef.current) return;
+      // A right button press is handled when it is released, as it might become a drag that places the camera
+      if (cameraDrag || suppressContextMenu) {
+        suppressContextMenu = false;
+        event.preventDefault();
+        return;
       }
+      if (openContextMenuAt(event.clientX, event.clientY)) event.preventDefault();
     };
     const wheel = (event: WheelEvent) => {
       event.preventDefault();

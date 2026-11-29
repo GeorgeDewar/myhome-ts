@@ -6,6 +6,7 @@ const layers = [
   { id: "roomLabels", label: "Room labels" },
   { id: "doors", label: "Doors" },
   { id: "compass", label: "Compass" },
+  { id: "camera", label: "Camera" },
 ] as const;
 
 export type LayerVisibility = Record<(typeof layers)[number]["id"], boolean>;
