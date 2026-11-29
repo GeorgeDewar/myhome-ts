@@ -12,7 +12,17 @@ export type JsonPlan = {
 export type JsonColourRef = string;
 export type JsonColourProperties = { colour?: JsonColourRef };
 export type JsonCeilingProperties = { colour?: JsonColourRef; height?: number };
-export type JsonTrimProperties = { colour?: JsonColourRef; sillColour?: JsonColourRef };
+export type JsonTrimProperties = { colour?: JsonColourRef };
+export type LiningSide = "head" | "left" | "right" | "bottom";
+export type JsonLiningSideDefaults = {
+  colour?: JsonColourRef;
+  thickness?: number;
+  interiorProjection?: number;
+  exteriorProjection?: number;
+};
+export type JsonLiningDefaults = JsonLiningSideDefaults & Partial<Record<LiningSide, JsonLiningSideDefaults>>;
+export type JsonOpeningLiningSide = { colour?: JsonColourRef; thickness?: number; projectionA?: number; projectionB?: number };
+export type JsonOpeningLining = JsonOpeningLiningSide & Partial<Record<LiningSide, JsonOpeningLiningSide>>;
 export type JsonDoorProperties = { colour?: JsonColourRef; thickness?: number };
 export type JsonWallProperties = { width?: number };
 export type JsonWindowProperties = { sash?: JsonSash };
@@ -27,6 +37,7 @@ export type JsonDefaults = {
   exteriorDoor?: JsonDoorProperties;
   interiorTrim?: JsonTrimProperties;
   exteriorTrim?: JsonTrimProperties;
+  lining?: JsonLiningDefaults;
   window?: JsonWindowProperties;
 };
 
@@ -79,6 +90,7 @@ export type JsonOpening = {
   distanceFromFloor?: number;
   faceA?: JsonOpeningFace;
   faceB?: JsonOpeningFace;
+  lining?: JsonOpeningLining;
   contents?: JsonOpeningItem[];
 };
 

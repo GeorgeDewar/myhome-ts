@@ -118,10 +118,42 @@ describe("3D plan geometry", () => {
       const { width, height, depth } = (mesh.geometry as THREE.BoxGeometry).parameters;
       return sum + width * height * depth;
     }, 0);
-    expect(volume).toBeCloseTo(1.1);
+    // The hole is the 1m square opening plus the default 19mm lining on each side
+    expect(volume).toBeCloseTo(1.2 - 1.038 * 1.038 * 0.1, 6);
     expect(meshesFor(group, door)).toHaveLength(1);
     expect(meshesFor(group, slidingDoor)).toHaveLength(2);
     expect(meshesFor(group, window)).toHaveLength(5);
+    disposePlanGeometry(group);
+  });
+
+  it("draws lining pieces around openings in their colours, projecting from each face", () => {
+    const plan = Plan.fromJson({
+      colours: [{ id: "red", name: "Red", value: "FF0000" }, { id: "blue", name: "Blue", value: "0000FF" }],
+      defaults: { lining: { colour: "red", thickness: 20, interiorProjection: 8, bottom: { colour: "blue" } } },
+      buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
+        id: "wall", start: [0, 0], end: [4000, 0], width: 100, openings: [
+          { id: "window", width: 1000, height: 1000, distanceAlongWall: 1000, distanceFromFloor: 900 },
+          { id: "door", width: 800, distanceAlongWall: 3000, lining: { bottom: { thickness: 0 } } },
+        ],
+      }] }] }],
+    });
+    const [window, door] = plan.buildings[0].levels[0].walls[0].openings;
+    const group = createPlanGeometry(plan);
+    group.updateMatrixWorld(true);
+    const colour = (mesh: THREE.Mesh) => (mesh.material as THREE.MeshStandardMaterial).color.getHex();
+    const windowPieces = meshesFor(group, window);
+    expect(windowPieces).toHaveLength(4);
+    const [head, , , bottom] = windowPieces.map((mesh) => new THREE.Box3().setFromObject(mesh));
+    expect(head.min.x).toBeCloseTo(0.48);
+    expect(head.max.x).toBeCloseTo(1.52);
+    expect(head.min.y).toBeCloseTo(1.9);
+    expect(head.max.y).toBeCloseTo(1.92);
+    expect(bottom.min.y).toBeCloseTo(0.88);
+    // Both faces are exterior, as there are no rooms, so the interior projection doesn't apply
+    expect(head.max.z - head.min.z).toBeCloseTo(0.1);
+    expect(colour(windowPieces[0])).toBe(0xff0000);
+    expect(colour(windowPieces[3])).toBe(0x0000ff);
+    expect(meshesFor(group, door)).toHaveLength(3);
     disposePlanGeometry(group);
   });
 

@@ -8,6 +8,7 @@
   "defaults": {
     "interiorTrim": { "colour": "white" },
     "exteriorTrim": { "colour": "white" },
+    "lining": { "colour": "white", "thickness": 19, "interiorProjection": 8, "exteriorProjection": 0 },
     "window": { "sash": { "colour": "white" } },
     "interiorDoor": { "colour": "white" }
   },

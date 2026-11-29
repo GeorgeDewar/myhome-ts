@@ -124,7 +124,7 @@ const duplicate = <T>(seen: Set<T>, value: T, label: string, path: string, warni
   return false;
 };
 
-const COLOUR_KEYS = new Set(["colour", "sillColour"]);
+const COLOUR_KEYS = new Set(["colour"]);
 
 // Returns a copy without references to colours that aren't defined in the plan. Arrays are left alone, as the
 // objects within them are checked as they are validated.

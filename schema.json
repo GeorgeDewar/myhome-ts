@@ -164,6 +164,7 @@
                 "$ref": "#/$defs/openingFace",
                 "description": "Overrides for the face B side of the opening, as for the wall it is in"
               },
+              "lining": { "$ref": "#/$defs/openingLining" },
               "contents": {
                 "type": "array",
                 "items": {
@@ -318,12 +319,59 @@
     },
     "trimProperties": {
       "type": "object",
+      "properties": { "colour": { "$ref": "#/$defs/colourRef" } }
+    },
+    "liningThickness": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Thickness of the lining in millimetres, measured from the edge of the opening into the wall. Zero means there is no lining on that side.",
+      "default": 19
+    },
+    "liningProjection": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Distance in millimetres that the lining stands out from the wall surface on that face",
+      "default": 0
+    },
+    "liningSideDefaults": {
+      "type": "object",
       "properties": {
         "colour": { "$ref": "#/$defs/colourRef" },
-        "sillColour": {
-          "$ref": "#/$defs/colourRef",
-          "description": "Colour of sills. If not set at a given level of the hierarchy, the trim colour at that level applies."
-        }
+        "thickness": { "$ref": "#/$defs/liningThickness" },
+        "interiorProjection": { "$ref": "#/$defs/liningProjection", "description": "Projection beyond an interior wall face, in millimetres" },
+        "exteriorProjection": { "$ref": "#/$defs/liningProjection", "description": "Projection beyond an exterior wall face, in millimetres" }
+      }
+    },
+    "liningDefaults": {
+      "type": "object",
+      "description": "Lining of the reveal around openings. Properties set for a particular side take precedence over those for all sides at the same level of the hierarchy.",
+      "$ref": "#/$defs/liningSideDefaults",
+      "properties": {
+        "head": { "$ref": "#/$defs/liningSideDefaults", "unevaluatedProperties": false },
+        "left": { "$ref": "#/$defs/liningSideDefaults", "unevaluatedProperties": false },
+        "right": { "$ref": "#/$defs/liningSideDefaults", "unevaluatedProperties": false },
+        "bottom": { "$ref": "#/$defs/liningSideDefaults", "unevaluatedProperties": false }
+      }
+    },
+    "openingLiningSide": {
+      "type": "object",
+      "properties": {
+        "colour": { "$ref": "#/$defs/colourRef" },
+        "thickness": { "$ref": "#/$defs/liningThickness" },
+        "projectionA": { "$ref": "#/$defs/liningProjection", "description": "Projection beyond face A of the wall, in millimetres" },
+        "projectionB": { "$ref": "#/$defs/liningProjection", "description": "Projection beyond face B of the wall, in millimetres" }
+      }
+    },
+    "openingLining": {
+      "type": "object",
+      "description": "Overrides for the lining of this opening's reveal. Left and right follow the wall's start-to-end direction, viewed from face A. Properties set for a particular side take precedence over those for all sides.",
+      "$ref": "#/$defs/openingLiningSide",
+      "unevaluatedProperties": false,
+      "properties": {
+        "head": { "$ref": "#/$defs/openingLiningSide", "unevaluatedProperties": false },
+        "left": { "$ref": "#/$defs/openingLiningSide", "unevaluatedProperties": false },
+        "right": { "$ref": "#/$defs/openingLiningSide", "unevaluatedProperties": false },
+        "bottom": { "$ref": "#/$defs/openingLiningSide", "unevaluatedProperties": false }
       }
     },
     "doorProperties": {
@@ -367,6 +415,7 @@
         "exteriorDoor": { "$ref": "#/$defs/doorProperties", "unevaluatedProperties": false },
         "interiorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
         "exteriorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
+        "lining": { "$ref": "#/$defs/liningDefaults", "unevaluatedProperties": false },
         "window": { "$ref": "#/$defs/windowProperties", "unevaluatedProperties": false }
       }
     },

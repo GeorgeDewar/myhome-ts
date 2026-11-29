@@ -9,6 +9,8 @@ import {
 import { roomPolygon } from "../model/geom/roomPolygon";
 import { doorSweep } from "../model/geom/doorSweep";
 import { itemRectangle } from "../model/geom/openingArrangement";
+import { liningOuterRectangle, liningPieces, openingRectangle } from "../model/geom/openingLining";
+import type { LiningSide } from "../model/json/Document";
 import type { Level } from "../model/Level";
 import { DEFAULT_OPENING_HEIGHT_METRES, type Opening } from "../model/Opening";
 import type { Plan } from "../model/Plan";
@@ -19,6 +21,7 @@ const DEFAULT_LEVEL_HEIGHT = 2.4;
 const DEFAULT_FENCE_HEIGHT = 1.8;
 
 const DEFAULT_ITEM_COLOUR = 0xa57952;
+const DEFAULT_LINING_COLOUR = 0xffffff;
 
 const hexColour = (value: string | undefined, fallback: number) =>
   value === undefined ? fallback : Number.parseInt(value, 16);
@@ -49,29 +52,34 @@ const lineGroup = (
   return group;
 };
 
-type Cutout = { opening: Opening; left: number; right: number; bottom: number; top: number };
+type Rectangle = { left: number; right: number; bottom: number; top: number };
+// The hole in the wall includes the lining, while the opening's contents fill its clear size
+type Cutout = { opening: Opening; hole: Rectangle } & Rectangle;
+
+const clip = ({ left, right, bottom, top }: Rectangle, length: number, height: number): Rectangle => ({
+  left: Math.max(0, left),
+  right: Math.min(length, right),
+  bottom: Math.max(0, bottom),
+  top: Math.min(height, top),
+});
 
 const wallGroup = (wall: Wall, height: number, elevation: number) => {
   const group = lineGroup(wall.from, wall.to, elevation);
   const length = Math.hypot(wall.to.x.metres - wall.from.x.metres, wall.to.y.metres - wall.from.y.metres);
   const openings: Cutout[] = [];
   for (const opening of wall.openings) {
-    const bottom = Math.max(0, opening.distanceFromFloor?.metres ?? 0);
-    const top = Math.min(
-      height,
-      (opening.distanceFromFloor?.metres ?? 0) + (opening.height?.metres ?? DEFAULT_OPENING_HEIGHT_METRES),
-    );
-    const left = Math.max(0, opening.distanceAlongWall.metres - opening.width.metres / 2);
-    const right = Math.min(length, opening.distanceAlongWall.metres + opening.width.metres / 2);
-    if (left < right && bottom < top) openings.push({ opening, left, right, bottom, top });
+    const clear = clip(openingRectangle(opening), length, height);
+    const hole = clip(liningOuterRectangle(opening), length, height);
+    if (clear.left < clear.right && clear.bottom < clear.top) openings.push({ opening, hole, ...clear });
   }
 
-  const cuts = [...new Set([0, length, ...openings.flatMap(({ left, right }) => [left, right])])].sort((a, b) => a - b);
+  const holes = openings.map(({ hole }) => hole);
+  const cuts = [...new Set([0, length, ...holes.flatMap(({ left, right }) => [left, right])])].sort((a, b) => a - b);
   for (let i = 0; i < cuts.length - 1; i++) {
     const left = cuts[i];
     const right = cuts[i + 1];
-    const intervals = openings
-      .filter((opening) => opening.left < right && opening.right > left)
+    const intervals = holes
+      .filter((hole) => hole.left < right && hole.right > left)
       .map(({ bottom, top }) => ({ bottom, top }))
       .sort((a, b) => a.bottom - b.bottom);
     let bottom = 0;
@@ -98,7 +106,18 @@ const wallGroup = (wall: Wall, height: number, elevation: number) => {
     }
   }
 
+  const lining = { wallLength: length, wallHeight: height, revealA: wall.width.metres / 2, revealB: -wall.width.metres / 2 };
   for (const { opening, left, right, bottom, top } of openings) {
+    const liningColour = (side: LiningSide) => hexColour(opening.colourValue(opening.liningColour(side)), DEFAULT_LINING_COLOUR);
+    for (const piece of liningPieces(opening, lining)) {
+      box(
+        group,
+        [piece.xMax - piece.xMin, piece.yMax - piece.yMin, piece.zMax - piece.zMin],
+        [(piece.xMin + piece.xMax) / 2, (piece.yMin + piece.yMax) / 2, (piece.zMin + piece.zMax) / 2],
+        liningColour(piece.side),
+        { kind: "opening", item: opening },
+      );
+    }
     const openingSurface = new THREE.Mesh(
       new THREE.PlaneGeometry(right - left, top - bottom),
       new THREE.MeshBasicMaterial({

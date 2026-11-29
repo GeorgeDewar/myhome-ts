@@ -1,6 +1,15 @@
 import { Distance } from "./geom/Distance";
-import { resolveDefault, resolveSashProperty, resolveTrimColour } from "./defaults";
-import type { JsonItemGeometry, JsonOpening, JsonOpeningFace, JsonOpeningItem, JsonSash } from "./json/Document";
+import { resolveDefault, resolveLiningProperty, resolveSashProperty } from "./defaults";
+import type {
+  JsonItemGeometry,
+  JsonOpening,
+  JsonOpeningFace,
+  JsonOpeningItem,
+  JsonOpeningLining,
+  JsonOpeningLiningSide,
+  JsonSash,
+  LiningSide,
+} from "./json/Document";
 import type { Wall, WallFace } from "./Wall";
 import type { WindowType } from "./windowTypes";
 
@@ -9,6 +18,8 @@ export type OpeningItem = StandardDoor | SlidingDoor | Window | Post;
 const DEFAULT_DOOR_THICKNESS_METRES = 0.035;
 export const DEFAULT_OPENING_HEIGHT_METRES = 2.1;
 export const DEFAULT_SASH_DIMENSION_MM = 35;
+export const DEFAULT_LINING_THICKNESS_MM = 19;
+export const liningSides = ["head", "left", "right", "bottom"] as const satisfies readonly LiningSide[];
 export const sashFields = ["widthTop", "widthRight", "widthBottom", "widthLeft", "depth"] as const;
 export type SashField = (typeof sashFields)[number];
 
@@ -146,21 +157,27 @@ export class SlidingDoor extends ItemGeometry {
 
 // Copies only known properties, so that unexpected ones aren't saved
 const copyFace = ({ trim }: JsonOpeningFace): JsonOpeningFace => ({
-  ...(trim === undefined
-    ? {}
-    : {
-        trim: {
-          ...(trim.colour === undefined ? {} : { colour: trim.colour }),
-          ...(trim.sillColour === undefined ? {} : { sillColour: trim.sillColour }),
-        },
-      }),
+  ...(trim === undefined ? {} : { trim: { ...(trim.colour === undefined ? {} : { colour: trim.colour }) } }),
 });
+
+const liningSideKeys = ["colour", "thickness", "projectionA", "projectionB"] as const;
+const copyLiningSide = (side: JsonOpeningLiningSide) => {
+  const copy: JsonOpeningLiningSide = {};
+  for (const key of liningSideKeys) if (side[key] !== undefined) Object.assign(copy, { [key]: side[key] });
+  return copy;
+};
+const copyLining = (lining: JsonOpeningLining): JsonOpeningLining => {
+  const copy: JsonOpeningLining = copyLiningSide(lining);
+  for (const side of liningSides) if (lining[side] !== undefined) copy[side] = copyLiningSide(lining[side]);
+  return copy;
+};
 
 export class Opening {
   public wall?: Wall;
   public contents: OpeningItem[];
   public faceA?: JsonOpeningFace;
   public faceB?: JsonOpeningFace;
+  public lining?: JsonOpeningLining;
 
   constructor(
     public id: string,
@@ -184,6 +201,7 @@ export class Opening {
     );
     if (json.faceA) opening.faceA = copyFace(json.faceA);
     if (json.faceB) opening.faceB = copyFace(json.faceB);
+    if (json.lining) opening.lining = copyLining(json.lining);
     opening.contents = (json.contents ?? []).map((content) => {
       switch (content.type) {
         case "StandardDoor":
@@ -211,6 +229,7 @@ export class Opening {
       ...(this.distanceFromFloor ? { distanceFromFloor: this.distanceFromFloor.toPositionJson() } : {}),
       ...(this.faceA ? { faceA: copyFace(this.faceA) } : {}),
       ...(this.faceB ? { faceB: copyFace(this.faceB) } : {}),
+      ...(this.lining ? { lining: copyLining(this.lining) } : {}),
       ...(this.contents.length > 0 ? {
         contents: this.contents.map((content) => content.toJson()).sort((a, b) =>
           (a.x ?? 0) - (b.x ?? 0) || (a.y ?? 0) - (b.y ?? 0)),
@@ -252,10 +271,36 @@ export class Opening {
     return value !== undefined && /^[0-9a-fA-F]{6}$/.test(value) ? value : undefined;
   }
 
-  trimColour(face: WallFace, property: "colour" | "sillColour") {
+  trimColour(face: WallFace) {
     const element = this.wall?.isFaceExterior(face) ? "exteriorTrim" : "interiorTrim";
     const trim = (face === "A" ? this.faceA : this.faceB)?.trim;
-    const scopes = [{ interiorTrim: trim, exteriorTrim: trim }, ...(this.wall?.faceDefaultsScopes(face) ?? [])];
-    return resolveTrimColour(scopes, element, property);
+    return trim?.colour ?? resolveDefault(this.wall?.faceDefaultsScopes(face) ?? [], element, "colour");
+  }
+
+  // Like doors, linings don't take room defaults, as an opening can be between two rooms
+  private liningOverride<K extends keyof JsonOpeningLiningSide>(side: LiningSide, key: K) {
+    return this.lining?.[side]?.[key] ?? this.lining?.[key];
+  }
+
+  liningColour(side: LiningSide) {
+    return this.liningOverride(side, "colour") ?? resolveLiningProperty(this.levelScopes(), side, "colour");
+  }
+
+  /** Thickness in millimetres; zero means there is no lining on that side. */
+  liningThickness(side: LiningSide) {
+    return this.liningOverride(side, "thickness") ??
+      resolveLiningProperty(this.levelScopes(), side, "thickness") ??
+      DEFAULT_LINING_THICKNESS_MM;
+  }
+
+  /** How far the lining stands out from the given wall face, in millimetres. */
+  liningProjection(side: LiningSide, face: WallFace) {
+    return this.liningOverride(side, face === "A" ? "projectionA" : "projectionB") ??
+      resolveLiningProperty(
+        this.levelScopes(),
+        side,
+        this.wall?.isFaceExterior(face) ? "exteriorProjection" : "interiorProjection",
+      ) ??
+      0;
   }
 }

@@ -1,4 +1,4 @@
-import type { JsonDefaults, JsonSash } from "./json/Document";
+import type { JsonDefaults, JsonLiningSideDefaults, JsonSash, LiningSide } from "./json/Document";
 
 /** Defaults set at one level of the hierarchy (room, level, building, plan, or an item's own overrides). */
 export type DefaultsScope = JsonDefaults | undefined;
@@ -18,15 +18,14 @@ export const resolveDefault = <E extends keyof JsonDefaults, P extends keyof Non
   return undefined;
 };
 
-// A sill takes the trim colour of the nearest scope that sets either.
-export const resolveTrimColour = (
+// Within each scope, a value set for the particular side takes precedence over one set for all sides
+export const resolveLiningProperty = <P extends keyof JsonLiningSideDefaults>(
   scopes: DefaultsScopes,
-  element: "interiorTrim" | "exteriorTrim",
-  property: "colour" | "sillColour",
-) => {
+  side: LiningSide,
+  property: P,
+): JsonLiningSideDefaults[P] | undefined => {
   for (const scope of scopes) {
-    const trim = scope?.[element];
-    const value = property === "sillColour" ? (trim?.sillColour ?? trim?.colour) : trim?.colour;
+    const value = scope?.lining?.[side]?.[property] ?? scope?.lining?.[property];
     if (value !== undefined) return value;
   }
   return undefined;

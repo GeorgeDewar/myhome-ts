@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveDefault, resolveTrimColour } from "./defaults";
+import { resolveDefault, resolveLiningProperty } from "./defaults";
 import type { JsonPlan } from "./json/Document";
 import { Plan } from "./Plan";
 
@@ -27,7 +27,7 @@ const buildPlan = (overrides: Partial<JsonPlan> = {}) =>
       ceiling: { colour: "white", height: 2400 },
       wall: { width: 90 },
       interiorTrim: { colour: "white" },
-      exteriorTrim: { colour: "green", sillColour: "brown" },
+      exteriorTrim: { colour: "green" },
       exteriorDoor: { colour: "green", thickness: 45 },
       interiorDoor: { colour: "white", thickness: 35 },
       window: { sash: { depth: 40, colour: "white" } },
@@ -61,16 +61,12 @@ describe("defaults resolution", () => {
     expect(resolveDefault(scopes, "roof", "colour")).toBeUndefined();
   });
 
-  it("lets a sill follow the trim colour of the nearest scope that sets either", () => {
-    const outer = { exteriorTrim: { colour: "white", sillColour: "brown" } };
-    expect(resolveTrimColour([{ exteriorTrim: { colour: "green" } }, outer], "exteriorTrim", "sillColour")).toBe(
-      "green",
-    );
-    expect(resolveTrimColour([{ exteriorTrim: { sillColour: "blue" } }, outer], "exteriorTrim", "sillColour")).toBe(
-      "blue",
-    );
-    expect(resolveTrimColour([{}, outer], "exteriorTrim", "sillColour")).toBe("brown");
-    expect(resolveTrimColour([{}, outer], "exteriorTrim", "colour")).toBe("white");
+  it("prefers a lining side's own value within a scope, but a nearer scope's value for all sides", () => {
+    const outer = { lining: { thickness: 19, bottom: { thickness: 30 } } };
+    expect(resolveLiningProperty([{}, outer], "bottom", "thickness")).toBe(30);
+    expect(resolveLiningProperty([{}, outer], "head", "thickness")).toBe(19);
+    expect(resolveLiningProperty([{ lining: { thickness: 12 } }, outer], "bottom", "thickness")).toBe(12);
+    expect(resolveLiningProperty([{}, outer], "head", "colour")).toBeUndefined();
   });
 
   it("applies plan, building and level defaults to a level, and room defaults only inside the room", () => {
@@ -144,12 +140,41 @@ describe("openings", () => {
     return Plan.fromJson(document).buildings[0].levels[0].walls[wallIndex].openings[0];
   };
 
-  it("resolves trim for each face, with a sill that follows the trim colour", () => {
+  it("resolves trim for each face", () => {
     const opening = withOpening(0, { faceA: { trim: { colour: "blue" } } });
-    expect(opening.trimColour("A", "colour")).toBe("blue");
-    expect(opening.trimColour("A", "sillColour")).toBe("blue");
-    expect(opening.trimColour("B", "colour")).toBe("green");
-    expect(opening.trimColour("B", "sillColour")).toBe("brown");
+    expect(opening.trimColour("A")).toBe("blue");
+    expect(opening.trimColour("B")).toBe("green");
+  });
+
+  it("resolves lining properties from the opening's sides, then the opening, then defaults, then built-in values", () => {
+    const opening = withOpening(0, {});
+    expect(opening.liningThickness("head")).toBe(19);
+    expect(opening.liningProjection("head", "A")).toBe(0);
+    expect(opening.liningColour("head")).toBeUndefined();
+
+    opening.wall!.level!.defaults = {
+      lining: { colour: "white", thickness: 20, interiorProjection: 8, exteriorProjection: 2, bottom: { colour: "brown" } },
+    };
+    expect(opening.liningColour("head")).toBe("white");
+    expect(opening.liningColour("bottom")).toBe("brown");
+    expect(opening.liningThickness("left")).toBe(20);
+    // Face A is inside the room and face B is outside it
+    expect(opening.liningProjection("left", "A")).toBe(8);
+    expect(opening.liningProjection("left", "B")).toBe(2);
+
+    opening.lining = { colour: "blue", projectionB: 0, left: { thickness: 0, projectionA: 5 } };
+    expect(opening.liningColour("bottom")).toBe("blue");
+    expect(opening.liningThickness("left")).toBe(0);
+    expect(opening.liningThickness("right")).toBe(20);
+    expect(opening.liningProjection("left", "A")).toBe(5);
+    expect(opening.liningProjection("right", "A")).toBe(8);
+    expect(opening.liningProjection("right", "B")).toBe(0);
+  });
+
+  it("does not take lining defaults from rooms", () => {
+    const opening = withOpening(0, {});
+    opening.wall!.level!.rooms[0].defaults = { lining: { thickness: 5 } } as never;
+    expect(opening.liningThickness("head")).toBe(19);
   });
 
   it("uses exterior door defaults for a door in an exterior wall, and interior ones otherwise", () => {
@@ -209,7 +234,8 @@ describe("round-tripping and validation", () => {
     const document = buildPlan();
     const level = document.buildings![0].levels[0];
     level.defaults = { ceiling: { height: 2700, colour: "white" }, roof: { colour: "green" } };
-    level.rooms![0].defaults = { interiorWall: { colour: "blue" }, ceiling: { colour: "green" }, interiorTrim: { sillColour: "brown" } };
+    level.rooms![0].defaults = { interiorWall: { colour: "blue" }, ceiling: { colour: "green" }, interiorTrim: { colour: "brown" } };
+    level.defaults.lining = { thickness: 18, interiorProjection: 8, head: { colour: "green", exteriorProjection: 0 } };
     level.walls![0] = {
       ...squareWalls[0],
       faceA: { exterior: false, colour: "blue" },
@@ -218,7 +244,8 @@ describe("round-tripping and validation", () => {
           id: "opening",
           width: 900,
           distanceAlongWall: 2000,
-          faceA: { trim: { colour: "white", sillColour: "green" } },
+          faceA: { trim: { colour: "white" } },
+          lining: { colour: "white", projectionA: 8, bottom: { thickness: 0 }, head: { projectionB: 3 } },
           contents: [
             { type: "SlidingDoor", colour: "blue", thickness: 40 },
             { type: "Window", windowType: "fixed", sash: { colour: "green", depth: 40 } },
@@ -230,6 +257,19 @@ describe("round-tripping and validation", () => {
     const plan = Plan.fromJson(document);
     expect(plan.loadWarnings).toEqual([]);
     expect(plan.toJson()).toEqual(document);
+  });
+
+  it("ignores openings with a negative lining thickness, and unexpected lining properties", () => {
+    const document = buildPlan();
+    document.buildings![0].levels[0].walls![0] = { ...squareWalls[0], openings: [
+      { id: "negative", width: 900, distanceAlongWall: 1000, lining: { head: { thickness: -1 } } },
+      { id: "unexpected", width: 900, distanceAlongWall: 3000, lining: { thickness: 0, depth: 5 } },
+    ] } as never;
+    const plan = Plan.fromJson(document);
+    const openings = plan.buildings[0].levels[0].walls[0].openings;
+    expect(openings.map((opening) => opening.id)).toEqual(["unexpected"]);
+    expect(openings[0].lining).toEqual({ thickness: 0 });
+    expect(plan.loadWarnings).toHaveLength(2);
   });
 
   it("ignores references to colours that are not defined, keeping the rest", () => {
