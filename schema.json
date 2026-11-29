@@ -501,6 +501,12 @@
           "exclusiveMinimum": 0,
           "description": "Distance in millimetres from the interior face of the sash to the interior surface of the glass. By default the glass is centred in the sash. In a wall where neither or both faces are exterior, face B is treated as interior."
         },
+        "setback": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Distance in millimetres from the wall's exterior face to the exterior face of the sash. The sash is kept within the wall's thickness. In a wall where neither or both faces are exterior, face A is treated as exterior.",
+          "default": 0
+        },
         "interior": {
           "$ref": "#/$defs/bevel",
           "description": "Shape of the sash's inner edges (next to the glass) on the interior face"

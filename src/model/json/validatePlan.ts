@@ -3,7 +3,7 @@ import type { ErrorObject, ValidateFunction } from "ajv";
 import schema from "../../../schema.json";
 import { isValidPositiveDistance, isValidPositionInMillimetres } from "../geom/Distance";
 import { Point2D } from "../geom/Point2D";
-import { DEFAULT_OPENING_HEIGHT_METRES, sashFields } from "../Opening";
+import { DEFAULT_OPENING_HEIGHT_METRES, positiveSashFields } from "../Opening";
 import type {
   JsonBuilding,
   JsonColour,
@@ -196,7 +196,7 @@ const validDefaults = <T extends JsonDefaults>(
     "ceiling.height": value.ceiling?.height,
     "interiorDoor.thickness": value.interiorDoor?.thickness,
     "exteriorDoor.thickness": value.exteriorDoor?.thickness,
-    ...Object.fromEntries(sashFields.map((field) => [`window.sash.${field}`, value.window?.sash?.[field]])),
+    ...Object.fromEntries(positiveSashFields.map((field) => [`window.sash.${field}`, value.window?.sash?.[field]])),
     "window.glazingBars.width": value.window?.glazingBars?.width,
     "window.glazingBars.depth": value.window?.glazingBars?.depth,
   };
@@ -309,7 +309,7 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
               item.type === "Window" &&
               item.sash &&
               !validDimensions(
-                Object.fromEntries(sashFields.map((field) => [field, item.sash?.[field]])),
+                Object.fromEntries(positiveSashFields.map((field) => [field, item.sash?.[field]])),
                 `${itemPath}.sash`,
                 warnings,
               )

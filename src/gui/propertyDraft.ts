@@ -38,6 +38,7 @@ type PropertyValues = {
   widthLeft?: string;
   depth?: string;
   glassInset?: string;
+  setback?: string;
   liteColumns?: string;
   liteRows?: string;
 } & Partial<Record<GlazingBarField | SashBevelFieldName, string>>;
@@ -60,6 +61,7 @@ type DistanceField =
   | "widthLeft"
   | "depth"
   | "glassInset"
+  | "setback"
   | SashBevelFieldName
   | GlazingBarField;
 export type PropertyErrors = Partial<

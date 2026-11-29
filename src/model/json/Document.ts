@@ -111,6 +111,7 @@ export type JsonSash = {
   widthLeft?: number;
   depth?: number;
   glassInset?: number;
+  setback?: number;
   interior?: JsonBevel;
   exterior?: JsonBevel;
 };

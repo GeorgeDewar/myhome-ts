@@ -112,6 +112,8 @@ const addSash = (
   outer: Rectangle,
   inner: Rectangle,
   bounds: Rectangle,
+  /** The z coordinate of the centre of the sash's depth */
+  z: number,
 ) => {
   const depth = opening.sashDimension(window, "depth");
   const bevel = (face: "interior" | "exterior") => ({
@@ -152,7 +154,7 @@ const addSash = (
     const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colour }));
     const [centreX, centreY] = [(left + right) / 2, (bottom + top) / 2];
     const start = { down: [right, centreY], up: [left, centreY], right: [centreX, top], left: [centreX, bottom] };
-    mesh.position.set(start[towardsGlass][0], start[towardsGlass][1], 0);
+    mesh.position.set(start[towardsGlass][0], start[towardsGlass][1], z);
     mesh.userData.item = target.item;
     mesh.userData.target = target;
     parent.add(mesh);
@@ -171,6 +173,8 @@ const addGlazingBars = (
   size: { width: number; height: number },
   origin: { x: number; y: number },
   bounds: Rectangle,
+  /** The z coordinate of the centre of the sash's depth */
+  z: number,
 ) => {
   const bars = glazingBarRectangles(opening, window, size);
   if (bars.length === 0) return;
@@ -218,8 +222,8 @@ const addGlazingBars = (
       bevelEnabled: false,
     }).applyMatrix4(vertical ? verticalBarBasis : horizontalBarBasis);
     const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colour }));
-    if (vertical) mesh.position.set(origin.x + (bar.x + bar.width / 2) / 1000, top, 0);
-    else mesh.position.set(left, origin.y - (bar.y + bar.height / 2) / 1000, 0);
+    if (vertical) mesh.position.set(origin.x + (bar.x + bar.width / 2) / 1000, top, z);
+    else mesh.position.set(left, origin.y - (bar.y + bar.height / 2) / 1000, z);
     mesh.userData.item = target.item;
     mesh.userData.target = target;
     parent.add(mesh);
@@ -379,12 +383,21 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
         const sashDepth = sashed ? opening.sashDimension(item, "depth") / 1000 : 0;
         const glassThickness = sashed ? Math.min(GLASS_THICKNESS_MM / 1000, sashDepth) : GLASS_THICKNESS_MM / 1000;
         // The glass's offset towards the exterior from the centre of the sash, keeping it within the sash
+        const exteriorSign = opening.windowExteriorFace() === "A" ? 1 : -1;
+        // The centre of the sash, set back from the wall's exterior face and kept within the wall
+        const sashSetback = sashed
+          ? Math.max(0, Math.min(opening.sashSetback(item) / 1000, wall.width.metres - sashDepth))
+          : 0;
+        const sashCentre =
+          sashed && sashDepth < wall.width.metres
+            ? exteriorSign * (wall.width.metres / 2 - sashSetback - sashDepth / 2)
+            : 0;
         const inset = sashed ? opening.glassInset(item) : undefined;
         const glassOffset =
-          inset === undefined
+          sashCentre +
+          (inset === undefined
             ? 0
-            : (opening.windowExteriorFace() === "A" ? 1 : -1) *
-              (Math.min(inset / 1000, sashDepth - glassThickness) + glassThickness / 2 - sashDepth / 2);
+            : exteriorSign * (Math.min(inset / 1000, sashDepth - glassThickness) + glassThickness / 2 - sashDepth / 2));
         box(
           group,
           [width, itemHeight, item.type === "Post" ? wall.width.metres : glassThickness],
@@ -402,6 +415,7 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
             rect,
             { x: originX, y: originY },
             { left: itemLeft, right: itemRight, bottom: itemBottom, top: itemTop },
+            sashCentre,
           );
         }
         if (item.type === "Window" && windowTypes[item.windowType].sashRequired) {
@@ -418,6 +432,7 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
               bottom: originY - (glass.y + glass.height) / 1000,
             },
             { left: itemLeft, right: itemRight, bottom: itemBottom, top: itemTop },
+            sashCentre,
           );
         }
       }
