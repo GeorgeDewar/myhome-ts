@@ -11,9 +11,13 @@ import {
   SlidingDoor,
   StandardDoor,
   Window,
+  bevelFields,
   glazingBarFields,
+  sashBevelFieldNames,
   sashFields,
+  type BevelField,
   type GlazingBarField,
+  type SashBevelFieldName,
   type OpeningItem,
   type SashField,
 } from "./Opening";
@@ -50,6 +54,8 @@ type SlidingDoorUpdate = { thickness?: number };
 type WindowUpdate = {
   windowType?: Window["windowType"];
   sash?: Partial<Record<SashField, number | null>>;
+  /** Bevels along the sash's inner edges, in millimetres. */
+  sashBevels?: Partial<Record<BevelField, number | null>>;
   liteColumns?: number;
   liteRows?: number;
   glazingBars?: Partial<Record<GlazingBarField, number | null>>;
@@ -761,13 +767,17 @@ export class PlanEditor {
   updateWindow(
     window: Window,
     update: WindowUpdate,
-  ): EditResult<"windowType" | SashField | "liteColumns" | "liteRows" | GlazingBarField> {
+  ): EditResult<"windowType" | SashField | SashBevelFieldName | "liteColumns" | "liteRows" | GlazingBarField> {
     if (!this.ownsOpeningItem(window)) return { ok: false, error: "This window is no longer in the plan." };
     if (update.windowType !== undefined && !isWindowType(update.windowType)) {
       return { ok: false, field: "windowType", error: "Select a valid window type." };
     }
     const windowType = update.windowType ?? window.windowType;
-    if (!windowTypes[windowType].sashRequired && sashFields.some((field) => update.sash?.[field] != null)) {
+    if (
+      !windowTypes[windowType].sashRequired &&
+      (sashFields.some((field) => update.sash?.[field] != null) ||
+        bevelFields.some((field) => update.sashBevels?.[field] != null))
+    ) {
       return { ok: false, error: "Direct glazing cannot have a sash." };
     }
     for (const field of sashFields) {
@@ -775,6 +785,13 @@ export class PlanEditor {
       if (value !== undefined && value !== null) {
         const error = positiveDistanceError(value, "Sash dimension");
         if (error) return { ok: false, field, error };
+      }
+    }
+    const bevelError = "Bevel dimensions must be zero or a positive, finite number of millimetres.";
+    for (const field of bevelFields) {
+      const value = update.sashBevels?.[field];
+      if (value !== undefined && value !== null && (!Number.isFinite(value) || value < 0)) {
+        return { ok: false, field: sashBevelFieldNames[field], error: bevelError };
       }
     }
     for (const field of ["liteColumns", "liteRows"] as const) {
@@ -790,11 +807,7 @@ export class PlanEditor {
         const error = positiveDistanceError(value, "Glazing bar dimension");
         if (error) return { ok: false, field, error };
       } else if (!Number.isFinite(value) || value < 0) {
-        return {
-          ok: false,
-          field,
-          error: "Bevel dimensions must be zero or a positive, finite number of millimetres.",
-        };
+        return { ok: false, field, error: bevelError };
       }
     }
     let changed = false;
@@ -802,9 +815,13 @@ export class PlanEditor {
       window.windowType = update.windowType;
       changed = true;
     }
-    if (!windowTypes[windowType].sashRequired && (window.sash !== undefined || window.sashColour !== undefined)) {
+    if (
+      !windowTypes[windowType].sashRequired &&
+      (window.sash !== undefined || window.sashColour !== undefined || window.sashBevels !== undefined)
+    ) {
       window.sash = undefined;
       window.sashColour = undefined;
+      window.sashBevels = undefined;
       changed = true;
     }
     for (const field of sashFields) {
@@ -819,6 +836,21 @@ export class PlanEditor {
       } else if (window.sash?.[field]?.metres !== value / 1000) {
         window.sash ??= {};
         window.sash[field] = Distance.fromJson(value);
+        changed = true;
+      }
+    }
+    for (const field of bevelFields) {
+      const value = update.sashBevels?.[field];
+      if (value === undefined) continue;
+      if (value === null) {
+        if (window.sashBevels?.[field] !== undefined) {
+          delete window.sashBevels[field];
+          if (Object.keys(window.sashBevels).length === 0) window.sashBevels = undefined;
+          changed = true;
+        }
+      } else if (window.sashBevels?.[field]?.metres !== value / 1000) {
+        window.sashBevels ??= {};
+        window.sashBevels[field] = Distance.fromJson(value);
         changed = true;
       }
     }

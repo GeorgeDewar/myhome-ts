@@ -9,7 +9,12 @@ import {
 import { roomPolygon } from "../model/geom/roomPolygon";
 import { doorSweep } from "../model/geom/doorSweep";
 import { itemRectangle } from "../model/geom/openingArrangement";
-import { glazingBarProfile, glazingBarRectangles } from "../model/geom/glazingBars";
+import {
+  glazingBarProfile,
+  glazingBarRectangles,
+  sashMemberProfile,
+  windowGlassRectangle,
+} from "../model/geom/glazingBars";
 import { liningOuterRectangle, liningPieces, openingRectangle } from "../model/geom/openingLining";
 import type { LiningSide } from "../model/json/Document";
 import type { Level } from "../model/Level";
@@ -75,9 +80,89 @@ const horizontalBarBasis = new THREE.Matrix4().makeBasis(
   new THREE.Vector3(1, 0, 0),
 );
 
+// Bases for sash members, whose profile's across axis points from the outer edge towards the glass
+const sashMemberBases = {
+  down: new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(0, -1, 0),
+    new THREE.Vector3(0, 0, 1),
+    new THREE.Vector3(-1, 0, 0),
+  ),
+  up: new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)),
+  right: new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(1, 0, 0),
+    new THREE.Vector3(0, 0, 1),
+    new THREE.Vector3(0, -1, 0),
+  ),
+  left: new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(-1, 0, 0),
+    new THREE.Vector3(0, 0, 1),
+    new THREE.Vector3(0, 1, 0),
+  ),
+};
+
+/**
+ * Adds the four sides of a window's sash, given in metres on the wall, clipped to the given bounds. The top and
+ * bottom run the full width and the sides the full height, so where they overlap at the corners their bevels meet
+ * in mitres.
+ */
+const addSash = (
+  parent: THREE.Group,
+  opening: Opening,
+  window: Window,
+  outer: Rectangle,
+  inner: Rectangle,
+  bounds: Rectangle,
+) => {
+  const depth = opening.sashDimension(window, "depth");
+  const bevel = (face: "interior" | "exterior") => ({
+    width: opening.sashBevelDimension(window, `${face}BevelWidth`),
+    depth: opening.sashBevelDimension(window, `${face}BevelDepth`),
+  });
+  const square = { width: 0, depth: 0 };
+  const exteriorSign = opening.windowExteriorFace() === "A" ? 1 : -1;
+  const colour = hexColour(opening.colourValue(opening.sashColour(window)), DEFAULT_ITEM_COLOUR);
+  const target = selectionTargetForOpeningItem(window, opening);
+  const members: { towardsGlass: keyof typeof sashMemberBases; area: Rectangle; innerEdge: number }[] = [
+    { towardsGlass: "down", area: { ...outer, bottom: inner.top }, innerEdge: inner.top },
+    { towardsGlass: "up", area: { ...outer, top: inner.bottom }, innerEdge: inner.bottom },
+    { towardsGlass: "right", area: { ...outer, right: inner.left }, innerEdge: inner.left },
+    { towardsGlass: "left", area: { ...outer, left: inner.right }, innerEdge: inner.right },
+  ];
+  for (const { towardsGlass, area, innerEdge } of members) {
+    const left = Math.max(bounds.left, area.left);
+    const right = Math.min(bounds.right, area.right);
+    const bottom = Math.max(bounds.bottom, area.bottom);
+    const top = Math.min(bounds.top, area.top);
+    if (right <= left || top <= bottom) continue;
+    const horizontal = towardsGlass === "down" || towardsGlass === "up";
+    const across = horizontal ? top - bottom : right - left;
+    // Where the wall cuts off the inner edge, the bevel goes with it
+    const clippedEdge = { down: bottom, up: top, right: right, left: left }[towardsGlass];
+    const bevelled = Math.abs(clippedEdge - innerEdge) < 1e-9;
+    const profile = sashMemberProfile(
+      across * 1000,
+      depth,
+      bevelled ? bevel("interior") : square,
+      bevelled ? bevel("exterior") : square,
+    ).map(([x, z]) => new THREE.Vector2(x / 1000, (z * exteriorSign) / 1000));
+    const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(profile), {
+      depth: horizontal ? right - left : top - bottom,
+      bevelEnabled: false,
+    }).applyMatrix4(sashMemberBases[towardsGlass]);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colour }));
+    const [centreX, centreY] = [(left + right) / 2, (bottom + top) / 2];
+    const start = { down: [right, centreY], up: [left, centreY], right: [centreX, top], left: [centreX, bottom] };
+    mesh.position.set(start[towardsGlass][0], start[towardsGlass][1], 0);
+    mesh.userData.item = target.item;
+    mesh.userData.target = target;
+    parent.add(mesh);
+  }
+};
+
 /**
  * Adds the glazing bars of a window whose top-left corner is at the given position on the wall. The bars are
- * clipped to the given bounds, and their exterior face is on the wall's exterior side.
+ * clipped to the given bounds, and their exterior face is on the wall's exterior side. Their ends run into the
+ * sash as far as its bevels reach, so that the bars' bevels mitre into the sash's.
  */
 const addGlazingBars = (
   parent: THREE.Group,
@@ -101,7 +186,27 @@ const addGlazingBars = (
   const shape = new THREE.Shape(profile);
   const colour = hexColour(opening.colourValue(opening.glazingBarColour(window)), DEFAULT_ITEM_COLOUR);
   const target = selectionTargetForOpeningItem(window, opening);
-  for (const bar of bars) {
+  const sashBevel = windowTypes[window.windowType].sashRequired
+    ? Math.max(
+        opening.sashBevelDimension(window, "interiorBevelWidth"),
+        opening.sashBevelDimension(window, "exteriorBevelWidth"),
+      )
+    : 0;
+  const intoSash = (side: "widthTop" | "widthRight" | "widthBottom" | "widthLeft") =>
+    Math.min(sashBevel, opening.sashDimension(window, side));
+  for (const glassBar of bars) {
+    const bar =
+      glassBar.orientation === "vertical"
+        ? {
+            ...glassBar,
+            y: glassBar.y - intoSash("widthTop"),
+            height: glassBar.height + intoSash("widthTop") + intoSash("widthBottom"),
+          }
+        : {
+            ...glassBar,
+            x: glassBar.x - intoSash("widthLeft"),
+            width: glassBar.width + intoSash("widthLeft") + intoSash("widthRight"),
+          };
     const left = Math.max(bounds.left, origin.x + bar.x / 1000);
     const right = Math.min(bounds.right, origin.x + (bar.x + bar.width) / 1000);
     const bottom = Math.max(bounds.bottom, origin.y - (bar.y + bar.height) / 1000);
@@ -300,35 +405,20 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
           );
         }
         if (item.type === "Window" && windowTypes[item.windowType].sashRequired) {
-          const sashWidth = (side: "widthTop" | "widthRight" | "widthBottom" | "widthLeft") =>
-            opening.sashDimension(item, side) / 1000;
-          const fullWidth = rect.width / 1000;
-          const fullHeight = rect.height / 1000;
-          const frameLeft = Math.min(fullWidth, sashWidth("widthLeft"));
-          const frameRight = Math.max(frameLeft, fullWidth - sashWidth("widthRight"));
-          const frameTop = Math.min(fullHeight, sashWidth("widthTop"));
-          const frameBottom = Math.max(frameTop, fullHeight - sashWidth("widthBottom"));
-          const depth = opening.sashDimension(item, "depth") / 1000;
-          const sashColour = hexColour(opening.colourValue(opening.sashColour(item)), DEFAULT_ITEM_COLOUR);
-          for (const [x0, y0, x1, y1] of [
-            [0, 0, fullWidth, frameTop],
-            [0, frameBottom, fullWidth, fullHeight],
-            [0, frameTop, frameLeft, frameBottom],
-            [frameRight, frameTop, fullWidth, frameBottom],
-          ]) {
-            const xMin = Math.max(itemLeft, originX + x0);
-            const xMax = Math.min(itemRight, originX + x1);
-            const yMin = Math.max(itemBottom, originY - y1);
-            const yMax = Math.min(itemTop, originY - y0);
-            if (xMax <= xMin || yMax <= yMin) continue;
-            box(
-              group,
-              [xMax - xMin, yMax - yMin, depth],
-              [(xMin + xMax) / 2, (yMin + yMax) / 2, 0],
-              sashColour,
-              selectionTargetForOpeningItem(item, opening),
-            );
-          }
+          const glass = windowGlassRectangle(opening, item, rect);
+          addSash(
+            group,
+            opening,
+            item,
+            { left: originX, right: originX + rect.width / 1000, top: originY, bottom: originY - rect.height / 1000 },
+            {
+              left: originX + glass.x / 1000,
+              right: originX + (glass.x + glass.width) / 1000,
+              top: originY - glass.y / 1000,
+              bottom: originY - (glass.y + glass.height) / 1000,
+            },
+            { left: itemLeft, right: itemRight, bottom: itemBottom, top: itemTop },
+          );
         }
       }
     }

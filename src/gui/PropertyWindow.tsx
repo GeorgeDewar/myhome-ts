@@ -1,7 +1,14 @@
 import { GripVertical, X } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { PlanEditor } from "../model/PlanEditor";
-import { DEFAULT_SASH_DIMENSION_MM, sashFields, type GlazingBarField } from "../model/Opening";
+import {
+  bevelFields,
+  DEFAULT_SASH_DIMENSION_MM,
+  sashBevelFieldNames,
+  sashFields,
+  type GlazingBarField,
+  type SashBevelFieldName,
+} from "../model/Opening";
 import { isWindowType, windowTypes } from "../model/windowTypes";
 import { applyPropertyDraft, createPropertyDraft, type PropertyDraft, type PropertyErrors } from "./propertyDraft";
 import { selectionTargetNames, type SelectionTarget } from "./selection";
@@ -44,6 +51,7 @@ const DistanceField = ({
     | "glassInset"
     | "liteColumns"
     | "liteRows"
+    | SashBevelFieldName
     | GlazingBarField;
   values: Values;
   errors: PropertyErrors;
@@ -133,7 +141,11 @@ export const PropertyWindow = ({ target, editPlan, onClose, embedded = false, on
       target.kind === "window" &&
       draft.values.windowType === "direct" &&
       draft.initialValues.windowType !== "direct" &&
-      (target.item.sash !== undefined || sashFields.some((field) => (draft.values[field] ?? "").trim() !== "")) &&
+      (target.item.sash !== undefined ||
+        target.item.sashBevels !== undefined ||
+        [...sashFields, ...bevelFields.map((field) => sashBevelFieldNames[field])].some(
+          (field) => (draft.values[field] ?? "").trim() !== "",
+        )) &&
       !window.confirm("Switching to direct glazing will discard sash properties. Continue?")
     )
       return;
@@ -527,6 +539,24 @@ export const PropertyWindow = ({ target, editPlan, onClose, embedded = false, on
                   onChange={updateValues}
                   placeholder={String(target.opening.inheritedGlassInset() ?? "Centred")}
                 />
+                {(
+                  [
+                    ["interiorBevelWidth", "Sash interior bevel width"],
+                    ["interiorBevelDepth", "Sash interior bevel depth"],
+                    ["exteriorBevelWidth", "Sash exterior bevel width"],
+                    ["exteriorBevelDepth", "Sash exterior bevel depth"],
+                  ] as const
+                ).map(([field, label]) => (
+                  <DistanceField
+                    key={field}
+                    label={`${label} (mm, optional)`}
+                    field={sashBevelFieldNames[field]}
+                    values={draft.values}
+                    errors={errors}
+                    onChange={updateValues}
+                    placeholder={String(target.opening.inheritedSashBevelDimension(field))}
+                  />
+                ))}
               </>
             )}
             <DistanceField
@@ -552,10 +582,10 @@ export const PropertyWindow = ({ target, editPlan, onClose, embedded = false, on
                 [
                   ["barWidth", "Glazing bar width"],
                   ["barDepth", "Glazing bar depth"],
-                  ["interiorBevelWidth", "Interior bevel width"],
-                  ["interiorBevelDepth", "Interior bevel depth"],
-                  ["exteriorBevelWidth", "Exterior bevel width"],
-                  ["exteriorBevelDepth", "Exterior bevel depth"],
+                  ["interiorBevelWidth", "Glazing bar interior bevel width"],
+                  ["interiorBevelDepth", "Glazing bar interior bevel depth"],
+                  ["exteriorBevelWidth", "Glazing bar exterior bevel width"],
+                  ["exteriorBevelDepth", "Glazing bar exterior bevel depth"],
                 ] as const
               ).map(([field, label]) => (
                 <DistanceField

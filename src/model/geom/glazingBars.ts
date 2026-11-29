@@ -52,19 +52,22 @@ export const glazingBarRectangles = (opening: Opening, window: Window, size: Siz
 };
 
 /**
- * The cross-section of a glazing bar, as [across, depth] points in millimetres anticlockwise around its centre,
- * with the exterior face towards positive depth. A bevel is cut along both edges of a face; it is square if
- * either of its dimensions is zero. Bevels too big for the bar are scaled down, keeping their angle.
+ * The cross-section of a glazing bar or sash member, as [across, depth] points in millimetres anticlockwise around
+ * its centre, with the exterior face towards positive depth. A bevel is cut along both edges of a face, or for a
+ * sash member only along its inner edge, at positive across; it is square if either of its dimensions is zero.
+ * Bevels too big for the member are scaled down, keeping their angle.
  */
-export const glazingBarProfile = (
+const bevelledProfile = (
   width: number,
   depth: number,
   interior: GlazingBarBevel,
   exterior: GlazingBarBevel,
+  bothEdges: boolean,
 ): [number, number][] => {
+  const available = bothEdges ? width / 2 : width;
   const fitAcross = (bevel: GlazingBarBevel) => {
     if (bevel.width <= 0 || bevel.depth <= 0) return { width: 0, depth: 0 };
-    const scale = Math.min(1, width / 2 / bevel.width);
+    const scale = Math.min(1, available / bevel.width);
     return { width: bevel.width * scale, depth: bevel.depth * scale };
   };
   const inner = fitAcross(interior);
@@ -73,16 +76,27 @@ export const glazingBarProfile = (
   const [iw, id, ow, od] = [inner.width, inner.depth, outer.width, outer.depth].map((value) => value * depthScale);
   const [w, d] = [width / 2, depth / 2];
   const points: [number, number][] = [
-    [-w + iw, -d],
+    [bothEdges ? -w + iw : -w, -d],
     [w - iw, -d],
     [w, -d + id],
     [w, d - od],
     [w - ow, d],
-    [-w + ow, d],
-    [-w, d - od],
-    [-w, -d + id],
+    [bothEdges ? -w + ow : -w, d],
+    [-w, bothEdges ? d - od : d],
+    [-w, bothEdges ? -d + id : -d],
   ];
   const same = (a: [number, number], b: [number, number]) =>
     Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
   return points.filter((point, index) => !same(point, points[(index + 1) % points.length]));
 };
+
+/** The cross-section of a glazing bar, bevelled along both edges; see {@link bevelledProfile}. */
+export const glazingBarProfile = (width: number, depth: number, interior: GlazingBarBevel, exterior: GlazingBarBevel) =>
+  bevelledProfile(width, depth, interior, exterior, true);
+
+/**
+ * The cross-section of one side of a sash, bevelled only along its inner edge next to the glass, which is at
+ * positive across; see {@link bevelledProfile}.
+ */
+export const sashMemberProfile = (width: number, depth: number, interior: GlazingBarBevel, exterior: GlazingBarBevel) =>
+  bevelledProfile(width, depth, interior, exterior, false);

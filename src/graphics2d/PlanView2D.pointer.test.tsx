@@ -18,10 +18,10 @@ afterEach(() => {
 const mount = async (
   tool?: PlanTool,
   onPlaceOpening: (...args: unknown[]) => boolean = () => false,
-  { onPlaceCamera = () => {}, onContextMenu = () => false }: {
-    onPlaceCamera?: (...args: unknown[]) => void;
-    onContextMenu?: (...args: unknown[]) => boolean;
-  } = {},
+  {
+    onPlaceCamera = () => {},
+    onContextMenu = () => false,
+  }: { onPlaceCamera?: (...args: unknown[]) => void; onContextMenu?: (...args: unknown[]) => boolean } = {},
 ) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(

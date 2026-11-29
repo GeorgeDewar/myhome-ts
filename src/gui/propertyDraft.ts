@@ -1,5 +1,12 @@
 import type { PlanEditor } from "../model/PlanEditor";
-import { glazingBarFields, sashFields, type GlazingBarField } from "../model/Opening";
+import {
+  bevelFields,
+  glazingBarFields,
+  sashBevelFieldNames,
+  sashFields,
+  type GlazingBarField,
+  type SashBevelFieldName,
+} from "../model/Opening";
 import { windowTypes } from "../model/windowTypes";
 import type { JsonOpening, JsonWindow } from "../model/json/Document";
 import type { SelectionTarget } from "./selection";
@@ -33,7 +40,7 @@ type PropertyValues = {
   glassInset?: string;
   liteColumns?: string;
   liteRows?: string;
-} & Partial<Record<GlazingBarField, string>>;
+} & Partial<Record<GlazingBarField | SashBevelFieldName, string>>;
 
 export type PropertyDraft = { target: SelectionTarget; values: PropertyValues; initialValues: PropertyValues };
 
@@ -53,6 +60,7 @@ type DistanceField =
   | "widthLeft"
   | "depth"
   | "glassInset"
+  | SashBevelFieldName
   | GlazingBarField;
 export type PropertyErrors = Partial<
   Record<
@@ -122,6 +130,12 @@ export const createPropertyDraft = (target: SelectionTarget): PropertyDraft => {
       values = {
         windowType: target.item.windowType,
         ...Object.fromEntries(sashFields.map((field) => [field, target.item.sash?.[field]?.toJson().toString() ?? ""])),
+        ...Object.fromEntries(
+          bevelFields.map((field) => [
+            sashBevelFieldNames[field],
+            target.item.sashBevels?.[field]?.toJson().toString() ?? "",
+          ]),
+        ),
         liteColumns: String(target.item.liteColumns),
         liteRows: String(target.item.liteRows),
         ...Object.fromEntries(
@@ -148,7 +162,9 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     }
     return value;
   };
-  const optionalDistance = (field: "height" | "distanceFromFloor" | (typeof sashFields)[number] | GlazingBarField) => {
+  const optionalDistance = (
+    field: "height" | "distanceFromFloor" | (typeof sashFields)[number] | SashBevelFieldName | GlazingBarField,
+  ) => {
     if (values[field] === undefined || values[field] === initialValues[field]) return undefined;
     return values[field].trim() === "" ? null : parseDistance(field);
   };
@@ -288,6 +304,9 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       const sash = windowTypes[windowType].sashRequired
         ? Object.fromEntries(sashFields.map((field) => [field, optionalDistance(field)]))
         : undefined;
+      const sashBevels = windowTypes[windowType].sashRequired
+        ? Object.fromEntries(bevelFields.map((field) => [field, optionalDistance(sashBevelFieldNames[field])]))
+        : undefined;
       const liteColumns = liteCount("liteColumns");
       const liteRows = liteCount("liteRows");
       const glazingBars = Object.fromEntries(glazingBarFields.map((field) => [field, optionalDistance(field)]));
@@ -296,6 +315,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
           editPlan.updateWindow(target.item, {
             windowType: values.windowType !== initialValues.windowType ? values.windowType : undefined,
             sash,
+            sashBevels,
             liteColumns,
             liteRows,
             glazingBars,

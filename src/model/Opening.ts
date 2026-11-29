@@ -1,7 +1,8 @@
 import { Distance } from "./geom/Distance";
 import { resolveDefault, resolveGlazingBarProperty, resolveLiningProperty, resolveSashProperty } from "./defaults";
 import type {
-  GlazingBarFace,
+  BevelFace,
+  JsonBevel,
   JsonGlazingBars,
   JsonItemGeometry,
   JsonOpening,
@@ -29,36 +30,54 @@ export type SashField = (typeof sashFields)[number];
 /** Thickness the glass is drawn at, in millimetres. */
 export const GLASS_THICKNESS_MM = 4;
 export const DEFAULT_GLAZING_BAR_WIDTH_MM = 20;
-export const glazingBarFields = [
-  "barWidth",
-  "barDepth",
+export const bevelFields = [
   "interiorBevelWidth",
   "interiorBevelDepth",
   "exteriorBevelWidth",
   "exteriorBevelDepth",
 ] as const;
+/** A bevel dimension, on the interior or exterior face of a sash or glazing bar. */
+export type BevelField = (typeof bevelFields)[number];
+/** The names sash bevel fields go by where they sit alongside glazing bar fields, as in an editor. */
+export const sashBevelFieldNames = {
+  interiorBevelWidth: "sashInteriorBevelWidth",
+  interiorBevelDepth: "sashInteriorBevelDepth",
+  exteriorBevelWidth: "sashExteriorBevelWidth",
+  exteriorBevelDepth: "sashExteriorBevelDepth",
+} as const satisfies Record<BevelField, string>;
+export type SashBevelFieldName = (typeof sashBevelFieldNames)[BevelField];
+export const glazingBarFields = ["barWidth", "barDepth", ...bevelFields] as const;
 export type GlazingBarField = (typeof glazingBarFields)[number];
 
-// Where each glazing bar field is found in the nested JSON
-const glazingBarFieldPaths: Record<GlazingBarField, [GlazingBarFace | undefined, "width" | "depth"]> = {
-  barWidth: [undefined, "width"],
-  barDepth: [undefined, "depth"],
-  interiorBevelWidth: ["interior", "width"],
-  interiorBevelDepth: ["interior", "depth"],
-  exteriorBevelWidth: ["exterior", "width"],
-  exteriorBevelDepth: ["exterior", "depth"],
+// Where each bevel field is found in the nested JSON
+const bevelFieldPaths: Record<BevelField, [BevelFace, keyof JsonBevel]> = {
+  interiorBevelWidth: ["interior", "bevelWidth"],
+  interiorBevelDepth: ["interior", "bevelDepth"],
+  exteriorBevelWidth: ["exterior", "bevelWidth"],
+  exteriorBevelDepth: ["exterior", "bevelDepth"],
+};
+type Bevelled = { interior?: JsonBevel; exterior?: JsonBevel };
+
+export const readBevelField = (json: Bevelled | undefined, field: BevelField) => {
+  const [face, dimension] = bevelFieldPaths[field];
+  return json?.[face]?.[dimension];
+};
+
+const writeBevelField = (json: Bevelled, field: BevelField, value: number) => {
+  const [face, dimension] = bevelFieldPaths[field];
+  (json[face] ??= {})[dimension] = value;
 };
 
 export const readGlazingBarField = (bars: JsonGlazingBars | undefined, field: GlazingBarField) => {
-  const [face, dimension] = glazingBarFieldPaths[field];
-  if (face === undefined) return bars?.[dimension];
-  return bars?.[face]?.[dimension === "width" ? "bevelWidth" : "bevelDepth"];
+  if (field === "barWidth") return bars?.width;
+  if (field === "barDepth") return bars?.depth;
+  return readBevelField(bars, field);
 };
 
 const writeGlazingBarField = (bars: JsonGlazingBars, field: GlazingBarField, value: number) => {
-  const [face, dimension] = glazingBarFieldPaths[field];
-  if (face === undefined) bars[dimension] = value;
-  else (bars[face] ??= {})[dimension === "width" ? "bevelWidth" : "bevelDepth"] = value;
+  if (field === "barWidth") bars.width = value;
+  else if (field === "barDepth") bars.depth = value;
+  else writeBevelField(bars, field, value);
 };
 
 class ItemGeometry {
@@ -130,6 +149,7 @@ export class Window extends ItemGeometry {
   readonly type = "Window" as const;
   sash?: Partial<Record<SashField, Distance>>;
   sashColour?: string;
+  sashBevels?: Partial<Record<BevelField, Distance>>;
   /** Number of lites across and up the window; one of each is a single pane. */
   liteColumns = 1;
   liteRows = 1;
@@ -149,6 +169,10 @@ export class Window extends ItemGeometry {
       for (const field of sashFields) {
         const value = json.sash[field];
         if (value !== undefined) item.sash[field] = Distance.fromJson(value);
+      }
+      for (const field of bevelFields) {
+        const value = readBevelField(json.sash, field);
+        if (value !== undefined) (item.sashBevels ??= {})[field] = Distance.fromJson(value);
       }
     }
     item.liteColumns = json.lites?.columns ?? 1;
@@ -170,6 +194,10 @@ export class Window extends ItemGeometry {
       const value = this.sash?.[field];
       if (value !== undefined) sash[field] = value.toJson();
     }
+    for (const field of bevelFields) {
+      const value = this.sashBevels?.[field];
+      if (value !== undefined) writeBevelField(sash, field, value.toJson());
+    }
     const bars: JsonGlazingBars = this.glazingBarColour === undefined ? {} : { colour: this.glazingBarColour };
     for (const field of glazingBarFields) {
       const value = this.glazingBars?.[field];
@@ -184,7 +212,7 @@ export class Window extends ItemGeometry {
       windowType: this.windowType,
       ...this.geometryJson(),
       ...(Object.keys(lites).length === 0 ? {} : { lites }),
-      ...(this.sash === undefined && this.sashColour === undefined ? {} : { sash }),
+      ...(this.sash === undefined && this.sashColour === undefined && this.sashBevels === undefined ? {} : { sash }),
       ...(this.glazingBars === undefined && this.glazingBarColour === undefined ? {} : { glazingBars: bars }),
     };
   }
@@ -351,6 +379,20 @@ export class Opening {
   /** The glass inset a window would have without its own override, in millimetres. */
   inheritedGlassInset() {
     return resolveSashProperty(this.levelScopes(), "glassInset");
+  }
+
+  /** A sash bevel dimension in millimetres: the window's own, or else from the defaults, or else square. */
+  sashBevelDimension(window: Window, field: BevelField) {
+    return window.sashBevels?.[field]?.toJson() ?? this.inheritedSashBevelDimension(field);
+  }
+
+  /** The sash bevel dimension a window would have without its own override, in millimetres. */
+  inheritedSashBevelDimension(field: BevelField) {
+    for (const scope of this.levelScopes()) {
+      const value = readBevelField(scope?.window?.sash, field);
+      if (value !== undefined) return value;
+    }
+    return 0;
   }
 
   sashColour(window: Window) {

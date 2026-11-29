@@ -500,6 +500,14 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "description": "Distance in millimetres from the interior face of the sash to the interior surface of the glass. By default the glass is centred in the sash. In a wall where neither or both faces are exterior, face B is treated as interior."
+        },
+        "interior": {
+          "$ref": "#/$defs/bevel",
+          "description": "Shape of the sash's inner edges (next to the glass) on the interior face"
+        },
+        "exterior": {
+          "$ref": "#/$defs/bevel",
+          "description": "Shape of the sash's inner edges (next to the glass) on the exterior face, including any putty that forms part of its profile. In a wall where neither or both faces are exterior, face A is treated as exterior."
         }
       }
     },
@@ -537,25 +545,22 @@
           "exclusiveMinimum": 0,
           "description": "Depth of a glazing bar in millimetres (perpendicular to the glass). By default it is the depth of the sash."
         },
-        "interior": {
-          "$ref": "#/$defs/glazingBarFace",
-          "description": "Shape of the bar's edges on the interior face"
-        },
+        "interior": { "$ref": "#/$defs/bevel", "description": "Shape of the bar's edges on the interior face" },
         "exterior": {
-          "$ref": "#/$defs/glazingBarFace",
+          "$ref": "#/$defs/bevel",
           "description": "Shape of the bar's edges on the exterior face, including any putty that forms part of its profile. In a wall where neither or both faces are exterior, face A is treated as exterior."
         }
       }
     },
-    "glazingBarFace": {
+    "bevel": {
       "type": "object",
-      "description": "A bevel along both edges of one face of a glazing bar. The edge is square if either dimension is zero.",
+      "description": "A bevel along the edges of one face of a sash or glazing bar where they border the glass. The edge is square if either dimension is zero.",
       "unevaluatedProperties": false,
       "properties": {
         "bevelWidth": {
           "type": "number",
           "minimum": 0,
-          "description": "How far the bevel reaches in across the face from each edge, in millimetres",
+          "description": "How far the bevel reaches in across the face from the edge, in millimetres",
           "default": 0
         },
         "bevelDepth": {

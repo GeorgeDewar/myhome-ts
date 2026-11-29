@@ -10,7 +10,13 @@
     "exteriorTrim": { "colour": "white" },
     "lining": { "colour": "white", "thickness": 31, "interiorProjection": 6, "exteriorProjection": 0 },
     "window": {
-      "sash": { "colour": "white", "glassInset": 30, "depth": 45 },
+      "sash": {
+        "colour": "white",
+        "glassInset": 30,
+        "depth": 45,
+        "interior": { "bevelDepth": 17, "bevelWidth": 3 },
+        "exterior": { "bevelDepth": 15, "bevelWidth": 7 }
+      },
       "glazingBars": {
         "width": 24,
         "interior": { "bevelDepth": 17, "bevelWidth": 3 },

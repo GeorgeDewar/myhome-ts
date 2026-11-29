@@ -331,8 +331,7 @@ function App() {
     position: { x: camera.x, y: camera.z },
     yaw: camera.yaw,
     horizontalFov: camera.horizontalFov,
-    onLevel:
-      !!currentLevel && camera.y >= currentElevation && camera.y < currentElevation + levelHeight(currentLevel),
+    onLevel: !!currentLevel && camera.y >= currentElevation && camera.y < currentElevation + levelHeight(currentLevel),
   };
   // Places the camera at eye height on the level being shown, looking horizontally along the direction
   // and shows the 3D view from there
