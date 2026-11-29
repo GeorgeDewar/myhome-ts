@@ -11,7 +11,9 @@ import {
   SlidingDoor,
   StandardDoor,
   Window,
+  glazingBarFields,
   sashFields,
+  type GlazingBarField,
   type OpeningItem,
   type SashField,
 } from "./Opening";
@@ -45,7 +47,13 @@ type DoorUpdate = {
   openAngle?: number;
 };
 type SlidingDoorUpdate = { thickness?: number };
-type WindowUpdate = { windowType?: Window["windowType"]; sash?: Partial<Record<SashField, number | null>> };
+type WindowUpdate = {
+  windowType?: Window["windowType"];
+  sash?: Partial<Record<SashField, number | null>>;
+  liteColumns?: number;
+  liteRows?: number;
+  glazingBars?: Partial<Record<GlazingBarField, number | null>>;
+};
 type EditResult<Field extends string = never> = { ok: true } | { ok: false; error: string; field?: Field };
 type AddResult<T> = { ok: true; item: T } | { ok: false; error: string };
 
@@ -750,7 +758,10 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  updateWindow(window: Window, update: WindowUpdate): EditResult<"windowType" | SashField> {
+  updateWindow(
+    window: Window,
+    update: WindowUpdate,
+  ): EditResult<"windowType" | SashField | "liteColumns" | "liteRows" | GlazingBarField> {
     if (!this.ownsOpeningItem(window)) return { ok: false, error: "This window is no longer in the plan." };
     if (update.windowType !== undefined && !isWindowType(update.windowType)) {
       return { ok: false, field: "windowType", error: "Select a valid window type." };
@@ -764,6 +775,26 @@ export class PlanEditor {
       if (value !== undefined && value !== null) {
         const error = positiveDistanceError(value, "Sash dimension");
         if (error) return { ok: false, field, error };
+      }
+    }
+    for (const field of ["liteColumns", "liteRows"] as const) {
+      const value = update[field];
+      if (value !== undefined && (!Number.isInteger(value) || value < 1)) {
+        return { ok: false, field, error: "Lites must be a whole number of at least 1." };
+      }
+    }
+    for (const field of glazingBarFields) {
+      const value = update.glazingBars?.[field];
+      if (value === undefined || value === null) continue;
+      if (field === "barWidth" || field === "barDepth") {
+        const error = positiveDistanceError(value, "Glazing bar dimension");
+        if (error) return { ok: false, field, error };
+      } else if (!Number.isFinite(value) || value < 0) {
+        return {
+          ok: false,
+          field,
+          error: "Bevel dimensions must be zero or a positive, finite number of millimetres.",
+        };
       }
     }
     let changed = false;
@@ -790,6 +821,33 @@ export class PlanEditor {
         window.sash[field] = Distance.fromJson(value);
         changed = true;
       }
+    }
+    for (const field of ["liteColumns", "liteRows"] as const) {
+      const value = update[field];
+      if (value !== undefined && value !== window[field]) {
+        window[field] = value;
+        changed = true;
+      }
+    }
+    for (const field of glazingBarFields) {
+      const value = update.glazingBars?.[field];
+      if (value === undefined) continue;
+      if (value === null) {
+        if (window.glazingBars?.[field] !== undefined) {
+          delete window.glazingBars[field];
+          if (Object.keys(window.glazingBars).length === 0) window.glazingBars = undefined;
+          changed = true;
+        }
+      } else if (window.glazingBars?.[field]?.metres !== value / 1000) {
+        window.glazingBars ??= {};
+        window.glazingBars[field] = Distance.fromJson(value);
+        changed = true;
+      }
+    }
+    // A single pane has no bars, so any bar settings the window had would be hidden
+    if (window.liteColumns === 1 && window.liteRows === 1 && window.glazingBars !== undefined) {
+      window.glazingBars = undefined;
+      changed = true;
     }
     if (changed) this.onChange();
     return { ok: true };

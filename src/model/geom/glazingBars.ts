@@ -1,0 +1,88 @@
+import type { Opening, Window } from "../Opening";
+import { windowTypes } from "../windowTypes";
+
+type Size = { width: number; height: number };
+type Rectangle = { x: number; y: number; width: number; height: number };
+
+/** A glazing bar seen face on, in millimetres from the top-left corner of its window. */
+export type GlazingBarRectangle = Rectangle & { orientation: "vertical" | "horizontal" };
+
+/** A bevel on one face of a glazing bar, in millimetres. */
+export type GlazingBarBevel = { width: number; depth: number };
+
+/** Centres of the bars that divide a length into equal lites, with bars of the given width between them. */
+export const barCentres = (length: number, lites: number, barWidth: number) =>
+  Array.from(
+    { length: Math.max(0, lites - 1) },
+    (_, index) => ((index + 1) * (length + barWidth)) / lites - barWidth / 2,
+  );
+
+/** The glass of a window of the given size, inside its sash if it has one, in millimetres from its top-left corner. */
+export const windowGlassRectangle = (opening: Opening, window: Window, size: Size): Rectangle => {
+  if (!windowTypes[window.windowType].sashRequired) return { x: 0, y: 0, ...size };
+  const left = Math.min(size.width, opening.sashDimension(window, "widthLeft"));
+  const right = Math.max(left, size.width - opening.sashDimension(window, "widthRight"));
+  const top = Math.min(size.height, opening.sashDimension(window, "widthTop"));
+  const bottom = Math.max(top, size.height - opening.sashDimension(window, "widthBottom"));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+};
+
+/**
+ * The glazing bars dividing a window's glass into equal lites. Vertical bars run the full height of the glass and
+ * horizontal bars its full width, crossing where they meet. Bars are kept within the glass.
+ */
+export const glazingBarRectangles = (opening: Opening, window: Window, size: Size): GlazingBarRectangle[] => {
+  const glass = windowGlassRectangle(opening, window, size);
+  if (glass.width <= 0 || glass.height <= 0) return [];
+  const barWidth = opening.glazingBarDimension(window, "barWidth");
+  const span = (centre: number, length: number) => {
+    const start = Math.max(0, centre - barWidth / 2);
+    return { start, size: Math.min(length, centre + barWidth / 2) - start };
+  };
+  return [
+    ...barCentres(glass.width, window.liteColumns, barWidth).map((centre): GlazingBarRectangle => {
+      const { start, size } = span(centre, glass.width);
+      return { orientation: "vertical", x: glass.x + start, y: glass.y, width: size, height: glass.height };
+    }),
+    ...barCentres(glass.height, window.liteRows, barWidth).map((centre): GlazingBarRectangle => {
+      const { start, size } = span(centre, glass.height);
+      return { orientation: "horizontal", x: glass.x, y: glass.y + start, width: glass.width, height: size };
+    }),
+  ].filter((bar) => bar.width > 0 && bar.height > 0);
+};
+
+/**
+ * The cross-section of a glazing bar, as [across, depth] points in millimetres anticlockwise around its centre,
+ * with the exterior face towards positive depth. A bevel is cut along both edges of a face; it is square if
+ * either of its dimensions is zero. Bevels too big for the bar are scaled down, keeping their angle.
+ */
+export const glazingBarProfile = (
+  width: number,
+  depth: number,
+  interior: GlazingBarBevel,
+  exterior: GlazingBarBevel,
+): [number, number][] => {
+  const fitAcross = (bevel: GlazingBarBevel) => {
+    if (bevel.width <= 0 || bevel.depth <= 0) return { width: 0, depth: 0 };
+    const scale = Math.min(1, width / 2 / bevel.width);
+    return { width: bevel.width * scale, depth: bevel.depth * scale };
+  };
+  const inner = fitAcross(interior);
+  const outer = fitAcross(exterior);
+  const depthScale = Math.min(1, depth / (inner.depth + outer.depth || 1));
+  const [iw, id, ow, od] = [inner.width, inner.depth, outer.width, outer.depth].map((value) => value * depthScale);
+  const [w, d] = [width / 2, depth / 2];
+  const points: [number, number][] = [
+    [-w + iw, -d],
+    [w - iw, -d],
+    [w, -d + id],
+    [w, d - od],
+    [w - ow, d],
+    [-w + ow, d],
+    [-w, d - od],
+    [-w, -d + id],
+  ];
+  const same = (a: [number, number], b: [number, number]) =>
+    Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
+  return points.filter((point, index) => !same(point, points[(index + 1) % points.length]));
+};

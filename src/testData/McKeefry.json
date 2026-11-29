@@ -9,7 +9,10 @@
     "interiorTrim": { "colour": "white" },
     "exteriorTrim": { "colour": "white" },
     "lining": { "colour": "white", "thickness": 31, "interiorProjection": 6, "exteriorProjection": 0 },
-    "window": { "sash": { "colour": "white" } },
+    "window": {
+      "sash": { "colour": "white", "glassInset": 30 },
+      "glazingBars": { "width": 24, "interior": { "bevelDepth": 17, "bevelWidth": 3 } }
+    },
     "interiorDoor": { "colour": "white" }
   },
   "fences": [
@@ -133,7 +136,7 @@
                   "width": 1790,
                   "height": 870,
                   "distanceFromFloor": 1135,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "contents": [{ "type": "Window", "windowType": "awning", "lites": { "columns": 4, "rows": 2 } }]
                 }
               ]
             },

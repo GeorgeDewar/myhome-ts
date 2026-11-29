@@ -30,7 +30,7 @@ export type JsonOpeningLiningSide = {
 export type JsonOpeningLining = JsonOpeningLiningSide & Partial<Record<LiningSide, JsonOpeningLiningSide>>;
 export type JsonDoorProperties = { colour?: JsonColourRef; thickness?: number };
 export type JsonWallProperties = { width?: number };
-export type JsonWindowProperties = { sash?: JsonSash };
+export type JsonWindowProperties = { sash?: JsonSash; glazingBars?: JsonGlazingBars };
 
 export type JsonDefaults = {
   interiorWall?: JsonColourProperties;
@@ -110,8 +110,23 @@ export type JsonSash = {
   widthBottom?: number;
   widthLeft?: number;
   depth?: number;
+  glassInset?: number;
 };
-export type JsonWindow = JsonItemGeometry & { type: "Window"; windowType: WindowType } & JsonWindowProperties;
+export type GlazingBarFace = "interior" | "exterior";
+export type JsonGlazingBarFace = { bevelWidth?: number; bevelDepth?: number };
+export type JsonGlazingBars = {
+  colour?: JsonColourRef;
+  width?: number;
+  depth?: number;
+  interior?: JsonGlazingBarFace;
+  exterior?: JsonGlazingBarFace;
+};
+export type JsonLites = { columns?: number; rows?: number };
+export type JsonWindow = JsonItemGeometry & {
+  type: "Window";
+  windowType: WindowType;
+  lites?: JsonLites;
+} & JsonWindowProperties;
 export type JsonPost = JsonItemGeometry & { type: "Post" };
 
 export type JsonSlidingDoor = JsonItemGeometry & { type: "SlidingDoor" } & JsonDoorProperties;

@@ -1,5 +1,5 @@
 import type { PlanEditor } from "../model/PlanEditor";
-import { sashFields } from "../model/Opening";
+import { glazingBarFields, sashFields, type GlazingBarField } from "../model/Opening";
 import { windowTypes } from "../model/windowTypes";
 import type { JsonOpening, JsonWindow } from "../model/json/Document";
 import type { SelectionTarget } from "./selection";
@@ -30,7 +30,10 @@ type PropertyValues = {
   widthBottom?: string;
   widthLeft?: string;
   depth?: string;
-};
+  glassInset?: string;
+  liteColumns?: string;
+  liteRows?: string;
+} & Partial<Record<GlazingBarField, string>>;
 
 export type PropertyDraft = { target: SelectionTarget; values: PropertyValues; initialValues: PropertyValues };
 
@@ -48,7 +51,9 @@ type DistanceField =
   | "widthRight"
   | "widthBottom"
   | "widthLeft"
-  | "depth";
+  | "depth"
+  | "glassInset"
+  | GlazingBarField;
 export type PropertyErrors = Partial<
   Record<
     | DistanceField
@@ -59,6 +64,8 @@ export type PropertyErrors = Partial<
     | "hingeSide"
     | "swingDirection"
     | "windowType"
+    | "liteColumns"
+    | "liteRows"
     | "form",
     string
   >
@@ -115,6 +122,11 @@ export const createPropertyDraft = (target: SelectionTarget): PropertyDraft => {
       values = {
         windowType: target.item.windowType,
         ...Object.fromEntries(sashFields.map((field) => [field, target.item.sash?.[field]?.toJson().toString() ?? ""])),
+        liteColumns: String(target.item.liteColumns),
+        liteRows: String(target.item.liteRows),
+        ...Object.fromEntries(
+          glazingBarFields.map((field) => [field, target.item.glazingBars?.[field]?.toJson().toString() ?? ""]),
+        ),
       };
       break;
     case "post":
@@ -136,9 +148,20 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     }
     return value;
   };
-  const optionalDistance = (field: "height" | "distanceFromFloor" | (typeof sashFields)[number]) => {
+  const optionalDistance = (field: "height" | "distanceFromFloor" | (typeof sashFields)[number] | GlazingBarField) => {
     if (values[field] === undefined || values[field] === initialValues[field]) return undefined;
     return values[field].trim() === "" ? null : parseDistance(field);
+  };
+  // A blank count means a single lite
+  const liteCount = (field: "liteColumns" | "liteRows") => {
+    if (values[field] === undefined || values[field] === initialValues[field]) return undefined;
+    const text = values[field].trim();
+    const value = text === "" ? 1 : Number(text);
+    if (!Number.isInteger(value) || value < 1) {
+      errors[field] = "Enter a whole number of at least 1.";
+      return undefined;
+    }
+    return value;
   };
   const point = (xField: "startX" | "endX", yField: "startY" | "endY"): [number, number] | undefined => {
     if (
@@ -265,11 +288,17 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       const sash = windowTypes[windowType].sashRequired
         ? Object.fromEntries(sashFields.map((field) => [field, optionalDistance(field)]))
         : undefined;
+      const liteColumns = liteCount("liteColumns");
+      const liteRows = liteCount("liteRows");
+      const glazingBars = Object.fromEntries(glazingBarFields.map((field) => [field, optionalDistance(field)]));
       if (Object.keys(errors).length === 0)
         report(
           editPlan.updateWindow(target.item, {
             windowType: values.windowType !== initialValues.windowType ? values.windowType : undefined,
             sash,
+            liteColumns,
+            liteRows,
+            glazingBars,
           }),
         );
       break;

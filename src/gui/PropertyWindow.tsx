@@ -1,7 +1,7 @@
 import { GripVertical, X } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { PlanEditor } from "../model/PlanEditor";
-import { DEFAULT_SASH_DIMENSION_MM, sashFields } from "../model/Opening";
+import { DEFAULT_SASH_DIMENSION_MM, sashFields, type GlazingBarField } from "../model/Opening";
 import { isWindowType, windowTypes } from "../model/windowTypes";
 import { applyPropertyDraft, createPropertyDraft, type PropertyDraft, type PropertyErrors } from "./propertyDraft";
 import { selectionTargetNames, type SelectionTarget } from "./selection";
@@ -23,6 +23,7 @@ const DistanceField = ({
   errors,
   onChange,
   placeholder,
+  step = "any",
 }: {
   label: string;
   field:
@@ -39,17 +40,22 @@ const DistanceField = ({
     | "widthRight"
     | "widthBottom"
     | "widthLeft"
-    | "depth";
+    | "depth"
+    | "glassInset"
+    | "liteColumns"
+    | "liteRows"
+    | GlazingBarField;
   values: Values;
   errors: PropertyErrors;
   onChange: (values: Partial<Values>) => void;
   placeholder?: string;
+  step?: string;
 }) => (
   <label>
     {label}
     <input
       type="number"
-      step="any"
+      step={step}
       value={values[field] ?? ""}
       placeholder={placeholder}
       aria-invalid={!!errors[field]}
@@ -513,8 +519,55 @@ export const PropertyWindow = ({ target, editPlan, onClose, embedded = false, on
                   onChange={updateValues}
                   placeholder={String(DEFAULT_SASH_DIMENSION_MM)}
                 />
+                <DistanceField
+                  label="Glass inset from interior face (mm, optional)"
+                  field="glassInset"
+                  values={draft.values}
+                  errors={errors}
+                  onChange={updateValues}
+                  placeholder={String(target.opening.inheritedGlassInset() ?? "Centred")}
+                />
               </>
             )}
+            <DistanceField
+              label="Lites across"
+              field="liteColumns"
+              values={draft.values}
+              errors={errors}
+              onChange={updateValues}
+              placeholder="1"
+              step="1"
+            />
+            <DistanceField
+              label="Lites up"
+              field="liteRows"
+              values={draft.values}
+              errors={errors}
+              onChange={updateValues}
+              placeholder="1"
+              step="1"
+            />
+            {[draft.values.liteColumns, draft.values.liteRows].some((count) => Number(count) > 1) &&
+              (
+                [
+                  ["barWidth", "Glazing bar width"],
+                  ["barDepth", "Glazing bar depth"],
+                  ["interiorBevelWidth", "Interior bevel width"],
+                  ["interiorBevelDepth", "Interior bevel depth"],
+                  ["exteriorBevelWidth", "Exterior bevel width"],
+                  ["exteriorBevelDepth", "Exterior bevel depth"],
+                ] as const
+              ).map(([field, label]) => (
+                <DistanceField
+                  key={field}
+                  label={`${label} (mm, optional)`}
+                  field={field}
+                  values={draft.values}
+                  errors={errors}
+                  onChange={updateValues}
+                  placeholder={String(target.opening.inheritedGlazingBarDimension(target.item, field))}
+                />
+              ))}
           </>
         )}
         {target.kind === "post" && <p>No other properties are available yet.</p>}

@@ -197,6 +197,8 @@ const validDefaults = <T extends JsonDefaults>(
     "interiorDoor.thickness": value.interiorDoor?.thickness,
     "exteriorDoor.thickness": value.exteriorDoor?.thickness,
     ...Object.fromEntries(sashFields.map((field) => [`window.sash.${field}`, value.window?.sash?.[field]])),
+    "window.glazingBars.width": value.window?.glazingBars?.width,
+    "window.glazingBars.depth": value.window?.glazingBars?.depth,
   };
   return validDimensions(dimensions, path, warnings)
     ? withoutEmptyObjects(withKnownColours(value, path, colourIds, warnings))
@@ -309,6 +311,16 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
               !validDimensions(
                 Object.fromEntries(sashFields.map((field) => [field, item.sash?.[field]])),
                 `${itemPath}.sash`,
+                warnings,
+              )
+            )
+              return;
+            if (
+              item.type === "Window" &&
+              item.glazingBars &&
+              !validDimensions(
+                { width: item.glazingBars.width, depth: item.glazingBars.depth },
+                `${itemPath}.glazingBars`,
                 warnings,
               )
             )

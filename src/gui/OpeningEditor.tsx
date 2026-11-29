@@ -1,6 +1,7 @@
 import { GripVertical } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import type { Opening, OpeningItem, SashField } from "../model/Opening";
+import { glazingBarRectangles } from "../model/geom/glazingBars";
+import type { Opening, OpeningItem, SashSizeField } from "../model/Opening";
 import {
   arrangementWarnings,
   defaultItemRectangle,
@@ -158,7 +159,13 @@ export const OpeningEditor = ({
               );
               const sashFill = colourFill(item.type === "Window" ? opening.sashColour(item) : undefined, "#a97956");
               const hasSash = item.type === "Window" && windowTypes[item.windowType].sashRequired;
-              const sashSize = (field: SashField) => (item.type === "Window" ? opening.sashDimension(item, field) : 0);
+              const bars = item.type === "Window" ? glazingBarRectangles(opening, item, rectangle) : [];
+              const barFill = colourFill(
+                item.type === "Window" ? opening.glazingBarColour(item) : undefined,
+                "#a97956",
+              );
+              const sashSize = (field: SashSizeField) =>
+                item.type === "Window" ? opening.sashDimension(item, field) : 0;
               const left = Math.min(rectangle.width, sashSize("widthLeft"));
               const right = Math.max(left, rectangle.width - sashSize("widthRight"));
               const top = Math.min(rectangle.height, sashSize("widthTop"));
@@ -212,6 +219,17 @@ export const OpeningEditor = ({
                       pointerEvents="none"
                     />
                   )}
+                  {bars.map((bar, barIndex) => (
+                    <rect
+                      key={barIndex}
+                      x={rectangle.x + bar.x}
+                      y={rectangle.y + bar.y}
+                      width={bar.width}
+                      height={bar.height}
+                      fill={barFill}
+                      pointerEvents="none"
+                    />
+                  ))}
                   <rect
                     {...rectangle}
                     fill="none"

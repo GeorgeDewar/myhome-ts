@@ -9,10 +9,11 @@ import {
 import { roomPolygon } from "../model/geom/roomPolygon";
 import { doorSweep } from "../model/geom/doorSweep";
 import { itemRectangle } from "../model/geom/openingArrangement";
+import { glazingBarProfile, glazingBarRectangles } from "../model/geom/glazingBars";
 import { liningOuterRectangle, liningPieces, openingRectangle } from "../model/geom/openingLining";
 import type { LiningSide } from "../model/json/Document";
 import type { Level } from "../model/Level";
-import { DEFAULT_OPENING_HEIGHT_METRES, type Opening } from "../model/Opening";
+import { DEFAULT_OPENING_HEIGHT_METRES, GLASS_THICKNESS_MM, type Opening, type Window } from "../model/Opening";
 import type { Plan } from "../model/Plan";
 import type { Wall } from "../model/Wall";
 import { windowTypes } from "../model/windowTypes";
@@ -52,14 +53,72 @@ const box = (
   appearance: number | THREE.Material,
   target: SelectionTarget,
 ) => {
-  const material =
-    typeof appearance === "number" ? new THREE.MeshStandardMaterial({ color: appearance }) : appearance;
+  const material = typeof appearance === "number" ? new THREE.MeshStandardMaterial({ color: appearance }) : appearance;
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
   mesh.position.set(...position);
   mesh.userData.item = target.item;
   mesh.userData.target = target;
   parent.add(mesh);
   return mesh;
+};
+
+// Each bar's cross-section is extruded along its length. The bases map the profile's across and depth axes and
+// the extrusion direction onto the wall's axes, keeping a right-handed orientation so faces point outwards.
+const verticalBarBasis = new THREE.Matrix4().makeBasis(
+  new THREE.Vector3(1, 0, 0),
+  new THREE.Vector3(0, 0, 1),
+  new THREE.Vector3(0, -1, 0),
+);
+const horizontalBarBasis = new THREE.Matrix4().makeBasis(
+  new THREE.Vector3(0, 1, 0),
+  new THREE.Vector3(0, 0, 1),
+  new THREE.Vector3(1, 0, 0),
+);
+
+/**
+ * Adds the glazing bars of a window whose top-left corner is at the given position on the wall. The bars are
+ * clipped to the given bounds, and their exterior face is on the wall's exterior side.
+ */
+const addGlazingBars = (
+  parent: THREE.Group,
+  opening: Opening,
+  window: Window,
+  size: { width: number; height: number },
+  origin: { x: number; y: number },
+  bounds: Rectangle,
+) => {
+  const bars = glazingBarRectangles(opening, window, size);
+  if (bars.length === 0) return;
+  const dimension = (field: Parameters<Opening["glazingBarDimension"]>[1]) =>
+    opening.glazingBarDimension(window, field);
+  const exteriorSign = opening.windowExteriorFace() === "A" ? 1 : -1;
+  const profile = glazingBarProfile(
+    dimension("barWidth"),
+    dimension("barDepth"),
+    { width: dimension("interiorBevelWidth"), depth: dimension("interiorBevelDepth") },
+    { width: dimension("exteriorBevelWidth"), depth: dimension("exteriorBevelDepth") },
+  ).map(([across, depth]) => new THREE.Vector2(across / 1000, (depth * exteriorSign) / 1000));
+  const shape = new THREE.Shape(profile);
+  const colour = hexColour(opening.colourValue(opening.glazingBarColour(window)), DEFAULT_ITEM_COLOUR);
+  const target = selectionTargetForOpeningItem(window, opening);
+  for (const bar of bars) {
+    const left = Math.max(bounds.left, origin.x + bar.x / 1000);
+    const right = Math.min(bounds.right, origin.x + (bar.x + bar.width) / 1000);
+    const bottom = Math.max(bounds.bottom, origin.y - (bar.y + bar.height) / 1000);
+    const top = Math.min(bounds.top, origin.y - bar.y / 1000);
+    if (right <= left || top <= bottom) continue;
+    const vertical = bar.orientation === "vertical";
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+      depth: vertical ? top - bottom : right - left,
+      bevelEnabled: false,
+    }).applyMatrix4(vertical ? verticalBarBasis : horizontalBarBasis);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colour }));
+    if (vertical) mesh.position.set(origin.x + (bar.x + bar.width / 2) / 1000, top, 0);
+    else mesh.position.set(left, origin.y - (bar.y + bar.height / 2) / 1000, 0);
+    mesh.userData.item = target.item;
+    mesh.userData.target = target;
+    parent.add(mesh);
+  }
 };
 
 const lineGroup = (
@@ -211,17 +270,35 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
         );
         mesh.rotation.y = -Math.atan2(dz, dx);
       } else {
-        const glassDepth =
-          item.type === "Window" && windowTypes[item.windowType].sashRequired
-            ? Math.min(0.02, opening.sashDimension(item, "depth") / 1000 / 2)
-            : 0.02;
+        const sashed = item.type === "Window" && windowTypes[item.windowType].sashRequired;
+        const sashDepth = sashed ? opening.sashDimension(item, "depth") / 1000 : 0;
+        const glassThickness = sashed ? Math.min(GLASS_THICKNESS_MM / 1000, sashDepth) : GLASS_THICKNESS_MM / 1000;
+        // The glass's offset towards the exterior from the centre of the sash, keeping it within the sash
+        const inset = sashed ? opening.glassInset(item) : undefined;
+        const glassOffset =
+          inset === undefined
+            ? 0
+            : (opening.windowExteriorFace() === "A" ? 1 : -1) *
+              (Math.min(inset / 1000, sashDepth - glassThickness) + glassThickness / 2 - sashDepth / 2);
         box(
           group,
-          [width, itemHeight, item.type === "Post" ? wall.width.metres : glassDepth],
-          [(itemLeft + itemRight) / 2, (itemBottom + itemTop) / 2, 0],
+          [width, itemHeight, item.type === "Post" ? wall.width.metres : glassThickness],
+          [(itemLeft + itemRight) / 2, (itemBottom + itemTop) / 2, item.type === "Post" ? 0 : glassOffset],
           item.type === "Post" ? 0xa57952 : glassMaterial(environment),
           selectionTargetForOpeningItem(item, opening),
         );
+        const originX = openingLeft + rect.x / 1000;
+        const originY = openingTop - rect.y / 1000;
+        if (item.type === "Window") {
+          addGlazingBars(
+            group,
+            opening,
+            item,
+            rect,
+            { x: originX, y: originY },
+            { left: itemLeft, right: itemRight, bottom: itemBottom, top: itemTop },
+          );
+        }
         if (item.type === "Window" && windowTypes[item.windowType].sashRequired) {
           const sashWidth = (side: "widthTop" | "widthRight" | "widthBottom" | "widthLeft") =>
             opening.sashDimension(item, side) / 1000;
@@ -231,8 +308,6 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
           const frameRight = Math.max(frameLeft, fullWidth - sashWidth("widthRight"));
           const frameTop = Math.min(fullHeight, sashWidth("widthTop"));
           const frameBottom = Math.max(frameTop, fullHeight - sashWidth("widthBottom"));
-          const originX = openingLeft + rect.x / 1000;
-          const originY = openingTop - rect.y / 1000;
           const depth = opening.sashDimension(item, "depth") / 1000;
           const sashColour = hexColour(opening.colourValue(opening.sashColour(item)), DEFAULT_ITEM_COLOUR);
           for (const [x0, y0, x1, y1] of [

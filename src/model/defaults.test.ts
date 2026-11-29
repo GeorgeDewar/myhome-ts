@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveDefault, resolveLiningProperty } from "./defaults";
 import type { JsonPlan } from "./json/Document";
+import { Distance } from "./geom/Distance";
 import { Plan } from "./Plan";
 
 const colours = [
@@ -237,6 +238,52 @@ describe("openings", () => {
     expect(opening.sashDimension(window, "widthTop")).toBe(60);
     expect(opening.sashDimension(window, "depth")).toBe(40);
     expect(opening.sashDimension(window, "widthLeft")).toBe(35);
+    expect(opening.glassInset(window)).toBeUndefined();
+    opening.wall!.level!.defaults = { window: { sash: { glassInset: 30 } } };
+    expect(opening.glassInset(window)).toBe(30);
+    window.sash!.glassInset = Distance.fromJson(25);
+    expect(opening.glassInset(window)).toBe(25);
+    expect(opening.inheritedGlassInset()).toBe(30);
+  });
+
+  it("resolves glazing bars from the window, then defaults, falling back to the sash and square edges", () => {
+    const opening = withOpening(0, {
+      contents: [
+        { type: "Window", windowType: "awning", lites: { columns: 2 } },
+        {
+          type: "Window",
+          windowType: "awning",
+          glazingBars: { colour: "blue", width: 18, exterior: { bevelWidth: 5 } },
+        },
+      ],
+    });
+    const [plain, custom] = opening.contents;
+    if (plain.type !== "Window" || custom.type !== "Window") throw new Error("Expected windows");
+    expect(opening.glazingBarDimension(plain, "barWidth")).toBe(20);
+    expect(opening.glazingBarDimension(plain, "barDepth")).toBe(40);
+    expect(opening.glazingBarDimension(plain, "interiorBevelWidth")).toBe(0);
+    expect(opening.glazingBarColour(plain)).toBe("white");
+    opening.wall!.level!.defaults = {
+      window: { glazingBars: { colour: "green", depth: 25, interior: { bevelWidth: 6, bevelDepth: 2 } } },
+    };
+    expect(opening.glazingBarColour(plain)).toBe("green");
+    expect(opening.glazingBarColour(custom)).toBe("blue");
+    expect(opening.glazingBarDimension(plain, "barDepth")).toBe(25);
+    expect(opening.glazingBarDimension(custom, "barWidth")).toBe(18);
+    expect(opening.inheritedGlazingBarDimension(custom, "barWidth")).toBe(20);
+    expect(opening.glazingBarDimension(custom, "interiorBevelDepth")).toBe(2);
+    expect(opening.glazingBarDimension(custom, "exteriorBevelWidth")).toBe(5);
+    expect(opening.glazingBarDimension(custom, "exteriorBevelDepth")).toBe(0);
+  });
+
+  it("faces a window's exterior towards the wall's exterior face, or face A if that is ambiguous", () => {
+    const opening = withOpening(0, {});
+    expect(opening.windowExteriorFace()).toBe("B");
+    opening.wall!.faceB = { exterior: false };
+    expect(opening.windowExteriorFace()).toBe("A");
+    opening.wall!.faceA = { exterior: true };
+    opening.wall!.faceB = { exterior: true };
+    expect(opening.windowExteriorFace()).toBe("A");
   });
 });
 
@@ -263,11 +310,19 @@ describe("round-tripping and validation", () => {
           lining: { colour: "white", projectionA: 8, bottom: { thickness: 0 }, head: { projectionB: 3 } },
           contents: [
             { type: "SlidingDoor", colour: "blue", thickness: 40 },
-            { type: "Window", windowType: "fixed", sash: { colour: "green", depth: 40 } },
+            { type: "Window", windowType: "fixed", sash: { colour: "green", depth: 40, glassInset: 30 } },
+            {
+              type: "Window",
+              windowType: "direct",
+              lites: { columns: 4, rows: 2 },
+              glazingBars: { colour: "blue", width: 18, depth: 30, interior: { bevelWidth: 6, bevelDepth: 1.5 } },
+            },
+            { type: "Window", windowType: "fixed", lites: { rows: 3 }, glazingBars: { exterior: { bevelDepth: 8 } } },
           ],
         },
       ],
     } as never;
+    level.defaults.window = { glazingBars: { width: 20, exterior: { bevelWidth: 5, bevelDepth: 8 } } };
 
     const plan = Plan.fromJson(document);
     expect(plan.loadWarnings).toEqual([]);

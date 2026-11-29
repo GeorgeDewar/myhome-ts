@@ -80,6 +80,9 @@ describe("opening editor", () => {
     const render = () =>
       renderToStaticMarkup(createElement(OpeningEditor, { opening, editPlan: editor, onClose: () => {} }));
     expect(render()).toContain('d="M 0 0 h 1000 v 2100 h -1000 Z M 20 50 H 940 V 2065 H 20 Z"');
+    expect(editor.updateWindow(window, { liteColumns: 2 }).ok).toBe(true);
+    // The glass is 920mm wide, so the 20mm bar is centred at 20 + 460
+    expect(render()).toContain('<rect x="470" y="50" width="20" height="2015"');
     expect(editor.updateWindow(window, { windowType: "direct" }).ok).toBe(true);
     expect(render()).not.toContain('fill-rule="evenodd"');
   });
@@ -253,6 +256,36 @@ describe("property drafts", () => {
     expect(notify).toHaveBeenCalledTimes(2);
     expect(editor.updateWindow(window, { sash: { widthTop: null, depth: null } }).ok).toBe(true);
     expect(window.toJson()).not.toHaveProperty("sash");
+  });
+
+  it("edits lites and glazing bar overrides, discarding the bars when the window returns to a single pane", () => {
+    const { opening, window, editor } = setup();
+    const target = { kind: "window" as const, item: window, opening };
+    const draft = createPropertyDraft(target);
+    expect(draft.values).toMatchObject({ liteColumns: "1", liteRows: "1", barWidth: "" });
+    expect(
+      renderToStaticMarkup(createElement(PropertyWindow, { target, editPlan: editor, onClose: () => {} })),
+    ).not.toContain("Glazing bar width");
+    draft.values = { ...draft.values, liteColumns: "0", interiorBevelWidth: "-1" };
+    expect(Object.keys(applyPropertyDraft(draft, editor))).toEqual(["liteColumns"]);
+    draft.values = { ...draft.values, liteColumns: "3", liteRows: "2" };
+    expect(applyPropertyDraft(draft, editor).interiorBevelWidth).toBeDefined();
+    draft.values = { ...draft.values, barWidth: "18", interiorBevelWidth: "6", interiorBevelDepth: "0" };
+    expect(applyPropertyDraft(draft, editor)).toEqual({});
+    expect(window.toJson()).toMatchObject({
+      lites: { columns: 3, rows: 2 },
+      glazingBars: { width: 18, interior: { bevelWidth: 6, bevelDepth: 0 } },
+    });
+    const markup = renderToStaticMarkup(createElement(PropertyWindow, { target, editPlan: editor, onClose: () => {} }));
+    expect(markup).toContain("Glazing bar width");
+    expect(markup).toContain('placeholder="35"');
+    expect(markup).toContain('placeholder="Centred"');
+
+    const next = createPropertyDraft(target);
+    next.values = { ...next.values, liteColumns: "", liteRows: "1" };
+    expect(applyPropertyDraft(next, editor)).toEqual({});
+    expect(window.toJson()).not.toHaveProperty("lites");
+    expect(window.toJson()).not.toHaveProperty("glazingBars");
   });
 
   it("switches to direct glazing without saving hidden sash overrides", () => {

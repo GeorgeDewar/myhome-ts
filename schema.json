@@ -223,6 +223,7 @@
                           "enum": ["awning", "fixed", "direct"],
                           "description": "Type of window"
                         },
+                        "lites": { "$ref": "#/$defs/lites" },
                         "x": { "type": "integer", "minimum": 0 },
                         "y": { "type": "integer", "minimum": 0 },
                         "width": { "type": "number", "exclusiveMinimum": 0 },
@@ -395,7 +396,10 @@
         }
       }
     },
-    "windowProperties": { "type": "object", "properties": { "sash": { "$ref": "#/$defs/sash" } } },
+    "windowProperties": {
+      "type": "object",
+      "properties": { "sash": { "$ref": "#/$defs/sash" }, "glazingBars": { "$ref": "#/$defs/glazingBars" } }
+    },
     "wallProperties": {
       "type": "object",
       "properties": {
@@ -491,6 +495,74 @@
           "exclusiveMinimum": 0,
           "description": "Depth of the sash in millimetres (perpendicular to the glass)",
           "default": 35
+        },
+        "glassInset": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Distance in millimetres from the interior face of the sash to the interior surface of the glass. By default the glass is centred in the sash. In a wall where neither or both faces are exterior, face B is treated as interior."
+        }
+      }
+    },
+    "lites": {
+      "type": "object",
+      "description": "Division of the glass into equal lites (panes) by glazing bars. Omitted for a single pane.",
+      "unevaluatedProperties": false,
+      "properties": {
+        "columns": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "Number of lites across the window, side by side"
+        },
+        "rows": { "type": "integer", "minimum": 1, "default": 1, "description": "Number of lites up the window" }
+      }
+    },
+    "glazingBars": {
+      "type": "object",
+      "description": "Glazing bars (also called colonial bars or muntins) that divide the glass into lites",
+      "unevaluatedProperties": false,
+      "properties": {
+        "colour": {
+          "$ref": "#/$defs/colourRef",
+          "description": "Colour of the glazing bars. By default they are the colour of the sash."
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width of the face of a glazing bar in millimetres (parallel to the glass)",
+          "default": 20
+        },
+        "depth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Depth of a glazing bar in millimetres (perpendicular to the glass). By default it is the depth of the sash."
+        },
+        "interior": {
+          "$ref": "#/$defs/glazingBarFace",
+          "description": "Shape of the bar's edges on the interior face"
+        },
+        "exterior": {
+          "$ref": "#/$defs/glazingBarFace",
+          "description": "Shape of the bar's edges on the exterior face, including any putty that forms part of its profile. In a wall where neither or both faces are exterior, face A is treated as exterior."
+        }
+      }
+    },
+    "glazingBarFace": {
+      "type": "object",
+      "description": "A bevel along both edges of one face of a glazing bar. The edge is square if either dimension is zero.",
+      "unevaluatedProperties": false,
+      "properties": {
+        "bevelWidth": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How far the bevel reaches in across the face from each edge, in millimetres",
+          "default": 0
+        },
+        "bevelDepth": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How far the bevel drops from the face towards the glass, in millimetres",
+          "default": 0
         }
       }
     }

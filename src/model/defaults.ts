@@ -1,4 +1,4 @@
-import type { JsonDefaults, JsonLiningSideDefaults, JsonSash, LiningSide } from "./json/Document";
+import type { JsonDefaults, JsonGlazingBars, JsonLiningSideDefaults, JsonSash, LiningSide } from "./json/Document";
 
 /** Defaults set at one level of the hierarchy (room, level, building, plan, or an item's own overrides). */
 export type DefaultsScope = JsonDefaults | undefined;
@@ -37,6 +37,19 @@ export const resolveSashProperty = <F extends keyof JsonSash>(
 ): JsonSash[F] | undefined => {
   for (const scope of scopes) {
     const value = scope?.window?.sash?.[field];
+    if (value !== undefined) return value;
+  }
+  return undefined;
+};
+
+/** Finds the first scope whose window glazing bar defaults give a value. */
+export const resolveGlazingBarProperty = <T>(
+  scopes: DefaultsScopes,
+  read: (bars: JsonGlazingBars) => T | undefined,
+): T | undefined => {
+  for (const scope of scopes) {
+    const bars = scope?.window?.glazingBars;
+    const value = bars === undefined ? undefined : read(bars);
     if (value !== undefined) return value;
   }
   return undefined;

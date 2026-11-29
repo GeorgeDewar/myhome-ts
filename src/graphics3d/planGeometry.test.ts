@@ -262,12 +262,165 @@ describe("3D plan geometry", () => {
     disposePlanGeometry(group);
   });
 
+  it("draws 4mm glass centred in the sash, or inset from the sash's interior face", () => {
+    const window = (sash: object) => ({
+      type: "Window",
+      windowType: "fixed",
+      width: 500,
+      sash: { depth: 40, ...sash },
+    });
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [3000, 0],
+                  // Face B (local -z) is exterior and face A interior
+                  faceA: { exterior: false },
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 1500,
+                      distanceAlongWall: 1500,
+                      contents: [window({}), window({ glassInset: 30 }), window({ glassInset: 100 })],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const wall = plan.buildings[0].levels[0].walls[0];
+    expect(wall.isFaceExterior("A")).toBe(false);
+    const group = createPlanGeometry(plan);
+    const [centred, inset, tooFar] = wall.openings[0].contents.map((item) => {
+      const glass = meshesFor(group, item)[0];
+      expect((glass.geometry as THREE.BoxGeometry).parameters.depth).toBeCloseTo(0.004);
+      return glass.position.z;
+    });
+    expect(centred).toBeCloseTo(0);
+    // The interior face is at +20mm, so the glass spans 10mm to 6mm from the centre
+    expect(inset).toBeCloseTo(-0.008);
+    expect(tooFar).toBeCloseTo(-0.018);
+    disposePlanGeometry(group);
+  });
+
+  it("draws glazing bars between lites, bevelled on each face and coloured like the sash by default", () => {
+    const opening = (contents: object[]) => ({
+      id: "opening",
+      width: 1000,
+      height: 1000,
+      distanceAlongWall: 500,
+      contents,
+    });
+    const plan = Plan.fromJson({
+      colours: [{ id: "red", name: "Red", value: "FF0000" }],
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [3000, 0],
+                  end: [0, 0],
+                  width: 100,
+                  // Face A is exterior and face B interior
+                  faceB: { exterior: false },
+                  openings: [
+                    opening([
+                      {
+                        type: "Window",
+                        windowType: "fixed",
+                        lites: { columns: 2, rows: 2 },
+                        sash: { colour: "red", depth: 40 },
+                        glazingBars: {
+                          width: 20,
+                          interior: { bevelWidth: 4, bevelDepth: 2 },
+                          exterior: { bevelWidth: 8, bevelDepth: 10 },
+                        },
+                      },
+                    ]),
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const wall = plan.buildings[0].levels[0].walls[0];
+    expect(wall.isFaceExterior("A")).toBe(true);
+    const window = wall.openings[0].contents[0];
+    const group = createPlanGeometry(plan);
+    group.updateMatrixWorld(true);
+    const bars = meshesFor(group, window).filter((mesh) => mesh.geometry instanceof THREE.ExtrudeGeometry);
+    expect(bars).toHaveLength(2);
+    const [vertical, horizontal] = bars.map((mesh) => new THREE.Box3().setFromObject(mesh));
+    // The glass is 930mm square inside the 35mm sash, so the bars cross at its centre
+    expect(vertical.max.x - vertical.min.x).toBeCloseTo(0.02);
+    expect(vertical.max.y - vertical.min.y).toBeCloseTo(0.93);
+    expect(horizontal.max.y - horizontal.min.y).toBeCloseTo(0.02);
+    expect(horizontal.max.x - horizontal.min.x).toBeCloseTo(0.93);
+    expect((vertical.min.y + vertical.max.y) / 2).toBeCloseTo((horizontal.min.y + horizontal.max.y) / 2);
+    expect(vertical.max.z - vertical.min.z).toBeCloseTo(0.04);
+    expect((bars[0].material as THREE.MeshStandardMaterial).color.getHex()).toBe(0xff0000);
+
+    // Face A, the exterior, is towards local +z. The wall runs towards -x, so that is world -z.
+    const position = bars[0].geometry.getAttribute("position");
+    const local = Array.from({ length: position.count }, (_, index) =>
+      new THREE.Vector3().fromBufferAttribute(position, index),
+    );
+    const widthAt = (z: number) => {
+      const xs = local.filter((point) => Math.abs(point.z - z) < 1e-9).map((point) => point.x);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    expect(widthAt(0.02)).toBeCloseTo(0.004);
+    expect(widthAt(-0.02)).toBeCloseTo(0.012);
+    disposePlanGeometry(group);
+  });
+
   it("draws glass that lets light through and reflects the environment it is given", () => {
-    const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
-      id: "wall", start: [0, 0], end: [2000, 0], openings: [{
-        id: "opening", width: 1000, distanceAlongWall: 1000, contents: [{ type: "Window", windowType: "direct" }],
-      }],
-    }] }] }] });
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [2000, 0],
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 1000,
+                      distanceAlongWall: 1000,
+                      contents: [{ type: "Window", windowType: "direct" }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
     const environment = new THREE.Texture();
     const group = createPlanGeometry(plan, { environment });
     const [glass] = meshesFor(group, plan.buildings[0].levels[0].walls[0].openings[0].contents[0]);

@@ -1,6 +1,8 @@
 import { Distance } from "./geom/Distance";
-import { resolveDefault, resolveLiningProperty, resolveSashProperty } from "./defaults";
+import { resolveDefault, resolveGlazingBarProperty, resolveLiningProperty, resolveSashProperty } from "./defaults";
 import type {
+  GlazingBarFace,
+  JsonGlazingBars,
   JsonItemGeometry,
   JsonOpening,
   JsonOpeningFace,
@@ -20,8 +22,44 @@ export const DEFAULT_OPENING_HEIGHT_METRES = 2.1;
 export const DEFAULT_SASH_DIMENSION_MM = 35;
 export const DEFAULT_LINING_THICKNESS_MM = 19;
 export const liningSides = ["head", "left", "right", "bottom"] as const satisfies readonly LiningSide[];
-export const sashFields = ["widthTop", "widthRight", "widthBottom", "widthLeft", "depth"] as const;
+export const sashSizeFields = ["widthTop", "widthRight", "widthBottom", "widthLeft", "depth"] as const;
+export type SashSizeField = (typeof sashSizeFields)[number];
+export const sashFields = [...sashSizeFields, "glassInset"] as const;
 export type SashField = (typeof sashFields)[number];
+/** Thickness the glass is drawn at, in millimetres. */
+export const GLASS_THICKNESS_MM = 4;
+export const DEFAULT_GLAZING_BAR_WIDTH_MM = 20;
+export const glazingBarFields = [
+  "barWidth",
+  "barDepth",
+  "interiorBevelWidth",
+  "interiorBevelDepth",
+  "exteriorBevelWidth",
+  "exteriorBevelDepth",
+] as const;
+export type GlazingBarField = (typeof glazingBarFields)[number];
+
+// Where each glazing bar field is found in the nested JSON
+const glazingBarFieldPaths: Record<GlazingBarField, [GlazingBarFace | undefined, "width" | "depth"]> = {
+  barWidth: [undefined, "width"],
+  barDepth: [undefined, "depth"],
+  interiorBevelWidth: ["interior", "width"],
+  interiorBevelDepth: ["interior", "depth"],
+  exteriorBevelWidth: ["exterior", "width"],
+  exteriorBevelDepth: ["exterior", "depth"],
+};
+
+export const readGlazingBarField = (bars: JsonGlazingBars | undefined, field: GlazingBarField) => {
+  const [face, dimension] = glazingBarFieldPaths[field];
+  if (face === undefined) return bars?.[dimension];
+  return bars?.[face]?.[dimension === "width" ? "bevelWidth" : "bevelDepth"];
+};
+
+const writeGlazingBarField = (bars: JsonGlazingBars, field: GlazingBarField, value: number) => {
+  const [face, dimension] = glazingBarFieldPaths[field];
+  if (face === undefined) bars[dimension] = value;
+  else (bars[face] ??= {})[dimension === "width" ? "bevelWidth" : "bevelDepth"] = value;
+};
 
 class ItemGeometry {
   x?: Distance;
@@ -92,6 +130,11 @@ export class Window extends ItemGeometry {
   readonly type = "Window" as const;
   sash?: Partial<Record<SashField, Distance>>;
   sashColour?: string;
+  /** Number of lites across and up the window; one of each is a single pane. */
+  liteColumns = 1;
+  liteRows = 1;
+  glazingBars?: Partial<Record<GlazingBarField, Distance>>;
+  glazingBarColour?: string;
 
   constructor(public windowType: WindowType) {
     super();
@@ -108,6 +151,16 @@ export class Window extends ItemGeometry {
         if (value !== undefined) item.sash[field] = Distance.fromJson(value);
       }
     }
+    item.liteColumns = json.lites?.columns ?? 1;
+    item.liteRows = json.lites?.rows ?? 1;
+    item.glazingBarColour = json.glazingBars?.colour;
+    if (json.glazingBars !== undefined) {
+      item.glazingBars = {};
+      for (const field of glazingBarFields) {
+        const value = readGlazingBarField(json.glazingBars, field);
+        if (value !== undefined) item.glazingBars[field] = Distance.fromJson(value);
+      }
+    }
     return item;
   }
 
@@ -117,11 +170,22 @@ export class Window extends ItemGeometry {
       const value = this.sash?.[field];
       if (value !== undefined) sash[field] = value.toJson();
     }
+    const bars: JsonGlazingBars = this.glazingBarColour === undefined ? {} : { colour: this.glazingBarColour };
+    for (const field of glazingBarFields) {
+      const value = this.glazingBars?.[field];
+      if (value !== undefined) writeGlazingBarField(bars, field, value.toJson());
+    }
+    const lites = {
+      ...(this.liteColumns === 1 ? {} : { columns: this.liteColumns }),
+      ...(this.liteRows === 1 ? {} : { rows: this.liteRows }),
+    };
     return {
       type: this.type,
       windowType: this.windowType,
       ...this.geometryJson(),
+      ...(Object.keys(lites).length === 0 ? {} : { lites }),
       ...(this.sash === undefined && this.sashColour === undefined ? {} : { sash }),
+      ...(this.glazingBars === undefined && this.glazingBarColour === undefined ? {} : { glazingBars: bars }),
     };
   }
 }
@@ -270,14 +334,60 @@ export class Opening {
     return thickness === undefined ? new Distance(DEFAULT_DOOR_THICKNESS_METRES) : Distance.fromJson(thickness);
   }
 
-  sashDimension(window: Window, field: SashField) {
+  sashDimension(window: Window, field: SashSizeField) {
     return (
       window.sash?.[field]?.toJson() ?? resolveSashProperty(this.levelScopes(), field) ?? DEFAULT_SASH_DIMENSION_MM
     );
   }
 
+  /**
+   * Distance from the interior face of the sash to the interior surface of the glass, in millimetres, or undefined
+   * if the glass is centred in the sash.
+   */
+  glassInset(window: Window) {
+    return window.sash?.glassInset?.toJson() ?? this.inheritedGlassInset();
+  }
+
+  /** The glass inset a window would have without its own override, in millimetres. */
+  inheritedGlassInset() {
+    return resolveSashProperty(this.levelScopes(), "glassInset");
+  }
+
   sashColour(window: Window) {
     return window.sashColour ?? resolveSashProperty(this.levelScopes(), "colour");
+  }
+
+  /**
+   * A glazing bar dimension in millimetres: the window's own, or else from the defaults. Bars are as deep as the
+   * sash unless set, and have square edges unless a bevel is set.
+   */
+  glazingBarDimension(window: Window, field: GlazingBarField) {
+    return window.glazingBars?.[field]?.toJson() ?? this.inheritedGlazingBarDimension(window, field);
+  }
+
+  /** The glazing bar dimension the window would have without its own override, in millimetres. */
+  inheritedGlazingBarDimension(window: Window, field: GlazingBarField) {
+    const value = resolveGlazingBarProperty(this.levelScopes(), (bars) => readGlazingBarField(bars, field));
+    if (value !== undefined) return value;
+    if (field === "barWidth") return DEFAULT_GLAZING_BAR_WIDTH_MM;
+    if (field === "barDepth") return this.sashDimension(window, "depth");
+    return 0;
+  }
+
+  glazingBarColour(window: Window) {
+    return (
+      window.glazingBarColour ??
+      resolveGlazingBarProperty(this.levelScopes(), (bars) => bars.colour) ??
+      this.sashColour(window)
+    );
+  }
+
+  /**
+   * The face of the wall that a window's exterior faces: the wall's exterior face, or face A if neither or both
+   * faces are exterior.
+   */
+  windowExteriorFace(): WallFace {
+    return this.wall?.isFaceExterior("B") && !this.wall.isFaceExterior("A") ? "B" : "A";
   }
 
   // The colour's six-digit hex value (without #) if the colour id is defined in the plan

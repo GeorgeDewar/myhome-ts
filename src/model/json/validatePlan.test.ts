@@ -142,6 +142,52 @@ describe("plan loading validation", () => {
     expect(Plan.fromJson(saved).toJson()).toEqual(saved);
   });
 
+  it("rejects invalid lites and glazing bars", () => {
+    const window = (properties: object) => ({ type: "Window", windowType: "fixed", ...properties });
+    const plan = Plan.fromJson({
+      defaults: { window: { glazingBars: { width: 0 } } },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [3000, 0],
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 900,
+                      distanceAlongWall: 1000,
+                      contents: [
+                        window({ lites: { columns: 2, rows: 3 }, glazingBars: { interior: { bevelWidth: 0 } } }),
+                        window({ lites: { columns: 0 } }),
+                        window({ lites: { rows: 1.5 } }),
+                        window({ glazingBars: { depth: 1e-12 } }),
+                        window({ glazingBars: { exterior: { bevelDepth: -1 } } }),
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(plan.loadWarnings).toHaveLength(5);
+    expect(plan.defaults).toBeUndefined();
+    const saved = plan.toJson();
+    expect(saved.buildings![0].levels[0].walls![0].openings![0].contents).toEqual([
+      window({ lites: { columns: 2, rows: 3 }, glazingBars: { interior: { bevelWidth: 0 } } }),
+    ]);
+    expectValidPlan(saved);
+  });
+
   it("round-trips label overrides and warns about unknown label properties", () => {
     const plan = Plan.fromJson({
       buildings: [
