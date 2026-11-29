@@ -68,7 +68,12 @@ export const PlanView3D = ({
     const canvas = canvasRef.current!;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#ffffff");
-    const camera = new THREE.PerspectiveCamera(CAMERA_VERTICAL_FOV_DEGREES, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const camera = new THREE.PerspectiveCamera(
+      CAMERA_VERTICAL_FOV_DEGREES,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      1000,
+    );
     cameraRef.current = camera;
 
     const controls = new PointerLockControls(camera, canvas);
