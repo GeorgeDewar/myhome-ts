@@ -53,9 +53,11 @@ export const PlanView3D = ({
   const hasFittedRef = useRef(false);
   const selectionRef = useRef(selection);
   const contextMenuRef = useRef(onContextMenu);
-  // The camera as given and as last reported, so that changes made elsewhere can be told apart from our own
+  // The camera as given, applied when the view opens
   const cameraPropRef = useRef(cameraProp);
-  const reportedCameraRef = useRef<CameraState>(undefined);
+  // Every state this view has reported. While moving, the camera given back can lag a frame or more behind, and
+  // applying that older state would pull the camera back, so only states that came from elsewhere are applied.
+  const reportedCamerasRef = useRef(new WeakSet<CameraState>());
   const reportStatusRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
@@ -74,7 +76,7 @@ export const PlanView3D = ({
     const movementSpeed = 6;
     const reportStatus = () => {
       const state = cameraState(camera);
-      reportedCameraRef.current = state;
+      reportedCamerasRef.current.add(state);
       onCameraChange(state);
       onStatusChange({
         position: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
@@ -285,7 +287,7 @@ export const PlanView3D = ({
   useEffect(() => {
     cameraPropRef.current = cameraProp;
     const camera = cameraRef.current;
-    if (!camera || !cameraProp || cameraProp === reportedCameraRef.current) return;
+    if (!camera || !cameraProp || reportedCamerasRef.current.has(cameraProp)) return;
     applyCameraPose(camera, cameraProp);
     hasFittedRef.current = true;
     reportStatusRef.current();
