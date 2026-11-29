@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { PointerLockControls } from "three/examples/jsm/controls/PointerLockControls.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { PlanContext } from "../context/PlanContext";
 import { isSelectionTarget, type SelectionState, type SelectionTarget } from "../gui/selection";
 import type { Room } from "../model/Room";
@@ -46,6 +47,8 @@ export const PlanView3D = ({
   const plan = useContext(PlanContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const planGroupRef = useRef<THREE.Group | null>(null);
+  // Reflected in glass only, so that it doesn't change the lighting of everything else
+  const environmentRef = useRef<THREE.Texture | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const hasFittedRef = useRef(false);
   const selectionRef = useRef(selection);
@@ -198,6 +201,11 @@ export const PlanView3D = ({
     scene.add(controls.object);
 
     const renderer = new THREE.WebGLRenderer({ canvas });
+    const environmentGenerator = new THREE.PMREMGenerator(renderer);
+    const environmentScene = new RoomEnvironment();
+    environmentRef.current = environmentGenerator.fromScene(environmentScene, 0.04).texture;
+    environmentScene.dispose();
+    environmentGenerator.dispose();
     const resizeRenderer = () => {
       const { clientHeight, clientWidth } = renderer.domElement;
       if (!clientWidth || !clientHeight) return;
@@ -265,6 +273,8 @@ export const PlanView3D = ({
       if (Array.isArray(grid.material)) grid.material.forEach((item) => item.dispose());
       else grid.material.dispose();
       planGroupRef.current = null;
+      environmentRef.current?.dispose();
+      environmentRef.current = null;
       cameraRef.current = null;
       reportStatusRef.current = () => undefined;
       hasFittedRef.current = false;
@@ -284,7 +294,7 @@ export const PlanView3D = ({
   useEffect(() => {
     const group = planGroupRef.current;
     if (!plan || !group) return;
-    const geometry = createPlanGeometry(plan);
+    const geometry = createPlanGeometry(plan, { environment: environmentRef.current ?? undefined });
     group.add(geometry);
     const camera = cameraRef.current;
     const bounds = new THREE.Box3().setFromObject(geometry);

@@ -26,14 +26,35 @@ const DEFAULT_LINING_COLOUR = 0xffffff;
 const hexColour = (value: string | undefined, fallback: number) =>
   value === undefined ? fallback : Number.parseInt(value, 16);
 
+// Clear float glass passes about 90% of light. Most of the rest is reflected at its two surfaces, which the
+// physical material's reflections account for; the slight absorption is shown by a faint green tint.
+const GLASS_TINT = 0xf5faf6;
+
+/**
+ * Glass that lets the scene behind it show through, with reflections of the environment that strengthen at
+ * glancing angles. It is treated as a thin surface, so it doesn't bend what is seen through it.
+ */
+export const glassMaterial = (environment?: THREE.Texture) =>
+  new THREE.MeshPhysicalMaterial({
+    color: GLASS_TINT,
+    metalness: 0,
+    roughness: 0.02,
+    transmission: 1,
+    thickness: 0,
+    ior: 1.52,
+    envMap: environment ?? null,
+  });
+
 const box = (
   parent: THREE.Group,
   size: [number, number, number],
   position: [number, number, number],
-  color: number,
+  appearance: number | THREE.Material,
   target: SelectionTarget,
 ) => {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshStandardMaterial({ color }));
+  const material =
+    typeof appearance === "number" ? new THREE.MeshStandardMaterial({ color: appearance }) : appearance;
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
   mesh.position.set(...position);
   mesh.userData.item = target.item;
   mesh.userData.target = target;
@@ -63,7 +84,7 @@ const clip = ({ left, right, bottom, top }: Rectangle, length: number, height: n
   top: Math.min(height, top),
 });
 
-const wallGroup = (wall: Wall, height: number, elevation: number) => {
+const wallGroup = (wall: Wall, height: number, elevation: number, environment?: THREE.Texture) => {
   const group = lineGroup(wall.from, wall.to, elevation);
   const length = Math.hypot(wall.to.x.metres - wall.from.x.metres, wall.to.y.metres - wall.from.y.metres);
   const openings: Cutout[] = [];
@@ -198,7 +219,7 @@ const wallGroup = (wall: Wall, height: number, elevation: number) => {
           group,
           [width, itemHeight, item.type === "Post" ? wall.width.metres : glassDepth],
           [(itemLeft + itemRight) / 2, (itemBottom + itemTop) / 2, 0],
-          item.type === "Post" ? 0xa57952 : 0x9ac4d5,
+          item.type === "Post" ? 0xa57952 : glassMaterial(environment),
           selectionTargetForOpeningItem(item, opening),
         );
         if (item.type === "Window" && windowTypes[item.windowType].sashRequired) {
@@ -258,7 +279,8 @@ export const levelElevations = (levels: readonly Level[]) => {
   return positions;
 };
 
-export const createPlanGeometry = (plan: Plan) => {
+/** The environment, if given, is reflected in glass. */
+export const createPlanGeometry = (plan: Plan, { environment }: { environment?: THREE.Texture } = {}) => {
   const group = new THREE.Group();
   for (const building of plan.buildings) {
     const elevations = levelElevations(building.levels);
@@ -266,7 +288,7 @@ export const createPlanGeometry = (plan: Plan) => {
       const elevation = elevations.get(level)!;
       const height = level.ceilingHeight?.metres ?? level.totalHeight?.metres ?? DEFAULT_LEVEL_HEIGHT;
       for (const wall of level.walls) {
-        if (!wall.virtual && !wall.attic) group.add(wallGroup(wall, height, elevation));
+        if (!wall.virtual && !wall.attic) group.add(wallGroup(wall, height, elevation, environment));
       }
       for (const room of level.rooms) {
         const corners = roomPolygon(room);

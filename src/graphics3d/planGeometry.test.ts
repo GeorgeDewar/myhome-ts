@@ -262,6 +262,22 @@ describe("3D plan geometry", () => {
     disposePlanGeometry(group);
   });
 
+  it("draws glass that lets light through and reflects the environment it is given", () => {
+    const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls: [{
+      id: "wall", start: [0, 0], end: [2000, 0], openings: [{
+        id: "opening", width: 1000, distanceAlongWall: 1000, contents: [{ type: "Window", windowType: "direct" }],
+      }],
+    }] }] }] });
+    const environment = new THREE.Texture();
+    const group = createPlanGeometry(plan, { environment });
+    const [glass] = meshesFor(group, plan.buildings[0].levels[0].walls[0].openings[0].contents[0]);
+    const material = glass.material as THREE.MeshPhysicalMaterial;
+    expect(material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
+    expect(material.transmission).toBe(1);
+    expect(material.envMap).toBe(environment);
+    disposePlanGeometry(group);
+  });
+
   it("colours doors and sashes from their own colour or the defaults, falling back to the built-in colour", () => {
     const plan = Plan.fromJson({
       colours: [
