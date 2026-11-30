@@ -1,22 +1,56 @@
-import { GripVertical } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { glazingBarRectangles } from "../model/geom/glazingBars";
-import type { Opening, OpeningItem, SashSizeField } from "../model/Opening";
+import { X } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { glazingBarRectangles, type GlazingBarRectangle } from "../model/geom/glazingBars";
 import {
   arrangementWarnings,
-  defaultItemRectangle,
   emptySpaceMarkers,
-  itemGeometry,
   itemRectangle,
   largestEmptyRectangle,
   openingSize,
-  type ItemGeometry,
 } from "../model/geom/openingArrangement";
+import type { Opening, OpeningItem, SashSizeField } from "../model/Opening";
+import { settingById, settingSectionNames, type InheritedSetting, type SettingSection } from "../model/openingSettings";
 import type { PlanEditor } from "../model/PlanEditor";
 import { windowTypes } from "../model/windowTypes";
-import { PropertyWindow } from "./PropertyWindow";
-import { selectionTargetForOpeningItem, selectionTargetNames, type SelectionTarget } from "./selection";
+import {
+  applicableSettings,
+  applyOpeningDraft,
+  discardsSash,
+  effectiveSetting,
+  effectiveWindowShape,
+  fieldView,
+  selectedItems,
+  selectionKindOf,
+  selectItems,
+  type FieldView,
+  type OpeningDraft,
+  type OpeningDraftErrors,
+  type OpeningSelection,
+} from "./openingDraft";
+import { OpeningSection } from "./OpeningSection";
 import "./OpeningEditor.css";
+
+const sectionOrder: SettingSection[] = ["sash", "glazingBars", "profiles", "leaf"];
+const kindNames = { window: "window", door: "door", slidingDoor: "sliding door", post: "post", opening: "opening" };
+const capitalise = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+const itemName = (item: OpeningItem) =>
+  item.type === "Window"
+    ? `${capitalise(item.windowType)} window`
+    : item.type === "StandardDoor"
+      ? "Door"
+      : item.type === "SlidingDoor"
+        ? "Sliding door"
+        : "Post";
+
+const fieldId = (field: string) => `opening-field-${field.replace(".", "-")}`;
+
+const sourceText = (view: FieldView) => {
+  const source = view.source;
+  if (!source) return "";
+  if (source.kind === "defaults") return `from ${source.name}`;
+  return source.kind === "builtIn" ? (source.name ?? "built-in") : "";
+};
 
 export const OpeningEditor = ({
   opening,
@@ -30,66 +64,105 @@ export const OpeningEditor = ({
   onClose: () => void;
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [selected, setSelected] = useState<SelectionTarget>(() =>
-    initialItem ? selectionTargetForOpeningItem(initialItem, opening) : { kind: "opening", item: opening },
+  const [selection, setSelection] = useState<OpeningSelection>(() =>
+    initialItem ? selectItems([initialItem]) : { kind: "opening" },
   );
-  const [dirty, setDirty] = useState(false);
-  const [geometryDirty, setGeometryDirty] = useState(false);
+  const [draft, setDraft] = useState<OpeningDraft>({});
+  const [errors, setErrors] = useState<OpeningDraftErrors>({});
   const [message, setMessage] = useState("");
   const [gapPoint, setGapPoint] = useState<{ x: number; y: number }>();
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const dragCleanup = useRef<() => void>(() => {});
+  const [hideInherited, setHideInherited] = useState(false);
+  const [openSections, setOpenSections] = useState<ReadonlySet<SettingSection>>(() => new Set(["sash", "leaf"]));
+  const [highlight, setHighlight] = useState<string[]>([]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     dialog.showModal();
-    return () => {
-      dragCleanup.current();
-      dialog.close();
-    };
+    return () => dialog.close();
   }, []);
 
-  const startDrag = (event: MouseEvent<HTMLElement>) => {
-    if (event.button !== 0 || (event.target instanceof Element && event.target.closest("button"))) return;
-    event.preventDefault();
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const drag = (move: globalThis.MouseEvent) =>
-      setOffset({ x: offset.x + move.clientX - startX, y: offset.y + move.clientY - startY });
-    const stop = () => {
-      window.removeEventListener("mousemove", drag);
-      window.removeEventListener("mouseup", stop);
-      dragCleanup.current = () => {};
-    };
-    dragCleanup.current();
-    window.addEventListener("mousemove", drag);
-    window.addEventListener("mouseup", stop);
-    dragCleanup.current = stop;
-  };
+  // Items removed from the plan elsewhere drop out of the selection
+  const items = selectedItems(selection).filter((item) => opening.contents.includes(item));
+  if (selection.kind !== "opening" && items.length !== selection.items.length) {
+    setSelection(items.length > 0 ? selectItems(items) : { kind: "opening" });
+  }
 
-  const close = () => {
-    if ((dirty || geometryDirty) && !window.confirm("Discard unapplied changes?")) return;
-    onClose();
-  };
-  const select = (target: SelectionTarget) => {
-    if (target.item === selected.item && target.kind === selected.kind) return;
-    if ((dirty || geometryDirty) && !window.confirm("Discard unapplied changes?")) return;
-    setDirty(false);
-    setGeometryDirty(false);
+  const dirty = Object.keys(draft).length > 0;
+  const confirmDiscard = () => !dirty || window.confirm("Discard unapplied changes?");
+  const resetEditing = () => {
+    setDraft({});
+    setErrors({});
     setMessage("");
     setGapPoint(undefined);
-    setSelected(target);
+  };
+  const changeSelection = (next: OpeningSelection) => {
+    if (!confirmDiscard()) return;
+    resetEditing();
+    setSelection(next);
+  };
+  const close = () => {
+    if (confirmDiscard()) onClose();
+  };
+
+  const clickItem = (item: OpeningItem, additive: boolean) => {
+    if (additive && selection.kind !== "opening") {
+      if (selectionKindOf(item) !== selection.kind) {
+        setMessage(`Only items of one kind can be selected together.`);
+        return;
+      }
+      const current = selection.items as OpeningItem[];
+      const next = current.includes(item)
+        ? current.filter((candidate) => candidate !== item)
+        : opening.contents.filter((candidate) => candidate === item || current.includes(candidate));
+      if (next.length > 0) changeSelection(selectItems(next));
+      return;
+    }
+    if (selection.kind !== "opening" && selection.items.length === 1 && selection.items[0] === item) return;
+    changeSelection(selectItems([item]));
+  };
+
+  const setField = (field: string, value: string) => {
+    const { [field]: _previous, ...rest } = draft;
+    const base = fieldView(opening, selection, rest, field);
+    const next = value === base.value && !base.mixed ? rest : { ...rest, [field]: value };
+    setDraft(next);
+    if (errors[field] || errors.form) {
+      const { [field]: _error, form: _form, ...remaining } = errors;
+      setErrors(remaining);
+    }
+  };
+
+  const apply = () => {
+    if (
+      discardsSash(selection, draft) &&
+      !window.confirm("Switching to direct glazing will discard sash properties. Continue?")
+    )
+      return;
+    const result = applyOpeningDraft(opening, selection, draft, editPlan);
+    setErrors(result);
+    if (Object.keys(result).length === 0) setDraft({});
+  };
+
+  const pick = (field: string) => {
+    const setting = settingById.get(field);
+    if (setting) {
+      setOpenSections((current) => new Set([...current, setting.section]));
+      if (hideInherited && fieldView(opening, selection, draft, field).ownCount === 0) setHideInherited(false);
+    }
+    // Focus once the section holding the field has opened
+    setTimeout(() => {
+      const element = document.getElementById(fieldId(field));
+      element?.focus();
+      element?.scrollIntoView?.({ block: "nearest" });
+    });
   };
 
   const { width, height } = openingSize(opening);
   const rectangles = opening.contents.map((item) => itemRectangle(opening, item));
   const warnings = arrangementWarnings(width, height, rectangles);
-  const gap =
-    gapPoint && opening.shape !== "halfCircleArch"
-      ? largestEmptyRectangle(width, height, rectangles, gapPoint)
-      : undefined;
-  const markers = opening.shape === "halfCircleArch" ? [] : emptySpaceMarkers(width, height, rectangles);
+  const arched = opening.shape === "halfCircleArch";
+  const gap = gapPoint && !arched ? largestEmptyRectangle(width, height, rectangles, gapPoint) : undefined;
   const chooseSpace = (point: { x: number; y: number }) => {
     if (!largestEmptyRectangle(width, height, rectangles, point)) {
       setGapPoint(undefined);
@@ -99,215 +172,66 @@ export const OpeningEditor = ({
     setMessage("");
     setGapPoint(point);
   };
-  const archHeight = Math.min(width / 2, height);
-  const outline =
-    opening.shape === "halfCircleArch"
-      ? `M 0 ${height} V ${archHeight} A ${width / 2} ${archHeight} 0 0 1 ${width} ${archHeight} V ${height} Z`
-      : `M 0 0 H ${width} V ${height} H 0 Z`;
+
+  const settings = applicableSettings(selection, draft);
+  const views = new Map(settings.map((setting) => [setting.id, fieldView(opening, selection, draft, setting.id)]));
+  const firstWindow = items.find((item) => item.type === "Window");
+  const sectionWindow =
+    firstWindow?.type === "Window"
+      ? {
+          shape: effectiveWindowShape(firstWindow, draft),
+          value: (id: string) => effectiveSetting(opening, firstWindow, draft, id),
+        }
+      : undefined;
+  const selectionIndexes = items.map((item) => opening.contents.indexOf(item) + 1);
 
   return (
     <dialog
       ref={dialogRef}
       className="opening-editor"
-      style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
       aria-labelledby="opening-editor-title"
       onCancel={(event) => {
         event.preventDefault();
         close();
       }}
     >
-      <header className="opening-editor-header" onMouseDown={startDrag}>
-        <GripVertical size={16} aria-hidden="true" />
+      <header className="opening-editor-header">
         <h2 id="opening-editor-title">Opening editor: {opening.id}</h2>
+        <span className="opening-editor-context">
+          {[opening.wall?.level?.building?.name, opening.wall?.level?.name, opening.wall?.id]
+            .filter(Boolean)
+            .join(" › ")}{" "}
+          · {width} × {height} · {opening.contents.length} {opening.contents.length === 1 ? "item" : "items"}
+        </span>
         <button type="button" aria-label="Close opening editor" onClick={close}>
-          ×
+          <X size={18} />
         </button>
       </header>
-      <div className="opening-editor-layout">
-        <section className="opening-editor-overview" aria-label="Opening overview">
-          <h3>Face-on view</h3>
-          <svg
-            className="opening-editor-diagram"
-            viewBox={`0 0 ${width} ${height}`}
-            role="group"
-            aria-label="Opening outline"
-            onClick={(event) => {
-              if (opening.shape === "halfCircleArch") {
-                setMessage("Click-to-add is not available for arched openings.");
-                return;
-              }
-              const transform = event.currentTarget.getScreenCTM();
-              if (!transform) {
-                setMessage("Could not locate the selected space in the diagram.");
-                return;
-              }
-              const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse());
-              chooseSpace({ x: point.x, y: point.y });
-            }}
-          >
-            <path d={outline} fill="#f0f4f8" stroke="#486581" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-            {opening.contents.map((item, index) => {
-              const rectangle = rectangles[index];
-              const target = selectionTargetForOpeningItem(item, opening);
-              const colourFill = (id: string | undefined, fallback: string) => {
-                const value = opening.colourValue(id);
-                return value === undefined ? fallback : `#${value}`;
-              };
-              const doorFill = colourFill(
-                item.type === "StandardDoor" || item.type === "SlidingDoor" ? opening.doorColour(item) : undefined,
-                "#cdb496",
-              );
-              const sashFill = colourFill(item.type === "Window" ? opening.sashColour(item) : undefined, "#a97956");
-              const hasSash = item.type === "Window" && windowTypes[item.windowType].sashRequired;
-              const bars = item.type === "Window" ? glazingBarRectangles(opening, item, rectangle) : [];
-              const barFill = colourFill(
-                item.type === "Window" ? opening.glazingBarColour(item) : undefined,
-                "#a97956",
-              );
-              const sashSize = (field: SashSizeField) =>
-                item.type === "Window" ? opening.sashDimension(item, field) : 0;
-              const left = Math.min(rectangle.width, sashSize("widthLeft"));
-              const right = Math.max(left, rectangle.width - sashSize("widthRight"));
-              const top = Math.min(rectangle.height, sashSize("widthTop"));
-              const bottom = Math.max(top, rectangle.height - sashSize("widthBottom"));
-              return (
-                <g
-                  key={index}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${index + 1}. ${selectionTargetNames[target.kind]}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    const svg = event.currentTarget.ownerSVGElement;
-                    const transform = svg?.getScreenCTM();
-                    if (!transform) {
-                      setMessage("Could not locate the selected item in the diagram.");
-                      return;
-                    }
-                    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse());
-                    const hits = opening.contents
-                      .filter((_, i) => {
-                        const rect = rectangles[i];
-                        return (
-                          point.x >= rect.x &&
-                          point.x < rect.x + rect.width &&
-                          point.y >= rect.y &&
-                          point.y < rect.y + rect.height
-                        );
-                      })
-                      .reverse();
-                    const activeIndex = hits.findIndex((hit) => hit === selected.item);
-                    select(selectionTargetForOpeningItem(hits[(activeIndex + 1) % hits.length] ?? item, opening));
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      select(target);
-                    }
-                  }}
-                >
-                  <rect
-                    {...rectangle}
-                    fill={item.type === "Post" ? "#a97956" : item.type === "Window" ? "#a4cedd" : doorFill}
-                    fillOpacity="0.7"
-                  />
-                  {hasSash && (
-                    <path
-                      d={`M ${rectangle.x} ${rectangle.y} h ${rectangle.width} v ${rectangle.height} h ${-rectangle.width} Z M ${rectangle.x + left} ${rectangle.y + top} H ${rectangle.x + right} V ${rectangle.y + bottom} H ${rectangle.x + left} Z`}
-                      fill={sashFill}
-                      fillRule="evenodd"
-                      pointerEvents="none"
-                    />
-                  )}
-                  {bars.map((bar, barIndex) => (
-                    <rect
-                      key={barIndex}
-                      x={rectangle.x + bar.x}
-                      y={rectangle.y + bar.y}
-                      width={bar.width}
-                      height={bar.height}
-                      fill={barFill}
-                      pointerEvents="none"
-                    />
-                  ))}
-                  <rect
-                    {...rectangle}
-                    fill="none"
-                    stroke={selected.item === item ? "#d64545" : "#486581"}
-                    strokeWidth={selected.item === item ? 3 : 1}
-                    vectorEffect="non-scaling-stroke"
-                    pointerEvents="none"
-                  />
-                </g>
-              );
-            })}
-            {gap && (
-              <rect
-                {...gap}
-                fill="#2680c2"
-                fillOpacity="0.3"
-                stroke="#2680c2"
-                strokeWidth="2"
-                strokeDasharray="5 3"
-                vectorEffect="non-scaling-stroke"
-                pointerEvents="none"
-              />
-            )}
-            {markers.map((marker, index) => (
-              <g
-                key={index}
-                role="button"
-                tabIndex={0}
-                aria-label={`Add item in empty space ${index + 1}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  chooseSpace(marker);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    chooseSpace(marker);
-                  }
-                }}
-              >
-                <text
-                  x={marker.x}
-                  y={marker.y}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontSize={marker.size}
-                  fill="#2680c2"
-                >
-                  +
-                </text>
-              </g>
-            ))}
-          </svg>
-          <p>Outline uses saved dimensions{opening.height === undefined ? " and the default display height" : ""}.</p>
-          <p>
-            Positions are measured from the top-left of the opening. Select an item in the diagram; click again to cycle
-            overlapping items.
-          </p>
-          {opening.shape !== "halfCircleArch" && <p>Click empty space to add an item there.</p>}
+      <div className="opening-editor-main">
+        <section className="opening-editor-column opening-editor-overview" aria-label="Opening overview">
+          <div className="opening-editor-heading">
+            <h3>Face-on view</h3>
+            <span>Click to select · Ctrl or Shift-click to select several</span>
+          </div>
+          <FaceView
+            opening={opening}
+            selected={items}
+            highlight={highlight}
+            gap={gap}
+            onItemClick={clickItem}
+            onSpaceClick={(point) =>
+              arched ? setMessage("Click-to-add is not available for arched openings.") : chooseSpace(point)
+            }
+          />
           {warnings.overlap && <p role="status">Warning: opening items overlap.</p>}
-          {opening.shape === "halfCircleArch" ? (
+          {arched ? (
             <p role="status">
               Adding items and gap checking are unavailable for arched openings; item bounds are checked against the
               rectangular outline only.
             </p>
           ) : (
-            warnings.gap && <p role="status">Warning: the opening contains gaps.</p>
+            warnings.gap && <p role="status">Warning: the opening contains gaps. Click a + to add an item there.</p>
           )}
-          <div className="opening-editor-items" aria-label="Opening items">
-            <button
-              type="button"
-              aria-pressed={selected.kind === "opening"}
-              onClick={() => select({ kind: "opening", item: opening })}
-            >
-              Opening properties
-            </button>
-            {opening.contents.length === 0 && <p>This opening has no items.</p>}
-          </div>
           {gap && (
             <div className="opening-editor-gap" aria-label="Add item in selected space">
               <p>Choose an item for the highlighted space:</p>
@@ -316,17 +240,14 @@ export const OpeningEditor = ({
                   key={type}
                   type="button"
                   onClick={() => {
-                    if ((dirty || geometryDirty) && !window.confirm("Discard unapplied changes?")) return;
+                    if (!confirmDiscard()) return;
                     const result = editPlan.addOpeningItem(opening, type, gap);
                     if (!result.ok) {
                       setMessage(result.error);
                       return;
                     }
-                    setDirty(false);
-                    setGeometryDirty(false);
-                    setMessage("");
-                    setGapPoint(undefined);
-                    setSelected(selectionTargetForOpeningItem(result.item, opening));
+                    resetEditing();
+                    setSelection(selectItems([result.item]));
                   }}
                 >
                   Add{" "}
@@ -345,128 +266,848 @@ export const OpeningEditor = ({
               </button>
             </div>
           )}
-          {selected.kind !== "opening" && "opening" in selected && (
+          <ItemList
+            opening={opening}
+            selection={selection}
+            items={items}
+            onOpeningClick={() => selection.kind !== "opening" && changeSelection({ kind: "opening" })}
+            onItemClick={clickItem}
+            onSelect={(next) => changeSelection(selectItems(next))}
+          />
+          {items.length > 0 && (
             <button
               type="button"
+              className="opening-editor-remove"
               onClick={() => {
-                if ((dirty || geometryDirty) && !window.confirm("Discard unapplied changes?")) return;
-                const result = editPlan.deleteOpeningItem(selected.item);
-                if (!result.ok) {
-                  setMessage(result.error);
-                  return;
+                if (!confirmDiscard()) return;
+                for (const item of items) {
+                  const result = editPlan.deleteOpeningItem(item);
+                  if (!result.ok) {
+                    setMessage(result.error);
+                    return;
+                  }
                 }
-                setDirty(false);
-                setGeometryDirty(false);
-                setMessage("");
-                setGapPoint(undefined);
-                setSelected({ kind: "opening", item: opening });
+                resetEditing();
+                setSelection({ kind: "opening" });
               }}
             >
-              Remove selected item
+              {items.length === 1 ? "Remove selected item" : `Remove ${items.length} selected items`}
             </button>
           )}
           {message && <p role="alert">{message}</p>}
         </section>
-        <div>
-          {selected.kind !== "opening" && "opening" in selected && (
-            <GeometryFields
-              key={opening.contents.indexOf(selected.item)}
-              opening={opening}
-              item={selected.item}
-              editPlan={editPlan}
-              onDirtyChange={setGeometryDirty}
-            />
-          )}
-          <PropertyWindow
-            target={selected}
-            editPlan={editPlan}
-            embedded
-            onDirtyChange={setDirty}
-            onClose={geometryDirty ? close : onClose}
+        <section className="opening-editor-column opening-editor-section" aria-label="Section">
+          <div className="opening-editor-heading">
+            <h3>
+              {sectionWindow
+                ? `Section · bottom rail of item ${opening.contents.indexOf(firstWindow!) + 1}`
+                : "Section · bottom lining"}
+            </h3>
+          </div>
+          <OpeningSection opening={opening} window={sectionWindow} highlight={highlight} onPick={pick} />
+          <p className="opening-editor-note">
+            {sectionWindow
+              ? `To scale, with pending changes.${items.length > 1 ? " Shows the first selected window." : ""}`
+              : selection.kind === "door" || selection.kind === "slidingDoor"
+                ? "Doors will be drawn here once they have frames."
+                : "To scale. Lining settings will be editable here later."}
+          </p>
+        </section>
+        <section className="opening-editor-column opening-editor-inspector" aria-label="Settings">
+          <Essentials
+            opening={opening}
+            selection={selection}
+            items={items}
+            indexes={selectionIndexes}
+            draft={draft}
+            errors={errors}
+            setField={setField}
+            onFocusField={setHighlight}
           />
-        </div>
+          {settings.length > 0 && (
+            <>
+              <Overrides settings={settings} views={views} selection={selection} onPick={pick} />
+              <div className="opening-editor-toolbar">
+                <h3>Inherited settings</h3>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={hideInherited}
+                    onChange={(event) => setHideInherited(event.target.checked)}
+                  />
+                  Hide inherited settings
+                </label>
+              </div>
+              <SettingSections
+                settings={settings}
+                views={views}
+                errors={errors}
+                hideInherited={hideInherited}
+                openSections={openSections}
+                multiple={items.length > 1}
+                onToggle={(section, open) =>
+                  setOpenSections((current) => {
+                    const next = new Set(current);
+                    if (open) next.add(section);
+                    else next.delete(section);
+                    return next;
+                  })
+                }
+                setField={setField}
+                onFocusField={setHighlight}
+              />
+            </>
+          )}
+          {errors.form && (
+            <p className="opening-editor-error" role="alert">
+              {errors.form}
+            </p>
+          )}
+        </section>
       </div>
+      <footer className="opening-editor-footer">
+        <span>{dirty ? "Unapplied changes" : "No unapplied changes"}</span>
+        <button type="button" disabled={!dirty} onClick={resetEditing}>
+          Revert
+        </button>
+        <button type="button" className="opening-editor-primary" disabled={!dirty} onClick={apply}>
+          Apply
+        </button>
+      </footer>
     </dialog>
   );
 };
 
-const geometryFields = ["x", "y", "width", "height"] as const;
-const storedText = (item: OpeningItem) => {
-  const stored = itemGeometry(item);
-  return {
-    x: String(stored.x ?? ""),
-    y: String(stored.y ?? ""),
-    width: String(stored.width ?? ""),
-    height: String(stored.height ?? ""),
-  };
-};
-
-const GeometryFields = ({
+const FaceView = ({
   opening,
-  item,
-  editPlan,
-  onDirtyChange,
+  selected,
+  highlight,
+  gap,
+  onItemClick,
+  onSpaceClick,
 }: {
   opening: Opening;
-  item: OpeningItem;
-  editPlan: PlanEditor;
-  onDirtyChange: (dirty: boolean) => void;
+  selected: OpeningItem[];
+  highlight: readonly string[];
+  gap?: { x: number; y: number; width: number; height: number };
+  onItemClick: (item: OpeningItem, additive: boolean) => void;
+  onSpaceClick: (point: { x: number; y: number }) => void;
 }) => {
-  const defaults = defaultItemRectangle(opening);
-  const [values, setValues] = useState(() => storedText(item));
-  const [error, setError] = useState("");
+  const { width, height } = openingSize(opening);
+  const rectangles = opening.contents.map((item) => itemRectangle(opening, item));
+  const lining = {
+    head: opening.liningThickness("head"),
+    bottom: opening.liningThickness("bottom"),
+    left: opening.liningThickness("left"),
+    right: opening.liningThickness("right"),
+  };
+  const pad = Math.max(lining.head, lining.bottom, lining.left, lining.right) + Math.min(width, height) * 0.04;
+  const arched = opening.shape === "halfCircleArch";
+  const archHeight = Math.min(width / 2, height);
+  const outline = arched
+    ? `M 0 ${height} V ${archHeight} A ${width / 2} ${archHeight} 0 0 1 ${width} ${archHeight} V ${height} Z`
+    : `M 0 0 H ${width} V ${height} H 0 Z`;
+  const markers = arched ? [] : emptySpaceMarkers(width, height, rectangles);
+  const badgeSize = Math.min(width, height) * 0.035;
+  const colourFill = (id: string | undefined, fallback: string) => {
+    const value = opening.colourValue(id);
+    return value === undefined ? fallback : `#${value}`;
+  };
+  const lit = (ids: string[]) => ids.some((id) => highlight.includes(id));
+  const point = (event: MouseEvent<SVGElement>) => {
+    const svg = event.currentTarget.ownerSVGElement ?? (event.currentTarget as SVGSVGElement);
+    const transform = svg.getScreenCTM?.();
+    return transform ? new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse()) : undefined;
+  };
+
   return (
-    <form
-      className="property-window-body"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (geometryFields.some((field) => values[field].trim() !== "" && !Number.isFinite(Number(values[field])))) {
-          setError("Enter finite numbers for item dimensions, or leave them blank for the default.");
-          return;
-        }
-        const geometry = Object.fromEntries(
-          geometryFields.map((field) => [field, values[field].trim() === "" ? undefined : Number(values[field])]),
-        ) as ItemGeometry;
-        const result = editPlan.updateOpeningItemGeometry(opening, item, geometry);
-        if (!result.ok) {
-          setError(result.error);
-          return;
-        }
-        setError("");
-        onDirtyChange(false);
+    <svg
+      className="opening-editor-diagram"
+      viewBox={`${-pad} ${-pad} ${width + 2 * pad} ${height + 2 * pad}`}
+      role="group"
+      aria-label="Opening outline"
+      onClick={(event) => {
+        const location = point(event);
+        if (location) onSpaceClick({ x: location.x, y: location.y });
       }}
     >
-      <strong>Item position and size</strong>
-      {geometryFields.map((field) => (
-        <label key={field}>
-          {field === "x" ? "X" : field === "y" ? "Y" : field === "width" ? "Width" : "Height"} (mm)
-          <input
-            type="number"
-            step={field === "x" || field === "y" ? "1" : "any"}
-            value={values[field]}
-            placeholder={
-              field === "width" || field === "height"
-                ? `${defaults[field]} (opening ${field})`
-                : String(defaults[field])
-            }
-            onChange={(event) => {
-              const next = { ...values, [field]: event.target.value };
-              setValues(next);
-              const stored = storedText(item);
-              onDirtyChange(geometryFields.some((key) => next[key] !== stored[key]));
+      <path
+        className="face-lining"
+        fillRule="evenodd"
+        d={`M ${-lining.left} ${-lining.head} H ${width + lining.right} V ${height + lining.bottom} H ${-lining.left} Z ${outline}`}
+      />
+      <path className="face-outline" d={outline} />
+      {opening.contents.map((item, index) => {
+        const rectangle = rectangles[index];
+        const isSelected = selected.includes(item);
+        const parts: ReactNode[] = [];
+        if (item.type === "Window") {
+          const sashed = windowTypes[item.windowType].sashRequired;
+          const size = (field: SashSizeField) => opening.sashDimension(item, field);
+          const left = Math.min(rectangle.width, size("widthLeft"));
+          const right = Math.max(left, rectangle.width - size("widthRight"));
+          const top = Math.min(rectangle.height, size("widthTop"));
+          const bottom = Math.max(top, rectangle.height - size("widthBottom"));
+          const { x, y } = rectangle;
+          const bars = glazingBarRectangles(opening, item, rectangle).map((bar) => ({
+            ...bar,
+            x: x + bar.x,
+            y: y + bar.y,
+          }));
+          // The timber is drawn as one piece, with only the glass outlined, so no lines show where members meet
+          if (sashed) {
+            parts.push(
+              <rect
+                key="sash"
+                className="face-body"
+                fill={colourFill(opening.sashColour(item), "#e9e4d8")}
+                {...rectangle}
+              />,
+            );
+          }
+          const barFill = colourFill(opening.glazingBarColour(item), "#e9e4d8");
+          bars.forEach((bar, barIndex) =>
+            parts.push(
+              <rect
+                key={`bar${barIndex}`}
+                className="face-body"
+                x={bar.x}
+                y={bar.y}
+                width={bar.width}
+                height={bar.height}
+                fill={barFill}
+              />,
+            ),
+          );
+          const glass = sashed ? { x: x + left, y: y + top, width: right - left, height: bottom - top } : rectangle;
+          panes(glass, bars).forEach((pane, paneIndex) =>
+            parts.push(<rect key={`pane${paneIndex}`} className="face-glass" {...pane} />),
+          );
+          // Members and bars are drawn over the top only to show which one a focused setting applies to
+          const members: [string, number, number, number, number][] = sashed
+            ? [
+                ["sash.widthTop", x, y, rectangle.width, top],
+                ["sash.widthBottom", x, y + bottom, rectangle.width, rectangle.height - bottom],
+                ["sash.widthLeft", x, y + top, left, bottom - top],
+                ["sash.widthRight", x + right, y + top, rectangle.width - right, bottom - top],
+              ]
+            : [];
+          for (const bar of bars) members.push(["glazingBar.barWidth", bar.x, bar.y, bar.width, bar.height]);
+          members.forEach(([id, mx, my, mw, mh], memberIndex) =>
+            parts.push(
+              <rect
+                key={`member${memberIndex}`}
+                className={`face-member${isSelected && lit([id]) ? " is-highlighted" : ""}`}
+                x={mx}
+                y={my}
+                width={Math.max(mw, 0)}
+                height={Math.max(mh, 0)}
+                data-settings={id}
+              />,
+            ),
+          );
+        } else if (item.type === "Post") {
+          parts.push(<rect key="post" className="face-timber" fill="#e9e4d8" {...rectangle} />);
+        } else {
+          const handleOnLeft = item.type === "StandardDoor" && item.hingeSide === "right";
+          const handleRadius = Math.min(rectangle.width * 0.04, 25);
+          parts.push(
+            <rect
+              key="leaf"
+              className="face-leaf"
+              fill={colourFill(opening.doorColour(item), "#d9cbb4")}
+              {...rectangle}
+            />,
+            <circle
+              key="handle"
+              className="face-handle"
+              cx={rectangle.x + (handleOnLeft ? rectangle.width * 0.1 : rectangle.width * 0.9)}
+              cy={rectangle.y + rectangle.height * 0.52}
+              r={handleRadius}
+            />,
+          );
+        }
+        const radius = Math.max(Math.min(badgeSize, rectangle.width * 0.4, rectangle.height * 0.4), 1);
+        const cx = rectangle.x + rectangle.width / 2;
+        const cy = rectangle.y + Math.min(rectangle.height / 2, badgeSize * 2.2);
+        return (
+          <g
+            key={index}
+            className={`face-item${isSelected ? " is-selected" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-label={`${index + 1}. ${itemName(item)}`}
+            aria-pressed={isSelected}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (event.ctrlKey || event.metaKey || event.shiftKey) {
+                onItemClick(item, true);
+                return;
+              }
+              const location = point(event);
+              // Repeated clicks cycle through overlapping items
+              const hits = location
+                ? opening.contents
+                    .filter((_, i) => {
+                      const r = rectangles[i];
+                      return (
+                        location.x >= r.x &&
+                        location.x < r.x + r.width &&
+                        location.y >= r.y &&
+                        location.y < r.y + r.height
+                      );
+                    })
+                    .reverse()
+                : [];
+              const active = selected.length === 1 ? hits.indexOf(selected[0]) : -1;
+              onItemClick(hits[(active + 1) % hits.length] ?? item, false);
             }}
-          />
-        </label>
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onItemClick(item, event.ctrlKey || event.metaKey || event.shiftKey);
+              }
+            }}
+          >
+            {parts}
+            <rect className="face-item-outline" {...rectangle} />
+            <g className="face-badge">
+              <circle cx={cx} cy={cy} r={radius} />
+              <text x={cx} y={cy} fontSize={radius * 1.1} textAnchor="middle" dominantBaseline="central">
+                {index + 1}
+              </text>
+            </g>
+          </g>
+        );
+      })}
+      {gap && <rect className="face-gap" {...gap} />}
+      {markers.map((marker, index) => (
+        <g
+          key={index}
+          className="face-marker"
+          role="button"
+          tabIndex={0}
+          aria-label={`Add item in empty space ${index + 1}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSpaceClick(marker);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              onSpaceClick(marker);
+            }
+          }}
+        >
+          <text x={marker.x} y={marker.y} textAnchor="middle" dominantBaseline="central" fontSize={marker.size}>
+            +
+          </text>
+        </g>
       ))}
-      {error && (
-        <span className="property-error" role="alert">
-          {error}
-        </span>
-      )}
-      <div className="property-window-actions">
-        <button type="submit">Apply position</button>
+    </svg>
+  );
+};
+
+/** The panes of glass left between the glazing bars, which divide the glass into a grid. */
+const panes = (glass: { x: number; y: number; width: number; height: number }, bars: GlazingBarRectangle[]) => {
+  const intervals = (start: number, length: number, cuts: [number, number][]) => {
+    const result: [number, number][] = [];
+    let from = start;
+    for (const [cut, size] of [...cuts].sort((a, b) => a[0] - b[0])) {
+      if (cut > from) result.push([from, cut - from]);
+      from = Math.max(from, cut + size);
+    }
+    if (start + length > from) result.push([from, start + length - from]);
+    return result;
+  };
+  const columns = intervals(
+    glass.x,
+    glass.width,
+    bars.filter((bar) => bar.orientation === "vertical").map((bar) => [bar.x, bar.width]),
+  );
+  const rows = intervals(
+    glass.y,
+    glass.height,
+    bars.filter((bar) => bar.orientation === "horizontal").map((bar) => [bar.y, bar.height]),
+  );
+  return rows.flatMap(([py, height]) => columns.map(([px, width]) => ({ x: px, y: py, width, height })));
+};
+
+const ItemList = ({
+  opening,
+  selection,
+  items,
+  onOpeningClick,
+  onItemClick,
+  onSelect,
+}: {
+  opening: Opening;
+  selection: OpeningSelection;
+  items: OpeningItem[];
+  onOpeningClick: () => void;
+  onItemClick: (item: OpeningItem, additive: boolean) => void;
+  onSelect: (items: OpeningItem[]) => void;
+}) => {
+  const { width, height } = openingSize(opening);
+  const same = (candidates: OpeningItem[]) =>
+    candidates.length === items.length && candidates.every((item) => items.includes(item));
+  const links: [string, OpeningItem[]][] = [];
+  if (selection.kind !== "opening") {
+    const ofKind = opening.contents.filter((item) => selectionKindOf(item) === selection.kind);
+    const first = items[0];
+    if (first?.type === "Window") {
+      const ofType = ofKind.filter((item) => item.type === "Window" && item.windowType === first.windowType);
+      if (ofType.length > 1 && ofType.length < ofKind.length && !same(ofType)) {
+        links.push([`All ${first.windowType} (${ofType.length})`, ofType]);
+      }
+    }
+    if (ofKind.length > 1 && !same(ofKind)) {
+      links.push([`All ${kindNames[selection.kind]}s (${ofKind.length})`, ofKind]);
+    }
+    if (items.length > 1) links.push([`Just ${opening.contents.indexOf(first) + 1}`, [first]]);
+  }
+  return (
+    <div className="opening-editor-items-panel">
+      <div className="opening-editor-heading">
+        <h3>Items</h3>
+        {links.length > 0 && (
+          <span className="opening-editor-select-links">
+            Select:
+            {links.map(([label, next]) => (
+              <button key={label} type="button" onClick={() => onSelect(next)}>
+                {label}
+              </button>
+            ))}
+          </span>
+        )}
       </div>
-    </form>
+      <div className="opening-editor-items" aria-label="Opening items">
+        <button
+          type="button"
+          className="opening-editor-item opening-editor-item-opening"
+          aria-pressed={selection.kind === "opening"}
+          onClick={onOpeningClick}
+        >
+          <span className="opening-editor-item-number" aria-hidden="true">
+            ▢
+          </span>
+          <span className="opening-editor-item-name">Opening properties</span>
+          <span className="opening-editor-item-size">
+            {width} × {height}
+          </span>
+        </button>
+        {opening.contents.map((item, index) => {
+          const rectangle = itemRectangle(opening, item);
+          return (
+            <button
+              key={index}
+              type="button"
+              className="opening-editor-item"
+              aria-pressed={items.includes(item)}
+              onClick={(event) => onItemClick(item, event.ctrlKey || event.metaKey || event.shiftKey)}
+            >
+              <span className="opening-editor-item-number">{index + 1}</span>
+              <span className="opening-editor-item-name">{itemName(item)}</span>
+              <span className="opening-editor-item-size">
+                {rectangle.width} × {rectangle.height}
+              </span>
+            </button>
+          );
+        })}
+        {opening.contents.length === 0 && <p>This opening has no items.</p>}
+      </div>
+    </div>
+  );
+};
+
+type FieldProps = {
+  field: string;
+  view: FieldView;
+  error?: string;
+  setField: (field: string, value: string) => void;
+  onFocusField: (fields: string[]) => void;
+  step?: string;
+};
+
+const NumberInput = ({ field, view, error, setField, onFocusField, step = "any" }: FieldProps) => (
+  <input
+    id={fieldId(field)}
+    type="number"
+    step={step}
+    className={view.ownCount > 0 ? "is-own" : undefined}
+    value={view.value}
+    placeholder={view.placeholder}
+    aria-invalid={!!error}
+    aria-describedby={error ? `${fieldId(field)}-error` : undefined}
+    onChange={(event) => setField(field, event.target.value)}
+    onFocus={() => onFocusField([field])}
+    onBlur={() => onFocusField([])}
+  />
+);
+
+const FieldError = ({ field, error }: { field: string; error?: string }) =>
+  error ? (
+    <span className="opening-editor-error" id={`${fieldId(field)}-error`} role="alert">
+      {error}
+    </span>
+  ) : null;
+
+const Essentials = ({
+  opening,
+  selection,
+  items,
+  indexes,
+  draft,
+  errors,
+  setField,
+  onFocusField,
+}: {
+  opening: Opening;
+  selection: OpeningSelection;
+  items: OpeningItem[];
+  indexes: number[];
+  draft: OpeningDraft;
+  errors: OpeningDraftErrors;
+  setField: (field: string, value: string) => void;
+  onFocusField: (fields: string[]) => void;
+}) => {
+  const view = (field: string) => fieldView(opening, selection, draft, field);
+  const choice = (field: string, label: string, options: [string, string][], description?: string) => {
+    const current = view(field);
+    return (
+      <div className="opening-editor-essential">
+        <label htmlFor={fieldId(field)}>{label}</label>
+        <div>
+          <select
+            id={fieldId(field)}
+            value={current.mixed ? "" : current.value || current.placeholder}
+            aria-describedby={description ? `${fieldId(field)}-description` : undefined}
+            onChange={(event) => setField(field, event.target.value)}
+          >
+            {current.mixed && <option value="">Mixed</option>}
+            {options.map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
+          </select>
+          {description && (
+            <p className="opening-editor-description" id={`${fieldId(field)}-description`}>
+              {description}
+            </p>
+          )}
+          <FieldError field={field} error={errors[field]} />
+        </div>
+      </div>
+    );
+  };
+  /** Labelled number boxes in a row of `columns` equal columns. */
+  const numbers = (label: string, fields: [string, string][], columns = 4) => (
+    <div className="opening-editor-essential has-sub-labels">
+      <span className="opening-editor-essential-label">{label}</span>
+      <div>
+        <div
+          className="opening-editor-number-grid"
+          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+        >
+          {fields.map(([field, text]) => (
+            <label key={field}>
+              {text}
+              <NumberInput
+                field={field}
+                view={view(field)}
+                error={errors[field]}
+                setField={setField}
+                onFocusField={onFocusField}
+                step={
+                  field === "width" || field === "height" || field === "openingWidth" || field === "openingHeight"
+                    ? "any"
+                    : "1"
+                }
+              />
+            </label>
+          ))}
+        </div>
+        {fields.map(([field]) => (
+          <FieldError key={field} field={field} error={errors[field]} />
+        ))}
+      </div>
+    </div>
+  );
+
+  const windowType = view("windowType");
+  const effectiveType = draft.windowType ?? (windowType.mixed ? undefined : windowType.value);
+  const title =
+    selection.kind === "opening"
+      ? "Opening"
+      : items.length > 1
+        ? `${items.length} ${kindNames[selection.kind]}s selected`
+        : itemName(items[0]);
+  return (
+    <div className="opening-editor-essentials">
+      <div className="opening-editor-essentials-title">
+        <strong>{title}</strong>
+        <span>
+          {selection.kind === "opening"
+            ? opening.id
+            : items.length > 1
+              ? `items ${indexes.join(", ")}`
+              : `item ${indexes[0]} of ${opening.contents.length}`}
+        </span>
+      </div>
+      {selection.kind === "opening" && (
+        <>
+          {choice("shape", "Shape", [
+            ["rectangle", "Rectangle"],
+            ["halfCircleArch", "Half-circle arch"],
+          ])}
+          {numbers("Size and position", [
+            ["openingWidth", "Width"],
+            ["openingHeight", "Height"],
+            ["distanceAlongWall", "Along wall"],
+            ["distanceFromFloor", "From floor"],
+          ])}
+        </>
+      )}
+      {selection.kind === "window" &&
+        choice(
+          "windowType",
+          "Type",
+          Object.keys(windowTypes).map((type) => [type, capitalise(type)]),
+          effectiveType && effectiveType in windowTypes
+            ? windowTypes[effectiveType as keyof typeof windowTypes].description
+            : undefined,
+        )}
+      {selection.kind === "window" &&
+        numbers(
+          "Lites",
+          [
+            ["liteColumns", "Across"],
+            ["liteRows", "Up"],
+          ],
+          2,
+        )}
+      {selection.kind === "door" && (
+        <>
+          {choice("hingeSide", "Hinge side", [
+            ["left", "Left"],
+            ["right", "Right"],
+          ])}
+          {choice("swingDirection", "Swings", [
+            ["in", "In"],
+            ["out", "Out"],
+          ])}
+          {numbers("Open angle", [["openAngle", "Degrees"]])}
+        </>
+      )}
+      {selection.kind !== "opening" &&
+        numbers("Position and size", [
+          ["x", "X"],
+          ["y", "Y"],
+          ["width", "Width"],
+          ["height", "Height"],
+        ])}
+    </div>
+  );
+};
+
+const Overrides = ({
+  settings,
+  views,
+  selection,
+  onPick,
+}: {
+  settings: InheritedSetting[];
+  views: Map<string, FieldView>;
+  selection: OpeningSelection;
+  onPick: (field: string) => void;
+}) => {
+  const overridden = settings.filter((setting) => (views.get(setting.id)?.ownCount ?? 0) > 0);
+  const multiple = selection.kind !== "opening" && selection.items.length > 1;
+  const subject = multiple ? "these" : `this ${selection.kind === "opening" ? "opening" : kindNames[selection.kind]}`;
+  return (
+    <p className="opening-editor-overrides">
+      {overridden.length === 0 ? (
+        "Everything else is inherited from the defaults."
+      ) : (
+        <>
+          Set on {subject} instead of the defaults:
+          {overridden.map((setting) => {
+            const view = views.get(setting.id)!;
+            return (
+              <button key={setting.id} type="button" onClick={() => onPick(setting.id)}>
+                {setting.overrideLabel} {view.mixed ? "mixed" : view.value || view.placeholder}
+              </button>
+            );
+          })}
+        </>
+      )}
+    </p>
+  );
+};
+
+const sectionSummary = (section: SettingSection, views: Map<string, FieldView>) => {
+  const value = (id: string) => {
+    const view = views.get(id);
+    if (!view) return undefined;
+    return view.mixed ? "mixed" : view.value || view.placeholder;
+  };
+  if (section === "sash") {
+    const widths = ["widthTop", "widthRight", "widthBottom", "widthLeft"].map((field) => value(`sash.${field}`));
+    return [
+      widths.join("/"),
+      `depth ${value("sash.depth")}`,
+      `setback ${value("sash.setback")}`,
+      `glass ${value("sash.glassInset")}`,
+    ].join(" · ");
+  }
+  if (section === "glazingBars") return `${value("glazingBar.barWidth")} × ${value("glazingBar.barDepth")}`;
+  if (section === "profiles") {
+    const bevel = (prefix: string, face: string) => {
+      const width = value(`${prefix}.${face}BevelWidth`);
+      return width === undefined
+        ? undefined
+        : `${width}×${value(`${prefix}.${face}BevelDepth`)} ${face === "exterior" ? "out" : "in"}`;
+    };
+    const sash = [bevel("sashBevel", "exterior"), bevel("sashBevel", "interior")].filter(Boolean).join(", ");
+    const bars = [bevel("glazingBar", "exterior"), bevel("glazingBar", "interior")].filter(Boolean).join(", ");
+    return [sash && `sash ${sash}`, bars && `bars ${bars}`].filter(Boolean).join(" · ");
+  }
+  return `${value("door.thickness")} thick`;
+};
+
+const SettingSections = ({
+  settings,
+  views,
+  errors,
+  hideInherited,
+  openSections,
+  multiple,
+  onToggle,
+  setField,
+  onFocusField,
+}: {
+  settings: InheritedSetting[];
+  views: Map<string, FieldView>;
+  errors: OpeningDraftErrors;
+  hideInherited: boolean;
+  openSections: ReadonlySet<SettingSection>;
+  multiple: boolean;
+  onToggle: (section: SettingSection, open: boolean) => void;
+  setField: (field: string, value: string) => void;
+  onFocusField: (fields: string[]) => void;
+}) => {
+  const visible = (setting: InheritedSetting) =>
+    !hideInherited || (views.get(setting.id)?.ownCount ?? 0) > 0 || !!errors[setting.id];
+  const sections = sectionOrder
+    .map((section) => ({ section, settings: settings.filter((setting) => setting.section === section) }))
+    .filter((entry) => entry.settings.some(visible));
+  if (sections.length === 0) {
+    return (
+      <p className="opening-editor-note">
+        Nothing here is set on {multiple ? "these items" : "this item"}. Everything is inherited.
+      </p>
+    );
+  }
+  return (
+    <>
+      {sections.map(({ section, settings: sectionSettings }) => {
+        const count = sectionSettings.filter((setting) => (views.get(setting.id)?.ownCount ?? 0) > 0).length;
+        const rows: ReactNode[] = [];
+        let group: string | undefined;
+        for (const setting of sectionSettings.filter(visible)) {
+          if (setting.group !== group) {
+            group = setting.group;
+            if (group) rows.push(<h4 key={`group-${group}`}>{group}</h4>);
+          }
+          rows.push(
+            <SettingRow
+              key={setting.id}
+              setting={setting}
+              view={views.get(setting.id)!}
+              error={errors[setting.id]}
+              multiple={multiple}
+              setField={setField}
+              onFocusField={onFocusField}
+            />,
+          );
+        }
+        return (
+          <details
+            key={section}
+            className="opening-editor-settings"
+            open={openSections.has(section) || hideInherited}
+            onToggle={(event) => {
+              if (!hideInherited) onToggle(section, event.currentTarget.open);
+            }}
+          >
+            <summary>
+              <span className="opening-editor-settings-name">{settingSectionNames[section]}</span>
+              <span className={`opening-editor-count${count === 0 ? " is-none" : ""}`}>
+                {count === 0 ? "inherited" : `${count} set here`}
+              </span>
+              <span className="opening-editor-settings-summary">{sectionSummary(section, views)}</span>
+            </summary>
+            <div className="opening-editor-settings-rows">{rows}</div>
+          </details>
+        );
+      })}
+    </>
+  );
+};
+
+const SettingRow = ({
+  setting,
+  view,
+  error,
+  multiple,
+  setField,
+  onFocusField,
+}: {
+  setting: InheritedSetting;
+  view: FieldView;
+  error?: string;
+  multiple: boolean;
+  setField: (field: string, value: string) => void;
+  onFocusField: (fields: string[]) => void;
+}) => {
+  const reset = (label: string) => (
+    <button type="button" onClick={() => setField(setting.id, "")}>
+      {label} {view.inherited ?? "inherited"}
+    </button>
+  );
+  let status: ReactNode;
+  if (error) status = <FieldError field={setting.id} error={error} />;
+  else if (view.mixed) {
+    status = (
+      <>
+        <span className="opening-editor-mixed">
+          mixed: {view.mixedValues.map(([value, count]) => `${value || "–"} on ${count}`).join(", ")}
+        </span>
+        {view.ownCount > 0 && reset("Reset all to")}
+      </>
+    );
+  } else if (view.ownCount > 0) {
+    status = (
+      <>
+        <span className="opening-editor-own">
+          ● set here{multiple ? ` on ${view.ownCount} of ${view.itemCount}` : ""}
+        </span>
+        {reset("Reset to")}
+      </>
+    );
+  } else status = sourceText(view);
+  return (
+    <div
+      className="opening-editor-setting"
+      onMouseEnter={() => onFocusField([setting.id])}
+      onMouseLeave={() => onFocusField([])}
+    >
+      <label htmlFor={fieldId(setting.id)}>
+        {setting.label} <span className="opening-editor-unit">mm</span>
+      </label>
+      <NumberInput field={setting.id} view={view} error={error} setField={setField} onFocusField={onFocusField} />
+      <div className="opening-editor-source">{status}</div>
+    </div>
   );
 };

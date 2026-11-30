@@ -5,7 +5,6 @@ import { Plan } from "../model/Plan";
 import { PlanEditor } from "../model/PlanEditor";
 import { applyPropertyDraft, createPropertyDraft } from "./propertyDraft";
 import { PropertyWindow } from "./PropertyWindow";
-import { OpeningEditor } from "./OpeningEditor";
 
 const setup = () => {
   const plan = Plan.fromJson({
@@ -51,42 +50,6 @@ const setup = () => {
   const notify = vi.fn();
   return { plan, level, wall, opening, door, slidingDoor, window, notify, editor: new PlanEditor(plan, notify) };
 };
-
-describe("opening editor", () => {
-  it("shows the opening outline and its items with opening properties", () => {
-    const { opening, editor } = setup();
-    const markup = renderToStaticMarkup(createElement(OpeningEditor, { opening, editPlan: editor, onClose: () => {} }));
-    expect(markup).toContain("Opening outline");
-    expect(markup).toContain("Warning: opening items overlap.");
-    expect(markup).toContain("1. Standard Door");
-    expect(markup).toContain("2. Sliding Door");
-    expect(markup).toContain("3. Window");
-    expect(markup).toContain("Opening Properties");
-  });
-
-  it("opens a selected item's properties in the same editor", () => {
-    const { opening, door, editor } = setup();
-    const markup = renderToStaticMarkup(
-      createElement(OpeningEditor, { opening, initialItem: door, editPlan: editor, onClose: () => {} }),
-    );
-    expect(markup).toContain("Standard Door Properties");
-    expect(markup).toContain("Hinge side");
-    expect(markup).toContain("Swing direction");
-  });
-
-  it("draws sash widths and defaults, but not a sash for direct glazing", () => {
-    const { opening, window, editor } = setup();
-    expect(editor.updateWindow(window, { sash: { widthLeft: 20, widthTop: 50, widthRight: 60 } }).ok).toBe(true);
-    const render = () =>
-      renderToStaticMarkup(createElement(OpeningEditor, { opening, editPlan: editor, onClose: () => {} }));
-    expect(render()).toContain('d="M 0 0 h 1000 v 2100 h -1000 Z M 20 50 H 940 V 2065 H 20 Z"');
-    expect(editor.updateWindow(window, { liteColumns: 2 }).ok).toBe(true);
-    // The glass is 920mm wide, so the 20mm bar is centred at 20 + 460
-    expect(render()).toContain('<rect x="470" y="50" width="20" height="2015"');
-    expect(editor.updateWindow(window, { windowType: "direct" }).ok).toBe(true);
-    expect(render()).not.toContain('fill-rule="evenodd"');
-  });
-});
 
 describe("property drafts", () => {
   it("edits and clears multiline label text independently of the room name", () => {
@@ -180,202 +143,28 @@ describe("property drafts", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it("validates all opening fields before applying either change", () => {
-    const { opening, editor, notify } = setup();
-    const draft = createPropertyDraft({ kind: "opening", item: opening });
-    draft.values = { width: "1200", distanceAlongWall: "" };
-    expect(applyPropertyDraft(draft, editor).distanceAlongWall).toBeDefined();
-    expect(opening.width.toJson()).toBe(1000);
-    expect(opening.distanceAlongWall.toJson()).toBe(500);
-    expect(notify).not.toHaveBeenCalled();
-
-    draft.values = { width: "1200", distanceAlongWall: "600" };
-    expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(opening.width.toJson()).toBe(1200);
-    expect(opening.distanceAlongWall.toJson()).toBe(600);
-    expect(notify).toHaveBeenCalledOnce();
-  });
-
-  it("applies door selections and thickness together, without materializing untouched defaults", () => {
-    const { opening, door, editor, notify } = setup();
-    const draft = createPropertyDraft({ kind: "door", item: door, opening });
-    draft.values = { ...draft.values, hingeSide: "right", swingDirection: "out", thickness: "" };
-    expect(applyPropertyDraft(draft, editor).thickness).toBeDefined();
-    expect(door.hingeSide).toBe("left");
-    expect(door.swingDirection).toBe("in");
-    expect(notify).not.toHaveBeenCalled();
-
-    draft.values = { ...draft.values, thickness: "35" };
-    expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(door.hingeSide).toBe("right");
-    expect(door.swingDirection).toBe("out");
-    expect(door.thickness).toBeUndefined();
-    expect(notify).toHaveBeenCalledOnce();
-
-    const next = createPropertyDraft({ kind: "door", item: door, opening });
-    next.values = { ...next.values, thickness: "50" };
-    expect(applyPropertyDraft(next, editor)).toEqual({});
-    expect(opening.doorThickness(door).toJson()).toBe(50);
-    expect(notify).toHaveBeenCalledTimes(2);
-  });
-
-  it("edits a door's open angle with validation", () => {
-    const { opening, door, editor, notify } = setup();
-    const draft = createPropertyDraft({ kind: "door", item: door, opening });
-    expect(draft.values.openAngle).toBe("90");
-    draft.values = { ...draft.values, openAngle: "-1", hingeSide: "right" };
-    expect(applyPropertyDraft(draft, editor).openAngle).toBeDefined();
-    expect(door.hingeSide).toBe("left");
-    expect(notify).not.toHaveBeenCalled();
-    draft.values = { ...draft.values, openAngle: "22.5", hingeSide: "left" };
-    expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(door.toJson().openAngle).toBe(22.5);
-    expect(createPropertyDraft({ kind: "door", item: door, opening }).values.openAngle).toBe("22.5");
-    expect(notify).toHaveBeenCalledOnce();
-  });
-
-  it("edits sash window type and dimensions atomically, retaining and clearing optional overrides", () => {
-    const { opening, window, editor, notify } = setup();
-    const target = { kind: "window" as const, item: window, opening };
-    const draft = createPropertyDraft(target);
-    expect(draft.values.windowType).toBe("awning");
-    expect(draft.values.widthTop).toBe("");
-    draft.values = { ...draft.values, windowType: "fixed", widthTop: "45.5", depth: "0" };
-    expect(applyPropertyDraft(draft, editor).depth).toBeDefined();
-    expect(window.windowType).toBe("awning");
-    expect(window.sash).toBeUndefined();
-    expect(notify).not.toHaveBeenCalled();
-    draft.values.depth = "30";
-    expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(window.toJson()).toMatchObject({ windowType: "fixed", sash: { widthTop: 45.5, depth: 30 } });
-    expect(notify).toHaveBeenCalledOnce();
-    const next = createPropertyDraft(target);
-    next.values = { ...next.values, widthTop: "" };
-    expect(applyPropertyDraft(next, editor)).toEqual({});
-    expect(window.toJson().sash).toEqual({ depth: 30 });
-    expect(notify).toHaveBeenCalledTimes(2);
-    expect(editor.updateWindow(window, { sash: { widthTop: null, depth: null } }).ok).toBe(true);
-    expect(window.toJson()).not.toHaveProperty("sash");
-  });
-
-  it("edits lites and glazing bar overrides, discarding the bars when the window returns to a single pane", () => {
-    const { opening, window, editor } = setup();
-    const target = { kind: "window" as const, item: window, opening };
-    const draft = createPropertyDraft(target);
-    expect(draft.values).toMatchObject({ liteColumns: "1", liteRows: "1", barWidth: "" });
-    expect(
-      renderToStaticMarkup(createElement(PropertyWindow, { target, editPlan: editor, onClose: () => {} })),
-    ).not.toContain("Glazing bar width");
-    draft.values = { ...draft.values, liteColumns: "0", interiorBevelWidth: "-1" };
-    expect(Object.keys(applyPropertyDraft(draft, editor))).toEqual(["liteColumns"]);
-    draft.values = { ...draft.values, liteColumns: "3", liteRows: "2" };
-    expect(applyPropertyDraft(draft, editor).interiorBevelWidth).toBeDefined();
-    draft.values = { ...draft.values, barWidth: "18", interiorBevelWidth: "6", interiorBevelDepth: "0" };
-    expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(window.toJson()).toMatchObject({
-      lites: { columns: 3, rows: 2 },
-      glazingBars: { width: 18, interior: { bevelWidth: 6, bevelDepth: 0 } },
-    });
-    const markup = renderToStaticMarkup(createElement(PropertyWindow, { target, editPlan: editor, onClose: () => {} }));
-    expect(markup).toContain("Glazing bar width");
-    expect(markup).toContain('placeholder="35"');
-    expect(markup).toContain('placeholder="Centred"');
-
-    const next = createPropertyDraft(target);
-    next.values = { ...next.values, liteColumns: "", liteRows: "1" };
-    expect(applyPropertyDraft(next, editor)).toEqual({});
-    expect(window.toJson()).not.toHaveProperty("lites");
-    expect(window.toJson()).not.toHaveProperty("glazingBars");
-  });
-
-  it("edits the sash setback, which can be zero, with the inherited setback as a placeholder", () => {
-    const { opening, window, editor } = setup();
-    const target = { kind: "window" as const, item: window, opening };
-    const draft = createPropertyDraft(target);
-    draft.values = { ...draft.values, setback: "-1" };
-    expect(Object.keys(applyPropertyDraft(draft, editor))).toEqual(["setback"]);
-    draft.values = { ...draft.values, setback: "0" };
-    expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(window.toJson().sash).toEqual({ setback: 0 });
-    opening.wall!.level!.defaults = { window: { sash: { setback: 12 } } };
-    const markup = renderToStaticMarkup(createElement(PropertyWindow, { target, editPlan: editor, onClose: () => {} }));
-    expect(markup).toContain("Sash setback from exterior face");
-    expect(markup).toContain('placeholder="12"');
-  });
-
-  it("edits sash bevels, which direct glazing discards", () => {
-    const { opening, window, editor } = setup();
-    const target = { kind: "window" as const, item: window, opening };
-    const draft = createPropertyDraft(target);
-    expect(draft.values).toMatchObject({ sashExteriorBevelWidth: "" });
-    draft.values = { ...draft.values, sashExteriorBevelWidth: "-1" };
-    expect(Object.keys(applyPropertyDraft(draft, editor))).toEqual(["sashExteriorBevelWidth"]);
-    draft.values = { ...draft.values, sashExteriorBevelWidth: "7.5", sashExteriorBevelDepth: "15" };
-    expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(window.toJson().sash).toEqual({ exterior: { bevelWidth: 7.5, bevelDepth: 15 } });
-    expect(
-      renderToStaticMarkup(createElement(PropertyWindow, { target, editPlan: editor, onClose: () => {} })),
-    ).toContain("Sash exterior bevel width");
-
-    const direct = createPropertyDraft(target);
-    direct.values = { ...direct.values, windowType: "direct" };
-    expect(applyPropertyDraft(direct, editor)).toEqual({});
-    expect(window.toJson()).toEqual({ type: "Window", windowType: "direct" });
-    expect(editor.updateWindow(window, { sashBevels: { interiorBevelWidth: 3 } }).ok).toBe(false);
-  });
-
-  it("switches to direct glazing without saving hidden sash overrides", () => {
-    const { opening, window, editor } = setup();
-    expect(editor.updateWindow(window, { sash: { depth: 45 } }).ok).toBe(true);
-    const draft = createPropertyDraft({ kind: "window", item: window, opening });
-    draft.values = { ...draft.values, windowType: "direct", depth: "invalid" };
-    expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(window.toJson()).toEqual({ type: "Window", windowType: "direct" });
-    expect(editor.updateWindow(window, { sash: { depth: 30 } }).ok).toBe(false);
-    const markup = renderToStaticMarkup(
-      createElement(PropertyWindow, {
-        target: { kind: "window", item: window, opening },
-        editPlan: editor,
-        onClose: () => {},
-      }),
-    );
-    expect(markup).toContain("Direct");
-    expect(markup).not.toContain("Sash depth");
-  });
-
-  it("applies room and sliding-door changes, and leaves windows unchanged", () => {
-    const { level, opening, slidingDoor, window, editor, notify } = setup();
+  it("applies room changes", () => {
+    const { level, editor, notify } = setup();
     const room = level.rooms[0];
     const roomDraft = createPropertyDraft({ kind: "room", item: room });
     roomDraft.values = { name: "Kitchen" };
-    const slidingDraft = createPropertyDraft({ kind: "slidingDoor", item: slidingDoor, opening });
-    slidingDraft.values = { thickness: "55" };
     expect(room.name).toBe("Room");
-    expect(slidingDoor.thickness).toBeUndefined();
 
     expect(applyPropertyDraft(roomDraft, editor)).toEqual({});
-    expect(applyPropertyDraft(slidingDraft, editor)).toEqual({});
-    expect(applyPropertyDraft(createPropertyDraft({ kind: "window", item: window, opening }), editor)).toEqual({});
     expect(room.name).toBe("Kitchen");
     expect(room.walls).toEqual([level.walls[0]]);
-    expect(opening.doorThickness(slidingDoor).toJson()).toBe(55);
-    expect(notify).toHaveBeenCalledTimes(2);
+    expect(notify).toHaveBeenCalledOnce();
   });
 
-  it("reports removed rooms and doors without applying their drafts", () => {
-    const { level, opening, door, editor, notify } = setup();
+  it("reports removed rooms without applying their drafts", () => {
+    const { level, editor, notify } = setup();
     const room = level.rooms[0];
     const roomDraft = createPropertyDraft({ kind: "room", item: room });
     roomDraft.values = { name: "Kitchen" };
-    const doorDraft = createPropertyDraft({ kind: "door", item: door, opening });
-    doorDraft.values = { ...doorDraft.values, hingeSide: "right" };
     level.rooms.pop();
-    level.walls.pop();
 
     expect(applyPropertyDraft(roomDraft, editor).form).toBe("This room is no longer in the plan.");
-    expect(applyPropertyDraft(doorDraft, editor).form).toBe("This door is no longer in the plan.");
     expect(room.name).toBe("Room");
-    expect(door.hingeSide).toBe("left");
     expect(notify).not.toHaveBeenCalled();
   });
 
@@ -496,65 +285,6 @@ describe("property drafts", () => {
     expect(render()).toContain('<input type="checkbox"/>Attic');
     wall.attic = true;
     expect(render()).toContain('<input type="checkbox" checked=""/>Attic');
-  });
-
-  it("edits and clears optional opening heights and offsets atomically", () => {
-    const { opening, editor, notify } = setup();
-    const draft = createPropertyDraft({ kind: "opening", item: opening });
-    draft.values = { ...draft.values, height: "2100", distanceFromFloor: "0.5", width: "1200" };
-    expect(applyPropertyDraft(draft, editor).distanceFromFloor).toBeDefined();
-    expect(opening.width.toJson()).toBe(1000);
-    expect(opening.height).toBeUndefined();
-    draft.values = { ...draft.values, distanceFromFloor: "100" };
-    expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(opening.toJson()).toMatchObject({ width: 1200, height: 2100, distanceFromFloor: 100 });
-    const next = createPropertyDraft({ kind: "opening", item: opening });
-    next.values = { ...next.values, height: "", distanceFromFloor: "" };
-    expect(applyPropertyDraft(next, editor)).toEqual({});
-    expect(opening.height).toBeUndefined();
-    expect(opening.distanceFromFloor).toBeUndefined();
-    expect(notify).toHaveBeenCalledTimes(2);
-  });
-
-  it("edits opening shape atomically and omits the rectangle default", () => {
-    const { plan, opening, editor, notify } = setup();
-    const draft = createPropertyDraft({ kind: "opening", item: opening });
-    expect(draft.values.shape).toBe("rectangle");
-    expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(opening.toJson()).not.toHaveProperty("shape");
-    expect(notify).not.toHaveBeenCalled();
-
-    draft.values = { ...draft.values, shape: "halfCircleArch", width: "-1" };
-    expect(applyPropertyDraft(draft, editor).width).toBeDefined();
-    expect(opening.shape).toBeUndefined();
-    expect(notify).not.toHaveBeenCalled();
-
-    draft.values = { ...draft.values, width: "1000" };
-    expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(Plan.fromJson(plan.toJson()).buildings[0].levels[0].walls[0].openings[0].shape).toBe("halfCircleArch");
-    expect(notify).toHaveBeenCalledOnce();
-
-    const next = createPropertyDraft({ kind: "opening", item: opening });
-    next.values = { ...next.values, shape: "rectangle" };
-    expect(applyPropertyDraft(next, editor)).toEqual({});
-    expect(opening.shape).toBeUndefined();
-    expect(opening.toJson()).not.toHaveProperty("shape");
-    expect(notify).toHaveBeenCalledTimes(2);
-  });
-
-  it("renders the opening shape selector with the current value", () => {
-    const { opening, editor } = setup();
-    const render = () =>
-      renderToStaticMarkup(
-        createElement(PropertyWindow, {
-          target: { kind: "opening", item: opening },
-          editPlan: editor,
-          onClose: () => {},
-        }),
-      );
-    expect(render()).toContain('<option value="rectangle" selected="">Rectangle</option>');
-    opening.shape = "halfCircleArch";
-    expect(render()).toContain('<option value="halfCircleArch" selected="">Half-circle arch</option>');
   });
 
   it("renders room properties with a name field but no wall selection", () => {

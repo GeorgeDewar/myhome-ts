@@ -53,6 +53,11 @@ export class Level {
     return [this.defaults, ...(this.building?.defaultsScopes() ?? [])];
   }
 
+  /** Names for the scopes from `defaultsScopes`, in the same order. */
+  defaultsScopeNames(): string[] {
+    return [`${this.name} defaults`, ...(this.building?.defaultsScopeNames() ?? [])];
+  }
+
   get ceilingHeight() {
     const height = resolveDefault(this.defaultsScopes(), "ceiling", "height");
     return height === undefined ? undefined : Distance.fromJson(height);

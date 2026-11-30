@@ -1,15 +1,8 @@
 import type { PlanEditor } from "../model/PlanEditor";
-import {
-  bevelFields,
-  glazingBarFields,
-  sashBevelFieldNames,
-  sashFields,
-  type GlazingBarField,
-  type SashBevelFieldName,
-} from "../model/Opening";
-import { windowTypes } from "../model/windowTypes";
-import type { JsonOpening, JsonWindow } from "../model/json/Document";
 import type { SelectionTarget } from "./selection";
+
+/** The targets edited in the property window; openings and their items have the opening editor. */
+export type PropertyTarget = Extract<SelectionTarget, { kind: "room" | "roomLabel" | "wall" | "fence" }>;
 
 type PropertyValues = {
   name?: string;
@@ -18,70 +11,20 @@ type PropertyValues = {
   rotation?: string;
   virtual?: boolean;
   attic?: boolean;
-  shape?: JsonOpening["shape"];
   width?: string;
   height?: string;
   startX?: string;
   startY?: string;
   endX?: string;
   endY?: string;
-  distanceAlongWall?: string;
-  distanceFromFloor?: string;
-  hingeSide?: "left" | "right";
-  swingDirection?: "in" | "out";
-  thickness?: string;
-  openAngle?: string;
-  windowType?: JsonWindow["windowType"];
-  widthTop?: string;
-  widthRight?: string;
-  widthBottom?: string;
-  widthLeft?: string;
-  depth?: string;
-  glassInset?: string;
-  setback?: string;
-  liteColumns?: string;
-  liteRows?: string;
-} & Partial<Record<GlazingBarField | SashBevelFieldName, string>>;
+};
 
-export type PropertyDraft = { target: SelectionTarget; values: PropertyValues; initialValues: PropertyValues };
+export type PropertyDraft = { target: PropertyTarget; values: PropertyValues; initialValues: PropertyValues };
 
-type DistanceField =
-  | "width"
-  | "height"
-  | "startX"
-  | "startY"
-  | "endX"
-  | "endY"
-  | "distanceAlongWall"
-  | "distanceFromFloor"
-  | "thickness"
-  | "widthTop"
-  | "widthRight"
-  | "widthBottom"
-  | "widthLeft"
-  | "depth"
-  | "glassInset"
-  | "setback"
-  | SashBevelFieldName
-  | GlazingBarField;
-export type PropertyErrors = Partial<
-  Record<
-    | DistanceField
-    | "fontSize"
-    | "rotation"
-    | "openAngle"
-    | "shape"
-    | "hingeSide"
-    | "swingDirection"
-    | "windowType"
-    | "liteColumns"
-    | "liteRows"
-    | "form",
-    string
-  >
->;
+export type DistanceField = "width" | "height" | "startX" | "startY" | "endX" | "endY";
+export type PropertyErrors = Partial<Record<DistanceField | "fontSize" | "rotation" | "form", string>>;
 
-export const createPropertyDraft = (target: SelectionTarget): PropertyDraft => {
+export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
   let values: PropertyValues;
   switch (target.kind) {
     case "room":
@@ -107,47 +50,6 @@ export const createPropertyDraft = (target: SelectionTarget): PropertyDraft => {
         endY: String(target.item.to.y.toPositionJson()),
       };
       break;
-    case "opening":
-      values = {
-        shape: target.item.shape ?? "rectangle",
-        width: String(target.item.width.toJson()),
-        distanceAlongWall: String(target.item.distanceAlongWall.toJson()),
-        height: target.item.height === undefined ? "" : String(target.item.height.toJson()),
-        distanceFromFloor:
-          target.item.distanceFromFloor === undefined ? "" : String(target.item.distanceFromFloor.toPositionJson()),
-      };
-      break;
-    case "door":
-      values = {
-        hingeSide: target.item.hingeSide,
-        swingDirection: target.item.swingDirection,
-        thickness: String(target.opening.doorThickness(target.item).toJson()),
-        openAngle: String(target.item.effectiveOpenAngle),
-      };
-      break;
-    case "slidingDoor":
-      values = { thickness: String(target.opening.doorThickness(target.item).toJson()) };
-      break;
-    case "window":
-      values = {
-        windowType: target.item.windowType,
-        ...Object.fromEntries(sashFields.map((field) => [field, target.item.sash?.[field]?.toJson().toString() ?? ""])),
-        ...Object.fromEntries(
-          bevelFields.map((field) => [
-            sashBevelFieldNames[field],
-            target.item.sashBevels?.[field]?.toJson().toString() ?? "",
-          ]),
-        ),
-        liteColumns: String(target.item.liteColumns),
-        liteRows: String(target.item.liteRows),
-        ...Object.fromEntries(
-          glazingBarFields.map((field) => [field, target.item.glazingBars?.[field]?.toJson().toString() ?? ""]),
-        ),
-      };
-      break;
-    case "post":
-      values = {};
-      break;
   }
   return { target, values, initialValues: values };
 };
@@ -164,22 +66,9 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     }
     return value;
   };
-  const optionalDistance = (
-    field: "height" | "distanceFromFloor" | (typeof sashFields)[number] | SashBevelFieldName | GlazingBarField,
-  ) => {
+  const optionalDistance = (field: "height") => {
     if (values[field] === undefined || values[field] === initialValues[field]) return undefined;
     return values[field].trim() === "" ? null : parseDistance(field);
-  };
-  // A blank count means a single lite
-  const liteCount = (field: "liteColumns" | "liteRows") => {
-    if (values[field] === undefined || values[field] === initialValues[field]) return undefined;
-    const text = values[field].trim();
-    const value = text === "" ? 1 : Number(text);
-    if (!Number.isInteger(value) || value < 1) {
-      errors[field] = "Enter a whole number of at least 1.";
-      return undefined;
-    }
-    return value;
   };
   const point = (xField: "startX" | "endX", yField: "startY" | "endY"): [number, number] | undefined => {
     if (
@@ -256,77 +145,6 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       if (Object.keys(errors).length === 0) report(editPlan.updateFence(target.item, { width, height, start, end }));
       break;
     }
-    case "opening": {
-      const width = parseDistance("width");
-      const distance = parseDistance("distanceAlongWall");
-      const height = optionalDistance("height");
-      const floor = optionalDistance("distanceFromFloor");
-      if (width === undefined || distance === undefined || Object.keys(errors).length > 0) break;
-      report(
-        editPlan.updateOpening(target.item, {
-          shape: values.shape !== initialValues.shape ? values.shape : undefined,
-          width: values.width !== initialValues.width ? width : undefined,
-          distanceAlongWall: values.distanceAlongWall !== initialValues.distanceAlongWall ? distance : undefined,
-          height,
-          distanceFromFloor: floor,
-        }),
-      );
-      break;
-    }
-    case "door": {
-      const thickness = parseDistance("thickness");
-      const angleText = values.openAngle ?? initialValues.openAngle ?? "";
-      const angle = Number(angleText);
-      if (angleText.trim() === "" || !Number.isFinite(angle) || angle < 0 || angle > 180) {
-        errors.openAngle = "Enter an angle between 0 and 180 degrees.";
-      }
-      if (thickness === undefined || errors.openAngle) break;
-      report(
-        editPlan.updateDoor(target.item, {
-          hingeSide: values.hingeSide !== initialValues.hingeSide ? values.hingeSide : undefined,
-          swingDirection: values.swingDirection !== initialValues.swingDirection ? values.swingDirection : undefined,
-          thickness: values.thickness !== initialValues.thickness ? thickness : undefined,
-          openAngle: values.openAngle !== initialValues.openAngle ? angle : undefined,
-        }),
-      );
-      break;
-    }
-    case "slidingDoor": {
-      const thickness = parseDistance("thickness");
-      if (thickness === undefined) break;
-      report(
-        editPlan.updateSlidingDoor(target.item, {
-          thickness: values.thickness !== initialValues.thickness ? thickness : undefined,
-        }),
-      );
-      break;
-    }
-    case "window": {
-      const windowType = values.windowType ?? target.item.windowType;
-      const sash = windowTypes[windowType].sashRequired
-        ? Object.fromEntries(sashFields.map((field) => [field, optionalDistance(field)]))
-        : undefined;
-      const sashBevels = windowTypes[windowType].sashRequired
-        ? Object.fromEntries(bevelFields.map((field) => [field, optionalDistance(sashBevelFieldNames[field])]))
-        : undefined;
-      const liteColumns = liteCount("liteColumns");
-      const liteRows = liteCount("liteRows");
-      const glazingBars = Object.fromEntries(glazingBarFields.map((field) => [field, optionalDistance(field)]));
-      if (Object.keys(errors).length === 0)
-        report(
-          editPlan.updateWindow(target.item, {
-            windowType: values.windowType !== initialValues.windowType ? values.windowType : undefined,
-            sash,
-            sashBevels,
-            liteColumns,
-            liteRows,
-            glazingBars,
-          }),
-        );
-      break;
-    }
-    case "post":
-      break;
   }
   return errors;
 };

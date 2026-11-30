@@ -18,7 +18,7 @@ import type { WindowType } from "./windowTypes";
 
 export type OpeningItem = StandardDoor | SlidingDoor | Window | Post;
 
-const DEFAULT_DOOR_THICKNESS_METRES = 0.035;
+export const DEFAULT_DOOR_THICKNESS_MM = 35;
 export const DEFAULT_OPENING_HEIGHT_METRES = 2.1;
 export const DEFAULT_SASH_DIMENSION_MM = 35;
 export const DEFAULT_LINING_THICKNESS_MM = 19;
@@ -346,12 +346,18 @@ export class Opening {
 
   // Doors take the exterior defaults if either side of the wall is exterior. Room defaults don't apply, as a door
   // can be between two rooms.
-  private doorElement() {
+  doorElement() {
     return this.wall?.isExterior() ? "exteriorDoor" : "interiorDoor";
   }
 
-  private levelScopes() {
+  /** The defaults that apply to the opening and its items, nearest first. */
+  levelScopes() {
     return this.wall?.level?.defaultsScopes() ?? [];
+  }
+
+  /** Names for the scopes from `levelScopes`, in the same order. */
+  levelScopeNames() {
+    return this.wall?.level?.defaultsScopeNames() ?? [];
   }
 
   doorColour(door: StandardDoor | SlidingDoor) {
@@ -361,7 +367,7 @@ export class Opening {
   doorThickness(door: StandardDoor | SlidingDoor) {
     if (door.thickness) return door.thickness;
     const thickness = resolveDefault(this.levelScopes(), this.doorElement(), "thickness");
-    return thickness === undefined ? new Distance(DEFAULT_DOOR_THICKNESS_METRES) : Distance.fromJson(thickness);
+    return Distance.fromJson(thickness ?? DEFAULT_DOOR_THICKNESS_MM);
   }
 
   sashDimension(window: Window, field: SashSizeField) {

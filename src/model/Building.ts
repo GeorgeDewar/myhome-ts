@@ -33,4 +33,9 @@ export class Building {
   defaultsScopes(): DefaultsScopes {
     return [this.defaults, ...(this.plan?.defaultsScopes() ?? [])];
   }
+
+  /** Names for the scopes from `defaultsScopes`, in the same order. */
+  defaultsScopeNames(): string[] {
+    return [`${this.name} defaults`, ...(this.plan?.defaultsScopeNames() ?? [])];
+  }
 }

@@ -48,10 +48,12 @@ type OpeningUpdate = {
 type DoorUpdate = {
   hingeSide?: StandardDoor["hingeSide"];
   swingDirection?: StandardDoor["swingDirection"];
-  thickness?: number;
-  openAngle?: number;
+  /** Null clears the door's own thickness, so that it takes the defaults. */
+  thickness?: number | null;
+  /** Null clears the door's own open angle. */
+  openAngle?: number | null;
 };
-type SlidingDoorUpdate = { thickness?: number };
+type SlidingDoorUpdate = { thickness?: number | null };
 type WindowUpdate = {
   windowType?: Window["windowType"];
   sash?: Partial<Record<SashField, number | null>>;
@@ -63,6 +65,10 @@ type WindowUpdate = {
 };
 type EditResult<Field extends string = never> = { ok: true } | { ok: false; error: string; field?: Field };
 type AddResult<T> = { ok: true; item: T } | { ok: false; error: string };
+
+// Whether a stored distance already matches an update in millimetres, where null means unset
+const sameDistance = (current: Distance | undefined, update: number | null) =>
+  update === null ? current === undefined : current?.metres === update / 1000;
 
 const positiveDistanceError = (value: number, label: string) => {
   if (!Number.isFinite(value) || value <= 0) return `${label} must be a positive, finite number of millimetres.`;
@@ -729,6 +735,7 @@ export class PlanEditor {
 
     if (
       update.openAngle !== undefined &&
+      update.openAngle !== null &&
       (!Number.isFinite(update.openAngle) || update.openAngle < 0 || update.openAngle > 180)
     ) {
       return { ok: false, field: "openAngle", error: "Enter an angle between 0 and 180 degrees." };
@@ -739,7 +746,7 @@ export class PlanEditor {
     if (update.swingDirection !== undefined && update.swingDirection !== "in" && update.swingDirection !== "out") {
       return { ok: false, field: "swingDirection", error: "Select a valid swing direction." };
     }
-    if (update.thickness !== undefined) {
+    if (update.thickness !== undefined && update.thickness !== null) {
       const error = positiveDistanceError(update.thickness, "Door leaf thickness");
       if (error) return { ok: false, field: "thickness", error };
     }
@@ -753,12 +760,12 @@ export class PlanEditor {
       door.swingDirection = update.swingDirection;
       changed = true;
     }
-    if (update.thickness !== undefined && door.thickness?.metres !== update.thickness / 1000) {
-      door.thickness = Distance.fromJson(update.thickness);
+    if (update.thickness !== undefined && !sameDistance(door.thickness, update.thickness)) {
+      door.thickness = update.thickness === null ? undefined : Distance.fromJson(update.thickness);
       changed = true;
     }
-    if (update.openAngle !== undefined && update.openAngle !== door.openAngle) {
-      door.openAngle = update.openAngle;
+    if (update.openAngle !== undefined && (update.openAngle ?? undefined) !== door.openAngle) {
+      door.openAngle = update.openAngle ?? undefined;
       changed = true;
     }
     if (changed) this.onChange();
@@ -897,12 +904,12 @@ export class PlanEditor {
   updateSlidingDoor(door: SlidingDoor, update: SlidingDoorUpdate): EditResult<"thickness"> {
     if (!this.ownsOpeningItem(door)) return { ok: false, error: "This sliding door is no longer in the plan." };
 
-    if (update.thickness !== undefined) {
+    if (update.thickness !== undefined && update.thickness !== null) {
       const error = positiveDistanceError(update.thickness, "Door leaf thickness");
       if (error) return { ok: false, field: "thickness", error };
     }
-    if (update.thickness !== undefined && door.thickness?.metres !== update.thickness / 1000) {
-      door.thickness = Distance.fromJson(update.thickness);
+    if (update.thickness !== undefined && !sameDistance(door.thickness, update.thickness)) {
+      door.thickness = update.thickness === null ? undefined : Distance.fromJson(update.thickness);
       this.onChange();
     }
     return { ok: true };

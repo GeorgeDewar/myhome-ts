@@ -50,6 +50,11 @@ export class Plan {
     return [this.defaults];
   }
 
+  /** Names for the scopes from `defaultsScopes`, in the same order. */
+  defaultsScopeNames(): string[] {
+    return ["Plan defaults"];
+  }
+
   getWallsOnLevel(level: number) {
     return this.buildings.flatMap((building) => building.levels.find((l) => l.number === level)?.walls ?? []);
   }

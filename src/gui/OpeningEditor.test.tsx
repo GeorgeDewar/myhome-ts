@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Plan } from "../model/Plan";
+import { PlanEditor } from "../model/PlanEditor";
+import { OpeningEditor } from "./OpeningEditor";
+
+const setup = () => {
+  const plan = Plan.fromJson({
+    defaults: { window: { sash: { depth: 45 } } },
+    buildings: [
+      {
+        name: "House",
+        levels: [
+          {
+            number: 0,
+            name: "Ground",
+            walls: [
+              {
+                id: "wall",
+                start: [0, 0],
+                end: [4000, 0],
+                openings: [
+                  {
+                    id: "opening",
+                    width: 2000,
+                    height: 1000,
+                    distanceAlongWall: 2000,
+                    contents: [
+                      { type: "Window", windowType: "awning", width: 700, sash: { widthBottom: 23 } },
+                      { type: "Post", x: 700, width: 50 },
+                      { type: "StandardDoor", x: 750, width: 750, hingeSide: "left", swingDirection: "out" },
+                      { type: "Window", windowType: "awning", x: 1500, width: 500 },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const opening = plan.buildings[0].levels[0].walls[0].openings[0];
+  const notify = vi.fn();
+  return { plan, opening, notify, editor: new PlanEditor(plan, notify) };
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+  document.body.replaceChildren();
+});
+
+describe("opening editor", () => {
+  it("lists the opening's items with their sizes and opens on the opening", () => {
+    const { opening, editor } = setup();
+    const markup = renderToStaticMarkup(<OpeningEditor opening={opening} editPlan={editor} onClose={() => {}} />);
+    expect(markup).toContain("Opening outline");
+    expect(markup).toContain("Opening properties");
+    for (const name of ["Awning window", "Post", "Door"]) expect(markup).toContain(name);
+    expect(markup).toContain("750 × 1000");
+    expect(markup).toContain("Half-circle arch");
+    expect(markup).toContain("Section · bottom lining");
+  });
+
+  it("shows a window's type and lites up front, and its inherited settings with their sources", () => {
+    const { opening, editor } = setup();
+    const markup = renderToStaticMarkup(
+      <OpeningEditor opening={opening} initialItem={opening.contents[0]} editPlan={editor} onClose={() => {}} />,
+    );
+    expect(markup).toContain("<select");
+    expect(markup).toContain("An opening sash hinged at the top.");
+    expect(markup).toContain("Lites");
+    expect(markup).toContain("Sash bottom width 23");
+    expect(markup).toContain("from Plan defaults");
+    expect(markup).toContain("Hide inherited settings");
+    expect(markup).toContain("Section · bottom rail of item 1");
+    // A single lite has no glazing bars, so there is no section for them
+    expect(markup).not.toContain("Glazing bars");
+    // The sash is drawn as plain rectangles, without mitre lines
+    expect(markup).toContain('data-settings="sash.widthBottom"');
+    expect(markup).not.toContain('polygon class="face');
+  });
+
+  it("selects several windows together and applies an edit to them all", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: () => {} });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: () => {} });
+    const { opening, editor } = setup();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () =>
+      root.render(
+        <OpeningEditor opening={opening} initialItem={opening.contents[0]} editPlan={editor} onClose={() => {}} />,
+      ),
+    );
+    const button = (text: string) =>
+      [...host.querySelectorAll("button")].find((candidate) => candidate.textContent?.includes(text))!;
+    await act(async () => button("All windows (2)").click());
+    expect(host.textContent).toContain("2 windows selected");
+    expect(host.textContent).toContain("mixed: 23 on 1, 35 on 1");
+
+    const setback = host.querySelector<HTMLInputElement>("#opening-field-sash-setback")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setValue.call(setback, "12");
+      setback.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host.textContent).toContain("Unapplied changes");
+    await act(async () => button("Apply").click());
+    expect(opening.contents.map((item) => item.type === "Window" && item.sash?.setback?.toJson())).toEqual([
+      12,
+      false,
+      false,
+      12,
+    ]);
+    expect(host.textContent).toContain("● set here on 2 of 2");
+
+    // Items of another kind can't join the selection
+    const post = host.querySelector<SVGGElement>('[aria-label="2. Post"]')!;
+    await act(async () => post.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true })));
+    expect(host.textContent).toContain("Only items of one kind can be selected together.");
+    expect(host.textContent).toContain("2 windows selected");
+    await act(async () => root.unmount());
+  });
+});
