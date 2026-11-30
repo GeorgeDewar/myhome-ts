@@ -1,6 +1,5 @@
 import { useContext, useEffect, useRef } from "react";
 import * as THREE from "three";
-import { PointerLockControls } from "three/examples/jsm/controls/PointerLockControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { PlanContext } from "../context/PlanContext";
 import { isSelectionTarget, type SelectionState, type SelectionTarget } from "../gui/selection";
@@ -76,7 +75,6 @@ export const PlanView3D = ({
     );
     cameraRef.current = camera;
 
-    const controls = new PointerLockControls(camera, canvas);
     const pressedKeys = new Set<string>();
     const movementSpeed = 6;
     const reportStatus = () => {
@@ -93,13 +91,12 @@ export const PlanView3D = ({
       });
     };
 
-    // Click the 3D view to lock the pointer and start looking around.
     const raycaster = new THREE.Raycaster();
-    const targetsAt = (event: MouseEvent) => {
+    const targetsAt = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
       const bounds = canvas.getBoundingClientRect();
       const position = new THREE.Vector2(
-        ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
-        1 - ((event.clientY - bounds.top) / bounds.height) * 2,
+        ((clientX - bounds.left) / bounds.width) * 2 - 1,
+        1 - ((clientY - bounds.top) / bounds.height) * 2,
       );
       raycaster.setFromCamera(position, camera);
       return raycaster
@@ -107,34 +104,38 @@ export const PlanView3D = ({
         .map((hit): SelectionTarget | undefined => hit.object.userData.target)
         .filter((target): target is SelectionTarget => target !== undefined);
     };
-    const lockControls = (event: MouseEvent) => {
-      if (!controls.isLocked) {
-        const target = targetsAt(event)[0];
-        if (event.ctrlKey || event.metaKey) {
-          if (target?.kind === "room") onToggleRoom(target.item);
-          else if (target?.kind === "opening") onToggleOpening(target.item);
-          else if (
-            target?.kind === "door" ||
-            target?.kind === "slidingDoor" ||
-            target?.kind === "window" ||
-            target?.kind === "post"
-          ) {
-            onToggleOpening(target.opening);
-          }
-          return;
+    const captured = () => document.pointerLockElement === canvas;
+    // A left click while the mouse is captured only releases it; this marks when, so that the click and a double
+    // click it starts don't select or edit anything
+    let releasedAt = -Infinity;
+    const justReleased = () => performance.now() - releasedAt < 600;
+    const select = (event: MouseEvent) => {
+      if (justReleased()) return;
+      const target = targetsAt(event)[0];
+      if (event.ctrlKey || event.metaKey) {
+        if (target?.kind === "room") onToggleRoom(target.item);
+        else if (target?.kind === "opening") onToggleOpening(target.item);
+        else if (
+          target?.kind === "door" ||
+          target?.kind === "slidingDoor" ||
+          target?.kind === "window" ||
+          target?.kind === "post"
+        ) {
+          onToggleOpening(target.opening);
         }
-        onSelectionChange(target ? { targets: [target], activeIndex: 0 } : { targets: [], activeIndex: -1 });
-        controls.lock();
+        return;
       }
+      onSelectionChange(target ? { targets: [target], activeIndex: 0 } : { targets: [], activeIndex: -1 });
     };
     const edit = (event: MouseEvent) => {
+      if (justReleased()) return;
       const target = targetsAt(event)[0];
       if (target) onEdit(target);
     };
-    const contextMenu = (event: MouseEvent) => {
+    const openContextMenuAt = (clientX: number, clientY: number) => {
       const current = selectionRef.current;
       const active = current.targets[current.activeIndex];
-      const hits = targetsAt(event);
+      const hits = targetsAt({ clientX, clientY });
       const selectedItem = hits.find(
         (candidate) =>
           (candidate.kind === "door" ||
@@ -155,34 +156,98 @@ export const PlanView3D = ({
           selectedItem.kind === "post")
           ? { kind: "opening" as const, item: selectedItem.opening }
           : undefined);
-      if (target) {
-        if (contextMenuRef.current(target, event.clientX, event.clientY)) event.preventDefault();
+      return target ? contextMenuRef.current(target, clientX, clientY) : false;
+    };
+
+    // Dragging with the right button held turns the camera, and WASD, Q and E move it meanwhile. A right click
+    // without dragging, handled on release as it might become a drag, opens the context menu on a selected object,
+    // and otherwise captures the mouse so that moving it turns the camera until a left click or Escape.
+    let look: { pointerId: number; startX: number; startY: number; moved: boolean } | undefined;
+    const lookEuler = new THREE.Euler(0, 0, 0, "YXZ");
+    const lookSensitivity = 0.003;
+    const dragThreshold = 4;
+    const pointerDown = (event: PointerEvent) => {
+      canvas.focus();
+      if (captured()) {
+        if (event.button === 0) {
+          releasedAt = performance.now();
+          document.exitPointerLock();
+        }
+        return;
+      }
+      if (event.button !== 2) return;
+      look = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
+      canvas.setPointerCapture(event.pointerId);
+    };
+    const pointerMove = (event: PointerEvent) => {
+      if (!captured()) {
+        if (!look || event.pointerId !== look.pointerId) return;
+        if (!look.moved) {
+          if (Math.hypot(event.clientX - look.startX, event.clientY - look.startY) < dragThreshold) return;
+          look.moved = true;
+          canvas.classList.add("is-looking");
+        }
+      }
+      lookEuler.setFromQuaternion(camera.quaternion);
+      lookEuler.y -= event.movementX * lookSensitivity;
+      lookEuler.x = THREE.MathUtils.clamp(
+        lookEuler.x - event.movementY * lookSensitivity,
+        -Math.PI / 2 + 0.001,
+        Math.PI / 2 - 0.001,
+      );
+      camera.quaternion.setFromEuler(lookEuler);
+      reportStatus();
+    };
+    const endLook = () => {
+      look = undefined;
+      pressedKeys.clear();
+      canvas.classList.remove("is-looking");
+    };
+    const pointerUp = (event: PointerEvent) => {
+      if (!look || event.pointerId !== look.pointerId || event.button !== 2) return;
+      const { moved } = look;
+      endLook();
+      if (!moved && !openContextMenuAt(event.clientX, event.clientY)) {
+        canvas.requestPointerLock()?.catch?.(() => undefined);
       }
     };
+    const pointerLockChange = () => {
+      if (!captured()) pressedKeys.clear();
+    };
+    // The menu is opened on release instead, whether the platform sends this event on press or release
+    const contextMenu = (event: MouseEvent) => event.preventDefault();
+    const moveKeys = ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE"];
     const updatePressedKeys = (event: KeyboardEvent) => {
-      if (
-        controls.isLocked &&
-        ["KeyW", "KeyA", "KeyS", "KeyD", "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight"].includes(event.code)
-      ) {
+      if ((look || captured()) && moveKeys.includes(event.code)) {
         pressedKeys.add(event.code);
+        event.preventDefault();
       }
     };
     const clearPressedKey = (event: KeyboardEvent) => {
       pressedKeys.delete(event.code);
     };
-    const clearPressedKeys = () => pressedKeys.clear();
-    const reportMouseLook = () => {
-      if (controls.isLocked) reportStatus();
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      // About half a metre for each notch of a typical wheel
+      const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 33 : event.deltaY;
+      camera.position.addScaledVector(camera.getWorldDirection(new THREE.Vector3()), -pixels * 0.005);
+      reportStatus();
     };
 
-    canvas.addEventListener("click", lockControls);
+    canvas.tabIndex = 0;
+    canvas.addEventListener("click", select);
     canvas.addEventListener("dblclick", edit);
     canvas.addEventListener("contextmenu", contextMenu);
+    canvas.addEventListener("pointerdown", pointerDown);
+    canvas.addEventListener("pointermove", pointerMove);
+    canvas.addEventListener("pointerup", pointerUp);
+    canvas.addEventListener("pointercancel", endLook);
+    canvas.addEventListener("lostpointercapture", endLook);
+    canvas.addEventListener("wheel", wheel, { passive: false });
     document.addEventListener("keydown", updatePressedKeys);
     document.addEventListener("keyup", clearPressedKey);
-    document.addEventListener("mousemove", reportMouseLook);
-    window.addEventListener("blur", clearPressedKeys);
-    controls.addEventListener("unlock", clearPressedKeys);
+    window.addEventListener("blur", endLook);
+    document.addEventListener("pointerlockchange", pointerLockChange);
 
     const planGroup = new THREE.Group();
     planGroupRef.current = planGroup;
@@ -204,8 +269,6 @@ export const PlanView3D = ({
     }
     reportStatus();
     reportStatusRef.current = reportStatus;
-
-    scene.add(controls.object);
 
     const renderer = new THREE.WebGLRenderer({ canvas });
     const environmentGenerator = new THREE.PMREMGenerator(renderer);
@@ -230,33 +293,16 @@ export const PlanView3D = ({
       const distance = previousTime === 0 ? 0 : movementSpeed * Math.min((time - previousTime) / 1000, 0.1);
       previousTime = time;
 
-      if (controls.isLocked) {
-        let moved = false;
-        if (pressedKeys.has("KeyW")) {
-          controls.moveForward(distance);
-          moved = true;
-        }
-        if (pressedKeys.has("KeyS")) {
-          controls.moveForward(-distance);
-          moved = true;
-        }
-        if (pressedKeys.has("KeyA")) {
-          controls.moveRight(-distance);
-          moved = true;
-        }
-        if (pressedKeys.has("KeyD")) {
-          controls.moveRight(distance);
-          moved = true;
-        }
-        if (pressedKeys.has("ShiftLeft") || pressedKeys.has("ShiftRight")) {
-          camera.position.y += distance;
-          moved = true;
-        }
-        if (pressedKeys.has("ControlLeft") || pressedKeys.has("ControlRight")) {
-          camera.position.y -= distance;
-          moved = true;
-        }
-        if (moved) reportStatus();
+      if ((look || captured()) && pressedKeys.size > 0) {
+        // Forward and sideways movement stays level, whichever way the camera is pitched
+        const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+        const forward = new THREE.Vector3().crossVectors(camera.up, right);
+        const axis = (positive: string, negative: string) =>
+          (pressedKeys.has(positive) ? 1 : 0) - (pressedKeys.has(negative) ? 1 : 0);
+        camera.position.addScaledVector(forward, axis("KeyW", "KeyS") * distance);
+        camera.position.addScaledVector(right, axis("KeyD", "KeyA") * distance);
+        camera.position.y += axis("KeyE", "KeyQ") * distance;
+        reportStatus();
       }
 
       renderer.render(scene, camera);
@@ -265,16 +311,21 @@ export const PlanView3D = ({
 
     return () => {
       // Critical cleanup to avoid context collisions
-      canvas.removeEventListener("click", lockControls);
+      canvas.removeEventListener("click", select);
       canvas.removeEventListener("dblclick", edit);
       canvas.removeEventListener("contextmenu", contextMenu);
+      canvas.removeEventListener("pointerdown", pointerDown);
+      canvas.removeEventListener("pointermove", pointerMove);
+      canvas.removeEventListener("pointerup", pointerUp);
+      canvas.removeEventListener("pointercancel", endLook);
+      canvas.removeEventListener("lostpointercapture", endLook);
+      canvas.removeEventListener("wheel", wheel);
       document.removeEventListener("keydown", updatePressedKeys);
       document.removeEventListener("keyup", clearPressedKey);
-      document.removeEventListener("mousemove", reportMouseLook);
-      window.removeEventListener("blur", clearPressedKeys);
-      controls.removeEventListener("unlock", clearPressedKeys);
+      window.removeEventListener("blur", endLook);
+      document.removeEventListener("pointerlockchange", pointerLockChange);
+      if (captured()) document.exitPointerLock();
       resizeObserver.disconnect();
-      controls.dispose();
       renderer.setAnimationLoop(null);
       grid.geometry.dispose();
       if (Array.isArray(grid.material)) grid.material.forEach((item) => item.dispose());

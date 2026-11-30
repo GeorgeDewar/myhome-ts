@@ -135,6 +135,9 @@
   height: 100%;
   outline: none;
 }
+.plan-view-3d.is-looking {
+  cursor: grabbing;
+}
 .status-bar {
   display: flex;
   align-items: center;

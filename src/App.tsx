@@ -303,6 +303,13 @@ function App() {
           activeIndex: (currentSelection.activeIndex + 1) % currentSelection.targets.length,
         }));
       }
+      if (
+        event.key === "Escape" &&
+        (selection.targets.length > 0 || selection.rooms?.length || selection.openings?.length)
+      ) {
+        event.preventDefault();
+        setSelection({ targets: [], activeIndex: -1 });
+      }
       if (event.key === "Enter" && activeTarget) {
         event.preventDefault();
         setEditingTarget(activeTarget);
@@ -322,7 +329,17 @@ function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeTarget, chooseTool, deleteTarget, tool, mapDraft, selection.activeIndex, selection.targets.length]);
+  }, [
+    activeTarget,
+    chooseTool,
+    deleteTarget,
+    tool,
+    mapDraft,
+    selection.activeIndex,
+    selection.targets.length,
+    selection.rooms?.length,
+    selection.openings?.length,
+  ]);
 
   const levelElevation = (level: typeof currentLevel) =>
     (level?.building && levelElevations(level.building.levels).get(level)) ?? 0;
