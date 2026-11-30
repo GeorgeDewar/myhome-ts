@@ -12,8 +12,8 @@
   --oe-error: #b3261e;
   --oe-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-  width: calc(100vw - 32px);
-  height: calc(100vh - 32px);
+  width: min(980px, calc(100vw - 32px));
+  height: min(1130px, calc(100vh - 32px));
   max-width: none;
   max-height: none;
   box-sizing: border-box;
@@ -81,7 +81,7 @@
   display: grid;
   flex: 1;
   min-height: 0;
-  grid-template-columns: minmax(0, 1.25fr) minmax(240px, 0.7fr) minmax(340px, 0.95fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr);
 }
 
 .opening-editor-column {
@@ -273,10 +273,44 @@
 
 /* Item list */
 
-.opening-editor-items-panel {
+/* Cards */
+
+.opening-editor-card-summary {
+  grid-column: 1 / -1;
+  color: var(--oe-muted);
+  font-size: 0.75rem;
+}
+
+.opening-editor-card-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.opening-editor-card-body > p {
+  margin: 0;
+  color: var(--oe-muted);
+  font-size: 0.75rem;
+}
+
+.opening-editor-card[open] {
+  background: white;
+}
+
+/* The section is detailed enough at a modest size, and would crowd out the rest if it filled a wide column */
+.opening-editor-card .opening-section {
+  max-width: 460px;
+  max-height: 50vh;
+  margin: 0 auto;
+}
+
+.opening-editor-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
 }
 
 .opening-editor-select-links {
@@ -746,25 +780,7 @@
   opacity: 0.5;
 }
 
-@media (max-width: 1100px) {
-  .opening-editor-main {
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
-  }
-
-  .opening-editor-section {
-    grid-row: 2;
-    grid-column: 1;
-    border-top: 1px solid var(--oe-line);
-    border-left: 0 !important;
-  }
-
-  .opening-editor-inspector {
-    grid-row: 1 / span 2;
-    grid-column: 2;
-  }
-}
-
-@media (max-width: 760px) {
+@media (max-width: 820px) {
   .opening-editor-main {
     display: flex;
     flex-direction: column;
@@ -772,6 +788,7 @@
   }
 
   .opening-editor-column {
+    flex-shrink: 0;
     overflow: visible;
   }
 

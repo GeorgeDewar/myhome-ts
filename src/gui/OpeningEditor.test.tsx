@@ -65,7 +65,7 @@ describe("opening editor", () => {
     for (const name of ["Awning window", "Post", "Door"]) expect(markup).toContain(name);
     expect(markup).toContain("750 × 1000");
     expect(markup).toContain("Half-circle arch");
-    expect(markup).toContain("Section · bottom lining");
+    expect(markup).toContain("bottom lining");
   });
 
   it("shows a window's type and lites up front, and its inherited settings with their sources", () => {
@@ -79,7 +79,7 @@ describe("opening editor", () => {
     expect(markup).toContain("Sash bottom width 23");
     expect(markup).toContain("from Plan defaults");
     expect(markup).toContain("Hide inherited settings");
-    expect(markup).toContain("Section · bottom rail of item 1");
+    expect(markup).toContain("bottom rail of item 1");
     // A single lite has no glazing bars, so there is no section for them
     expect(markup).not.toContain("Glazing bars");
     // The sash is drawn as plain rectangles, without mitre lines
@@ -127,6 +127,13 @@ describe("opening editor", () => {
     await act(async () => post.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true })));
     expect(host.textContent).toContain("Only items of one kind can be selected together.");
     expect(host.textContent).toContain("2 windows selected");
+
+    // Clicking the only selected item again returns to the opening
+    await act(async () => button("Just 1").click());
+    const first = host.querySelector<SVGGElement>('[aria-label="1. Awning window"]')!;
+    await act(async () => first.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(host.textContent).toContain("Opening properties");
+    expect(host.querySelector('[aria-label="1. Awning window"]')!.getAttribute("aria-pressed")).toBe("false");
     await act(async () => root.unmount());
   });
 });

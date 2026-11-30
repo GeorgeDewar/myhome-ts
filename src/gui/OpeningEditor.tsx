@@ -74,6 +74,14 @@ export const OpeningEditor = ({
   const [hideInherited, setHideInherited] = useState(false);
   const [openSections, setOpenSections] = useState<ReadonlySet<SettingSection>>(() => new Set(["sash", "leaf"]));
   const [highlight, setHighlight] = useState<string[]>([]);
+  const [openCards, setOpenCards] = useState<ReadonlySet<CardName>>(() => new Set(["face", "section"]));
+  const toggleCard = (card: CardName, open: boolean) =>
+    setOpenCards((current) => {
+      const next = new Set(current);
+      if (open) next.add(card);
+      else next.delete(card);
+      return next;
+    });
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -118,7 +126,11 @@ export const OpeningEditor = ({
       if (next.length > 0) changeSelection(selectItems(next));
       return;
     }
-    if (selection.kind !== "opening" && selection.items.length === 1 && selection.items[0] === item) return;
+    // Clicking the only selected item again returns to the opening
+    if (selection.kind !== "opening" && selection.items.length === 1 && selection.items[0] === item) {
+      changeSelection({ kind: "opening" });
+      return;
+    }
     changeSelection(selectItems([item]));
   };
 
@@ -209,109 +221,120 @@ export const OpeningEditor = ({
       </header>
       <div className="opening-editor-main">
         <section className="opening-editor-column opening-editor-overview" aria-label="Opening overview">
-          <div className="opening-editor-heading">
-            <h3>Face-on view</h3>
-            <span>Click to select · Ctrl or Shift-click to select several</span>
-          </div>
-          <FaceView
-            opening={opening}
-            selected={items}
-            highlight={highlight}
-            gap={gap}
-            onItemClick={clickItem}
-            onSpaceClick={(point) =>
-              arched ? setMessage("Click-to-add is not available for arched openings.") : chooseSpace(point)
-            }
-          />
-          {warnings.overlap && <p role="status">Warning: opening items overlap.</p>}
-          {arched ? (
-            <p role="status">
-              Adding items and gap checking are unavailable for arched openings; item bounds are checked against the
-              rectangular outline only.
-            </p>
-          ) : (
-            warnings.gap && <p role="status">Warning: the opening contains gaps. Click a + to add an item there.</p>
-          )}
-          {gap && (
-            <div className="opening-editor-gap" aria-label="Add item in selected space">
-              <p>Choose an item for the highlighted space:</p>
-              {(["Window", "StandardDoor", "SlidingDoor", "Post"] as const).map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => {
-                    if (!confirmDiscard()) return;
-                    const result = editPlan.addOpeningItem(opening, type, gap);
-                    if (!result.ok) {
-                      setMessage(result.error);
-                      return;
-                    }
-                    resetEditing();
-                    setSelection(selectItems([result.item]));
-                  }}
-                >
-                  Add{" "}
-                  {type === "Window"
-                    ? "window"
-                    : type === "StandardDoor"
-                      ? "door"
-                      : type === "SlidingDoor"
-                        ? "sliding door"
-                        : "post"}{" "}
-                  here
+          <Card
+            title="Face-on view"
+            summary="Click to select · Ctrl or Shift-click to select several · click again to deselect"
+            open={openCards.has("face")}
+            onToggle={(open) => toggleCard("face", open)}
+          >
+            <FaceView
+              opening={opening}
+              selected={items}
+              highlight={highlight}
+              gap={gap}
+              onItemClick={clickItem}
+              onSpaceClick={(point) =>
+                arched ? setMessage("Click-to-add is not available for arched openings.") : chooseSpace(point)
+              }
+            />
+            {warnings.overlap && <p role="status">Warning: opening items overlap.</p>}
+            {arched ? (
+              <p role="status">
+                Adding items and gap checking are unavailable for arched openings; item bounds are checked against the
+                rectangular outline only.
+              </p>
+            ) : (
+              warnings.gap && <p role="status">Warning: the opening contains gaps. Click a + to add an item there.</p>
+            )}
+            {gap && (
+              <div className="opening-editor-gap" aria-label="Add item in selected space">
+                <p>Choose an item for the highlighted space:</p>
+                {(["Window", "StandardDoor", "SlidingDoor", "Post"] as const).map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => {
+                      if (!confirmDiscard()) return;
+                      const result = editPlan.addOpeningItem(opening, type, gap);
+                      if (!result.ok) {
+                        setMessage(result.error);
+                        return;
+                      }
+                      resetEditing();
+                      setSelection(selectItems([result.item]));
+                    }}
+                  >
+                    Add{" "}
+                    {type === "Window"
+                      ? "window"
+                      : type === "StandardDoor"
+                        ? "door"
+                        : type === "SlidingDoor"
+                          ? "sliding door"
+                          : "post"}{" "}
+                    here
+                  </button>
+                ))}
+                <button type="button" onClick={() => setGapPoint(undefined)}>
+                  Cancel
                 </button>
-              ))}
-              <button type="button" onClick={() => setGapPoint(undefined)}>
-                Cancel
-              </button>
-            </div>
-          )}
-          <ItemList
+              </div>
+            )}
+          </Card>
+          <SelectionBar
             opening={opening}
             selection={selection}
             items={items}
-            onOpeningClick={() => selection.kind !== "opening" && changeSelection({ kind: "opening" })}
-            onItemClick={clickItem}
             onSelect={(next) => changeSelection(selectItems(next))}
-          />
-          {items.length > 0 && (
-            <button
-              type="button"
-              className="opening-editor-remove"
-              onClick={() => {
-                if (!confirmDiscard()) return;
-                for (const item of items) {
-                  const result = editPlan.deleteOpeningItem(item);
-                  if (!result.ok) {
-                    setMessage(result.error);
-                    return;
-                  }
+            onRemove={() => {
+              if (!confirmDiscard()) return;
+              for (const item of items) {
+                const result = editPlan.deleteOpeningItem(item);
+                if (!result.ok) {
+                  setMessage(result.error);
+                  return;
                 }
-                resetEditing();
-                setSelection({ kind: "opening" });
-              }}
-            >
-              {items.length === 1 ? "Remove selected item" : `Remove ${items.length} selected items`}
-            </button>
-          )}
+              }
+              resetEditing();
+              setSelection({ kind: "opening" });
+            }}
+          />
           {message && <p role="alert">{message}</p>}
-        </section>
-        <section className="opening-editor-column opening-editor-section" aria-label="Section">
-          <div className="opening-editor-heading">
-            <h3>
+          <Card
+            title="Items"
+            summary={`${opening.contents.length} ${opening.contents.length === 1 ? "item" : "items"} · ${
+              selection.kind === "opening"
+                ? "opening selected"
+                : `${items.length === 1 ? "item" : "items"} ${selectionIndexes.join(", ")} selected`
+            }`}
+            open={openCards.has("items")}
+            onToggle={(open) => toggleCard("items", open)}
+          >
+            <ItemList
+              opening={opening}
+              selection={selection}
+              items={items}
+              onOpeningClick={() => selection.kind !== "opening" && changeSelection({ kind: "opening" })}
+              onItemClick={clickItem}
+            />
+          </Card>
+          <Card
+            title="Section"
+            summary={
+              sectionWindow ? `bottom rail of item ${opening.contents.indexOf(firstWindow!) + 1}` : "bottom lining"
+            }
+            open={openCards.has("section")}
+            onToggle={(open) => toggleCard("section", open)}
+          >
+            <OpeningSection opening={opening} window={sectionWindow} highlight={highlight} onPick={pick} />
+            <p className="opening-editor-note">
               {sectionWindow
-                ? `Section · bottom rail of item ${opening.contents.indexOf(firstWindow!) + 1}`
-                : "Section · bottom lining"}
-            </h3>
-          </div>
-          <OpeningSection opening={opening} window={sectionWindow} highlight={highlight} onPick={pick} />
-          <p className="opening-editor-note">
-            {sectionWindow
-              ? `To scale, with pending changes.${items.length > 1 ? " Shows the first selected window." : ""}`
-              : selection.kind === "door" || selection.kind === "slidingDoor"
-                ? "Doors will be drawn here once they have frames."
-                : "To scale. Lining settings will be editable here later."}
-          </p>
+                ? `To scale, with pending changes.${items.length > 1 ? " Shows the first selected window." : ""}`
+                : selection.kind === "door" || selection.kind === "slidingDoor"
+                  ? "Doors will be drawn here once they have frames."
+                  : "To scale. Lining settings will be editable here later."}
+            </p>
+          </Card>
         </section>
         <section className="opening-editor-column opening-editor-inspector" aria-label="Settings">
           <Essentials
@@ -633,22 +656,49 @@ const panes = (glass: { x: number; y: number; width: number; height: number }, b
   return rows.flatMap(([py, height]) => columns.map(([px, width]) => ({ x: px, y: py, width, height })));
 };
 
-const ItemList = ({
+type CardName = "face" | "items" | "section";
+
+/** An expandable card, like the settings sections, with a one-line summary shown when it is closed or open. */
+const Card = ({
+  title,
+  summary,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  summary: string;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  children: ReactNode;
+}) => (
+  <details
+    className="opening-editor-settings opening-editor-card"
+    open={open}
+    onToggle={(event) => onToggle(event.currentTarget.open)}
+  >
+    <summary>
+      <span className="opening-editor-settings-name">{title}</span>
+      <span className="opening-editor-card-summary">{summary}</span>
+    </summary>
+    <div className="opening-editor-card-body">{children}</div>
+  </details>
+);
+
+/** Shortcuts for selecting related items, and removing the selected ones. */
+const SelectionBar = ({
   opening,
   selection,
   items,
-  onOpeningClick,
-  onItemClick,
   onSelect,
+  onRemove,
 }: {
   opening: Opening;
   selection: OpeningSelection;
   items: OpeningItem[];
-  onOpeningClick: () => void;
-  onItemClick: (item: OpeningItem, additive: boolean) => void;
   onSelect: (items: OpeningItem[]) => void;
+  onRemove: () => void;
 }) => {
-  const { width, height } = openingSize(opening);
   const same = (candidates: OpeningItem[]) =>
     candidates.length === items.length && candidates.every((item) => items.includes(item));
   const links: [string, OpeningItem[]][] = [];
@@ -666,56 +716,77 @@ const ItemList = ({
     }
     if (items.length > 1) links.push([`Just ${opening.contents.indexOf(first) + 1}`, [first]]);
   }
+  if (links.length === 0 && items.length === 0) return null;
   return (
-    <div className="opening-editor-items-panel">
-      <div className="opening-editor-heading">
-        <h3>Items</h3>
-        {links.length > 0 && (
-          <span className="opening-editor-select-links">
-            Select:
-            {links.map(([label, next]) => (
-              <button key={label} type="button" onClick={() => onSelect(next)}>
-                {label}
-              </button>
-            ))}
-          </span>
-        )}
-      </div>
-      <div className="opening-editor-items" aria-label="Opening items">
-        <button
-          type="button"
-          className="opening-editor-item opening-editor-item-opening"
-          aria-pressed={selection.kind === "opening"}
-          onClick={onOpeningClick}
-        >
-          <span className="opening-editor-item-number" aria-hidden="true">
-            ▢
-          </span>
-          <span className="opening-editor-item-name">Opening properties</span>
-          <span className="opening-editor-item-size">
-            {width} × {height}
-          </span>
-        </button>
-        {opening.contents.map((item, index) => {
-          const rectangle = itemRectangle(opening, item);
-          return (
-            <button
-              key={index}
-              type="button"
-              className="opening-editor-item"
-              aria-pressed={items.includes(item)}
-              onClick={(event) => onItemClick(item, event.ctrlKey || event.metaKey || event.shiftKey)}
-            >
-              <span className="opening-editor-item-number">{index + 1}</span>
-              <span className="opening-editor-item-name">{itemName(item)}</span>
-              <span className="opening-editor-item-size">
-                {rectangle.width} × {rectangle.height}
-              </span>
+    <div className="opening-editor-selection-bar">
+      {links.length > 0 && (
+        <span className="opening-editor-select-links">
+          Select:
+          {links.map(([label, next]) => (
+            <button key={label} type="button" onClick={() => onSelect(next)}>
+              {label}
             </button>
-          );
-        })}
-        {opening.contents.length === 0 && <p>This opening has no items.</p>}
-      </div>
+          ))}
+        </span>
+      )}
+      {items.length > 0 && (
+        <button type="button" className="opening-editor-remove" onClick={onRemove}>
+          {items.length === 1 ? "Remove selected item" : `Remove ${items.length} selected items`}
+        </button>
+      )}
+    </div>
+  );
+};
+
+const ItemList = ({
+  opening,
+  selection,
+  items,
+  onOpeningClick,
+  onItemClick,
+}: {
+  opening: Opening;
+  selection: OpeningSelection;
+  items: OpeningItem[];
+  onOpeningClick: () => void;
+  onItemClick: (item: OpeningItem, additive: boolean) => void;
+}) => {
+  const { width, height } = openingSize(opening);
+  return (
+    <div className="opening-editor-items" aria-label="Opening items">
+      <button
+        type="button"
+        className="opening-editor-item opening-editor-item-opening"
+        aria-pressed={selection.kind === "opening"}
+        onClick={onOpeningClick}
+      >
+        <span className="opening-editor-item-number" aria-hidden="true">
+          ▢
+        </span>
+        <span className="opening-editor-item-name">Opening properties</span>
+        <span className="opening-editor-item-size">
+          {width} × {height}
+        </span>
+      </button>
+      {opening.contents.map((item, index) => {
+        const rectangle = itemRectangle(opening, item);
+        return (
+          <button
+            key={index}
+            type="button"
+            className="opening-editor-item"
+            aria-pressed={items.includes(item)}
+            onClick={(event) => onItemClick(item, event.ctrlKey || event.metaKey || event.shiftKey)}
+          >
+            <span className="opening-editor-item-number">{index + 1}</span>
+            <span className="opening-editor-item-name">{itemName(item)}</span>
+            <span className="opening-editor-item-size">
+              {rectangle.width} × {rectangle.height}
+            </span>
+          </button>
+        );
+      })}
+      {opening.contents.length === 0 && <p>This opening has no items.</p>}
     </div>
   );
 };
