@@ -356,7 +356,12 @@
                   "width": 2375,
                   "height": 920,
                   "distanceFromFloor": 1100,
-                  "contents": [{ "type": "Window", "windowType": "direct" }]
+                  "contents": [
+                    { "type": "Window", "windowType": "awning", "width": 722, "height": 453 },
+                    { "type": "Window", "windowType": "awning", "y": 453, "width": 722, "height": 467 },
+                    { "type": "Post", "x": 722, "width": 54 },
+                    { "type": "Window", "windowType": "direct", "x": 776, "width": 1599 }
+                  ]
                 }
               ]
             },
@@ -444,7 +449,12 @@
                   "width": 1190,
                   "height": 930,
                   "distanceFromFloor": 1100,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "contents": [
+                    { "type": "Window", "windowType": "direct", "width": 569 },
+                    { "type": "Post", "x": 569, "width": 55 },
+                    { "type": "Window", "windowType": "awning", "x": 624, "width": 566, "height": 453 },
+                    { "type": "Window", "windowType": "awning", "x": 624, "y": 453, "width": 566, "height": 477 }
+                  ]
                 }
               ]
             },
