@@ -46,26 +46,21 @@
               "openings": [
                 {
                   "id": "window0",
-                  "distanceAlongWall": 1000,
-                  "width": 900,
-                  "height": 1200,
-                  "distanceFromFloor": 800,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
-                },
-                {
-                  "id": "window1",
-                  "distanceAlongWall": 2063,
-                  "width": 900,
-                  "height": 1200,
-                  "distanceFromFloor": 800,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "distanceAlongWall": 1532,
+                  "width": 1800,
+                  "height": 875,
+                  "distanceFromFloor": 1125,
+                  "contents": [
+                    { "type": "Window", "windowType": "awning" },
+                    { "type": "Window", "windowType": "awning" }
+                  ]
                 },
                 {
                   "id": "window2",
                   "distanceAlongWall": 5784,
-                  "width": 3460,
-                  "height": 1200,
-                  "distanceFromFloor": 800,
+                  "width": 3305,
+                  "height": 1575,
+                  "distanceFromFloor": 425,
                   "contents": [{ "type": "Window", "windowType": "awning" }]
                 }
               ]
@@ -76,42 +71,18 @@
               "end": [17005, 16097],
               "openings": [
                 {
-                  "id": "door0",
-                  "distanceAlongWall": 2076,
-                  "width": 600,
-                  "height": 2100,
-                  "distanceFromFloor": 0,
-                  "contents": [{ "type": "StandardDoor", "hingeSide": "left", "swingDirection": "out" }]
-                },
-                {
-                  "id": "door1",
-                  "distanceAlongWall": 2831,
-                  "width": 748,
-                  "height": 2100,
-                  "distanceFromFloor": 0,
-                  "contents": [{ "type": "StandardDoor", "hingeSide": "right", "swingDirection": "out" }]
-                },
-                {
                   "id": "window5",
-                  "distanceAlongWall": 1216,
-                  "width": 900,
-                  "height": 1975,
-                  "distanceFromFloor": 25,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
-                },
-                {
-                  "id": "window6",
-                  "distanceAlongWall": 3665,
-                  "width": 900,
-                  "height": 1975,
-                  "distanceFromFloor": 25,
+                  "distanceAlongWall": 2441,
+                  "width": 3230,
+                  "height": 1965,
+                  "distanceFromFloor": 30,
                   "contents": [{ "type": "Window", "windowType": "awning" }]
                 },
                 {
                   "id": "window7",
-                  "distanceAlongWall": 6714,
-                  "width": 1300,
-                  "height": 2000,
+                  "distanceAlongWall": 6550,
+                  "width": 2725,
+                  "height": 1975,
                   "distanceFromFloor": 0,
                   "contents": [{ "type": "Window", "windowType": "awning" }]
                 }
@@ -382,9 +353,9 @@
                 {
                   "id": "window20",
                   "distanceAlongWall": 1852,
-                  "width": 2387,
-                  "height": 1012,
-                  "distanceFromFloor": 988,
+                  "width": 2375,
+                  "height": 920,
+                  "distanceFromFloor": 1100,
                   "contents": [{ "type": "Window", "windowType": "direct" }]
                 }
               ]
@@ -470,9 +441,9 @@
                 {
                   "id": "window25",
                   "distanceAlongWall": 6454,
-                  "width": 900,
-                  "height": 1200,
-                  "distanceFromFloor": 800,
+                  "width": 1190,
+                  "height": 930,
+                  "distanceFromFloor": 1100,
                   "contents": [{ "type": "Window", "windowType": "awning" }]
                 }
               ]

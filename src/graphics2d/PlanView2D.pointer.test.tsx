@@ -31,7 +31,7 @@ const mount = async (
       disconnect() {}
     },
   );
-  const context = new Proxy({}, { get: () => () => {} });
+  const context = new Proxy({}, { get: () => () => ({ width: 0 }) });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as CanvasRenderingContext2D);
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
@@ -90,7 +90,9 @@ const mount = async (
   const canvas = host.querySelector("canvas")!;
   const pointer = (type: string, x: number, y: number, button = 0) =>
     canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button, clientX: x, clientY: y }));
-  return { wall, onSelectionChange, pointer, root };
+  const key = (type: string, init: KeyboardEventInit) =>
+    canvas.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+  return { wall, onSelectionChange, pointer, key, root };
 };
 
 describe("plan pointer gestures", () => {
@@ -104,10 +106,11 @@ describe("plan pointer gestures", () => {
     expect(onSelectionChange).toHaveBeenLastCalledWith({ targets: [{ kind: "wall", item: wall }], activeIndex: 0 });
     onSelectionChange.mockClear();
 
+    // Dragging the selected wall itself would move it, so start just beside it
     await act(() => {
-      pointer("pointerdown", 200, 200);
-      pointer("pointermove", 220, 220);
-      pointer("pointerup", 220, 220);
+      pointer("pointerdown", 200, 150);
+      pointer("pointermove", 220, 170);
+      pointer("pointerup", 220, 170);
     });
     expect(onSelectionChange).not.toHaveBeenCalled();
 
@@ -122,6 +125,38 @@ describe("plan pointer gestures", () => {
       pointer("pointerup", 230, 220);
     });
     expect(onSelectionChange).not.toHaveBeenCalled();
+    await act(() => root.unmount());
+  });
+
+  // The wall runs from (0, 0) to (4m, 0); fitted to the 400px canvas, its end is at about (317, 200)
+  it("drags a selected wall's end, and cancels the drag with Escape", async () => {
+    const { wall, pointer, key, root } = await mount();
+    await act(() => {
+      pointer("pointerdown", 200, 200);
+      pointer("pointerup", 200, 200);
+    });
+    await act(() => {
+      pointer("pointerdown", 317, 200);
+      pointer("pointermove", 330, 200);
+      pointer("pointermove", 375.5, 200);
+      key("keydown", { key: "Escape" });
+      pointer("pointerup", 375.5, 200);
+    });
+    expect(wall.to.toJson()).toEqual([4000, 0]);
+    await act(() => {
+      pointer("pointerdown", 317, 200);
+      pointer("pointermove", 330, 200);
+      pointer("pointermove", 375.5, 202);
+      pointer("pointerup", 375.5, 202);
+    });
+    // Snapped to the wall's direction and a whole number of centimetres
+    expect(wall.to.toJson()).toEqual([5000, 0]);
+    expect(wall.from.toJson()).toEqual([0, 0]);
+    // Arrow keys then nudge the end that was dragged
+    await act(() => key("keydown", { key: "ArrowLeft" }));
+    expect(wall.to.toJson()).toEqual([4990, 0]);
+    await act(() => key("keydown", { key: "ArrowUp", ctrlKey: true }));
+    expect(wall.to.toJson()).toEqual([4990, -1]);
     await act(() => root.unmount());
   });
 

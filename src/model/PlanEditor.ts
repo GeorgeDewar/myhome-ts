@@ -1,6 +1,15 @@
 import { Distance, isValidPositiveDistance, isValidPositionInMillimetres } from "./geom/Distance";
 import { Point2D } from "./geom/Point2D";
 import { mergeRoomWalls } from "./geom/mergeRoomWalls";
+import {
+  applyLineChanges,
+  lineChangesError,
+  planLineMove,
+  type LineChange,
+  type LineItem,
+  type LineMove,
+  type LineMoveOptions,
+} from "./geom/lineMove";
 import { Fence } from "./Fence";
 import type { JsonColour, JsonGeoreference, JsonPosition, JsonRoomLabel } from "./json/Document";
 import type { Level } from "./Level";
@@ -398,6 +407,48 @@ export class PlanEditor {
       changed = true;
     }
     if (changed) this.onChange();
+    return { ok: true };
+  }
+
+  /** The lines a wall or fence can be joined to: the walls on its level, or the fences. */
+  private lineCandidates(item: LineItem): readonly LineItem[] | undefined {
+    if (item instanceof Fence) return this.plan.fences.includes(item) ? this.plan.fences : undefined;
+    return this.levels.find((level) => level.walls.includes(item))?.walls;
+  }
+
+  /** The changes a move would make, with an error if it can't be made. */
+  previewLineMove(
+    move: LineMove,
+    options: LineMoveOptions = {},
+  ): { ok: true; changes: LineChange[] } | { ok: false; error: string; changes: LineChange[] } {
+    const candidates = this.lineCandidates(move.item);
+    if (!candidates) return { ok: false, error: "This wall or fence is no longer in the plan.", changes: [] };
+    const changes = planLineMove(candidates, move, options);
+    const positions = changes.flatMap((change) => [...change.start, ...change.end]);
+    if (!positions.every(isValidPositionInMillimetres)) {
+      return { ok: false, error: "Positions must be accurately representable integer millimetres.", changes };
+    }
+    const level = move.item instanceof Fence ? undefined : this.levels.find((l) => l.walls.includes(move.item as Wall));
+    const error = lineChangesError(changes, level?.rooms ?? []);
+    return error ? { ok: false, error, changes } : { ok: true, changes };
+  }
+
+  /**
+   * Moves an end of a wall or fence, or the whole of it, along with the ends of others joined to it and the openings
+   * of the walls whose starts move.
+   */
+  moveLine(move: LineMove, options: LineMoveOptions = {}): EditResult {
+    const preview = this.previewLineMove(move, options);
+    if (!preview.ok) return { ok: false, error: preview.error };
+    const changes = preview.changes.filter(
+      (change) =>
+        change.openings.length > 0 ||
+        !change.item.from.equals(Point2D.fromJson(change.start)) ||
+        !change.item.to.equals(Point2D.fromJson(change.end)),
+    );
+    if (changes.length === 0) return { ok: true };
+    applyLineChanges(changes);
+    this.onChange();
     return { ok: true };
   }
 
