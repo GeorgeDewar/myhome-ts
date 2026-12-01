@@ -473,6 +473,7 @@
 /* Settings */
 
 .opening-editor-inspector input[type="number"],
+.opening-editor-inspector input:not([type]),
 .opening-editor-inspector select {
   width: 100%;
   min-width: 0;
@@ -551,7 +552,8 @@
   padding-top: calc(0.72rem * 1.5 + 8px);
 }
 
-.opening-editor-essential select {
+.opening-editor-essential select,
+.opening-editor-essential input:not([type]) {
   max-width: 220px;
 }
 

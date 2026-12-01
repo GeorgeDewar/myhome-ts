@@ -928,6 +928,20 @@ const Essentials = ({
       </div>
       {selection.kind === "opening" && (
         <>
+          <div className="opening-editor-essential">
+            <label htmlFor={fieldId("openingId")}>ID</label>
+            <div>
+              <input
+                id={fieldId("openingId")}
+                value={view("openingId").value}
+                spellCheck={false}
+                aria-invalid={!!errors.openingId}
+                aria-describedby={errors.openingId ? `${fieldId("openingId")}-error` : undefined}
+                onChange={(event) => setField("openingId", event.target.value)}
+              />
+              <FieldError field="openingId" error={errors.openingId} />
+            </div>
+          </div>
           {choice("shape", "Shape", [
             ["rectangle", "Rectangle"],
             ["halfCircleArch", "Half-circle arch"],

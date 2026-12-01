@@ -15,6 +15,34 @@ import "./PropertyWindow.css";
 type PropertyWindowProps = { target: PropertyTarget; editPlan: PlanEditor; onClose: () => void };
 type Values = PropertyDraft["values"];
 
+const IdField = ({
+  label,
+  values,
+  error,
+  onChange,
+}: {
+  label: string;
+  values: { id?: string };
+  error?: string;
+  onChange: (values: { id: string }) => void;
+}) => (
+  <label>
+    {label}
+    <input
+      value={values.id ?? ""}
+      spellCheck={false}
+      aria-invalid={!!error}
+      aria-describedby={error ? "property-id-error" : undefined}
+      onChange={(event) => onChange({ id: event.target.value })}
+    />
+    {error && (
+      <span className="property-error" id="property-id-error" role="alert">
+        {error}
+      </span>
+    )}
+  </label>
+);
+
 const DistanceField = ({
   label,
   field,
@@ -193,10 +221,7 @@ export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProp
         )}
         {target.kind === "wall" && (
           <>
-            <label>
-              Wall ID
-              <input value={target.item.id} readOnly />
-            </label>
+            <IdField label="Wall ID" values={draft.values} error={errors.id} onChange={updateValues} />
             <label className="property-checkbox">
               <input
                 type="checkbox"
@@ -224,10 +249,7 @@ export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProp
         )}
         {target.kind === "fence" && (
           <>
-            <label>
-              Fence ID
-              <input value={target.item.id} readOnly />
-            </label>
+            <IdField label="Fence ID" values={draft.values} error={errors.id} onChange={updateValues} />
             <DistanceField
               label="Width (mm)"
               field="width"

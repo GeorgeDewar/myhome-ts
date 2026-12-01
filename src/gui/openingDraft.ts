@@ -66,6 +66,7 @@ export type EssentialField =
   | "swingDirection"
   | "openAngle"
   | "shape"
+  | "openingId"
   | (typeof geometryFields)[number]
   | (typeof openingFields)[number];
 
@@ -84,6 +85,8 @@ const essentialValues = (opening: Opening, item: OpeningItem | undefined, field:
   switch (field) {
     case "shape":
       return { own: opening.shape ?? "rectangle", value: opening.shape ?? "rectangle" };
+    case "openingId":
+      return { own: opening.id, value: opening.id };
     case "openingWidth":
       return { own: text(opening.width.toJson()), value: text(opening.width.toJson()) };
     case "distanceAlongWall":
@@ -285,6 +288,10 @@ export const validateOpeningDraft = (selection: OpeningSelection, draft: Opening
       }
       continue;
     }
+    if (field === "openingId") {
+      if (value.trim() === "") errors[field] = "Enter an ID.";
+      continue;
+    }
     const number = optionalNumber(value);
     switch (field as EssentialField) {
       case "liteColumns":
@@ -325,6 +332,7 @@ const settingValue = (value: string) => (value.trim() === "" ? null : Number(val
 const editorField = (field: string | undefined, kind: SelectionKind) => {
   if (field === undefined) return "form";
   if (kind === "opening") {
+    if (field === "id") return "openingId";
     if (field === "width") return "openingWidth";
     if (field === "height") return "openingHeight";
     return field;
@@ -362,6 +370,8 @@ export const applyOpeningDraft = (
     const shape = draft.shape;
     report(
       editPlan.updateOpening(opening, {
+        // Spaces around an ID are almost certainly a mistake, so drop them
+        id: has("openingId") ? value("openingId").trim() : undefined,
         shape: shape === "rectangle" || shape === "halfCircleArch" ? shape : undefined,
         width: number("openingWidth") ?? undefined,
         distanceAlongWall: number("distanceAlongWall") ?? undefined,

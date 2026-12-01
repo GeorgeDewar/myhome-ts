@@ -45,7 +45,7 @@
               "end": [25144, 16097],
               "openings": [
                 {
-                  "id": "window0",
+                  "id": "diningRoomWindow",
                   "distanceAlongWall": 1532,
                   "width": 1800,
                   "height": 875,
@@ -96,7 +96,7 @@
               "end": [10796, 6480],
               "openings": [
                 {
-                  "id": "window8",
+                  "id": "garageWindow1",
                   "distanceAlongWall": 1372,
                   "width": 900,
                   "height": 930,
@@ -104,7 +104,7 @@
                   "contents": [{ "type": "Window", "windowType": "awning", "lites": { "columns": 2, "rows": 2 } }]
                 },
                 {
-                  "id": "window9",
+                  "id": "garageWindow2",
                   "distanceAlongWall": 4621,
                   "width": 900,
                   "height": 930,
@@ -160,7 +160,7 @@
               "end": [20198, 10730],
               "openings": [
                 {
-                  "id": "door4",
+                  "id": "loungeDoor",
                   "distanceAlongWall": 1308,
                   "width": 800,
                   "height": 2100,
@@ -175,7 +175,7 @@
               "end": [25144, 10730],
               "openings": [
                 {
-                  "id": "door6",
+                  "id": "loungeDiningDoubleDoors",
                   "distanceAlongWall": 3268,
                   "width": 1610,
                   "height": 2100,
@@ -201,7 +201,7 @@
               "end": [15182, 10727],
               "openings": [
                 {
-                  "id": "door8",
+                  "id": "familyRoomDoorway",
                   "shape": "halfCircleArch",
                   "distanceAlongWall": 3496,
                   "width": 1065,
@@ -224,7 +224,7 @@
               "end": [20198, 11683],
               "openings": [
                 {
-                  "id": "door10",
+                  "id": "coatCupboardDoor",
                   "distanceAlongWall": 1502,
                   "width": 800,
                   "height": 2100,
@@ -239,7 +239,7 @@
               "end": [20198, 10879],
               "openings": [
                 {
-                  "id": "door11",
+                  "id": "kitchenCupboardDoor",
                   "distanceAlongWall": 444,
                   "width": 747,
                   "height": 2100,
@@ -255,7 +255,7 @@
               "end": [18155, 9233],
               "openings": [
                 {
-                  "id": "door12",
+                  "id": "laundryDoor",
                   "distanceAlongWall": 2364,
                   "width": 800,
                   "height": 2100,
@@ -351,7 +351,7 @@
               "openings": [
                 { "id": "door15", "distanceAlongWall": 5284, "width": 1570, "height": 2100, "distanceFromFloor": 0 },
                 {
-                  "id": "window20",
+                  "id": "kitchenWindow",
                   "distanceAlongWall": 1852,
                   "width": 2375,
                   "height": 920,
@@ -444,7 +444,7 @@
                   ]
                 },
                 {
-                  "id": "window25",
+                  "id": "laundryWindow",
                   "distanceAlongWall": 6454,
                   "width": 1190,
                   "height": 930,
@@ -851,7 +851,7 @@
               "end": [15662, 12947],
               "openings": [
                 {
-                  "id": "spareBedroomClosetDoorway",
+                  "id": "spareBedroomClosetDoor",
                   "distanceAlongWall": 850,
                   "width": 1300,
                   "contents": [{ "type": "SlidingDoor" }]

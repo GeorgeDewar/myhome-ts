@@ -5,6 +5,7 @@ import type { SelectionTarget } from "./selection";
 export type PropertyTarget = Extract<SelectionTarget, { kind: "room" | "roomLabel" | "wall" | "fence" }>;
 
 type PropertyValues = {
+  id?: string;
   name?: string;
   labelText?: string;
   fontSize?: string;
@@ -22,7 +23,7 @@ type PropertyValues = {
 export type PropertyDraft = { target: PropertyTarget; values: PropertyValues; initialValues: PropertyValues };
 
 export type DistanceField = "width" | "height" | "startX" | "startY" | "endX" | "endY";
-export type PropertyErrors = Partial<Record<DistanceField | "fontSize" | "rotation" | "form", string>>;
+export type PropertyErrors = Partial<Record<DistanceField | "id" | "fontSize" | "rotation" | "form", string>>;
 
 export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
   let values: PropertyValues;
@@ -40,6 +41,7 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
     case "wall":
     case "fence":
       values = {
+        id: target.item.id,
         width: String(target.item.width.toJson()),
         ...(target.kind === "fence"
           ? { height: target.item.height === undefined ? "" : String(target.item.height.toJson()) }
@@ -80,6 +82,8 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     const y = parseDistance(yField);
     return x === undefined || y === undefined ? undefined : [x, y];
   };
+  // Spaces around an ID are almost certainly a mistake, so drop them
+  const id = values.id !== undefined && values.id !== initialValues.id ? values.id.trim() : undefined;
   const report = (
     result: { ok: true } | { ok: false; error: string; field?: Exclude<keyof PropertyErrors, "form"> },
   ) => {
@@ -130,9 +134,10 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
           start !== undefined ||
           end !== undefined ||
           virtual !== undefined ||
-          attic !== undefined)
+          attic !== undefined ||
+          id !== undefined)
       ) {
-        report(editPlan.updateWall(target.item, { width, start, end, virtual, attic }));
+        report(editPlan.updateWall(target.item, { id, width, start, end, virtual, attic }));
       }
       break;
     }
@@ -142,7 +147,8 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       const height = optionalDistance("height");
       const start = point("startX", "startY");
       const end = point("endX", "endY");
-      if (Object.keys(errors).length === 0) report(editPlan.updateFence(target.item, { width, height, start, end }));
+      if (Object.keys(errors).length === 0)
+        report(editPlan.updateFence(target.item, { id, width, height, start, end }));
       break;
     }
   }

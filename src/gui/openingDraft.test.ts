@@ -68,6 +68,15 @@ const setup = () => {
 const windows = (...items: Window[]): OpeningSelection => selectItems(items);
 
 describe("opening drafts", () => {
+  it("renames the opening, trimming spaces and refusing a blank id", () => {
+    const { opening, editor } = setup();
+    const selection: OpeningSelection = { kind: "opening" };
+    expect(fieldView(opening, selection, {}, "openingId").value).toBe("opening");
+    expect(applyOpeningDraft(opening, selection, { openingId: "  " }, editor)).toEqual({ openingId: "Enter an ID." });
+    expect(applyOpeningDraft(opening, selection, { openingId: " Lounge window " }, editor)).toEqual({});
+    expect(opening.id).toBe("Lounge window");
+  });
+
   it("shows where inherited values come from", () => {
     const { opening, first } = setup();
     const selection = windows(first);

@@ -1,6 +1,7 @@
 import { Distance, isValidPositiveDistance, isValidPositionInMillimetres } from "./geom/Distance";
 import { Point2D } from "./geom/Point2D";
 import { mergeRoomWalls } from "./geom/mergeRoomWalls";
+import { renameColourReferences } from "./colourReferences";
 import {
   applyLineChanges,
   lineChangesError,
@@ -45,9 +46,17 @@ import type { Room } from "./Room";
 import { Wall } from "./Wall";
 import { isWindowType, windowTypes } from "./windowTypes";
 
-type WallUpdate = { width?: number; start?: JsonPosition; end?: JsonPosition; virtual?: boolean; attic?: boolean };
+type WallUpdate = {
+  id?: string;
+  width?: number;
+  start?: JsonPosition;
+  end?: JsonPosition;
+  virtual?: boolean;
+  attic?: boolean;
+};
 type RoomUpdate = { name?: string; label?: { [K in keyof JsonRoomLabel]?: JsonRoomLabel[K] | null } };
 type OpeningUpdate = {
+  id?: string;
   shape?: NonNullable<Opening["shape"]>;
   width?: number;
   distanceAlongWall?: number;
@@ -116,6 +125,13 @@ const lineError = (start: JsonPosition, end: JsonPosition) => {
   if (!Number.isFinite(length) || length === 0) return "Start and end must define a finite, non-zero line.";
 };
 
+/** Why an item can't take the id, given the other items whose ids must differ from it. */
+const idError = (id: string, others: readonly { id: string }[], duplicate: string) => {
+  if (id.trim() === "") return "Enter an ID.";
+  if (id !== id.trim()) return "An ID can't start or end with a space.";
+  if (others.some((other) => other.id === id)) return duplicate;
+};
+
 const nextId = (prefix: string, ids: readonly string[]) => {
   let number = 1;
   while (ids.includes(`${prefix}${number}`)) number++;
@@ -147,6 +163,7 @@ export class PlanEditor {
         existing.description === colour.description
       )
         return { ok: true };
+      if (existing.id !== colour.id) renameColourReferences(this.plan, existing.id, colour.id);
       Object.assign(existing, { id: colour.id, name: colour.name, value: colour.value });
       if (colour.description === undefined) delete existing.description;
       else existing.description = colour.description;
@@ -370,9 +387,14 @@ export class PlanEditor {
 
   updateFence(
     fence: Fence,
-    update: { width?: number; height?: number | null; start?: JsonPosition; end?: JsonPosition },
-  ): EditResult<"width" | "height"> {
+    update: { id?: string; width?: number; height?: number | null; start?: JsonPosition; end?: JsonPosition },
+  ): EditResult<"id" | "width" | "height"> {
     if (!this.plan.fences.includes(fence)) return { ok: false, error: "This fence is no longer in the plan." };
+    if (update.id !== undefined) {
+      const others = this.plan.fences.filter((other) => other !== fence);
+      const error = idError(update.id, others, "Another fence already has this ID.");
+      if (error) return { ok: false, field: "id", error };
+    }
     for (const [field, label, value] of [
       ["width", "Fence width", update.width],
       ["height", "Fence height", update.height],
@@ -387,6 +409,10 @@ export class PlanEditor {
       if (error) return { ok: false, error };
     }
     let changed = false;
+    if (update.id !== undefined && update.id !== fence.id) {
+      fence.id = update.id;
+      changed = true;
+    }
     if (update.width !== undefined && fence.explicitWidth?.metres !== update.width / 1000) {
       fence.explicitWidth = Distance.fromJson(update.width);
       changed = true;
@@ -600,10 +626,15 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  updateWall(wall: Wall, update: WallUpdate): EditResult<"width"> {
-    const belongsToPlan = this.levels.some((level) => level.walls.includes(wall));
-    if (!belongsToPlan) return { ok: false, error: "This wall is no longer in the plan." };
+  updateWall(wall: Wall, update: WallUpdate): EditResult<"id" | "width"> {
+    const level = this.levels.find((candidate) => candidate.walls.includes(wall));
+    if (!level) return { ok: false, error: "This wall is no longer in the plan." };
 
+    if (update.id !== undefined) {
+      const others = level.walls.filter((other) => other !== wall);
+      const error = idError(update.id, others, "Another wall on this level already has this ID.");
+      if (error) return { ok: false, field: "id", error };
+    }
     if (update.width !== undefined) {
       const error = positiveDistanceError(update.width, "Wall width");
       if (error) return { ok: false, field: "width", error };
@@ -613,6 +644,11 @@ export class PlanEditor {
       if (error) return { ok: false, error };
     }
     let changed = false;
+    // Rooms refer to the wall itself, and take its new id when saved
+    if (update.id !== undefined && update.id !== wall.id) {
+      wall.id = update.id;
+      changed = true;
+    }
     if (update.width !== undefined && wall.explicitWidth?.metres !== update.width / 1000) {
       wall.explicitWidth = Distance.fromJson(update.width);
       changed = true;
@@ -689,9 +725,14 @@ export class PlanEditor {
   updateOpening(
     opening: Opening,
     update: OpeningUpdate,
-  ): EditResult<"shape" | "width" | "height" | "distanceAlongWall" | "distanceFromFloor"> {
+  ): EditResult<"id" | "shape" | "width" | "height" | "distanceAlongWall" | "distanceFromFloor"> {
     if (!this.ownsOpening(opening)) return { ok: false, error: "This opening is no longer in the plan." };
 
+    if (update.id !== undefined) {
+      const others = opening.wall?.openings.filter((other) => other !== opening) ?? [];
+      const error = idError(update.id, others, "Another opening on this wall already has this ID.");
+      if (error) return { ok: false, field: "id", error };
+    }
     if (update.shape !== undefined && update.shape !== "rectangle" && update.shape !== "halfCircleArch") {
       return { ok: false, field: "shape", error: "Select a valid opening shape." };
     }
@@ -740,6 +781,10 @@ export class PlanEditor {
     }
 
     let changed = false;
+    if (update.id !== undefined && update.id !== opening.id) {
+      opening.id = update.id;
+      changed = true;
+    }
     if (update.shape !== undefined) {
       const shape = update.shape === "rectangle" ? undefined : update.shape;
       if (shape !== opening.shape) {
