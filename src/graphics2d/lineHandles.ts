@@ -1,0 +1,485 @@
+import type { JsonPosition } from "../model/json/Document";
+import type { LineEnd, LineItem, LineMove } from "../model/geom/lineMove";
+import { toPoint } from "./renderPolygons";
+
+type Point = { x: number; y: number };
+
+/**
+ * The ways of dragging a selected wall or fence: the dot on an end moves it freely, the arrow beyond an end moves it
+ * along the line, the arrow beside the middle moves the whole line at right angles, and the body moves it freely.
+ */
+export type LineHandle =
+  { kind: "endDot"; end: LineEnd } | { kind: "endArrow"; end: LineEnd } | { kind: "perpendicular" } | { kind: "body" };
+
+// Sizes in screen pixels
+const DOT_RADIUS = 5;
+const ARROW_GAP = 14;
+const ARROW_LENGTH = 22;
+const HIT_RADIUS = 10;
+export const SNAP_PIXELS = 10;
+const ANGLE_STEP = Math.PI / 12;
+const STEP_METRES = 0.01;
+
+const HANDLE_COLOUR = "#d64545";
+const GUIDE_COLOUR = "#c026d3";
+
+const add = (a: Point, b: Point, factor = 1) => ({ x: a.x + b.x * factor, y: a.y + b.y * factor });
+const subtract = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
+const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const toMillimetres = (point: Point): JsonPosition => [Math.round(point.x * 1000) + 0, Math.round(point.y * 1000) + 0];
+const roundTo = (value: number, step: number) => Math.round(value / step) * step;
+
+export const lineFrame = (item: LineItem) => {
+  const from = toPoint(item.from);
+  const to = toPoint(item.to);
+  const length = distance(from, to);
+  const direction = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  // Towards face A
+  const normal = { x: -direction.y, y: direction.x };
+  return { from, to, length, direction, normal };
+};
+
+const endPoint = (item: LineItem, end: LineEnd) => toPoint(end === "start" ? item.from : item.to);
+const outward = (item: LineItem, end: LineEnd) => {
+  const { direction } = lineFrame(item);
+  return end === "start" ? { x: -direction.x, y: -direction.y } : direction;
+};
+
+/** Where each handle sits, in plan metres, for the current scale. */
+const handlePositions = (item: LineItem, scale: number) => {
+  const { from, to, normal } = lineFrame(item);
+  const halfWidth = item.width.metres / 2;
+  const arrowCentre = (end: LineEnd) =>
+    add(endPoint(item, end), outward(item, end), halfWidth + (ARROW_GAP + ARROW_LENGTH / 2) / scale);
+  return {
+    startDot: from,
+    endDot: to,
+    startArrow: arrowCentre("start"),
+    endArrow: arrowCentre("end"),
+    perpendicular: add(
+      { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+      normal,
+      halfWidth + (ARROW_GAP + ARROW_LENGTH / 2) / scale,
+    ),
+  };
+};
+
+/** The handle under a point, or undefined if the point isn't on the line or one of its handles. */
+export const lineHandleAt = (item: LineItem, point: Point, scale: number): LineHandle | undefined => {
+  const positions = handlePositions(item, scale);
+  const near = (position: Point) => distance(point, position) * scale <= HIT_RADIUS;
+  if (near(positions.startDot)) return { kind: "endDot", end: "start" };
+  if (near(positions.endDot)) return { kind: "endDot", end: "end" };
+  if (near(positions.startArrow)) return { kind: "endArrow", end: "start" };
+  if (near(positions.endArrow)) return { kind: "endArrow", end: "end" };
+  if (near(positions.perpendicular)) return { kind: "perpendicular" };
+  const { from, length, direction } = lineFrame(item);
+  const along = dot(subtract(point, from), direction);
+  const across = Math.abs(dot(subtract(point, from), { x: direction.y, y: -direction.x }));
+  const halfWidth = item.width.metres / 2;
+  if (along >= -halfWidth && along <= length + halfWidth && across <= halfWidth + 3 / scale) return { kind: "body" };
+};
+
+const drawArrow = (context: CanvasRenderingContext2D, centre: Point, direction: Point, scale: number) => {
+  const half = ARROW_LENGTH / 2 / scale;
+  const head = 5 / scale;
+  const side = { x: -direction.y, y: direction.x };
+  const tip1 = add(centre, direction, half);
+  const tip2 = add(centre, direction, -half);
+  context.beginPath();
+  context.moveTo(tip2.x, tip2.y);
+  context.lineTo(tip1.x, tip1.y);
+  for (const [tip, sign] of [
+    [tip1, 1],
+    [tip2, -1],
+  ] as const) {
+    const back = add(tip, direction, -head * sign);
+    const left = add(back, side, head * 0.8);
+    const right = add(back, side, -head * 0.8);
+    context.moveTo(left.x, left.y);
+    context.lineTo(tip.x, tip.y);
+    context.lineTo(right.x, right.y);
+  }
+  context.stroke();
+};
+
+export const drawLineHandles = (context: CanvasRenderingContext2D, item: LineItem, scale: number) => {
+  const positions = handlePositions(item, scale);
+  const { direction, normal } = lineFrame(item);
+  context.save();
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  for (const [position, arrowDirection] of [
+    [positions.startArrow, direction],
+    [positions.endArrow, direction],
+    [positions.perpendicular, normal],
+  ] as const) {
+    // A pale backing keeps the arrows visible over walls and the basemap
+    context.strokeStyle = "rgba(255, 255, 255, 0.9)";
+    context.lineWidth = 5 / scale;
+    drawArrow(context, position, arrowDirection, scale);
+    context.strokeStyle = HANDLE_COLOUR;
+    context.lineWidth = 2 / scale;
+    drawArrow(context, position, arrowDirection, scale);
+  }
+  for (const position of [positions.startDot, positions.endDot]) {
+    context.beginPath();
+    context.arc(position.x, position.y, DOT_RADIUS / scale, 0, Math.PI * 2);
+    context.fillStyle = "#fff";
+    context.fill();
+    context.strokeStyle = HANDLE_COLOUR;
+    context.lineWidth = 2 / scale;
+    context.stroke();
+  }
+  context.restore();
+};
+
+export type SnapGuide = { kind: "point"; at: Point } | { kind: "line"; from: Point; to: Point };
+
+/** What a drag can snap to: the ends and centrelines of the other walls and fences that are shown. */
+export type SnapTargets = { points: Point[]; segments: { from: Point; to: Point }[] };
+
+/**
+ * The ends and centrelines of the given lines, leaving out the line being dragged and the lines joined to the ends
+ * that move with it, so that the drag doesn't snap to itself.
+ */
+export const snapTargets = (lines: readonly LineItem[], item: LineItem, handle: LineHandle): SnapTargets => {
+  const moving =
+    handle.kind === "endDot" || handle.kind === "endArrow"
+      ? [endPoint(item, handle.end)]
+      : [endPoint(item, "start"), endPoint(item, "end")];
+  const isMoving = (point: Point) => moving.some((candidate) => distance(candidate, point) < 1e-7);
+  const others = lines.filter((line) => line !== item && !isMoving(toPoint(line.from)) && !isMoving(toPoint(line.to)));
+  return {
+    points: others.flatMap((line) => [toPoint(line.from), toPoint(line.to)]),
+    segments: others.map((line) => ({ from: toPoint(line.from), to: toPoint(line.to) })),
+  };
+};
+
+const nearestPointOnSegment = (point: Point, segment: { from: Point; to: Point }) => {
+  const span = subtract(segment.to, segment.from);
+  const lengthSquared = dot(span, span);
+  const t =
+    lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, dot(subtract(point, segment.from), span) / lengthSquared));
+  return add(segment.from, span, t);
+};
+
+const nearest = <T>(items: readonly T[], measure: (item: T) => number, tolerance: number) => {
+  let best: { item: T; distance: number } | undefined;
+  for (const item of items) {
+    const value = measure(item);
+    if (value <= tolerance && (!best || value < best.distance)) best = { item, distance: value };
+  }
+  return best?.item;
+};
+
+/**
+ * Snaps a freely moving point; `anchor` is the other end of its line, for snapping the line's angle and length. The
+ * rank says how strong the snap is: 0 for an end, 1 for alignment, 2 for a point on a line, 3 for none or an angle.
+ */
+const snapFreePoint = (
+  raw: Point,
+  targets: SnapTargets,
+  tolerance: number,
+  anchor?: Point,
+): { point: Point; guides: SnapGuide[]; rank: number } => {
+  const point = nearest(targets.points, (candidate) => distance(candidate, raw), tolerance);
+  if (point) return { point, guides: [{ kind: "point", at: point }], rank: 0 };
+
+  const guides: SnapGuide[] = [];
+  const alignedX = nearest(targets.points, (candidate) => Math.abs(candidate.x - raw.x), tolerance);
+  const alignedY = nearest(targets.points, (candidate) => Math.abs(candidate.y - raw.y), tolerance);
+  if (alignedX || alignedY) {
+    const snapped = { x: alignedX?.x ?? raw.x, y: alignedY?.y ?? raw.y };
+    if (alignedX) guides.push({ kind: "line", from: alignedX, to: snapped });
+    if (alignedY) guides.push({ kind: "line", from: alignedY, to: snapped });
+    return { point: snapped, guides, rank: 1 };
+  }
+
+  const onLine = nearest(
+    targets.segments.map((segment) => nearestPointOnSegment(raw, segment)),
+    (candidate) => distance(candidate, raw),
+    tolerance,
+  );
+  if (onLine) return { point: onLine, guides: [{ kind: "point", at: onLine }], rank: 2 };
+
+  if (anchor) {
+    const offset = subtract(raw, anchor);
+    const angle = roundTo(Math.atan2(offset.y, offset.x), ANGLE_STEP);
+    const direction = { x: Math.cos(angle), y: Math.sin(angle) };
+    const along = dot(offset, direction);
+    if (along > 0 && Math.abs(dot(offset, { x: -direction.y, y: direction.x })) <= tolerance) {
+      return { point: add(anchor, direction, roundTo(along, STEP_METRES)), guides, rank: 3 };
+    }
+  }
+  return { point: raw, guides, rank: 3 };
+};
+
+/** Snaps a distance `t` along a line from `origin`, returning the snapped distance and any guides. */
+const snapAlongLine = (
+  origin: Point,
+  direction: Point,
+  t: number,
+  targets: SnapTargets,
+  tolerance: number,
+  step: (t: number) => number,
+) => {
+  const raw = add(origin, direction, t);
+  type Candidate = { t: number; guides: SnapGuide[] };
+  const candidates: Candidate[] = [];
+  for (const point of targets.points) {
+    const along = dot(subtract(point, origin), direction);
+    const off = Math.abs(dot(subtract(point, origin), { x: -direction.y, y: direction.x }));
+    if (off <= tolerance) candidates.push({ t: along, guides: [{ kind: "point", at: point }] });
+    for (const axis of ["x", "y"] as const) {
+      if (Math.abs(direction[axis]) < 1e-6) continue;
+      const aligned = (point[axis] - origin[axis]) / direction[axis];
+      candidates.push({ t: aligned, guides: [{ kind: "line", from: point, to: add(origin, direction, aligned) }] });
+    }
+  }
+  for (const segment of targets.segments) {
+    const span = subtract(segment.to, segment.from);
+    const denominator = direction.x * span.y - direction.y * span.x;
+    if (Math.abs(denominator) < 1e-9) continue;
+    const relative = subtract(segment.from, origin);
+    const along = (relative.x * span.y - relative.y * span.x) / denominator;
+    const across = (relative.x * direction.y - relative.y * direction.x) / denominator;
+    if (across < 0 || across > 1) continue;
+    candidates.push({ t: along, guides: [{ kind: "point", at: add(origin, direction, along) }] });
+  }
+  const best = nearest(candidates, (candidate) => distance(add(origin, direction, candidate.t), raw), tolerance);
+  return best ?? { t: step(t), guides: [] };
+};
+
+export type LineDragResult = {
+  move: LineMove;
+  guides: SnapGuide[];
+  /** A short description of the change, such as "Length 4,850 mm (+250)". */
+  readout: string;
+};
+
+const formatMillimetres = (value: number) =>
+  `${value < 0 ? "−" : ""}${Math.abs(Math.round(value)).toLocaleString("en-NZ")}`;
+const formatChange = (value: number) => `${value > 0 ? "+" : ""}${formatMillimetres(value)}`;
+const lengthReadout = (start: JsonPosition, end: JsonPosition, previous: number) => {
+  const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  return `Length ${formatMillimetres(length)} mm (${formatChange(length - previous)})`;
+};
+
+/**
+ * Works out the move for dragging a handle from `start` to `cursor`, in plan metres. Unless `free`, it snaps to the
+ * targets, to 15° angles and to 10mm steps; positions are always whole millimetres.
+ */
+export const lineDragMove = (
+  item: LineItem,
+  handle: LineHandle,
+  start: Point,
+  cursor: Point,
+  targets: SnapTargets,
+  scale: number,
+  free: boolean,
+): LineDragResult => {
+  const tolerance = SNAP_PIXELS / scale;
+  const frame = lineFrame(item);
+  const offset = subtract(cursor, start);
+  const lengthMillimetres = Math.hypot(...[0, 1].map((i) => item.to.toJson()[i] - item.from.toJson()[i]));
+  const positions = { start: item.from.toJson(), end: item.to.toJson() };
+
+  if (handle.kind === "endArrow" || handle.kind === "endDot") {
+    const origin = endPoint(item, handle.end);
+    let point: Point;
+    let guides: SnapGuide[] = [];
+    if (handle.kind === "endArrow") {
+      const direction = outward(item, handle.end);
+      const t = dot(offset, direction);
+      const snapped = free
+        ? { t, guides: [] }
+        : snapAlongLine(
+            origin,
+            direction,
+            t,
+            targets,
+            tolerance,
+            (value) => roundTo(frame.length + value, STEP_METRES) - frame.length,
+          );
+      point = add(origin, direction, snapped.t);
+      guides = snapped.guides;
+    } else {
+      const anchor = endPoint(item, handle.end === "start" ? "end" : "start");
+      const raw = add(origin, offset);
+      ({ point, guides } = free ? { point: raw, guides } : snapFreePoint(raw, targets, tolerance, anchor));
+    }
+    const position = toMillimetres(point);
+    const next = { ...positions, [handle.end]: position };
+    const angle = (Math.atan2(-(next.end[1] - next.start[1]), next.end[0] - next.start[0]) * 180) / Math.PI;
+    return {
+      move: { kind: "end", item, end: handle.end, position },
+      guides,
+      readout:
+        lengthReadout(next.start, next.end, lengthMillimetres) +
+        (handle.kind === "endDot" ? ` · ${Math.round(((angle % 360) + 360) % 360)}°` : ""),
+    };
+  }
+
+  if (handle.kind === "perpendicular") {
+    const raw = dot(offset, frame.normal);
+    let s = raw;
+    const guides: SnapGuide[] = [];
+    if (!free) {
+      const aligned = nearest(
+        targets.points,
+        (point) => Math.abs(dot(subtract(point, frame.from), frame.normal) - raw),
+        tolerance,
+      );
+      if (aligned) {
+        s = dot(subtract(aligned, frame.from), frame.normal);
+        const along = dot(subtract(aligned, frame.from), frame.direction);
+        const nearestEnd = along < 0 ? frame.from : along > frame.length ? frame.to : undefined;
+        guides.push(
+          nearestEnd
+            ? { kind: "line", from: aligned, to: add(nearestEnd, frame.normal, s) }
+            : { kind: "point", at: aligned },
+        );
+      } else {
+        s = roundTo(raw, STEP_METRES);
+      }
+    }
+    const delta = toMillimetres({ x: frame.normal.x * s, y: frame.normal.y * s });
+    return {
+      move: { kind: "translate", item, delta, perpendicular: true },
+      guides,
+      readout: `Moved ${formatMillimetres(Math.abs(s * 1000))} mm`,
+    };
+  }
+
+  // The body: move freely, snapping either end
+  let delta = offset;
+  let guides: SnapGuide[] = [];
+  if (!free) {
+    const snaps = [frame.from, frame.to].map((end) => {
+      const raw = add(end, offset);
+      const snapped = snapFreePoint(raw, targets, tolerance);
+      return { correction: subtract(snapped.point, raw), guides: snapped.guides, rank: snapped.rank };
+    });
+    // The strongest snap of either end, then the smallest correction
+    const best = snaps
+      .filter((snap) => snap.rank < 3)
+      .sort(
+        (a, b) =>
+          a.rank - b.rank || Math.hypot(a.correction.x, a.correction.y) - Math.hypot(b.correction.x, b.correction.y),
+      )[0];
+    if (best) {
+      delta = add(offset, best.correction);
+      guides = best.guides;
+    } else {
+      delta = { x: roundTo(offset.x, STEP_METRES), y: roundTo(offset.y, STEP_METRES) };
+    }
+  }
+  const millimetres = toMillimetres(delta);
+  return {
+    move: { kind: "translate", item, delta: millimetres },
+    guides,
+    readout: `Moved ${formatChange(millimetres[0])}, ${formatChange(millimetres[1])} mm`,
+  };
+};
+
+/** The move for nudging with an arrow key, by `step` millimetres in the key's direction, using the last handle. */
+export const lineNudgeMove = (item: LineItem, handle: LineHandle, key: Point, step: number): LineMove | undefined => {
+  const frame = lineFrame(item);
+  if (handle.kind === "endArrow") {
+    const direction = outward(item, handle.end);
+    const along = dot(key, direction);
+    if (Math.abs(along) < 0.01) return;
+    const position = toMillimetres(add(endPoint(item, handle.end), direction, (Math.sign(along) * step) / 1000));
+    return { kind: "end", item, end: handle.end, position };
+  }
+  if (handle.kind === "endDot") {
+    return {
+      kind: "end",
+      item,
+      end: handle.end,
+      position: toMillimetres(add(endPoint(item, handle.end), key, step / 1000)),
+    };
+  }
+  if (handle.kind === "perpendicular") {
+    const across = dot(key, frame.normal);
+    if (Math.abs(across) < 0.01) return;
+    const delta = toMillimetres({
+      x: (frame.normal.x * Math.sign(across) * step) / 1000,
+      y: (frame.normal.y * Math.sign(across) * step) / 1000,
+    });
+    return { kind: "translate", item, delta, perpendicular: true };
+  }
+  return { kind: "translate", item, delta: [key.x * step, key.y * step] };
+};
+
+export const drawSnapGuides = (context: CanvasRenderingContext2D, guides: readonly SnapGuide[], scale: number) => {
+  context.save();
+  context.strokeStyle = GUIDE_COLOUR;
+  context.lineWidth = 1.5 / scale;
+  for (const guide of guides) {
+    context.beginPath();
+    if (guide.kind === "point") {
+      const size = 6 / scale;
+      context.rect(guide.at.x - size, guide.at.y - size, size * 2, size * 2);
+    } else {
+      context.setLineDash([4 / scale, 3 / scale]);
+      context.moveTo(guide.from.x, guide.from.y);
+      context.lineTo(guide.to.x, guide.to.y);
+    }
+    context.stroke();
+    context.setLineDash([]);
+  }
+  context.restore();
+};
+
+/** Draws a rejected move's centrelines, dashed in red. */
+export const drawRejectedLines = (
+  context: CanvasRenderingContext2D,
+  lines: readonly { start: JsonPosition; end: JsonPosition }[],
+  scale: number,
+) => {
+  context.save();
+  context.strokeStyle = HANDLE_COLOUR;
+  context.lineWidth = 2 / scale;
+  context.setLineDash([6 / scale, 4 / scale]);
+  context.beginPath();
+  for (const { start, end } of lines) {
+    context.moveTo(start[0] / 1000, start[1] / 1000);
+    context.lineTo(end[0] / 1000, end[1] / 1000);
+  }
+  context.stroke();
+  context.restore();
+};
+
+/** Draws the readout beside the cursor, in screen pixels, with an error underneath when the move is refused. */
+export const drawReadout = (
+  context: CanvasRenderingContext2D,
+  position: Point,
+  text: string,
+  error: string | undefined,
+  canvasWidth: number,
+) => {
+  context.save();
+  context.font = '12px "IBM Plex Sans", sans-serif';
+  context.textBaseline = "top";
+  context.textAlign = "left";
+  const lines = error ? [text, error] : [text];
+  const width = Math.max(...lines.map((line) => context.measureText(line).width)) + 12;
+  const height = lines.length * 16 + 8;
+  const x = Math.min(position.x + 16, canvasWidth - width - 4);
+  const y = position.y + 18;
+  context.fillStyle = "rgba(255, 255, 255, 0.94)";
+  context.strokeStyle = error ? HANDLE_COLOUR : "#9fb3c8";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.roundRect(x, y, width, height, 4);
+  context.fill();
+  context.stroke();
+  lines.forEach((line, index) => {
+    context.fillStyle = index === 1 ? HANDLE_COLOUR : "#243b53";
+    context.fillText(line, x + 6, y + 5 + index * 16);
+  });
+  context.restore();
+};
