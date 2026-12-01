@@ -40,7 +40,7 @@
           "name": "Floor 0",
           "walls": [
             {
-              "id": "wall0",
+              "id": "dsNorthExtWall",
               "start": [25144, 7587],
               "end": [25144, 16097],
               "openings": [
@@ -89,9 +89,9 @@
               ]
             },
             { "id": "wall2", "start": [17005, 16097], "end": [17005, 16829] },
-            { "id": "wall3", "start": [25139, 16097], "end": [25139, 16829], "virtual": true },
+            { "id": "dsVirtualWall4", "start": [25139, 16097], "end": [25139, 16829], "virtual": true },
             {
-              "id": "wall4",
+              "id": "dsSouthExtWall",
               "start": [10796, 16829],
               "end": [10796, 6480],
               "openings": [
@@ -121,7 +121,7 @@
                 }
               ]
             },
-            { "id": "wall5", "start": [18155, 6480], "end": [21783, 6480], "virtual": true },
+            { "id": "dsVirtualWall1", "start": [18155, 6480], "end": [21783, 6480], "virtual": true },
             {
               "id": "wall6",
               "start": [18155, 6480],
@@ -224,7 +224,7 @@
               "end": [20198, 11683],
               "openings": [
                 {
-                  "id": "coatCupboardDoor",
+                  "id": "coatCupboardDoorway",
                   "distanceAlongWall": 1502,
                   "width": 800,
                   "height": 2100,
@@ -239,7 +239,7 @@
               "end": [20198, 10879],
               "openings": [
                 {
-                  "id": "kitchenCupboardDoor",
+                  "id": "kitchenCupboardDoorway",
                   "distanceAlongWall": 444,
                   "width": 747,
                   "height": 2100,
@@ -255,7 +255,7 @@
               "end": [18155, 9233],
               "openings": [
                 {
-                  "id": "laundryDoor",
+                  "id": "laundryDoorway",
                   "distanceAlongWall": 2364,
                   "width": 800,
                   "height": 2100,
@@ -264,14 +264,14 @@
                 }
               ]
             },
-            { "id": "wall19", "start": [16234, 6480], "end": [16234, 8211] },
+            { "id": "dsToiletLaundryWall2", "start": [16234, 6480], "end": [16234, 8211] },
             {
-              "id": "wall20",
+              "id": "dsToiletLaundryWall1",
               "start": [15182, 8211],
               "end": [16234, 8211],
               "openings": [
                 {
-                  "id": "door13",
+                  "id": "dsToiletDoor",
                   "distanceAlongWall": 526,
                   "width": 772,
                   "height": 2100,
@@ -283,7 +283,7 @@
             { "id": "wall21", "start": [15200, 10727], "end": [15200, 11154] },
             { "id": "wall22", "start": [15200, 11154], "end": [16180, 11154] },
             { "id": "wall23", "start": [16180, 11154], "end": [16180, 10727] },
-            { "id": "wall24", "start": [25139, 16829], "end": [17005, 16829], "virtual": true },
+            { "id": "dsVirtualWall3", "start": [25139, 16829], "end": [17005, 16829], "virtual": true },
             {
               "id": "wall25",
               "start": [21783, 7587],
@@ -458,7 +458,7 @@
                 }
               ]
             },
-            { "id": "wall31", "start": [21783, 6480], "end": [25187, 6480], "virtual": true },
+            { "id": "dsVirtualWall2", "start": [21783, 6480], "end": [25187, 6480], "virtual": true },
             {
               "id": "wall32",
               "start": [18123, 14091],
@@ -480,12 +480,12 @@
           "rooms": [
             {
               "name": "Lounge",
-              "walls": [{ "ref": "wall1" }, { "ref": "wall10" }, { "ref": "wall11" }, { "ref": "wall0" }]
+              "walls": [{ "ref": "wall1" }, { "ref": "wall10" }, { "ref": "wall11" }, { "ref": "dsNorthExtWall" }]
             },
             {
               "name": "Garage",
               "walls": [
-                { "ref": "wall4" },
+                { "ref": "dsSouthExtWall" },
                 { "ref": "wall8" },
                 { "ref": "wall21" },
                 { "ref": "wall22" },
@@ -498,11 +498,11 @@
             },
             {
               "name": "Family Room",
-              "walls": [{ "ref": "wall13" }, { "ref": "wall8" }, { "ref": "wall4" }, { "ref": "wall30" }]
+              "walls": [{ "ref": "wall13" }, { "ref": "wall8" }, { "ref": "dsSouthExtWall" }, { "ref": "wall30" }]
             },
             {
               "name": "Dining Room",
-              "walls": [{ "ref": "wall0" }, { "ref": "wall11" }, { "ref": "wall12" }, { "ref": "wall29" }],
+              "walls": [{ "ref": "dsNorthExtWall" }, { "ref": "wall11" }, { "ref": "wall12" }, { "ref": "wall29" }],
               "label": { "position": [23457, 9159] }
             },
             {
@@ -563,14 +563,19 @@
                 { "ref": "wall14" },
                 { "ref": "wall18" },
                 { "ref": "wall13" },
-                { "ref": "wall20" },
-                { "ref": "wall19" }
+                { "ref": "dsToiletLaundryWall1" },
+                { "ref": "dsToiletLaundryWall2" }
               ],
               "label": { "position": [17154, 7847] }
             },
             {
               "name": "Toilet",
-              "walls": [{ "ref": "wall30" }, { "ref": "wall19" }, { "ref": "wall20" }, { "ref": "wall13" }]
+              "walls": [
+                { "ref": "wall30" },
+                { "ref": "dsToiletLaundryWall2" },
+                { "ref": "dsToiletLaundryWall1" },
+                { "ref": "wall13" }
+              ]
             },
             {
               "name": "Closet",
@@ -579,12 +584,17 @@
             },
             {
               "name": "Verandah",
-              "walls": [{ "ref": "wall2" }, { "ref": "wall1" }, { "ref": "wall3" }, { "ref": "wall24" }],
+              "walls": [
+                { "ref": "wall2" },
+                { "ref": "wall1" },
+                { "ref": "dsVirtualWall4" },
+                { "ref": "dsVirtualWall3" }
+              ],
               "label": { "position": [21072, 16495] }
             },
             {
               "name": "Mini-verandah",
-              "walls": [{ "ref": "wall25" }, { "ref": "wall29" }, { "ref": "wall6" }, { "ref": "wall5" }],
+              "walls": [{ "ref": "wall25" }, { "ref": "wall29" }, { "ref": "wall6" }, { "ref": "dsVirtualWall1" }],
               "label": { "position": [19944, 7001] }
             }
           ]
@@ -851,7 +861,7 @@
               "end": [15662, 12947],
               "openings": [
                 {
-                  "id": "spareBedroomClosetDoor",
+                  "id": "spareBedroomClosetDoorway",
                   "distanceAlongWall": 850,
                   "width": 1300,
                   "contents": [{ "type": "SlidingDoor" }]
