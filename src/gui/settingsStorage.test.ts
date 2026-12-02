@@ -19,6 +19,7 @@ describe("local settings", () => {
       apiKey: "test-key",
       basemapEnabled: true,
       layerVisibility: { ...defaultLayerVisibility, fences: false, virtualWalls: true, compass: false },
+      gridSpacing: 100 as const,
     };
     saveSettings(settings);
     expect(loadSettings()).toEqual(settings);
@@ -42,6 +43,7 @@ describe("local settings", () => {
       apiKey: "test-key",
       basemapEnabled: true,
       layerVisibility: { ...defaultLayerVisibility, fences: false, virtualWalls: true },
+      gridSpacing: "auto",
     });
   });
 
@@ -60,13 +62,20 @@ describe("local settings", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("window", {
       localStorage: {
-        getItem: () => JSON.stringify({ apiKey: "test-key", basemapEnabled: true, layerVisibility: { fences: "no" } }),
+        getItem: () =>
+          JSON.stringify({
+            apiKey: "test-key",
+            basemapEnabled: true,
+            layerVisibility: { fences: "no" },
+            gridSpacing: 1000,
+          }),
       },
     });
     expect(loadSettings()).toEqual({
       apiKey: "test-key",
       basemapEnabled: true,
       layerVisibility: defaultLayerVisibility,
+      gridSpacing: 1000,
     });
     expect(console.error).toHaveBeenCalled();
   });
@@ -84,7 +93,12 @@ describe("local settings", () => {
       },
     });
     const settings = loadSettings();
-    expect(settings).toEqual({ apiKey: "", basemapEnabled: false, layerVisibility: defaultLayerVisibility });
+    expect(settings).toEqual({
+      apiKey: "",
+      basemapEnabled: false,
+      layerVisibility: defaultLayerVisibility,
+      gridSpacing: "auto",
+    });
     saveSettings(settings);
     expect(console.error).toHaveBeenCalledTimes(2);
   });

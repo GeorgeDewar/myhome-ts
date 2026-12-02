@@ -1,3 +1,4 @@
+import { gridSpacings, type GridSpacing } from "../graphics2d/planView2DHelpers";
 import type { LayerVisibility } from "./Layers";
 
 const storageKey = "openhome.settings";
@@ -16,7 +17,14 @@ export const defaultLayerVisibility: LayerVisibility = {
 // Layers added after settings were first saved, which take their default when missing from saved settings
 const laterLayers: ReadonlySet<string> = new Set<keyof LayerVisibility>(["compass", "camera"]);
 
-export type StoredSettings = { apiKey: string; layerVisibility: LayerVisibility; basemapEnabled: boolean };
+export type StoredSettings = {
+  apiKey: string;
+  layerVisibility: LayerVisibility;
+  basemapEnabled: boolean;
+  gridSpacing: GridSpacing;
+};
+
+const isGridSpacing = (value: unknown): value is GridSpacing => gridSpacings.includes(value as GridSpacing);
 
 const isLayerVisibility = (value: unknown): value is Partial<LayerVisibility> => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
@@ -27,7 +35,12 @@ const isLayerVisibility = (value: unknown): value is Partial<LayerVisibility> =>
 };
 
 export const loadSettings = (): StoredSettings => {
-  const defaults: StoredSettings = { apiKey: "", layerVisibility: defaultLayerVisibility, basemapEnabled: false };
+  const defaults: StoredSettings = {
+    apiKey: "",
+    layerVisibility: defaultLayerVisibility,
+    basemapEnabled: false,
+    gridSpacing: "auto",
+  };
   try {
     const stored = window.localStorage.getItem(storageKey);
     if (stored === null) return defaults;
@@ -39,7 +52,9 @@ export const loadSettings = (): StoredSettings => {
     if (
       typeof settings.apiKey !== "string" ||
       typeof settings.basemapEnabled !== "boolean" ||
-      !isLayerVisibility(settings.layerVisibility)
+      !isLayerVisibility(settings.layerVisibility) ||
+      // Settings saved before the grid could be chosen have no spacing
+      (settings.gridSpacing !== undefined && !isGridSpacing(settings.gridSpacing))
     ) {
       console.error("Some saved settings have an invalid format.");
     }
@@ -49,6 +64,7 @@ export const loadSettings = (): StoredSettings => {
       layerVisibility: isLayerVisibility(settings.layerVisibility)
         ? { ...defaults.layerVisibility, ...settings.layerVisibility }
         : defaults.layerVisibility,
+      gridSpacing: isGridSpacing(settings.gridSpacing) ? settings.gridSpacing : defaults.gridSpacing,
     };
   } catch (error) {
     console.error("Could not load saved settings.", error);

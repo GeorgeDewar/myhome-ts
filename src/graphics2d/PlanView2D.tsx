@@ -11,6 +11,7 @@ import {
   doubleClickSelection,
   drawFences,
   drawGrid,
+  type GridSpacing,
   drawOpenings,
   drawSelection,
   drawWalls,
@@ -95,6 +96,7 @@ const suppressNextContextMenu = () => {
 export const PlanView2D = ({
   level,
   layerVisibility,
+  gridSpacing = "auto",
   onStatusChange,
   selection,
   onSelectionChange,
@@ -114,6 +116,7 @@ export const PlanView2D = ({
 }: {
   level: number;
   layerVisibility: LayerVisibility;
+  gridSpacing?: GridSpacing;
   onStatusChange: (status: PlanView2DStatus) => void;
   selection: SelectionState;
   onSelectionChange: (selection: SelectionState) => void;
@@ -300,7 +303,7 @@ export const PlanView2D = ({
         viewport.offsetX * pixelRatio,
         viewport.offsetY * pixelRatio,
       );
-      drawGrid(context, canvas, viewport);
+      drawGrid(context, canvas, viewport, gridSpacing);
       drawFences(context, fences, viewport.scale);
       drawWalls(
         context,
@@ -894,6 +897,7 @@ export const PlanView2D = ({
     drawingLine,
     editPlan,
     layerVisibility,
+    gridSpacing,
     level,
     onContextMenu,
     onDrawLine,

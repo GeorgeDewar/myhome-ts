@@ -16,6 +16,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PlanTool } from "../graphics2d/PlanView2D";
+import { gridSpacings, type GridSpacing } from "../graphics2d/planView2DHelpers";
 import type { Building } from "../model/Building";
 import type { Level } from "../model/Level";
 import { panelIds, panelTitles, defaultPanelLayout, type PanelId, type PanelLayout } from "./panelLayout";
@@ -38,7 +39,12 @@ export type MenuBarProps = {
   activeLevel?: Level;
   onLevelSelect: (level: Level) => void;
   onAddBuilding: () => void;
+  gridSpacing: GridSpacing;
+  onGridSpacingChange: (spacing: GridSpacing) => void;
 };
+
+const gridSpacingLabels: Record<GridSpacing, string> = { auto: "Auto", 1000: "1000 mm", 100: "100 mm" };
+const gridSpacingHints: Partial<Record<GridSpacing, string>> = { auto: "100 mm when zoomed in" };
 
 const Menu = ({ label, children }: { label: string; children: ReactNode }) => (
   <Menubar.Menu>
@@ -117,6 +123,8 @@ export const MenuBar = ({
   activeLevel,
   onLevelSelect,
   onAddBuilding,
+  gridSpacing,
+  onGridSpacingChange,
 }: MenuBarProps) => {
   const activeBuilding = activeLevel?.building;
   const levels = activeBuilding?.levels ?? [];
@@ -183,6 +191,26 @@ export const MenuBar = ({
               {panelTitles[id]}
             </CheckItem>
           ))}
+          <Menubar.Separator className="menu-separator" />
+          <Menubar.Label className="menu-label">2D grid</Menubar.Label>
+          <Menubar.RadioGroup
+            value={String(gridSpacing)}
+            onValueChange={(value) =>
+              onGridSpacingChange(gridSpacings.find((spacing) => String(spacing) === value) ?? "auto")
+            }
+          >
+            {gridSpacings.map((spacing) => (
+              <Menubar.RadioItem key={spacing} className="menu-item" value={String(spacing)}>
+                <span className="menu-item-indicator">
+                  <Menubar.ItemIndicator>
+                    <Check size={14} aria-hidden="true" />
+                  </Menubar.ItemIndicator>
+                </span>
+                {gridSpacingLabels[spacing]}
+                {gridSpacingHints[spacing] && <span className="menu-item-hint">{gridSpacingHints[spacing]}</span>}
+              </Menubar.RadioItem>
+            ))}
+          </Menubar.RadioGroup>
           <Menubar.Separator className="menu-separator" />
           <Item onSelect={() => onLayoutChange(defaultPanelLayout())} icon={RotateCcw}>
             Reset panel layout

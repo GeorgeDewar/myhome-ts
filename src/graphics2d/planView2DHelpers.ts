@@ -22,8 +22,25 @@ import { labelHit, labelLayout } from "./roomLabel";
 type Point = { x: number; y: number };
 type Viewport = { offsetX: number; offsetY: number; scale: number };
 
-const GRID_SIZE_METRES = 1;
-const GRID_COLOR = "#d9e2ec";
+// Translucent, so that lines darken whatever is beneath them, such as the basemap; on the plain background they look
+// like #d9e2ec and #ebeff3
+const GRID_COLOR = "rgb(16 42 67 / 11%)";
+const FINE_GRID_COLOR = "rgb(16 42 67 / 5%)";
+
+/** The spacing of the 2D grid in millimetres, or "auto" for metres with 100mm lines added when zoomed in closely. */
+export type GridSpacing = "auto" | 1000 | 100;
+export const gridSpacings: readonly GridSpacing[] = ["auto", 1000, 100];
+
+// Pixels per metre at which "auto" adds 100mm lines, when they are 15 pixels apart
+const AUTO_FINE_GRID_SCALE = 150;
+// Lines closer together than this many pixels are left out, as they would only shade the plan
+const MIN_GRID_PIXELS = 4;
+
+/** The spacings of the grid lines to draw at a scale, in metres, finest first. */
+export const gridLineSpacings = (spacing: GridSpacing, scale: number): number[] => {
+  const fine = spacing === 100 || (spacing === "auto" && scale >= AUTO_FINE_GRID_SCALE);
+  return (fine ? [0.1, 1] : [1]).filter((metres) => metres * scale >= MIN_GRID_PIXELS);
+};
 
 export const mapRotationHandle = (pivot: Point, bearing: number, scale: number): Point => {
   const angle = (bearing * Math.PI) / 180;
@@ -109,24 +126,38 @@ const drawPolygon = (context: CanvasRenderingContext2D, points: Point[]) => {
   context.closePath();
 };
 
-export const drawGrid = (context: CanvasRenderingContext2D, canvas: HTMLCanvasElement, viewport: Viewport) => {
+export const drawGrid = (
+  context: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  viewport: Viewport,
+  spacing: GridSpacing = "auto",
+) => {
   const left = -viewport.offsetX / viewport.scale;
   const top = -viewport.offsetY / viewport.scale;
   const right = left + canvas.clientWidth / viewport.scale;
   const bottom = top + canvas.clientHeight / viewport.scale;
 
-  context.strokeStyle = GRID_COLOR;
+  const spacings = gridLineSpacings(spacing, viewport.scale);
   context.lineWidth = 1 / viewport.scale;
-  context.beginPath();
-  for (let x = Math.floor(left / GRID_SIZE_METRES) * GRID_SIZE_METRES; x <= right; x += GRID_SIZE_METRES) {
-    context.moveTo(x, top);
-    context.lineTo(x, bottom);
+  for (const metres of spacings) {
+    const fine = metres < 1;
+    // Each line is drawn once, as translucent lines crossing over each other would be darker
+    const onCoarserLine = (i: number) => fine && spacings.includes(1) && i % 10 === 0;
+    context.strokeStyle = fine ? FINE_GRID_COLOR : GRID_COLOR;
+    context.beginPath();
+    // Counting lines rather than adding up the spacing keeps them at exact multiples of it
+    for (let i = Math.floor(left / metres); i * metres <= right; i++) {
+      if (onCoarserLine(i)) continue;
+      context.moveTo(i * metres, top);
+      context.lineTo(i * metres, bottom);
+    }
+    for (let i = Math.floor(top / metres); i * metres <= bottom; i++) {
+      if (onCoarserLine(i)) continue;
+      context.moveTo(left, i * metres);
+      context.lineTo(right, i * metres);
+    }
+    context.stroke();
   }
-  for (let y = Math.floor(top / GRID_SIZE_METRES) * GRID_SIZE_METRES; y <= bottom; y += GRID_SIZE_METRES) {
-    context.moveTo(left, y);
-    context.lineTo(right, y);
-  }
-  context.stroke();
 
   context.strokeStyle = "#d64545";
   context.lineWidth = 1.5 / viewport.scale;

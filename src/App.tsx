@@ -83,6 +83,7 @@ function App() {
   const [selection, setSelection] = useState<SelectionState>({ targets: [], activeIndex: -1 });
   const [storedSettings] = useState(loadSettings);
   const [layerVisibility, setLayerVisibility] = useState<LayerVisibility>(storedSettings.layerVisibility);
+  const [gridSpacing, setGridSpacing] = useState(storedSettings.gridSpacing);
   const [editingTarget, setEditingTarget] = useState<SelectionTarget>();
   const [managingColours, setManagingColours] = useState(false);
   const [addingBuilding, setAddingBuilding] = useState(false);
@@ -100,8 +101,13 @@ function App() {
     insideOpacity: 0.3,
   });
   useEffect(() => {
-    saveSettings({ apiKey: baseMapSettings.key, basemapEnabled: baseMapSettings.enabled, layerVisibility });
-  }, [baseMapSettings.key, baseMapSettings.enabled, layerVisibility]);
+    saveSettings({
+      apiKey: baseMapSettings.key,
+      basemapEnabled: baseMapSettings.enabled,
+      layerVisibility,
+      gridSpacing,
+    });
+  }, [baseMapSettings.key, baseMapSettings.enabled, layerVisibility, gridSpacing]);
   const [mapDraft, setMapDraft] = useState<JsonGeoreference>();
   const [mapPivot, setMapPivot] = useState<Point>({ x: 0, y: 0 });
   const [choosingMapPivot, setChoosingMapPivot] = useState(false);
@@ -434,6 +440,8 @@ function App() {
           activeLevel={currentLevel}
           onLevelSelect={selectLevel}
           onAddBuilding={() => setAddingBuilding(true)}
+          gridSpacing={gridSpacing}
+          onGridSpacingChange={setGridSpacing}
         />
 
         {plan.loadWarnings.length > 0 && (
@@ -540,6 +548,7 @@ function App() {
               <PlanView2D
                 level={activeLevel}
                 layerVisibility={layerVisibility}
+                gridSpacing={gridSpacing}
                 onStatusChange={setTwoDStatus}
                 selection={selection}
                 onSelectionChange={setSelection}
