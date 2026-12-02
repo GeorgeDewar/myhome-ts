@@ -67,10 +67,46 @@
                 {
                   "id": "window2",
                   "distanceAlongWall": 5784,
-                  "width": 3305,
+                  "width": 3306,
                   "height": 1575,
                   "distanceFromFloor": 425,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "contents": [
+                    {
+                      "type": "Window",
+                      "windowType": "awning",
+                      "width": 874,
+                      "height": 1040,
+                      "lites": { "columns": 2, "rows": 2 }
+                    },
+                    {
+                      "type": "Window",
+                      "windowType": "awning",
+                      "y": 1040,
+                      "width": 874,
+                      "height": 535,
+                      "lites": { "columns": 2 }
+                    },
+                    { "type": "Post", "x": 874, "width": 54 },
+                    { "type": "Window", "windowType": "direct", "x": 928, "width": 1450 },
+                    { "type": "Post", "x": 2378, "width": 54 },
+                    {
+                      "type": "Window",
+                      "windowType": "awning",
+                      "x": 2432,
+                      "width": 874,
+                      "height": 1040,
+                      "lites": { "columns": 2, "rows": 2 }
+                    },
+                    {
+                      "type": "Window",
+                      "windowType": "awning",
+                      "x": 2432,
+                      "y": 1040,
+                      "width": 874,
+                      "height": 535,
+                      "lites": { "columns": 2 }
+                    }
+                  ]
                 }
               ]
             },
