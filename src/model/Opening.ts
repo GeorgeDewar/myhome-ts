@@ -1,5 +1,6 @@
 import { Distance } from "./geom/Distance";
 import { resolveDefault, resolveGlazingBarProperty, resolveLiningProperty, resolveSashProperty } from "./defaults";
+import type { DefaultsOwner } from "./defaults";
 import type {
   BevelFace,
   JsonBevel,
@@ -358,6 +359,11 @@ export class Opening {
   /** Names for the scopes from `levelScopes`, in the same order. */
   levelScopeNames() {
     return this.wall?.level?.defaultsScopeNames() ?? [];
+  }
+
+  /** What holds each scope from `levelScopes`, in the same order. */
+  levelScopeOwners(): DefaultsOwner[] {
+    return this.wall?.level?.defaultsOwners() ?? [];
   }
 
   doorColour(door: StandardDoor | SlidingDoor) {

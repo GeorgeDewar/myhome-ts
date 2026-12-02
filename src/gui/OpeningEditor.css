@@ -452,6 +452,7 @@
   stroke-width: 14;
 }
 
+.opening-section .is-highlighted.section-lining,
 .opening-section .is-highlighted.section-timber,
 .opening-section .is-highlighted.section-glass {
   fill: var(--oe-highlight-wash);
@@ -713,6 +714,25 @@
   gap: 6px;
   color: var(--oe-muted);
   font-size: 0.72rem;
+}
+
+.opening-editor-note-row {
+  grid-column: 1 / -1;
+  color: var(--oe-highlight);
+  font-size: 0.72rem;
+  text-align: right;
+}
+
+.opening-editor-note-row button {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .opening-editor-source button {

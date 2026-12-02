@@ -1,0 +1,43 @@
+import { createContext } from "react";
+import type { SettingSection } from "../model/openingSettings";
+import type { FieldView } from "./openingDraft";
+
+/**
+ * The start of the element ids of fields. The defaults editor uses its own, as the opening editor can be open beneath
+ * it with fields for the same settings.
+ */
+export const FieldIdPrefix = createContext("opening-field");
+
+/** The element id of a setting's field. */
+export const fieldId = (field: string, prefix = "opening-field") => `${prefix}-${field.replaceAll(".", "-")}`;
+
+/** A one-line summary of a section's settings, shown beside its name. */
+export const sectionSummary = (section: SettingSection, views: Map<string, FieldView>) => {
+  const value = (id: string) => {
+    const view = views.get(id);
+    if (!view) return undefined;
+    return view.mixed ? "mixed" : view.value || view.placeholder;
+  };
+  if (section === "sash") {
+    const widths = ["widthTop", "widthRight", "widthBottom", "widthLeft"].map((field) => value(`sash.${field}`));
+    return [
+      widths.join("/"),
+      `depth ${value("sash.depth")}`,
+      `setback ${value("sash.setback")}`,
+      `glass ${value("sash.glassInset")}`,
+    ].join(" · ");
+  }
+  if (section === "glazingBars") return `${value("glazingBar.barWidth")} × ${value("glazingBar.barDepth")}`;
+  if (section === "profiles") {
+    const bevel = (prefix: string, face: string) => {
+      const width = value(`${prefix}.${face}BevelWidth`);
+      return width === undefined
+        ? undefined
+        : `${width}×${value(`${prefix}.${face}BevelDepth`)} ${face === "exterior" ? "out" : "in"}`;
+    };
+    const sash = [bevel("sashBevel", "exterior"), bevel("sashBevel", "interior")].filter(Boolean).join(", ");
+    const bars = [bevel("glazingBar", "exterior"), bevel("glazingBar", "interior")].filter(Boolean).join(", ");
+    return [sash && `sash ${sash}`, bars && `bars ${bars}`].filter(Boolean).join(" · ");
+  }
+  return `${value("door.thickness")} thick`;
+};

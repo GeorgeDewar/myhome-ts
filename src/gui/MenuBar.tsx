@@ -11,6 +11,7 @@ import {
   Palette,
   Pencil,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -29,6 +30,7 @@ export type MenuBarProps = {
   onMergeRooms?: () => void;
   onMergeOpenings?: () => void;
   onManageColours: () => void;
+  onPlanDefaults: () => void;
   tool?: PlanTool;
   disabledTools: Record<PlanTool, boolean>;
   onToolChange: (tool?: PlanTool) => void;
@@ -113,6 +115,7 @@ export const MenuBar = ({
   onMergeRooms,
   onMergeOpenings,
   onManageColours,
+  onPlanDefaults,
   tool,
   disabledTools,
   onToolChange,
@@ -167,6 +170,9 @@ export const MenuBar = ({
           <Menubar.Separator className="menu-separator" />
           <Item onSelect={onManageColours} icon={Palette}>
             Colours…
+          </Item>
+          <Item onSelect={onPlanDefaults} icon={SlidersHorizontal}>
+            Plan defaults…
           </Item>
         </Menu>
         <Menu label="Add">

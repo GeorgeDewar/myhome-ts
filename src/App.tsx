@@ -25,6 +25,8 @@ import { PropertyWindow } from "./gui/PropertyWindow";
 import { OpeningEditor } from "./gui/OpeningEditor";
 import { ColoursDialog } from "./gui/ColoursDialog";
 import { AddBuildingDialog } from "./gui/AddBuildingDialog";
+import { DefaultsDialog, type DefaultsDialogHandle, type DefaultsRequest } from "./gui/DefaultsDialog";
+import type { DefaultsOwner } from "./model/defaults";
 import {
   isSelectionTarget,
   selectedTargets,
@@ -111,7 +113,20 @@ function App() {
   const [mapDraft, setMapDraft] = useState<JsonGeoreference>();
   const [mapPivot, setMapPivot] = useState<Point>({ x: 0, y: 0 });
   const [choosingMapPivot, setChoosingMapPivot] = useState(false);
-  const [contextMenu, setContextMenu] = useState<{ target: SelectionTarget; x: number; y: number }>();
+  // Levels aren't selectable, but have a context menu in the hierarchy for their defaults
+  const [contextMenu, setContextMenu] = useState<{
+    target: SelectionTarget | { kind: "level"; item: Level };
+    x: number;
+    y: number;
+  }>();
+  const [defaultsRequest, setDefaultsRequest] = useState<DefaultsRequest>();
+  const defaultsDialogRef = useRef<DefaultsDialogHandle>(null);
+  const openDefaults = useCallback((owner: DefaultsOwner, field?: string) => {
+    setContextMenu(undefined);
+    const request = { owner, field };
+    if (defaultsDialogRef.current) defaultsDialogRef.current.show(request);
+    else setDefaultsRequest(request);
+  }, []);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const contextReturnFocusRef = useRef<HTMLElement | null>(null);
   const [planVersion, setPlanVersion] = useState(0);
@@ -409,6 +424,15 @@ function App() {
       ? "Add opening — click the wall where its centre should go · Esc to finish"
       : tool && `Add ${tool} — click the start point, then the end point · Esc to finish`;
 
+  const menuTarget = contextMenu?.target;
+  const selectionMenuTarget = menuTarget && menuTarget.kind !== "level" ? menuTarget : undefined;
+  const menuOwner: DefaultsOwner | undefined =
+    menuTarget?.kind === "level" || menuTarget?.kind === "building" || menuTarget?.kind === "room"
+      ? menuTarget.item
+      : menuTarget?.kind === "roomLabel"
+        ? menuTarget.item
+        : undefined;
+
   return (
     <PlanContext value={plan}>
       <main className="app-shell">
@@ -427,6 +451,7 @@ function App() {
               : undefined
           }
           onManageColours={() => setManagingColours(true)}
+          onPlanDefaults={() => openDefaults(plan)}
           tool={tool}
           disabledTools={{
             wall: toolsUnavailable || !currentLevel,
@@ -526,6 +551,11 @@ function App() {
                   onEdit={setEditingTarget}
                   onContextMenu={openContextMenu}
                   onDeselect={() => setSelection({ targets: [], activeIndex: -1 })}
+                  onLevelContextMenu={(level, x, y) => {
+                    contextReturnFocusRef.current =
+                      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                    setContextMenu({ target: { kind: "level", item: level }, x, y });
+                  }}
                 />
               ),
             }}
@@ -655,22 +685,36 @@ function App() {
             }}
           >
             <div id="object-context-menu-label" className="object-context-menu-label">
-              {selectionTargetNames[contextMenu.target.kind]}
+              {menuTarget?.kind === "level"
+                ? "Level"
+                : selectionTargetNames[contextMenu.target.kind as SelectionTarget["kind"]]}
             </div>
-            <button
-              type="button"
-              role="menuitem"
-              autoFocus
-              onClick={() => {
-                setEditingTarget(contextMenu.target);
-                setContextMenu(undefined);
-              }}
-            >
-              Edit
-            </button>
-            {canDelete(contextMenu.target) && (
-              <button type="button" role="menuitem" onClick={() => deleteTarget(contextMenu.target)}>
+            {selectionMenuTarget && (
+              <button
+                type="button"
+                role="menuitem"
+                autoFocus
+                onClick={() => {
+                  setEditingTarget(selectionMenuTarget);
+                  setContextMenu(undefined);
+                }}
+              >
+                Edit
+              </button>
+            )}
+            {selectionMenuTarget && canDelete(selectionMenuTarget) && (
+              <button type="button" role="menuitem" onClick={() => deleteTarget(selectionMenuTarget)}>
                 Delete
+              </button>
+            )}
+            {menuOwner && (
+              <button
+                type="button"
+                role="menuitem"
+                autoFocus={!selectionMenuTarget}
+                onClick={() => openDefaults(menuOwner)}
+              >
+                Defaults…
               </button>
             )}
             {contextMenu.target.kind === "room" && selection.rooms && editPlan.canMergeRooms(selection.rooms) && (
@@ -710,11 +754,23 @@ function App() {
             initialItem={editingTarget.kind === "opening" ? undefined : editingTarget.item}
             editPlan={editPlan}
             onClose={() => setEditingTarget(undefined)}
+            onOpenDefaults={openDefaults}
           />
         ) : (
           editingTarget && (
             <PropertyWindow target={editingTarget} editPlan={editPlan} onClose={() => setEditingTarget(undefined)} />
           )
+        )}
+        {defaultsRequest && (
+          <DefaultsDialog
+            ref={defaultsDialogRef}
+            plan={plan}
+            editor={editPlan}
+            request={defaultsRequest}
+            onClose={() => setDefaultsRequest(undefined)}
+            onManageColours={() => setManagingColours(true)}
+            onOpenWindow={(opening, window) => setEditingTarget({ kind: "window", item: window, opening })}
+          />
         )}
         {managingColours && <ColoursDialog plan={plan} editor={editPlan} onClose={() => setManagingColours(false)} />}
         {addingBuilding && (

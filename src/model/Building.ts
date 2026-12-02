@@ -1,4 +1,4 @@
-import type { DefaultsScopes } from "./defaults";
+import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import type { JsonBuilding, JsonDefaults } from "./json/Document";
 import { Level } from "./Level";
 import type { Plan } from "./Plan";
@@ -43,6 +43,11 @@ export class Building {
 
   defaultsScopes(): DefaultsScopes {
     return [this.defaults, ...(this.plan?.defaultsScopes() ?? [])];
+  }
+
+  /** What holds each scope from `defaultsScopes`, in the same order. */
+  defaultsOwners(): DefaultsOwner[] {
+    return [this, ...(this.plan?.defaultsOwners() ?? [])];
   }
 
   /** Names for the scopes from `defaultsScopes`, in the same order. */

@@ -1,6 +1,6 @@
 import { Building } from "./Building";
 import { Fence } from "./Fence";
-import type { DefaultsScopes } from "./defaults";
+import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import type { JsonColour, JsonDefaults, JsonGeoreference, JsonPlan } from "./json/Document";
 import { validatePlanJson } from "./json/validatePlan";
 
@@ -48,6 +48,11 @@ export class Plan {
 
   defaultsScopes(): DefaultsScopes {
     return [this.defaults];
+  }
+
+  /** What holds each scope from `defaultsScopes`, in the same order. */
+  defaultsOwners(): DefaultsOwner[] {
+    return [this];
   }
 
   /** Names for the scopes from `defaultsScopes`, in the same order. */

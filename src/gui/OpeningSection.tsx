@@ -14,7 +14,12 @@ type Props = {
   highlight: readonly string[];
   /** Called with a setting id when its part or dimension is clicked. */
   onPick: (id: string) => void;
+  /** Whether the lining's parts and dimensions can be picked, where its settings can be edited. */
+  pickLining?: boolean;
 };
+
+// The defaults fields shown by the bottom lining's parts and dimensions
+const liningIds = (property: string) => [`lining.bottom.${property}`, `lining.${property}`];
 
 const GAP = 60; // Space between the top of the bottom rail and a glazing bar, in millimetres
 
@@ -23,7 +28,7 @@ const GAP = 60; // Space between the top of the bottom rail and a glazing bar, i
  * lining and, for a window, its bottom sash rail, glass and a glazing bar. Dimensions are labelled with their values
  * and are tagged with the settings they show.
  */
-export const OpeningSection = ({ opening, window, highlight, onPick }: Props) => {
+export const OpeningSection = ({ opening, window, highlight, onPick, pickLining = false }: Props) => {
   const exteriorFace = opening.windowExteriorFace();
   const interiorFace = exteriorFace === "A" ? "B" : "A";
   const wallWidth = opening.wall?.width.toJson() ?? 100;
@@ -57,7 +62,7 @@ export const OpeningSection = ({ opening, window, highlight, onPick }: Props) =>
   const lit = (ids: string[]) => ids.some((id) => highlight.includes(id));
   const classes = (base: string, ids: string[]) => `${base}${lit(ids) ? " is-highlighted" : ""}`;
   const pickable = (ids: string[]) =>
-    ids.length === 0
+    ids.length === 0 || (!pickLining && ids[0].startsWith("lining."))
       ? {}
       : { role: "button", tabIndex: -1, onClick: () => onPick(ids[0]), "data-settings": ids.join(" ") };
 
@@ -118,7 +123,7 @@ export const OpeningSection = ({ opening, window, highlight, onPick }: Props) =>
       -liningThickness,
       0,
       `lining ${round(liningThickness)}`,
-      [],
+      liningIds("thickness"),
       {
         from: [
           [wallWidth + interiorProjection, -liningThickness],
@@ -130,9 +135,15 @@ export const OpeningSection = ({ opening, window, highlight, onPick }: Props) =>
   );
   if (exteriorProjection > 0) {
     dimensions.push(
-      across("exteriorProjection", -exteriorProjection, 0, -liningThickness - 2 * t, round(exteriorProjection), [], {
-        below: true,
-      }),
+      across(
+        "exteriorProjection",
+        -exteriorProjection,
+        0,
+        -liningThickness - 2 * t,
+        round(exteriorProjection),
+        liningIds("exteriorProjection"),
+        { below: true },
+      ),
     );
   }
   if (interiorProjection > 0) {
@@ -143,7 +154,7 @@ export const OpeningSection = ({ opening, window, highlight, onPick }: Props) =>
         wallWidth + interiorProjection,
         -liningThickness - 2 * t,
         round(interiorProjection),
-        [],
+        liningIds("interiorProjection"),
         { below: true },
       ),
     );
@@ -325,7 +336,8 @@ export const OpeningSection = ({ opening, window, highlight, onPick }: Props) =>
       <line className="section-wall-face" x1={0} y1={-6 * t} x2={0} y2={Y(-liningThickness) + 2 * t} />
       <line className="section-wall-face" x1={wallWidth} y1={-6 * t} x2={wallWidth} y2={Y(-liningThickness) + 2 * t} />
       <rect
-        className="section-lining"
+        className={classes("section-lining", [...liningIds("thickness"), ...liningIds("colour")])}
+        {...pickable(liningIds("thickness"))}
         x={-exteriorProjection}
         y={Y(0)}
         width={wallWidth + exteriorProjection + interiorProjection}

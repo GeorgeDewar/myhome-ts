@@ -2,6 +2,9 @@ import { Distance, isValidPositiveDistance, isValidPositionInMillimetres } from 
 import { Point2D } from "./geom/Point2D";
 import { mergeRoomWalls } from "./geom/mergeRoomWalls";
 import { renameColourReferences } from "./colourReferences";
+import type { DefaultsOwner } from "./defaults";
+import { isRoomOwner } from "./defaultsFields";
+import { defaultsProblems } from "./json/validatePlan";
 import { applyBuildingMove } from "./geom/buildingMove";
 import {
   applyLineChanges,
@@ -13,7 +16,7 @@ import {
   type LineMoveOptions,
 } from "./geom/lineMove";
 import { Fence } from "./Fence";
-import type { JsonColour, JsonGeoreference, JsonPosition, JsonRoomLabel } from "./json/Document";
+import type { JsonColour, JsonDefaults, JsonGeoreference, JsonPosition, JsonRoomLabel } from "./json/Document";
 import { Building } from "./Building";
 import { Level } from "./Level";
 import {
@@ -185,6 +188,26 @@ export class PlanEditor {
   deleteColour(colour: JsonColour): EditResult {
     if (!this.plan.colours.includes(colour)) return { ok: false, error: "This colour is no longer in the plan." };
     this.plan.colours = this.plan.colours.filter((item) => item !== colour);
+    this.onChange();
+    return { ok: true };
+  }
+
+  /** Replaces the defaults held by the plan, a building, a level or a room; undefined removes them. */
+  updateDefaults(owner: DefaultsOwner, defaults: JsonDefaults | undefined): EditResult {
+    const owned =
+      owner === this.plan ||
+      this.plan.buildings.includes(owner as Building) ||
+      this.levels.includes(owner as Level) ||
+      this.levels.some((level) => level.rooms.includes(owner as Room));
+    if (!owned) return { ok: false, error: "These defaults are no longer in the plan." };
+    if (defaults !== undefined) {
+      const colourIds = new Set(this.plan.colours.map((colour) => colour.id));
+      const problems = defaultsProblems(defaults, isRoomOwner(owner), colourIds);
+      if (problems.length > 0) return { ok: false, error: problems.join(" ") };
+    }
+    const next = defaults === undefined ? undefined : structuredClone(defaults);
+    if (JSON.stringify(next) === JSON.stringify(owner.defaults)) return { ok: true };
+    owner.defaults = next;
     this.onChange();
     return { ok: true };
   }

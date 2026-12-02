@@ -1,4 +1,4 @@
-import type { DefaultsScopes } from "./defaults";
+import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import type { JsonRoom, JsonRoomDefaults, JsonRoomLabel } from "./json/Document";
 import type { Level } from "./Level";
 import type { Wall } from "./Wall";
@@ -55,5 +55,15 @@ export class Room {
 
   defaultsScopes(): DefaultsScopes {
     return [this.defaults, ...(this.level?.defaultsScopes() ?? [])];
+  }
+
+  /** Names for the scopes from `defaultsScopes`, in the same order. */
+  defaultsScopeNames(): string[] {
+    return [`${this.name} defaults`, ...(this.level?.defaultsScopeNames() ?? [])];
+  }
+
+  /** What holds each scope from `defaultsScopes`, in the same order. */
+  defaultsOwners(): DefaultsOwner[] {
+    return [this, ...(this.level?.defaultsOwners() ?? [])];
   }
 }

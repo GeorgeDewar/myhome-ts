@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from "vitest";
+import { defaultsFieldById, defaultsFields, readDefault, resolveDefaultField, writeDefault } from "./defaultsFields";
+import { Plan } from "./Plan";
+import { PlanEditor } from "./PlanEditor";
+
+const field = (id: string) => defaultsFieldById.get(id)!;
+
+describe("defaults fields", () => {
+  it("place window settings where the defaults keep them", () => {
+    expect(field("sash.depth").path).toEqual(["window", "sash", "depth"]);
+    expect(field("sashBevel.exteriorBevelWidth").path).toEqual(["window", "sash", "exterior", "bevelWidth"]);
+    expect(field("glazingBar.barWidth").path).toEqual(["window", "glazingBars", "width"]);
+    expect(field("glazingBar.interiorBevelDepth").path).toEqual(["window", "glazingBars", "interior", "bevelDepth"]);
+    expect(new Set(defaultsFields.map((candidate) => candidate.id)).size).toBe(defaultsFields.length);
+  });
+
+  it("write values, removing objects left empty", () => {
+    const written = writeDefault(undefined, ["lining", "head", "thickness"], 25);
+    expect(written).toEqual({ lining: { head: { thickness: 25 } } });
+    expect(readDefault(written, ["lining", "head", "thickness"])).toBe(25);
+    const withColour = writeDefault(written, ["roof", "colour"], "red");
+    expect(writeDefault(withColour, ["lining", "head", "thickness"], undefined)).toEqual({ roof: { colour: "red" } });
+    expect(writeDefault({ roof: { colour: "red" } }, ["roof", "colour"], undefined)).toBeUndefined();
+    // The original isn't changed
+    expect(written).toEqual({ lining: { head: { thickness: 25 } } });
+  });
+
+  it("resolve a side of the lining from its own scope's all-sides value, then further scopes", () => {
+    const plan = Plan.fromJson({
+      defaults: { lining: { thickness: 20, head: { thickness: 30 } } },
+      buildings: [{ name: "House", defaults: { lining: { exteriorProjection: 5 } }, levels: [] }],
+    });
+    const house = plan.buildings[0];
+    const parents = { scopes: plan.defaultsScopes(), names: plan.defaultsScopeNames(), owners: plan.defaultsOwners() };
+    const resolve = (id: string, own?: object) =>
+      resolveDefaultField(field(id), parents.scopes, parents.names, parents.owners, () => undefined, {
+        defaults: own,
+        name: "House defaults",
+        owner: house,
+      });
+    expect(resolve("lining.head.thickness")).toMatchObject({ value: 30, source: { name: "Plan defaults" } });
+    expect(resolve("lining.left.thickness")).toMatchObject({ value: 20, source: { owner: plan } });
+    expect(resolve("lining.left.exteriorProjection", house.defaults)).toMatchObject({
+      value: 5,
+      source: { name: "House defaults, all sides", owner: house },
+    });
+    expect(resolve("lining.left.interiorProjection")).toMatchObject({ value: 0, source: { kind: "builtIn" } });
+  });
+
+  it("save scopes through the editor, checking them as when loading", () => {
+    const plan = Plan.fromJson({
+      colours: [{ id: "white", name: "White", value: "FFFFFF" }],
+      buildings: [
+        {
+          name: "House",
+          levels: [{ number: 0, name: "Ground", walls: [{ id: "a", start: [0, 0], end: [1000, 0] }], rooms: [] }],
+        },
+      ],
+    });
+    const notify = vi.fn();
+    const editor = new PlanEditor(plan, notify);
+    const [level] = plan.buildings[0].levels;
+    expect(editor.updateDefaults(level, { wall: { width: 150 }, interiorWall: { colour: "white" } })).toEqual({
+      ok: true,
+    });
+    expect(level.walls[0].width.toJson()).toBe(150);
+    expect(editor.updateDefaults(level, { wall: { width: -1 } }).ok).toBe(false);
+    expect(editor.updateDefaults(plan, { roof: { colour: "missing" } }).ok).toBe(false);
+    expect(editor.updateDefaults(level, undefined)).toEqual({ ok: true });
+    expect(level.defaults).toBeUndefined();
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+});

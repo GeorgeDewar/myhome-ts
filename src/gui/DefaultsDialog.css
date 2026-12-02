@@ -1,0 +1,199 @@
+.defaults-dialog {
+  width: min(1240px, calc(100vw - 32px));
+  max-width: none;
+}
+
+.defaults-dialog-pages {
+  display: flex;
+  align-items: center;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--oe-line);
+  background: #f8fafc;
+}
+
+/* Styled like the floor buttons in the menu bar */
+.defaults-dialog-page-buttons {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: #eaf0f6;
+}
+
+.defaults-dialog-page-buttons button {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 5px;
+  color: #486581;
+  background: transparent;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.defaults-dialog-page-buttons button:hover:not(:disabled) {
+  background: #ffffff80;
+}
+
+.defaults-dialog-page-buttons button[aria-pressed="true"] {
+  color: #ffffff;
+  background: #2680c2;
+  font-weight: 600;
+}
+
+.defaults-dialog-page-buttons button:disabled {
+  color: #bcccdc;
+  cursor: default;
+}
+
+.defaults-dialog-main.is-general {
+  grid-template-columns: 210px minmax(0, 1fr);
+}
+
+.defaults-dialog-main.is-windows {
+  grid-template-columns: 210px minmax(0, 1.15fr) minmax(340px, 1fr);
+}
+
+.defaults-dialog-main.is-general .opening-editor-inspector {
+  width: 100%;
+  max-width: 640px;
+}
+
+/* The scope list, styled like the Plan panel */
+.defaults-dialog-scopes {
+  overflow: auto;
+  padding: 8px 0;
+  border-right: 1px solid var(--oe-line);
+  background: #ffffff;
+}
+
+.defaults-dialog-scopes-label {
+  padding: 4px 12px 8px;
+  color: #829ab1;
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.defaults-dialog-scope {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding-right: 10px;
+}
+
+.defaults-dialog-scope:hover {
+  background: #f0f4f8;
+}
+
+.defaults-dialog-scope > button {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  color: #334e68;
+  background: none;
+  font: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.defaults-dialog-scope.is-current {
+  background: #d9eafd;
+}
+
+.defaults-dialog-scope.is-current > button {
+  color: #102a43;
+  font-weight: 600;
+}
+
+.defaults-dialog-scope-toggle {
+  display: inline-flex;
+  width: 14px;
+  justify-content: center;
+}
+
+.defaults-dialog-scope-toggle button {
+  padding: 0;
+  border: 0;
+  color: #627d98;
+  background: none;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.defaults-dialog-scopes-note {
+  margin: 12px 12px 0;
+  color: #829ab1;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.defaults-dialog-preview {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+
+.defaults-dialog-preview select {
+  width: 100%;
+  height: 30px;
+}
+
+/* Colour fields need room for a name */
+.opening-editor-setting.defaults-dialog-colour {
+  grid-template-columns: minmax(0, 1fr) 200px;
+}
+
+.defaults-dialog-swatch-select {
+  display: flex;
+  grid-area: input;
+  align-items: center;
+  gap: 6px;
+}
+
+.defaults-dialog-swatch-select select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+}
+
+.defaults-dialog-swatch {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1px solid #9fb3c8;
+  border-radius: 3px;
+}
+
+.defaults-dialog-swatch.is-empty {
+  background: repeating-linear-gradient(45deg, #ffffff 0 3px, #d9e2ec 3px 5px);
+}
+
+.defaults-dialog-window-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 8px;
+  margin-top: 2px;
+}
+
+.defaults-dialog-manage {
+  margin: 6px 6px 0;
+  text-align: right;
+}
+
+.defaults-dialog-manage button {
+  padding: 0;
+  border: 0;
+  color: var(--oe-own);
+  background: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}

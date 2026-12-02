@@ -21,6 +21,7 @@ type PlanTreeProps = {
   onSelect: (target: SelectionTarget, toggle?: boolean) => void;
   onEdit: (target: SelectionTarget) => void;
   onDeselect: () => void;
+  onLevelContextMenu: (level: Level, x: number, y: number) => void;
   onContextMenu: (target: SelectionTarget, x: number, y: number, select: boolean) => boolean;
 };
 
@@ -34,6 +35,7 @@ export const PlanTree = ({
   onEdit,
   onContextMenu,
   onDeselect,
+  onLevelContextMenu,
 }: PlanTreeProps) => {
   const rowClassName = (target?: SelectionTarget) =>
     `tree-row${target && selectedTargets.some((selectedTarget) => isSelectionTarget(selectedTarget, target)) ? " is-selected" : ""}${target && activeTarget && isSelectionTarget(activeTarget, target) ? " is-active" : ""}`;
@@ -90,6 +92,11 @@ export const PlanTree = ({
               <summary
                 className={`tree-row ${level === activeLevel ? "is-level-active" : ""}`}
                 onClick={() => onLevelSelect(level)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onLevelContextMenu(level, event.clientX, event.clientY);
+                }}
               >
                 <span>{level.name}</span>
               </summary>

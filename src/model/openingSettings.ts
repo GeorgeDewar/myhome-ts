@@ -1,3 +1,4 @@
+import type { DefaultsOwner } from "./defaults";
 import type { JsonDefaults } from "./json/Document";
 import {
   DEFAULT_DOOR_THICKNESS_MM,
@@ -38,7 +39,8 @@ export type SettingStorage =
   | { kind: "doorThickness" };
 
 /** Where a value comes from: the item itself, a scope of defaults (by name), or the built-in value. */
-export type SettingSource = { kind: "own" } | { kind: "defaults"; name: string } | { kind: "builtIn"; name?: string };
+export type SettingSource =
+  { kind: "own" } | { kind: "defaults"; name: string; owner?: DefaultsOwner } | { kind: "builtIn"; name?: string };
 
 /** A value in millimetres, or undefined where the built-in behaviour has no number (such as centred glass). */
 export type ResolvedSetting = { value: number | undefined; source: SettingSource };
@@ -210,10 +212,17 @@ export const inheritedSettingValue = (
   },
 ): ResolvedSetting => {
   const names = opening.levelScopeNames();
+  const owners = opening.levelScopeOwners();
   const scopes = opening.levelScopes();
   for (const [index, scope] of scopes.entries()) {
     const found = scope === undefined ? undefined : setting.fromDefaults(scope, opening);
-    if (found !== undefined) return { value: found, source: { kind: "defaults", name: names[index] ?? "Defaults" } };
+    if (found !== undefined) {
+      const owner = owners[index];
+      return {
+        value: found,
+        source: { kind: "defaults", name: names[index] ?? "Defaults", ...(owner ? { owner } : {}) },
+      };
+    }
   }
   const builtIn = setting.builtIn(value);
   return { value: builtIn.value, source: { kind: "builtIn", ...(builtIn.name ? { name: builtIn.name } : {}) } };

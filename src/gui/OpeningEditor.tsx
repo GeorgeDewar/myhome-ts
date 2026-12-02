@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { glazingBarRectangles, type GlazingBarRectangle } from "../model/geom/glazingBars";
 import {
   arrangementWarnings,
@@ -9,7 +9,14 @@ import {
   openingSize,
 } from "../model/geom/openingArrangement";
 import type { Opening, OpeningItem, SashSizeField } from "../model/Opening";
-import { settingById, settingSectionNames, type InheritedSetting, type SettingSection } from "../model/openingSettings";
+import type { DefaultsOwner } from "../model/defaults";
+import {
+  settingById,
+  settingSectionNames,
+  type InheritedSetting,
+  type SettingSection,
+  type SettingSource,
+} from "../model/openingSettings";
 import type { PlanEditor } from "../model/PlanEditor";
 import { windowTypes } from "../model/windowTypes";
 import {
@@ -28,6 +35,7 @@ import {
   type OpeningSelection,
 } from "./openingDraft";
 import { OpeningSection } from "./OpeningSection";
+import { FieldIdPrefix, fieldId, sectionSummary } from "./openingFields";
 import "./OpeningEditor.css";
 
 const sectionOrder: SettingSection[] = ["sash", "glazingBars", "profiles", "leaf"];
@@ -43,13 +51,34 @@ const itemName = (item: OpeningItem) =>
         ? "Sliding door"
         : "Post";
 
-const fieldId = (field: string) => `opening-field-${field.replace(".", "-")}`;
+/** Opens the defaults editor at a scope, with a field focused. */
+export type OpenDefaults = (owner: DefaultsOwner, field?: string) => void;
 
-const sourceText = (view: FieldView) => {
-  const source = view.source;
-  if (!source) return "";
-  if (source.kind === "defaults") return `from ${source.name}`;
-  return source.kind === "builtIn" ? (source.name ?? "built-in") : "";
+/** Where an inherited value comes from; a scope of defaults links to it when `onOpenDefaults` is given. */
+export const SourceText = ({
+  source,
+  field,
+  onOpenDefaults,
+}: {
+  source?: SettingSource;
+  field: string;
+  onOpenDefaults?: OpenDefaults;
+}) => {
+  if (!source) return null;
+  if (source.kind === "defaults") {
+    const { owner } = source;
+    return owner && onOpenDefaults ? (
+      <span>
+        from{" "}
+        <button type="button" onClick={() => onOpenDefaults(owner, field)}>
+          {source.name}
+        </button>
+      </span>
+    ) : (
+      <>from {source.name}</>
+    );
+  }
+  return <>{source.kind === "builtIn" ? (source.name ?? "built-in") : ""}</>;
 };
 
 export const OpeningEditor = ({
@@ -57,11 +86,13 @@ export const OpeningEditor = ({
   initialItem,
   editPlan,
   onClose,
+  onOpenDefaults,
 }: {
   opening: Opening;
   initialItem?: OpeningItem;
   editPlan: PlanEditor;
   onClose: () => void;
+  onOpenDefaults?: OpenDefaults;
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selection, setSelection] = useState<OpeningSelection>(() =>
@@ -378,6 +409,7 @@ export const OpeningEditor = ({
                 }
                 setField={setField}
                 onFocusField={setHighlight}
+                onOpenDefaults={onOpenDefaults}
               />
             </>
           )}
@@ -401,7 +433,7 @@ export const OpeningEditor = ({
   );
 };
 
-const FaceView = ({
+export const FaceView = ({
   opening,
   selected,
   highlight,
@@ -455,7 +487,7 @@ const FaceView = ({
       }}
     >
       <path
-        className="face-lining"
+        className={`face-lining${highlight.some((id) => id.startsWith("lining.")) ? " is-highlighted" : ""}`}
         fillRule="evenodd"
         d={`M ${-lining.left} ${-lining.head} H ${width + lining.right} V ${height + lining.bottom} H ${-lining.left} Z ${outline}`}
       />
@@ -659,7 +691,7 @@ const panes = (glass: { x: number; y: number; width: number; height: number }, b
 type CardName = "face" | "items" | "section";
 
 /** An expandable card, like the settings sections, with a one-line summary shown when it is closed or open. */
-const Card = ({
+export const Card = ({
   title,
   summary,
   open,
@@ -791,7 +823,7 @@ const ItemList = ({
   );
 };
 
-type FieldProps = {
+export type FieldProps = {
   field: string;
   view: FieldView;
   error?: string;
@@ -800,28 +832,33 @@ type FieldProps = {
   step?: string;
 };
 
-const NumberInput = ({ field, view, error, setField, onFocusField, step = "any" }: FieldProps) => (
-  <input
-    id={fieldId(field)}
-    type="number"
-    step={step}
-    className={view.ownCount > 0 ? "is-own" : undefined}
-    value={view.value}
-    placeholder={view.placeholder}
-    aria-invalid={!!error}
-    aria-describedby={error ? `${fieldId(field)}-error` : undefined}
-    onChange={(event) => setField(field, event.target.value)}
-    onFocus={() => onFocusField([field])}
-    onBlur={() => onFocusField([])}
-  />
-);
+export const NumberInput = ({ field, view, error, setField, onFocusField, step = "any" }: FieldProps) => {
+  const prefix = useContext(FieldIdPrefix);
+  return (
+    <input
+      id={fieldId(field, prefix)}
+      type="number"
+      step={step}
+      className={view.ownCount > 0 ? "is-own" : undefined}
+      value={view.value}
+      placeholder={view.placeholder}
+      aria-invalid={!!error}
+      aria-describedby={error ? `${fieldId(field, prefix)}-error` : undefined}
+      onChange={(event) => setField(field, event.target.value)}
+      onFocus={() => onFocusField([field])}
+      onBlur={() => onFocusField([])}
+    />
+  );
+};
 
-const FieldError = ({ field, error }: { field: string; error?: string }) =>
-  error ? (
-    <span className="opening-editor-error" id={`${fieldId(field)}-error`} role="alert">
+export const FieldError = ({ field, error }: { field: string; error?: string }) => {
+  const prefix = useContext(FieldIdPrefix);
+  return error ? (
+    <span className="opening-editor-error" id={`${fieldId(field, prefix)}-error`} role="alert">
       {error}
     </span>
   ) : null;
+};
 
 const Essentials = ({
   opening,
@@ -1031,36 +1068,6 @@ const Overrides = ({
   );
 };
 
-const sectionSummary = (section: SettingSection, views: Map<string, FieldView>) => {
-  const value = (id: string) => {
-    const view = views.get(id);
-    if (!view) return undefined;
-    return view.mixed ? "mixed" : view.value || view.placeholder;
-  };
-  if (section === "sash") {
-    const widths = ["widthTop", "widthRight", "widthBottom", "widthLeft"].map((field) => value(`sash.${field}`));
-    return [
-      widths.join("/"),
-      `depth ${value("sash.depth")}`,
-      `setback ${value("sash.setback")}`,
-      `glass ${value("sash.glassInset")}`,
-    ].join(" · ");
-  }
-  if (section === "glazingBars") return `${value("glazingBar.barWidth")} × ${value("glazingBar.barDepth")}`;
-  if (section === "profiles") {
-    const bevel = (prefix: string, face: string) => {
-      const width = value(`${prefix}.${face}BevelWidth`);
-      return width === undefined
-        ? undefined
-        : `${width}×${value(`${prefix}.${face}BevelDepth`)} ${face === "exterior" ? "out" : "in"}`;
-    };
-    const sash = [bevel("sashBevel", "exterior"), bevel("sashBevel", "interior")].filter(Boolean).join(", ");
-    const bars = [bevel("glazingBar", "exterior"), bevel("glazingBar", "interior")].filter(Boolean).join(", ");
-    return [sash && `sash ${sash}`, bars && `bars ${bars}`].filter(Boolean).join(" · ");
-  }
-  return `${value("door.thickness")} thick`;
-};
-
 const SettingSections = ({
   settings,
   views,
@@ -1071,6 +1078,7 @@ const SettingSections = ({
   onToggle,
   setField,
   onFocusField,
+  onOpenDefaults,
 }: {
   settings: InheritedSetting[];
   views: Map<string, FieldView>;
@@ -1081,6 +1089,7 @@ const SettingSections = ({
   onToggle: (section: SettingSection, open: boolean) => void;
   setField: (field: string, value: string) => void;
   onFocusField: (fields: string[]) => void;
+  onOpenDefaults?: OpenDefaults;
 }) => {
   const visible = (setting: InheritedSetting) =>
     !hideInherited || (views.get(setting.id)?.ownCount ?? 0) > 0 || !!errors[setting.id];
@@ -1114,6 +1123,7 @@ const SettingSections = ({
               multiple={multiple}
               setField={setField}
               onFocusField={onFocusField}
+              onOpenDefaults={onOpenDefaults}
             />,
           );
         }
@@ -1141,21 +1151,27 @@ const SettingSections = ({
   );
 };
 
-const SettingRow = ({
+export const SettingRow = ({
   setting,
   view,
   error,
   multiple,
   setField,
   onFocusField,
+  onOpenDefaults,
+  note,
 }: {
-  setting: InheritedSetting;
+  setting: { id: string; label: string };
   view: FieldView;
   error?: string;
   multiple: boolean;
   setField: (field: string, value: string) => void;
   onFocusField: (fields: string[]) => void;
+  onOpenDefaults?: OpenDefaults;
+  /** Shown below the field's source, such as the items that set their own value. */
+  note?: ReactNode;
 }) => {
+  const prefix = useContext(FieldIdPrefix);
   const reset = (label: string) => (
     <button type="button" onClick={() => setField(setting.id, "")}>
       {label} {view.inherited ?? "inherited"}
@@ -1181,18 +1197,19 @@ const SettingRow = ({
         {reset("Reset to")}
       </>
     );
-  } else status = sourceText(view);
+  } else status = <SourceText source={view.source} field={setting.id} onOpenDefaults={onOpenDefaults} />;
   return (
     <div
       className="opening-editor-setting"
       onMouseEnter={() => onFocusField([setting.id])}
       onMouseLeave={() => onFocusField([])}
     >
-      <label htmlFor={fieldId(setting.id)}>
+      <label htmlFor={fieldId(setting.id, prefix)}>
         {setting.label} <span className="opening-editor-unit">mm</span>
       </label>
       <NumberInput field={setting.id} view={view} error={error} setField={setField} onFocusField={onFocusField} />
       <div className="opening-editor-source">{status}</div>
+      {note && <div className="opening-editor-note-row">{note}</div>}
     </div>
   );
 };

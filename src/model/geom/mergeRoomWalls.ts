@@ -19,6 +19,9 @@ const area = (points: Point[]) => {
     ) / 2
   );
 };
+// Corners shared by two rooms are worked out from the same walls taken in a different order, which can round
+// differently; snapping to the nearest nanometre makes them meet exactly
+const snap = ({ x, y }: Point): Point => ({ x: Math.round(x * 1e9) / 1e9, y: Math.round(y * 1e9) / 1e9 });
 const polygon = (points: Point[]): Polygon => [[...points.map(({ x, y }): Pair => [x, y]), [points[0].x, points[0].y]]];
 const onSegment = (point: Point, start: Point, end: Point) =>
   Math.abs(distance(start, point) + distance(point, end) - distance(start, end)) <= tolerance;
@@ -37,7 +40,7 @@ export const mergeRoomWalls = (rooms: readonly Room[]): Wall[] | undefined => {
   const edges: Edge[] = [];
   let totalArea = 0;
   for (const room of rooms) {
-    const points = roomPolygon(room);
+    const points = roomPolygon(room).map(snap);
     if (points.length < 3 || points.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) return;
     const roomArea = area(points);
     if (roomArea <= tolerance) return;

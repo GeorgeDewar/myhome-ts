@@ -205,6 +205,16 @@ const validDefaults = <T extends JsonDefaults>(
     : undefined;
 };
 
+/**
+ * Checks defaults being saved from the editor, as when loading: returns the reasons they can't be saved, which are
+ * empty when they can.
+ */
+export const defaultsProblems = (input: object, room: boolean, colourIds: ReadonlySet<string>): string[] => {
+  const warnings: string[] = [];
+  const valid = validDefaults(room ? validateRoomDefaults : validateDefaults, input, "defaults", colourIds, warnings);
+  return valid === undefined && warnings.length === 0 ? ["These defaults can't be saved."] : warnings;
+};
+
 const withDefaults = <T extends object>(shell: T & { defaults?: unknown }, defaults: object | undefined) => {
   const { defaults: _unvalidated, ...rest } = shell;
   return { ...rest, ...(defaults === undefined ? {} : { defaults }) };

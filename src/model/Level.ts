@@ -1,6 +1,6 @@
 import type { Building } from "./Building";
 import { Distance } from "./geom/Distance";
-import type { DefaultsScopes } from "./defaults";
+import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import { resolveDefault } from "./defaults";
 import type { JsonDefaults, JsonLevel } from "./json/Document";
 import { Room } from "./Room";
@@ -51,6 +51,11 @@ export class Level {
 
   defaultsScopes(): DefaultsScopes {
     return [this.defaults, ...(this.building?.defaultsScopes() ?? [])];
+  }
+
+  /** What holds each scope from `defaultsScopes`, in the same order. */
+  defaultsOwners(): DefaultsOwner[] {
+    return [this, ...(this.building?.defaultsOwners() ?? [])];
   }
 
   /** Names for the scopes from `defaultsScopes`, in the same order. */
