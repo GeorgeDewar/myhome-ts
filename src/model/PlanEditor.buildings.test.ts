@@ -70,4 +70,67 @@ describe("buildings", () => {
     expect(plan.buildings).toHaveLength(1);
     expect(plan.loadWarnings).toEqual(["buildings[1]: duplicate building name 'Shed'; ignored."]);
   });
+
+  it("moves a building's walls on every level and its placed room labels, leaving other things alone", () => {
+    const plan = Plan.fromJson({
+      fences: [{ id: "fence", start: [0, 0], end: [0, 5000] }],
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "a",
+                  start: [0, 0],
+                  end: [3000, 0],
+                  openings: [{ id: "door", width: 900, distanceAlongWall: 1000 }],
+                },
+                { id: "b", start: [3000, 0], end: [0, 3000] },
+                { id: "c", start: [0, 3000], end: [0, 0] },
+              ],
+              rooms: [
+                {
+                  name: "Placed",
+                  walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }],
+                  label: { position: [1000, 1000] },
+                },
+                { name: "Centred", walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }] },
+              ],
+            },
+            { number: 1, name: "Upper", walls: [{ id: "d", start: [0, 0], end: [1000, 0] }] },
+          ],
+        },
+        { name: "Shed", levels: [{ number: 0, name: "Ground", walls: [{ id: "e", start: [0, 0], end: [1000, 0] }] }] },
+      ],
+    });
+    const notify = vi.fn();
+    const editor = new PlanEditor(plan, notify);
+    expect(editor.moveBuilding(plan.buildings[0], [200, -15])).toEqual({ ok: true });
+    const json = plan.toJson();
+    const [ground, upper] = json.buildings![0].levels;
+    expect(ground.walls?.map((wall) => [wall.start, wall.end])).toEqual([
+      [
+        [200, -15],
+        [3200, -15],
+      ],
+      [
+        [3200, -15],
+        [200, 2985],
+      ],
+      [
+        [200, 2985],
+        [200, -15],
+      ],
+    ]);
+    expect(ground.walls?.[0].openings?.[0].distanceAlongWall).toBe(1000);
+    expect(ground.rooms?.map((room) => room.label)).toEqual([{ position: [1200, 985] }, undefined]);
+    expect(upper.walls?.[0].start).toEqual([200, -15]);
+    expect(json.buildings![1].levels[0].walls?.[0].start).toEqual([0, 0]);
+    expect(json.fences?.[0].start).toEqual([0, 0]);
+    expect(editor.moveBuilding(plan.buildings[0], [0.5, 0]).ok).toBe(false);
+    expect(notify).toHaveBeenCalledOnce();
+  });
 });

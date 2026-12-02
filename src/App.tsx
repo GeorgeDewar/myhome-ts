@@ -211,12 +211,13 @@ function App() {
     [setTool, setToolMessage],
   );
 
+  // From the hierarchy, `select` selects an unselected item first; elsewhere only selected items have a menu
   const openContextMenu = useCallback(
-    (target: SelectionTarget, x: number, y: number) => {
+    (target: SelectionTarget, x: number, y: number, select = false) => {
       const index = selection.targets.findIndex((selected) => isSelectionTarget(selected, target));
       const selectedRoom = target.kind === "room" && selection.rooms?.includes(target.item);
       const selectedOpening = target.kind === "opening" && selection.openings?.includes(target.item);
-      if (index < 0 && !selectedRoom && !selectedOpening) return false;
+      if (index < 0 && !selectedRoom && !selectedOpening && !select) return false;
       contextReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setSelection((current) =>
         index < 0 ? { ...current, targets: [target], activeIndex: 0 } : { ...current, activeIndex: index },
@@ -524,6 +525,7 @@ function App() {
                   onSelect={selectTarget}
                   onEdit={setEditingTarget}
                   onContextMenu={openContextMenu}
+                  onDeselect={() => setSelection({ targets: [], activeIndex: -1 })}
                 />
               ),
             }}

@@ -354,34 +354,77 @@ export const lineDragMove = (
   }
 
   // The body: move freely, snapping either end
-  let delta = offset;
-  let guides: SnapGuide[] = [];
-  if (!free) {
-    const snaps = [frame.from, frame.to].map((end) => {
-      const raw = add(end, offset);
-      const snapped = snapFreePoint(raw, targets, tolerance);
-      return { correction: subtract(snapped.point, raw), guides: snapped.guides, rank: snapped.rank };
-    });
-    // The strongest snap of either end, then the smallest correction
-    const best = snaps
-      .filter((snap) => snap.rank < 3)
-      .sort(
-        (a, b) =>
-          a.rank - b.rank || Math.hypot(a.correction.x, a.correction.y) - Math.hypot(b.correction.x, b.correction.y),
-      )[0];
-    if (best) {
-      delta = add(offset, best.correction);
-      guides = best.guides;
-    } else {
-      delta = { x: roundTo(offset.x, STEP_METRES), y: roundTo(offset.y, STEP_METRES) };
+  const { delta, guides } = snapTranslation([frame.from, frame.to], offset, targets, tolerance, free);
+  return { move: { kind: "translate", item, delta }, guides, readout: translationReadout(delta) };
+};
+
+const translationReadout = (delta: JsonPosition) => `Moved ${formatChange(delta[0])}, ${formatChange(delta[1])} mm`;
+
+/**
+ * Snaps an offset applied to a set of points, using the strongest snap of any of them, then the smallest correction;
+ * with no snap, or when `free`, it is rounded to 10mm steps or whole millimetres.
+ */
+const snapTranslation = (
+  points: readonly Point[],
+  offset: Point,
+  targets: SnapTargets,
+  tolerance: number,
+  free: boolean,
+  // The weakest snap to use (see snapFreePoint), as alignments abound when many points move
+  weakestRank = 2,
+): { delta: JsonPosition; guides: SnapGuide[] } => {
+  if (free) return { delta: toMillimetres(offset), guides: [] };
+  let best: { correction: Point; guides: SnapGuide[]; rank: number } | undefined;
+  for (const point of points) {
+    const raw = add(point, offset);
+    const snapped = snapFreePoint(raw, targets, tolerance);
+    if (snapped.rank > weakestRank) continue;
+    const correction = subtract(snapped.point, raw);
+    if (
+      !best ||
+      snapped.rank < best.rank ||
+      (snapped.rank === best.rank &&
+        Math.hypot(correction.x, correction.y) < Math.hypot(best.correction.x, best.correction.y))
+    ) {
+      best = { correction, guides: snapped.guides, rank: snapped.rank };
     }
   }
-  const millimetres = toMillimetres(delta);
-  return {
-    move: { kind: "translate", item, delta: millimetres },
-    guides,
-    readout: `Moved ${formatChange(millimetres[0])}, ${formatChange(millimetres[1])} mm`,
-  };
+  return best
+    ? { delta: toMillimetres(add(offset, best.correction)), guides: best.guides }
+    : { delta: toMillimetres({ x: roundTo(offset.x, STEP_METRES), y: roundTo(offset.y, STEP_METRES) }), guides: [] };
+};
+
+/** The ends and centrelines of the given lines, for snapping to. */
+export const lineSnapTargets = (lines: readonly LineItem[]): SnapTargets => ({
+  points: lines.flatMap((line) => [toPoint(line.from), toPoint(line.to)]),
+  segments: lines.map((line) => ({ from: toPoint(line.from), to: toPoint(line.to) })),
+});
+
+/** Whether a point, in plan metres, is on any of the lines, allowing a few pixels either side. */
+export const isOnLines = (lines: readonly LineItem[], point: Point, scale: number) =>
+  lines.some((line) => {
+    const segment = { from: toPoint(line.from), to: toPoint(line.to) };
+    return distance(nearestPointOnSegment(point, segment), point) <= line.width.metres / 2 + 3 / scale;
+  });
+
+export type TranslationDragResult = { delta: JsonPosition; guides: SnapGuide[]; readout: string };
+
+/**
+ * Works out the offset for dragging a group of lines, such as a building's walls, from `start` to `cursor`, in plan
+ * metres. Unless `free`, any of their ends snaps to the ends of the targets, or else the offset to 10mm steps. With so
+ * many ends, snapping to alignments or onto lines would almost always find something, so they are left out.
+ */
+export const translationDragMove = (
+  lines: readonly LineItem[],
+  start: Point,
+  cursor: Point,
+  targets: SnapTargets,
+  scale: number,
+  free: boolean,
+): TranslationDragResult => {
+  const ends = lines.flatMap((line) => [toPoint(line.from), toPoint(line.to)]);
+  const { delta, guides } = snapTranslation(ends, subtract(cursor, start), targets, SNAP_PIXELS / scale, free, 0);
+  return { delta, guides, readout: translationReadout(delta) };
 };
 
 /** The move for nudging with an arrow key, by `step` millimetres in the key's direction, using the last handle. */
@@ -481,5 +524,22 @@ export const drawReadout = (
     context.fillStyle = index === 1 ? HANDLE_COLOUR : "#243b53";
     context.fillText(line, x + 6, y + 5 + index * 16);
   });
+  context.restore();
+};
+
+/** Outlines the walls of a selected building, which can be dragged to move it. */
+export const drawBuildingOutline = (context: CanvasRenderingContext2D, walls: readonly LineItem[], scale: number) => {
+  context.save();
+  context.strokeStyle = HANDLE_COLOUR;
+  context.lineWidth = 2 / scale;
+  context.lineJoin = "round";
+  for (const wall of walls) {
+    const [first, ...rest] = wall.basicPolygon2D().map(toPoint);
+    context.beginPath();
+    context.moveTo(first.x, first.y);
+    for (const point of rest) context.lineTo(point.x, point.y);
+    context.closePath();
+    context.stroke();
+  }
   context.restore();
 };

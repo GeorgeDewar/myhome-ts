@@ -42,15 +42,22 @@ import { drawCamera, type PlanCamera } from "./cameraIcon";
 import { DEFAULT_HORIZONTAL_FOV, yawForPlanDirection } from "../graphics3d/camera";
 import { planToGeographic, referenceAt } from "./georeference";
 import { applyLineChanges, type LineItem } from "../model/geom/lineMove";
+import { applyBuildingMove } from "../model/geom/buildingMove";
+import type { Building } from "../model/Building";
 import {
+  drawBuildingOutline,
   drawLineHandles,
   drawReadout,
   drawRejectedLines,
   drawSnapGuides,
   lineDragMove,
   lineHandleAt,
+  isOnLines,
   lineNudgeMove,
+  lineSnapTargets,
   snapTargets,
+  translationDragMove,
+  type TranslationDragResult,
   type LineDragResult,
   type LineHandle,
   type SnapTargets,
@@ -192,6 +199,20 @@ export const PlanView2D = ({
         (active?.kind === "fence" && fences.includes(active.item)))
         ? active.item
         : undefined;
+    // The selected building, whose walls on the level shown can be dragged to move it
+    const activeBuilding = !tool && active?.kind === "building" ? active.item : undefined;
+    const buildingWalls = activeBuilding ? walls.filter((wall) => wall.level?.building === activeBuilding) : [];
+    let buildingDrag:
+      | {
+          building: Building;
+          start: Point;
+          startClient: Point;
+          targets: SnapTargets;
+          moved: boolean;
+          free: boolean;
+          result?: TranslationDragResult;
+        }
+      | undefined;
     let lineDrag:
       | {
           item: LineItem;
@@ -267,7 +288,11 @@ export const PlanView2D = ({
     const render = () => {
       // A valid move in progress is shown by applying it to the plan while drawing
       const preview = lineDrag?.moved ? lineDrag.preview : undefined;
-      const restore = preview?.ok ? applyLineChanges(preview.changes) : undefined;
+      const restore = preview?.ok
+        ? applyLineChanges(preview.changes)
+        : buildingDrag?.moved && buildingDrag.result
+          ? applyBuildingMove(buildingDrag.building, buildingDrag.result.delta)
+          : undefined;
       try {
         renderScene();
       } finally {
@@ -287,6 +312,18 @@ export const PlanView2D = ({
         lineDrag.free,
       );
       lineDrag.preview = editPlan.previewLineMove(lineDrag.result.move, { detach: lineDrag.detach });
+    };
+
+    const updateBuildingDrag = () => {
+      if (!buildingDrag) return;
+      buildingDrag.result = translationDragMove(
+        buildingWalls,
+        buildingDrag.start,
+        cursor,
+        buildingDrag.targets,
+        viewport.scale,
+        buildingDrag.free,
+      );
     };
 
     const renderScene = () => {
@@ -326,6 +363,7 @@ export const PlanView2D = ({
         viewport.scale,
       );
       if (activeLine && !alignmentRef.current) drawLineHandles(context, activeLine, viewport.scale);
+      if (activeBuilding) drawBuildingOutline(context, buildingWalls, viewport.scale);
       if (layerVisibility.roomLabels) {
         for (const room of rooms) {
           const label =
@@ -386,6 +424,17 @@ export const PlanView2D = ({
           context.stroke();
         }
       }
+      if (buildingDrag?.moved && buildingDrag.result) {
+        drawSnapGuides(context, buildingDrag.result.guides, viewport.scale);
+        context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        drawReadout(
+          context,
+          { x: cursor.x * viewport.scale + viewport.offsetX, y: cursor.y * viewport.scale + viewport.offsetY },
+          buildingDrag.result.readout,
+          undefined,
+          canvas.clientWidth,
+        );
+      }
       if (lineDrag?.moved && lineDrag.result && lineDrag.preview) {
         drawSnapGuides(context, lineDrag.result.guides, viewport.scale);
         if (!lineDrag.preview.ok) drawRejectedLines(context, lineDrag.preview.changes, viewport.scale);
@@ -429,6 +478,28 @@ export const PlanView2D = ({
         dragOrigin = { x: event.clientX, y: event.clientY };
         dragStart = dragOrigin;
         mapDragReference = reference;
+        hasPanned = false;
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
+      if (
+        activeBuilding &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        isOnLines(buildingWalls, worldPoint(event), viewport.scale)
+      ) {
+        buildingDrag = {
+          building: activeBuilding,
+          start: worldPoint(event),
+          startClient: { x: event.clientX, y: event.clientY },
+          // Other buildings' walls on this level and the fences
+          targets: lineSnapTargets([...walls.filter((wall) => !buildingWalls.includes(wall)), ...fences]),
+          moved: false,
+          free: false,
+        };
+        // A press that doesn't move is a click, handled as usual on release
+        dragOrigin = { x: event.clientX, y: event.clientY };
+        dragStart = dragOrigin;
         hasPanned = false;
         canvas.setPointerCapture(event.pointerId);
         return;
@@ -528,6 +599,22 @@ export const PlanView2D = ({
             ? "crosshair"
             : "";
       }
+      if (buildingDrag) {
+        if (
+          !buildingDrag.moved &&
+          Math.hypot(event.clientX - buildingDrag.startClient.x, event.clientY - buildingDrag.startClient.y) <= 3
+        ) {
+          reportStatus();
+          return;
+        }
+        buildingDrag.moved = true;
+        buildingDrag.free = event.ctrlKey;
+        canvas.style.cursor = "grabbing";
+        updateBuildingDrag();
+        render();
+        reportStatus();
+        return;
+      }
       if (lineDrag) {
         if (
           !lineDrag.moved &&
@@ -546,7 +633,11 @@ export const PlanView2D = ({
         return;
       }
       if (!tool && !currentAlignment && !dragOrigin && !labelDrag) {
-        canvas.style.cursor = activeLine && lineHandleAt(activeLine, cursor, viewport.scale) ? "move" : "";
+        canvas.style.cursor =
+          (activeLine && lineHandleAt(activeLine, cursor, viewport.scale)) ||
+          (activeBuilding && isOnLines(buildingWalls, cursor, viewport.scale))
+            ? "move"
+            : "";
       }
       if (labelDrag) {
         if (
@@ -625,6 +716,21 @@ export const PlanView2D = ({
         mapRotationDrag = undefined;
         canvas.style.cursor = "";
         return;
+      }
+      if (buildingDrag) {
+        const { building, moved, result } = buildingDrag;
+        buildingDrag = undefined;
+        if (moved) {
+          canvas.style.cursor = "move";
+          dragOrigin = undefined;
+          dragStart = undefined;
+          if (result) {
+            const outcome = editPlan.moveBuilding(building, result.delta);
+            if (!outcome.ok) window.alert(outcome.error);
+          }
+          render();
+          return;
+        }
       }
       if (lineDrag) {
         const { item, handle, moved, preview, result, detach } = lineDrag;
@@ -714,12 +820,30 @@ export const PlanView2D = ({
     };
     const cancelLineDrag = () => {
       lineDrag = undefined;
+      buildingDrag = undefined;
       dragOrigin = undefined;
       dragStart = undefined;
       canvas.style.cursor = "";
       render();
     };
     const keyDown = (event: KeyboardEvent) => {
+      if (buildingDrag) {
+        // Escape cancels the drag rather than clearing the selection
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelLineDrag();
+        } else if (event.key === "Control" || event.key === "Alt") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.key === "Control" && buildingDrag.moved) {
+            buildingDrag.free = true;
+            updateBuildingDrag();
+            render();
+          }
+        }
+        return;
+      }
       if (lineDrag) {
         // Escape cancels the drag rather than clearing the selection, and Alt detaches rather than cycling it
         if (event.key === "Escape") {
@@ -739,7 +863,15 @@ export const PlanView2D = ({
         return;
       }
       const key = arrowKeys[event.key];
-      if (!key || !activeLine || alignmentRef.current || event.altKey || event.metaKey || !canvas.isConnected) return;
+      if (
+        !key ||
+        !(activeLine || activeBuilding) ||
+        alignmentRef.current ||
+        event.altKey ||
+        event.metaKey ||
+        !canvas.isConnected
+      )
+        return;
       if (
         event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLSelectElement ||
@@ -751,14 +883,30 @@ export const PlanView2D = ({
       )
         return;
       event.preventDefault();
+      const step = event.ctrlKey ? 1 : 10;
+      if (activeBuilding) {
+        const outcome = editPlan.moveBuilding(activeBuilding, [key.x * step, key.y * step]);
+        if (!outcome.ok) window.alert(outcome.error);
+        return;
+      }
+      if (!activeLine) return;
       const last = lastLineHandleRef.current;
       const handle: LineHandle = last?.item === activeLine ? last.handle : { kind: "body" };
-      const move = lineNudgeMove(activeLine, handle, key, event.ctrlKey ? 1 : 10);
+      const move = lineNudgeMove(activeLine, handle, key, step);
       if (!move) return;
       const result = editPlan.moveLine(move);
       if (!result.ok) window.alert(result.error);
     };
     const keyUp = (event: KeyboardEvent) => {
+      if (buildingDrag && event.key === "Control") {
+        event.preventDefault();
+        buildingDrag.free = false;
+        if (buildingDrag.moved) {
+          updateBuildingDrag();
+          render();
+        }
+        return;
+      }
       if (!lineDrag || (event.key !== "Alt" && event.key !== "Control")) return;
       event.preventDefault();
       if (event.key === "Alt") lineDrag.detach = false;
@@ -769,7 +917,7 @@ export const PlanView2D = ({
       }
     };
     const pointerCancel = () => {
-      if (lineDrag) {
+      if (lineDrag || buildingDrag) {
         cancelLineDrag();
         return;
       }

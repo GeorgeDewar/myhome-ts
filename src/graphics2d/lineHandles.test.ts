@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { Plan } from "../model/Plan";
-import { lineDragMove, lineHandleAt, lineNudgeMove, snapTargets, type LineHandle } from "./lineHandles";
+import {
+  isOnLines,
+  lineDragMove,
+  lineHandleAt,
+  lineNudgeMove,
+  lineSnapTargets,
+  snapTargets,
+  translationDragMove,
+  type LineHandle,
+} from "./lineHandles";
 
 // A wall from (0, 0) to (4m, 0), a wall across its path at x = 5m, and a fence end at (2.5m, 3m)
 const setup = () => {
@@ -82,5 +91,22 @@ describe("wall and fence handles", () => {
     expect(lineNudgeMove(wall, { kind: "endArrow", end: "start" }, { x: 0, y: 1 }, 10)).toBeUndefined();
     expect(lineNudgeMove(wall, { kind: "perpendicular" }, { x: 0, y: -1 }, 1)).toMatchObject({ delta: [0, -1] });
     expect(lineNudgeMove(wall, { kind: "body" }, { x: 1, y: 0 }, 10)).toMatchObject({ delta: [10, 0] });
+  });
+
+  it("drags a group of lines, snapping any of their ends, or to 10mm steps", () => {
+    const { wall } = setup();
+    const plan = wall.level!.building!.plan!;
+    const targets = lineSnapTargets(plan.fences);
+    // The wall's end lands on the fence's end at (2.5m, 3m)
+    expect(translationDragMove([wall], { x: 1, y: 0 }, { x: -0.48, y: 3.03 }, targets, 100, false).delta).toEqual([
+      -1500, 3000,
+    ]);
+    const stepped = translationDragMove([wall], { x: 1, y: 0 }, { x: 1.2034, y: -0.0151 }, targets, 100, false);
+    expect(stepped).toMatchObject({ delta: [200, -20], readout: "Moved +200, −20 mm" });
+    expect(translationDragMove([wall], { x: 1, y: 0 }, { x: 1.2034, y: 0 }, targets, 100, true).delta).toEqual([
+      203, 0,
+    ]);
+    expect(isOnLines([wall], { x: 2, y: 0.05 }, 100)).toBe(true);
+    expect(isOnLines([wall], { x: 2, y: 0.2 }, 100)).toBe(false);
   });
 });

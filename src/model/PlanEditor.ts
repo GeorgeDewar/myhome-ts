@@ -2,6 +2,7 @@ import { Distance, isValidPositiveDistance, isValidPositionInMillimetres } from 
 import { Point2D } from "./geom/Point2D";
 import { mergeRoomWalls } from "./geom/mergeRoomWalls";
 import { renameColourReferences } from "./colourReferences";
+import { applyBuildingMove } from "./geom/buildingMove";
 import {
   applyLineChanges,
   lineChangesError,
@@ -259,6 +260,24 @@ export class PlanEditor {
     const error = nameError(update.name, others, "Another building already has this name.");
     if (error) return { ok: false, field: "name", error };
     building.name = update.name;
+    this.onChange();
+    return { ok: true };
+  }
+
+  /** Moves a building, with all its levels, by an offset in millimetres. */
+  moveBuilding(building: Building, delta: JsonPosition): EditResult {
+    if (!this.plan.buildings.includes(building)) return { ok: false, error: "This building is no longer in the plan." };
+    if (!delta.every(Number.isInteger)) return { ok: false, error: "A building can only move by whole millimetres." };
+    if (delta[0] === 0 && delta[1] === 0) return { ok: true };
+    const restore = applyBuildingMove(building, delta);
+    const positions = building.levels.flatMap((level) => [
+      ...level.walls.flatMap((wall) => [...wall.from.toJson(), ...wall.to.toJson()]),
+      ...level.rooms.flatMap((room) => room.label?.position ?? []),
+    ]);
+    if (!positions.every(isValidPositionInMillimetres)) {
+      restore();
+      return { ok: false, error: "The building would move too far to store its positions accurately." };
+    }
     this.onChange();
     return { ok: true };
   }

@@ -9,6 +9,9 @@ import {
 } from "./selection";
 import "./PlanTree.css";
 
+// The row's left padding and its arrow, in pixels
+const BUILDING_ARROW_WIDTH = 30;
+
 type PlanTreeProps = {
   plan: Plan;
   activeLevel?: Level;
@@ -17,7 +20,8 @@ type PlanTreeProps = {
   onLevelSelect: (level: Level) => void;
   onSelect: (target: SelectionTarget, toggle?: boolean) => void;
   onEdit: (target: SelectionTarget) => void;
-  onContextMenu: (target: SelectionTarget, x: number, y: number) => boolean;
+  onDeselect: () => void;
+  onContextMenu: (target: SelectionTarget, x: number, y: number, select: boolean) => boolean;
 };
 
 export const PlanTree = ({
@@ -29,6 +33,7 @@ export const PlanTree = ({
   onSelect,
   onEdit,
   onContextMenu,
+  onDeselect,
 }: PlanTreeProps) => {
   const rowClassName = (target?: SelectionTarget) =>
     `tree-row${target && selectedTargets.some((selectedTarget) => isSelectionTarget(selectedTarget, target)) ? " is-selected" : ""}${target && activeTarget && isSelectionTarget(activeTarget, target) ? " is-active" : ""}`;
@@ -38,7 +43,7 @@ export const PlanTree = ({
     onEdit(target);
   };
   const contextMenu = (event: MouseEvent, target: SelectionTarget) => {
-    if (onContextMenu(target, event.clientX, event.clientY)) {
+    if (onContextMenu(target, event.clientX, event.clientY, true)) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -67,7 +72,14 @@ export const PlanTree = ({
         <details className="tree-group tree-building" key={buildingIndex} open>
           <summary
             className={`${rowClassName({ kind: "building", item: building })} tree-parent${activeLevel?.building === building ? " is-building-active" : ""}`}
-            onClick={() => select({ kind: "building", item: building })}
+            onClick={(event) => {
+              // Only the arrow opens and closes the building; clicking it again deselects it
+              const bounds = event.currentTarget.getBoundingClientRect();
+              if (event.clientX - bounds.left <= BUILDING_ARROW_WIDTH) return;
+              event.preventDefault();
+              if (activeTarget?.kind === "building" && activeTarget.item === building) onDeselect();
+              else select({ kind: "building", item: building });
+            }}
             onDoubleClick={() => edit({ kind: "building", item: building })}
             onContextMenu={(event) => contextMenu(event, { kind: "building", item: building })}
           >

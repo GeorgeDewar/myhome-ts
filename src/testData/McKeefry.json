@@ -43,8 +43,8 @@
           "walls": [
             {
               "id": "dsNorthExtWall",
-              "start": [25144, 7587],
-              "end": [25144, 16097],
+              "start": [25134, 7357],
+              "end": [25134, 15867],
               "openings": [
                 {
                   "id": "diningRoomWindow",
@@ -69,8 +69,8 @@
             },
             {
               "id": "wall1",
-              "start": [25144, 16097],
-              "end": [17005, 16097],
+              "start": [25134, 15867],
+              "end": [16995, 15867],
               "openings": [
                 {
                   "id": "window5",
@@ -90,12 +90,12 @@
                 }
               ]
             },
-            { "id": "wall2", "start": [17005, 16097], "end": [17005, 16829] },
-            { "id": "dsVirtualWall4", "start": [25139, 16097], "end": [25139, 16829], "virtual": true },
+            { "id": "wall2", "start": [16995, 15867], "end": [16995, 16599] },
+            { "id": "dsVirtualWall4", "start": [25129, 15867], "end": [25129, 16599], "virtual": true },
             {
               "id": "dsSouthExtWall",
-              "start": [10796, 16829],
-              "end": [10796, 6480],
+              "start": [10786, 16599],
+              "end": [10786, 6250],
               "openings": [
                 {
                   "id": "garageWindow1",
@@ -123,11 +123,11 @@
                 }
               ]
             },
-            { "id": "dsVirtualWall1", "start": [18155, 6480], "end": [21783, 6480], "virtual": true },
+            { "id": "dsVirtualWall1", "start": [18145, 6250], "end": [21773, 6250], "virtual": true },
             {
               "id": "wall6",
-              "start": [18155, 6480],
-              "end": [18155, 7587],
+              "start": [18145, 6250],
+              "end": [18145, 7357],
               "openings": [
                 {
                   "id": "door2",
@@ -139,12 +139,12 @@
                 }
               ]
             },
-            { "id": "wall7", "start": [18971, 12941], "end": [18971, 15073] },
-            { "id": "wall8", "start": [10796, 10727], "end": [17005, 10727] },
+            { "id": "wall7", "start": [18961, 12711], "end": [18961, 14843] },
+            { "id": "wall8", "start": [10786, 10497], "end": [16995, 10497] },
             {
               "id": "wall9",
-              "start": [17005, 10727],
-              "end": [17005, 16097],
+              "start": [16995, 10497],
+              "end": [16995, 15867],
               "openings": [
                 {
                   "id": "door3",
@@ -158,8 +158,8 @@
             },
             {
               "id": "wall10",
-              "start": [20198, 16097],
-              "end": [20198, 10730],
+              "start": [20188, 15867],
+              "end": [20188, 10500],
               "openings": [
                 {
                   "id": "loungeDoor",
@@ -173,8 +173,8 @@
             },
             {
               "id": "wall11",
-              "start": [20198, 10730],
-              "end": [25144, 10730],
+              "start": [20188, 10500],
+              "end": [25134, 10500],
               "openings": [
                 {
                   "id": "loungeDiningDoubleDoors",
@@ -191,16 +191,16 @@
             },
             {
               "id": "wall12",
-              "start": [21779, 7587],
-              "end": [21779, 10730],
+              "start": [21769, 7357],
+              "end": [21769, 10500],
               "openings": [
                 { "id": "door7", "distanceAlongWall": 1883, "width": 750, "height": 2100, "distanceFromFloor": 0 }
               ]
             },
             {
               "id": "wall13",
-              "start": [15182, 6480],
-              "end": [15182, 10727],
+              "start": [15172, 6250],
+              "end": [15172, 10497],
               "openings": [
                 {
                   "id": "familyRoomDoorway",
@@ -214,16 +214,16 @@
             },
             {
               "id": "wall14",
-              "start": [18155, 7587],
-              "end": [18155, 11683],
+              "start": [18145, 7357],
+              "end": [18145, 11453],
               "openings": [
                 { "id": "door9", "distanceAlongWall": 2409, "width": 750, "height": 2100, "distanceFromFloor": 0 }
               ]
             },
             {
               "id": "wall15",
-              "start": [18155, 11683],
-              "end": [20198, 11683],
+              "start": [18145, 11453],
+              "end": [20188, 11453],
               "openings": [
                 {
                   "id": "coatCupboardDoorway",
@@ -237,8 +237,8 @@
             },
             {
               "id": "wall16",
-              "start": [18155, 10879],
-              "end": [20198, 10879],
+              "start": [18145, 10649],
+              "end": [20188, 10649],
               "openings": [
                 {
                   "id": "kitchenCupboardDoorway",
@@ -250,11 +250,11 @@
                 }
               ]
             },
-            { "id": "wall17", "start": [19142, 10879], "end": [19142, 11683] },
+            { "id": "wall17", "start": [19132, 10649], "end": [19132, 11453] },
             {
               "id": "wall18",
-              "start": [15182, 9233],
-              "end": [18155, 9233],
+              "start": [15172, 9003],
+              "end": [18145, 9003],
               "openings": [
                 {
                   "id": "laundryDoorway",
@@ -266,11 +266,11 @@
                 }
               ]
             },
-            { "id": "dsToiletLaundryWall2", "start": [16234, 6480], "end": [16234, 8211] },
+            { "id": "dsToiletLaundryWall2", "start": [16224, 6250], "end": [16224, 7981] },
             {
               "id": "dsToiletLaundryWall1",
-              "start": [15182, 8211],
-              "end": [16234, 8211],
+              "start": [15172, 7981],
+              "end": [16224, 7981],
               "openings": [
                 {
                   "id": "dsToiletDoor",
@@ -282,14 +282,14 @@
                 }
               ]
             },
-            { "id": "wall21", "start": [15200, 10727], "end": [15200, 11154] },
-            { "id": "wall22", "start": [15200, 11154], "end": [16180, 11154] },
-            { "id": "wall23", "start": [16180, 11154], "end": [16180, 10727] },
-            { "id": "dsVirtualWall3", "start": [25139, 16829], "end": [17005, 16829], "virtual": true },
+            { "id": "wall21", "start": [15190, 10497], "end": [15190, 10924] },
+            { "id": "wall22", "start": [15190, 10924], "end": [16170, 10924] },
+            { "id": "wall23", "start": [16170, 10924], "end": [16170, 10497] },
+            { "id": "dsVirtualWall3", "start": [25129, 16599], "end": [16995, 16599], "virtual": true },
             {
               "id": "wall25",
-              "start": [21783, 7587],
-              "end": [21783, 4955],
+              "start": [21773, 7357],
+              "end": [21773, 4725],
               "openings": [
                 {
                   "id": "window11",
@@ -303,8 +303,8 @@
             },
             {
               "id": "wall26",
-              "start": [17005, 16829],
-              "end": [10796, 16829],
+              "start": [16995, 16599],
+              "end": [10786, 16599],
               "openings": [
                 {
                   "id": "door14",
@@ -318,8 +318,8 @@
             },
             {
               "id": "wall27",
-              "start": [21783, 4955],
-              "end": [25187, 4955],
+              "start": [21773, 4725],
+              "end": [25177, 4725],
               "openings": [
                 {
                   "id": "window14",
@@ -333,8 +333,8 @@
             },
             {
               "id": "wall28",
-              "start": [25187, 4955],
-              "end": [25187, 7587],
+              "start": [25177, 4725],
+              "end": [25177, 7357],
               "openings": [
                 {
                   "id": "window17",
@@ -348,8 +348,8 @@
             },
             {
               "id": "wall29",
-              "start": [18155, 7587],
-              "end": [25187, 7587],
+              "start": [18145, 7357],
+              "end": [25177, 7357],
               "openings": [
                 { "id": "door15", "distanceAlongWall": 5284, "width": 1570, "height": 2100, "distanceFromFloor": 0 },
                 {
@@ -369,8 +369,8 @@
             },
             {
               "id": "wall30",
-              "start": [10796, 6480],
-              "end": [18155, 6480],
+              "start": [10786, 6250],
+              "end": [18145, 6250],
               "openings": [
                 {
                   "id": "window23",
@@ -460,11 +460,11 @@
                 }
               ]
             },
-            { "id": "dsVirtualWall2", "start": [21783, 6480], "end": [25187, 6480], "virtual": true },
+            { "id": "dsVirtualWall2", "start": [21773, 6250], "end": [25177, 6250], "virtual": true },
             {
               "id": "wall32",
-              "start": [18123, 14091],
-              "end": [17005, 14091],
+              "start": [18113, 13861],
+              "end": [16995, 13861],
               "openings": [
                 {
                   "id": "door18",
@@ -476,8 +476,8 @@
                 }
               ]
             },
-            { "id": "wall33", "start": [18123, 12941], "end": [18123, 14091] },
-            { "id": "wall34", "start": [18971, 15073], "end": [17005, 15073] }
+            { "id": "wall33", "start": [18113, 12711], "end": [18113, 13861] },
+            { "id": "wall34", "start": [18961, 14843], "end": [16995, 14843] }
           ],
           "rooms": [
             {
@@ -505,7 +505,7 @@
             {
               "name": "Dining Room",
               "walls": [{ "ref": "dsNorthExtWall" }, { "ref": "wall11" }, { "ref": "wall12" }, { "ref": "wall29" }],
-              "label": { "position": [23457, 9159] }
+              "label": { "position": [23447, 8929] }
             },
             {
               "name": "Conservatory",
@@ -521,7 +521,7 @@
                 { "ref": "wall14" },
                 { "ref": "wall29" }
               ],
-              "label": { "position": [19927, 9188] }
+              "label": { "position": [19917, 8958] }
             },
             {
               "name": "Hallway",
@@ -545,7 +545,7 @@
                 { "ref": "wall9" },
                 { "ref": "wall8" }
               ],
-              "label": { "position": [18618, 12312] }
+              "label": { "position": [18608, 12082] }
             },
             {
               "name": "Coat Cupboard",
@@ -555,7 +555,7 @@
             {
               "name": "Kitchen Cupboard",
               "walls": [{ "ref": "wall17" }, { "ref": "wall15" }, { "ref": "wall14" }, { "ref": "wall16" }],
-              "label": { "text": "Kitchen\nCupboard", "position": [18638, 11278], "fontSize": 180 }
+              "label": { "text": "Kitchen\nCupboard", "position": [18628, 11048], "fontSize": 180 }
             },
             {
               "name": "Laundry",
@@ -568,7 +568,7 @@
                 { "ref": "dsToiletLaundryWall1" },
                 { "ref": "dsToiletLaundryWall2" }
               ],
-              "label": { "position": [17154, 7847] }
+              "label": { "position": [17144, 7617] }
             },
             {
               "name": "Toilet",
@@ -582,7 +582,7 @@
             {
               "name": "Closet",
               "walls": [{ "ref": "wall23" }, { "ref": "wall22" }, { "ref": "wall21" }, { "ref": "wall8" }],
-              "label": { "position": [15675, 10951], "fontSize": 210 }
+              "label": { "position": [15665, 10721], "fontSize": 210 }
             },
             {
               "name": "Verandah",
@@ -592,12 +592,12 @@
                 { "ref": "dsVirtualWall4" },
                 { "ref": "dsVirtualWall3" }
               ],
-              "label": { "position": [21072, 16495] }
+              "label": { "position": [21062, 16265] }
             },
             {
               "name": "Mini-verandah",
               "walls": [{ "ref": "wall25" }, { "ref": "wall29" }, { "ref": "wall6" }, { "ref": "dsVirtualWall1" }],
-              "label": { "position": [19944, 7001] }
+              "label": { "position": [19934, 6771] }
             }
           ]
         },
@@ -607,8 +607,8 @@
           "walls": [
             {
               "id": "wall35",
-              "start": [10796, 8257],
-              "end": [22857, 8257],
+              "start": [10786, 8027],
+              "end": [22847, 8027],
               "openings": [
                 {
                   "id": "window26",
@@ -639,8 +639,8 @@
             },
             {
               "id": "wall36",
-              "start": [22857, 8257],
-              "end": [22857, 15646],
+              "start": [22847, 8027],
+              "end": [22847, 15416],
               "openings": [
                 {
                   "id": "door19",
@@ -670,8 +670,8 @@
             },
             {
               "id": "wall37",
-              "start": [22857, 15646],
-              "end": [10796, 15646],
+              "start": [22847, 15416],
+              "end": [10786, 15416],
               "openings": [
                 {
                   "id": "window35",
@@ -709,8 +709,8 @@
             },
             {
               "id": "wall38",
-              "start": [10796, 15646],
-              "end": [10796, 8257],
+              "start": [10786, 15416],
+              "end": [10786, 8027],
               "openings": [
                 {
                   "id": "window42",
@@ -730,11 +730,11 @@
                 }
               ]
             },
-            { "id": "wall39", "start": [14327, 8257], "end": [14327, 11187] },
+            { "id": "wall39", "start": [14317, 8027], "end": [14317, 10957] },
             {
               "id": "wall40",
-              "start": [10796, 11187],
-              "end": [18964, 11187],
+              "start": [10786, 10957],
+              "end": [18954, 10957],
               "openings": [
                 {
                   "id": "door20",
@@ -778,11 +778,11 @@
                 }
               ]
             },
-            { "id": "wall41", "start": [22857, 12247], "end": [19659, 12247] },
+            { "id": "wall41", "start": [22847, 12017], "end": [19649, 12017] },
             {
               "id": "wall42",
-              "start": [18964, 11187],
-              "end": [19659, 12247],
+              "start": [18954, 10957],
+              "end": [19649, 12017],
               "openings": [
                 {
                   "id": "door25",
@@ -794,11 +794,11 @@
                 }
               ]
             },
-            { "id": "wall43", "start": [18175, 8257], "end": [18175, 11187] },
+            { "id": "wall43", "start": [18165, 8027], "end": [18165, 10957] },
             {
               "id": "wall44",
-              "start": [17109, 8257],
-              "end": [17109, 11187],
+              "start": [17099, 8027],
+              "end": [17099, 10957],
               "openings": [
                 {
                   "id": "door26",
@@ -810,20 +810,20 @@
                 }
               ]
             },
-            { "id": "wall45", "start": [17109, 10337], "end": [18175, 10337] },
+            { "id": "wall45", "start": [17099, 10107], "end": [18165, 10107] },
             {
               "id": "wall46",
-              "start": [14327, 10107],
-              "end": [16044, 10107],
+              "start": [14317, 9877],
+              "end": [16034, 9877],
               "openings": [
                 { "id": "window44", "distanceAlongWall": 859, "width": 900, "height": 490, "distanceFromFloor": 1689 }
               ]
             },
-            { "id": "wall47", "start": [16044, 10107], "end": [16044, 11187] },
+            { "id": "wall47", "start": [16034, 9877], "end": [16034, 10957] },
             {
               "id": "wall48",
-              "start": [19659, 12247],
-              "end": [19659, 15646],
+              "start": [19649, 12017],
+              "end": [19649, 15416],
               "openings": [
                 {
                   "id": "door27",
@@ -835,15 +835,15 @@
                 }
               ]
             },
-            { "id": "wall49", "start": [17012, 15646], "end": [17012, 12247] },
-            { "id": "wall50", "start": [25144, 6570], "end": [25144, 16143], "attic": true },
-            { "id": "wall51", "start": [19659, 13418], "end": [18115, 13418] },
-            { "id": "wall52", "start": [13995, 12247], "end": [13995, 15646] },
-            { "id": "wall53", "start": [18115, 12247], "end": [17012, 12247], "virtual": true },
+            { "id": "wall49", "start": [17002, 15416], "end": [17002, 12017] },
+            { "id": "wall50", "start": [25134, 6340], "end": [25134, 15913], "attic": true },
+            { "id": "wall51", "start": [19649, 13188], "end": [18105, 13188] },
+            { "id": "wall52", "start": [13985, 12017], "end": [13985, 15416] },
+            { "id": "wall53", "start": [18105, 12017], "end": [17002, 12017], "virtual": true },
             {
               "id": "wall54",
-              "start": [10796, 12667],
-              "end": [12682, 12667],
+              "start": [10786, 12437],
+              "end": [12672, 12437],
               "openings": [
                 {
                   "id": "door28",
@@ -855,12 +855,12 @@
                 }
               ]
             },
-            { "id": "wall55", "start": [12682, 12667], "end": [12682, 11187] },
-            { "id": "wall56", "start": [10796, 11927], "end": [12682, 11927] },
+            { "id": "wall55", "start": [12672, 12437], "end": [12672, 10957] },
+            { "id": "wall56", "start": [10786, 11697], "end": [12672, 11697] },
             {
               "id": "wall57",
-              "start": [13995, 12947],
-              "end": [15662, 12947],
+              "start": [13985, 12717],
+              "end": [15652, 12717],
               "openings": [
                 {
                   "id": "spareBedroomClosetDoorway",
@@ -870,11 +870,11 @@
                 }
               ]
             },
-            { "id": "wall58", "start": [15662, 12247], "end": [15662, 12947] },
+            { "id": "wall58", "start": [15652, 12017], "end": [15652, 12717] },
             {
               "id": "wall59",
-              "start": [18925, 8257],
-              "end": [18925, 11187],
+              "start": [18915, 8027],
+              "end": [18915, 10957],
               "openings": [
                 {
                   "id": "door29",
@@ -896,8 +896,8 @@
             },
             {
               "id": "wall60",
-              "start": [12682, 12247],
-              "end": [17012, 12247],
+              "start": [12672, 12017],
+              "end": [17002, 12017],
               "openings": [
                 {
                   "id": "door31",
@@ -917,12 +917,12 @@
                 }
               ]
             },
-            { "id": "wall61", "start": [18115, 13418], "end": [18115, 12247] },
-            { "id": "wall62", "start": [10796, 6570], "end": [25144, 6570], "virtual": true },
-            { "id": "wall64", "start": [25139, 16727], "end": [10796, 16727], "virtual": true },
-            { "id": "wall65", "start": [25139, 16143], "end": [25139, 16727], "attic": true },
-            { "id": "wall66", "start": [10796, 8257], "end": [10796, 6570], "attic": true },
-            { "id": "wall67", "start": [10796, 16727], "end": [10796, 15646], "attic": true }
+            { "id": "wall61", "start": [18105, 13188], "end": [18105, 12017] },
+            { "id": "wall62", "start": [10786, 6340], "end": [25134, 6340], "virtual": true },
+            { "id": "wall64", "start": [25129, 16497], "end": [10786, 16497], "virtual": true },
+            { "id": "wall65", "start": [25129, 15913], "end": [25129, 16497], "attic": true },
+            { "id": "wall66", "start": [10786, 8027], "end": [10786, 6340], "attic": true },
+            { "id": "wall67", "start": [10786, 16497], "end": [10786, 15416], "attic": true }
           ],
           "rooms": [
             {
@@ -960,12 +960,12 @@
                 { "ref": "wall39" },
                 { "ref": "wall35" }
               ],
-              "label": { "position": [15755, 9158] }
+              "label": { "position": [15745, 8928] }
             },
             {
               "name": "Shower",
               "walls": [{ "ref": "wall45" }, { "ref": "wall44" }, { "ref": "wall35" }, { "ref": "wall43" }],
-              "label": { "position": [17642, 8769], "fontSize": 210 }
+              "label": { "position": [17632, 8539], "fontSize": 210 }
             },
             {
               "name": "HWC",
@@ -1010,17 +1010,17 @@
             {
               "name": "Closet",
               "walls": [{ "ref": "wall38" }, { "ref": "wall56" }, { "ref": "wall55" }, { "ref": "wall54" }],
-              "label": { "position": [11732, 12321], "fontSize": 240 }
+              "label": { "position": [11722, 12091], "fontSize": 240 }
             },
             {
               "name": "Closet",
               "walls": [{ "ref": "wall52" }, { "ref": "wall60" }, { "ref": "wall58" }, { "ref": "wall57" }],
-              "label": { "position": [14816, 12608], "fontSize": 240 }
+              "label": { "position": [14806, 12378], "fontSize": 240 }
             },
             {
               "name": "Closet",
               "walls": [{ "ref": "wall35" }, { "ref": "wall59" }, { "ref": "wall40" }, { "ref": "wall43" }],
-              "label": { "position": [18566, 9650], "rotation": 90, "fontSize": 240 }
+              "label": { "position": [18556, 9420], "rotation": 90, "fontSize": 240 }
             },
             {
               "name": "Lower Attic",
@@ -1035,7 +1035,7 @@
                 { "ref": "wall37" },
                 { "ref": "wall36" }
               ],
-              "label": { "position": [24032, 11728] }
+              "label": { "position": [24022, 11498] }
             },
             {
               "name": "Hallway",
@@ -1049,7 +1049,7 @@
                 { "ref": "wall51" },
                 { "ref": "wall61" }
               ],
-              "label": { "position": [16153, 11714] }
+              "label": { "position": [16143, 11484] }
             }
           ]
         },
@@ -1063,7 +1063,7 @@
           "number": 0,
           "name": "Ground",
           "walls": [
-            { "id": "wall1", "start": [8636, 10491], "end": [10019, 10491] },
+            { "id": "wall1", "start": [8636, 10491], "end": [10021, 10491] },
             { "id": "wall2", "start": [10021, 10491], "end": [9995, 12575] },
             { "id": "wall3", "start": [9995, 12575], "end": [8599, 12559] },
             { "id": "wall4", "start": [8599, 12559], "end": [8636, 10491] }
