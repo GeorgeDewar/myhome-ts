@@ -2,7 +2,7 @@ import type { PlanEditor } from "../model/PlanEditor";
 import type { SelectionTarget } from "./selection";
 
 /** The targets edited in the property window; openings and their items have the opening editor. */
-export type PropertyTarget = Extract<SelectionTarget, { kind: "room" | "roomLabel" | "wall" | "fence" }>;
+export type PropertyTarget = Extract<SelectionTarget, { kind: "building" | "room" | "roomLabel" | "wall" | "fence" }>;
 
 type PropertyValues = {
   id?: string;
@@ -23,11 +23,12 @@ type PropertyValues = {
 export type PropertyDraft = { target: PropertyTarget; values: PropertyValues; initialValues: PropertyValues };
 
 export type DistanceField = "width" | "height" | "startX" | "startY" | "endX" | "endY";
-export type PropertyErrors = Partial<Record<DistanceField | "id" | "fontSize" | "rotation" | "form", string>>;
+export type PropertyErrors = Partial<Record<DistanceField | "id" | "name" | "fontSize" | "rotation" | "form", string>>;
 
 export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
   let values: PropertyValues;
   switch (target.kind) {
+    case "building":
     case "room":
       values = { name: target.item.name };
       break;
@@ -92,6 +93,14 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
   };
 
   switch (target.kind) {
+    case "building":
+      // Spaces around a name are almost certainly a mistake too
+      report(
+        editPlan.updateBuilding(target.item, {
+          name: values.name !== initialValues.name ? values.name?.trim() : undefined,
+        }),
+      );
+      break;
     case "room":
       report(editPlan.updateRoom(target.item, { name: values.name !== initialValues.name ? values.name : undefined }));
       break;

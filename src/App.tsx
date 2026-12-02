@@ -24,6 +24,7 @@ import { loadSettings, saveSettings } from "./gui/settingsStorage";
 import { PropertyWindow } from "./gui/PropertyWindow";
 import { OpeningEditor } from "./gui/OpeningEditor";
 import { ColoursDialog } from "./gui/ColoursDialog";
+import { AddBuildingDialog } from "./gui/AddBuildingDialog";
 import {
   isSelectionTarget,
   selectedTargets,
@@ -37,10 +38,33 @@ import type { JsonGeoreference, JsonPlan, JsonPosition } from "./model/json/Docu
 import { downloadPlan } from "./model/json/downloadPlan";
 import { Plan } from "./model/Plan";
 import { PlanEditor } from "./model/PlanEditor";
+import type { Level } from "./model/Level";
 import type { Room } from "./model/Room";
 import type { Opening } from "./model/Opening";
 import type { Wall } from "./model/Wall";
 import testPlan from "./testData/McKeefry.json";
+
+// Room labels go with their rooms, and buildings can't be deleted yet
+const canDelete = (target: SelectionTarget) => target.kind !== "roomLabel" && target.kind !== "building";
+
+/** The level a selected item is on, or for a building, its level nearest the given number. */
+const targetLevel = (target: SelectionTarget | undefined, number: number): Level | undefined => {
+  if (!target) return undefined;
+  switch (target.kind) {
+    case "fence":
+      return undefined;
+    case "building":
+      return target.item.levelNumbered(number);
+    case "room":
+    case "roomLabel":
+    case "wall":
+      return target.item.level;
+    case "opening":
+      return target.item.wall?.level;
+    default:
+      return target.opening.wall?.level;
+  }
+};
 
 type ViewDescriptor = { id: string; kind: "2d" | "3d"; level: number };
 
@@ -52,14 +76,16 @@ const initialViews: ViewDescriptor[] = [
 function App() {
   const jsonPlan = testPlan as JsonPlan;
   const [plan] = useState(() => Plan.fromJson(jsonPlan));
-  const levels = plan.buildings.flatMap((building) => building.levels);
-  const [activeLevel, setActiveLevel] = useState(levels[0]?.number ?? 0);
+  // The level new walls go on, which also picks the building; the 2D view shows every building's level with its number
+  const [currentLevel, setCurrentLevel] = useState<Level | undefined>(() => plan.buildings[0]?.levels[0]);
+  const activeLevel = currentLevel?.number ?? 0;
   const [activeViewId, setActiveViewId] = useState(initialViews[0].id);
   const [selection, setSelection] = useState<SelectionState>({ targets: [], activeIndex: -1 });
   const [storedSettings] = useState(loadSettings);
   const [layerVisibility, setLayerVisibility] = useState<LayerVisibility>(storedSettings.layerVisibility);
   const [editingTarget, setEditingTarget] = useState<SelectionTarget>();
   const [managingColours, setManagingColours] = useState(false);
+  const [addingBuilding, setAddingBuilding] = useState(false);
   const [tool, setTool] = useState<PlanTool>();
   const [toolMessage, setToolMessage] = useState<string>();
   const [panelLayout, setPanelLayout] = useState(loadPanelLayout);
@@ -96,10 +122,15 @@ function App() {
   const [camera, setCamera] = useState<CameraState>(() =>
     initialCameraState(plan, window.innerWidth / window.innerHeight),
   );
-  const activeLevelIndex = levels.findIndex((level) => level.number === activeLevel);
-  const currentLevel = levels[activeLevelIndex];
   const activeView = initialViews.find((view) => view.id === activeViewId) ?? initialViews[0];
   const activeTarget = selection.targets[selection.activeIndex];
+  // Selecting something in another building or on another level makes that level current
+  const [levelTarget, setLevelTarget] = useState(activeTarget);
+  if (levelTarget !== activeTarget) {
+    setLevelTarget(activeTarget);
+    const level = targetLevel(activeTarget, activeLevel);
+    if (level && level !== currentLevel) setCurrentLevel(level);
+  }
   const planCentre = () => {
     const points = [...plan.getWallsOnLevel(activeLevel), ...plan.fences].flatMap((item) => [item.from, item.to]);
     if (!points.length) return { x: 0, y: 0 };
@@ -192,7 +223,7 @@ function App() {
 
   const deleteTarget = useCallback(
     (target: SelectionTarget) => {
-      if (target.kind === "roomLabel") return;
+      if (!canDelete(target)) return;
       const result =
         target.kind === "wall"
           ? editPlan.deleteWall(target.item)
@@ -223,8 +254,8 @@ function App() {
     }
   };
 
-  const selectLevel = (level: number) => {
-    setActiveLevel(level);
+  const selectLevel = (level: Level) => {
+    setCurrentLevel(level);
     chooseTool();
   };
 
@@ -291,7 +322,7 @@ function App() {
       if (
         event.target instanceof Element &&
         event.target.closest(
-          ".property-window, .opening-editor, .colours-dialog, .object-context-menu, [contenteditable='true']",
+          ".property-window, .opening-editor, .colours-dialog, .add-building-dialog, .object-context-menu, [contenteditable='true']",
         )
       )
         return;
@@ -377,9 +408,7 @@ function App() {
         <MenuBar
           onDownload={handleDownload}
           onEditSelected={activeTarget ? () => setEditingTarget(activeTarget) : undefined}
-          onDeleteSelected={
-            activeTarget && activeTarget.kind !== "roomLabel" ? () => deleteTarget(activeTarget) : undefined
-          }
+          onDeleteSelected={activeTarget && canDelete(activeTarget) ? () => deleteTarget(activeTarget) : undefined}
           onMergeRooms={
             activeTarget?.kind === "room" && selection.rooms && editPlan.canMergeRooms(selection.rooms)
               ? () => mergeRooms(activeTarget.item)
@@ -401,9 +430,10 @@ function App() {
           layout={panelLayout}
           onLayoutChange={setPanelLayout}
           lockedPanels={lockedPanels}
-          levels={levels}
-          activeLevel={activeLevel}
+          buildings={plan.buildings}
+          activeLevel={currentLevel}
           onLevelSelect={selectLevel}
+          onAddBuilding={() => setAddingBuilding(true)}
         />
 
         {plan.loadWarnings.length > 0 && (
@@ -479,7 +509,7 @@ function App() {
               plan: (
                 <PlanTree
                   plan={plan}
-                  activeLevel={activeLevel}
+                  activeLevel={currentLevel}
                   selectedTargets={selectedTargets(selection)}
                   activeTarget={activeTarget}
                   onLevelSelect={selectLevel}
@@ -568,7 +598,7 @@ function App() {
         </section>
 
         <footer className="status-bar">
-          <span>{currentLevel ? `Level ${currentLevel.number}: ${currentLevel.name}` : "No level selected"}</span>
+          <span>{currentLevel ? `${currentLevel.building?.name} › ${currentLevel.name}` : "No level selected"}</span>
           {activeView.kind === "2d" ? (
             <>
               <span>
@@ -627,7 +657,7 @@ function App() {
             >
               Edit
             </button>
-            {contextMenu.target.kind !== "roomLabel" && (
+            {canDelete(contextMenu.target) && (
               <button type="button" role="menuitem" onClick={() => deleteTarget(contextMenu.target)}>
                 Delete
               </button>
@@ -676,6 +706,16 @@ function App() {
           )
         )}
         {managingColours && <ColoursDialog plan={plan} editor={editPlan} onClose={() => setManagingColours(false)} />}
+        {addingBuilding && (
+          <AddBuildingDialog
+            editor={editPlan}
+            onAdd={(building) => {
+              setAddingBuilding(false);
+              selectLevel(building.levels[0]);
+            }}
+            onClose={() => setAddingBuilding(false)}
+          />
+        )}
       </main>
     </PlanContext>
   );

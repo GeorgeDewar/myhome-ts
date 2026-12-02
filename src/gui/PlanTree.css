@@ -104,6 +104,11 @@
   font-weight: 600;
 }
 
+.tree-parent.is-building-active {
+  color: #102a43;
+  box-shadow: inset 3px 0 #2680c2;
+}
+
 .tree-level > summary:hover {
   background: #f0f4f8;
 }

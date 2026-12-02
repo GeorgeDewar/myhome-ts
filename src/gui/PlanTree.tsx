@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import type { Level } from "../model/Level";
 import type { Plan } from "../model/Plan";
 import {
   selectionTargetForOpeningItem,
@@ -10,10 +11,10 @@ import "./PlanTree.css";
 
 type PlanTreeProps = {
   plan: Plan;
-  activeLevel: number;
+  activeLevel?: Level;
   selectedTargets: SelectionTarget[];
   activeTarget?: SelectionTarget;
-  onLevelSelect: (level: number) => void;
+  onLevelSelect: (level: Level) => void;
   onSelect: (target: SelectionTarget, toggle?: boolean) => void;
   onEdit: (target: SelectionTarget) => void;
   onContextMenu: (target: SelectionTarget, x: number, y: number) => boolean;
@@ -62,16 +63,21 @@ export const PlanTree = ({
           </div>
         ))}
       </details>
-      {plan.buildings.map((building) => (
-        <details className="tree-group tree-building" key={building.name} open>
-          <summary className="tree-row tree-parent">
+      {plan.buildings.map((building, buildingIndex) => (
+        <details className="tree-group tree-building" key={buildingIndex} open>
+          <summary
+            className={`${rowClassName({ kind: "building", item: building })} tree-parent${activeLevel?.building === building ? " is-building-active" : ""}`}
+            onClick={() => select({ kind: "building", item: building })}
+            onDoubleClick={() => edit({ kind: "building", item: building })}
+            onContextMenu={(event) => contextMenu(event, { kind: "building", item: building })}
+          >
             <span>{building.name}</span>
           </summary>
           {building.levels.map((level) => (
-            <details className="tree-group tree-level" key={`${building.name}-${level.number}`} open>
+            <details className="tree-group tree-level" key={level.number} open>
               <summary
-                className={`tree-row ${level.number === activeLevel ? "is-level-active" : ""}`}
-                onClick={() => onLevelSelect(level.number)}
+                className={`tree-row ${level === activeLevel ? "is-level-active" : ""}`}
+                onClick={() => onLevelSelect(level)}
               >
                 <span>{level.name}</span>
               </summary>

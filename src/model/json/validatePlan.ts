@@ -244,9 +244,11 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
   });
 
   const buildings: JsonBuilding[] = [];
+  const buildingNames = new Set<string>();
   (input.buildings ?? []).forEach((buildingValue, buildingIndex) => {
     const buildingPath = `buildings[${buildingIndex}]`;
     if (!isValid(validateBuilding, buildingValue, buildingPath, warnings)) return;
+    if (duplicate(buildingNames, buildingValue.name, "building name", buildingPath, warnings)) return;
     const levels: JsonLevel[] = [];
     const levelNumbers = new Set<number>();
     buildingValue.levels.forEach((levelValue, levelIndex) => {

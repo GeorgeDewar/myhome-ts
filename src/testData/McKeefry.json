@@ -30,7 +30,8 @@
     { "id": "northGateFence", "start": [25226, 7947], "end": [30028, 9694] },
     { "id": "northFence", "start": [34098, -859], "end": [26518, 18793] },
     { "id": "southFence", "start": [8371, 22331], "end": [8760, -1137] },
-    { "id": "southGateFence", "start": [8636, 6338], "end": [9834, 6294] }
+    { "id": "southGateFence", "start": [8636, 6338], "end": [9834, 6294] },
+    { "id": "fence1", "start": [9834, 6294], "end": [10706, 6321] }
   ],
   "buildings": [
     {
@@ -1053,6 +1054,21 @@
           ]
         },
         { "number": 2, "name": "Floor 2" }
+      ]
+    },
+    {
+      "name": "Shed",
+      "levels": [
+        {
+          "number": 0,
+          "name": "Ground",
+          "walls": [
+            { "id": "wall1", "start": [8636, 10491], "end": [10019, 10491] },
+            { "id": "wall2", "start": [10021, 10491], "end": [9995, 12575] },
+            { "id": "wall3", "start": [9995, 12575], "end": [8599, 12559] },
+            { "id": "wall4", "start": [8599, 12559], "end": [8636, 10491] }
+          ]
+        }
       ]
     }
   ]

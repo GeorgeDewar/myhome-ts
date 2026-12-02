@@ -105,6 +105,16 @@
   background: #eaf0f6;
   border-radius: 7px;
 }
+.building-switcher {
+  margin-right: 6px;
+  padding: 4px 6px;
+  border: 1px solid #bcccdc;
+  border-radius: 5px;
+  color: #243b53;
+  background: #ffffff;
+  font: inherit;
+  font-size: 0.85rem;
+}
 .level-switcher-label {
   padding: 0 2px;
   color: #627d98;

@@ -157,6 +157,24 @@ export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProp
           apply(true);
         }}
       >
+        {target.kind === "building" && (
+          <label>
+            Name
+            <input
+              value={draft.values.name ?? ""}
+              spellCheck={false}
+              autoFocus
+              aria-invalid={!!errors.name}
+              aria-describedby={errors.name ? "property-name-error" : undefined}
+              onChange={(event) => updateValues({ name: event.target.value })}
+            />
+            {errors.name && (
+              <span className="property-error" id="property-name-error" role="alert">
+                {errors.name}
+              </span>
+            )}
+          </label>
+        )}
         {target.kind === "room" && (
           <label>
             Name

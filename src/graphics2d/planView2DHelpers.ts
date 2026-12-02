@@ -373,7 +373,7 @@ export const isVisibleTarget = (
   showDoors: boolean,
 ) => {
   if (target.kind === "room") return rooms.includes(target.item);
-  if (target.kind === "roomLabel") return false;
+  if (target.kind === "roomLabel" || target.kind === "building") return false;
   if (target.kind === "fence") return fences.includes(target.item);
   if (target.kind === "wall") return walls.includes(target.item);
   if ((target.kind === "door" || target.kind === "slidingDoor") && !showDoors) return false;
@@ -396,7 +396,7 @@ export const drawSelection = (
 ) => {
   targets.forEach((target) => {
     const isActive = activeTarget !== undefined && isSelectionTarget(activeTarget, target);
-    if (target.kind === "roomLabel") return;
+    if (target.kind === "roomLabel" || target.kind === "building") return;
     context.strokeStyle = isActive ? "#d64545" : "#2680c2";
     context.lineWidth = (isActive ? 3 : 1.5) / scale;
     if (target.kind === "room") {

@@ -4,6 +4,7 @@ import {
   Check,
   DoorOpen,
   Download,
+  House,
   Layers,
   Merge,
   Minus,
@@ -15,6 +16,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PlanTool } from "../graphics2d/PlanView2D";
+import type { Building } from "../model/Building";
 import type { Level } from "../model/Level";
 import { panelIds, panelTitles, defaultPanelLayout, type PanelId, type PanelLayout } from "./panelLayout";
 import "./MenuBar.css";
@@ -32,9 +34,10 @@ export type MenuBarProps = {
   layout: PanelLayout;
   onLayoutChange: (layout: PanelLayout) => void;
   lockedPanels: Partial<Record<PanelId, boolean>>;
-  levels: Level[];
-  activeLevel: number;
-  onLevelSelect: (level: number) => void;
+  buildings: Building[];
+  activeLevel?: Level;
+  onLevelSelect: (level: Level) => void;
+  onAddBuilding: () => void;
 };
 
 const Menu = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -110,10 +113,13 @@ export const MenuBar = ({
   layout,
   onLayoutChange,
   lockedPanels,
-  levels,
+  buildings,
   activeLevel,
   onLevelSelect,
+  onAddBuilding,
 }: MenuBarProps) => {
+  const activeBuilding = activeLevel?.building;
+  const levels = activeBuilding?.levels ?? [];
   const toolItem = (kind: PlanTool, label: string, hint: string, icon: LucideIcon) => (
     <CheckItem
       checked={tool === kind}
@@ -159,6 +165,10 @@ export const MenuBar = ({
           {toolItem("wall", "Wall", "click start, end", BrickWall)}
           {toolItem("fence", "Fence", "click start, end", Minus)}
           {toolItem("opening", "Opening", "click on a wall", DoorOpen)}
+          <Menubar.Separator className="menu-separator" />
+          <Item onSelect={onAddBuilding} icon={House}>
+            Building…
+          </Item>
         </Menu>
         <Menu label="View">
           <Menubar.Label className="menu-label">Side panels</Menubar.Label>
@@ -181,15 +191,30 @@ export const MenuBar = ({
       </Menubar.Root>
       <div className="menubar-divider" />
       <div className="level-switcher" role="group" aria-label="Active level">
+        {buildings.length > 0 && (
+          <>
+            <span className="level-switcher-label">Building</span>
+            <select
+              className="building-switcher"
+              aria-label="Building"
+              value={activeBuilding ? buildings.indexOf(activeBuilding) : ""}
+              onChange={(event) => {
+                const level = buildings[Number(event.target.value)]?.levelNumbered(activeLevel?.number ?? 0);
+                if (level) onLevelSelect(level);
+              }}
+            >
+              {buildings.map((building, index) => (
+                <option key={index} value={index}>
+                  {building.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         <span className="level-switcher-label">Floor</span>
         <div className="level-switcher-buttons">
           {levels.map((level, index) => (
-            <button
-              key={index}
-              type="button"
-              aria-pressed={level.number === activeLevel}
-              onClick={() => onLevelSelect(level.number)}
-            >
+            <button key={index} type="button" aria-pressed={level === activeLevel} onClick={() => onLevelSelect(level)}>
               {level.name}
             </button>
           ))}

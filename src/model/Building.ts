@@ -30,6 +30,17 @@ export class Building {
     };
   }
 
+  /** The level with the given number, or else the lowest level. */
+  levelNumbered(number: number): Level | undefined {
+    return (
+      this.levels.find((level) => level.number === number) ??
+      this.levels.reduce<Level | undefined>(
+        (lowest, level) => (!lowest || level.number < lowest.number ? level : lowest),
+        undefined,
+      )
+    );
+  }
+
   defaultsScopes(): DefaultsScopes {
     return [this.defaults, ...(this.plan?.defaultsScopes() ?? [])];
   }

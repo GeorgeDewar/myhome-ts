@@ -13,7 +13,8 @@ import {
 } from "./geom/lineMove";
 import { Fence } from "./Fence";
 import type { JsonColour, JsonGeoreference, JsonPosition, JsonRoomLabel } from "./json/Document";
-import type { Level } from "./Level";
+import { Building } from "./Building";
+import { Level } from "./Level";
 import {
   DEFAULT_OPENING_HEIGHT_METRES,
   Opening,
@@ -132,6 +133,12 @@ const idError = (id: string, others: readonly { id: string }[], duplicate: strin
   if (others.some((other) => other.id === id)) return duplicate;
 };
 
+const nameError = (name: string, others: readonly { name: string }[], duplicate: string) => {
+  if (name.trim() === "") return "Enter a name.";
+  if (name !== name.trim()) return "A name can't start or end with a space.";
+  if (others.some((other) => other.name === name)) return duplicate;
+};
+
 const nextId = (prefix: string, ids: readonly string[]) => {
   let number = 1;
   while (ids.includes(`${prefix}${number}`)) number++;
@@ -214,8 +221,9 @@ export class PlanEditor {
     );
   }
 
-  contains(item: Room | Wall | Opening | OpeningItem | Fence) {
+  contains(item: Building | Room | Wall | Opening | OpeningItem | Fence) {
     if (this.plan.fences.some((fence) => fence === item)) return true;
+    if (this.plan.buildings.some((building) => building === item)) return true;
     return this.levels.some(
       (level) =>
         level.rooms.some((room) => room === item) ||
@@ -225,6 +233,34 @@ export class PlanEditor {
             wall.openings.some((opening) => opening === item || opening.contents.some((content) => content === item)),
         ),
     );
+  }
+
+  /** Adds a building with a single level, numbered 0. */
+  addBuilding(
+    name: string,
+    levelName: string,
+  ): AddResult<Building> | { ok: false; error: string; field: "name" | "levelName" } {
+    const error = nameError(name, this.plan.buildings, "Another building already has this name.");
+    if (error) return { ok: false, field: "name", error };
+    if (levelName.trim() === "") return { ok: false, field: "levelName", error: "Enter a name." };
+    const building = new Building(name, this.plan);
+    const level = new Level(0, levelName);
+    level.building = building;
+    building.levels.push(level);
+    this.plan.buildings.push(building);
+    this.onChange();
+    return { ok: true, item: building };
+  }
+
+  updateBuilding(building: Building, update: { name?: string }): EditResult<"name"> {
+    if (!this.plan.buildings.includes(building)) return { ok: false, error: "This building is no longer in the plan." };
+    if (update.name === undefined || update.name === building.name) return { ok: true };
+    const others = this.plan.buildings.filter((other) => other !== building);
+    const error = nameError(update.name, others, "Another building already has this name.");
+    if (error) return { ok: false, field: "name", error };
+    building.name = update.name;
+    this.onChange();
+    return { ok: true };
   }
 
   addWall(level: Level, start: JsonPosition, end: JsonPosition): AddResult<Wall> {
