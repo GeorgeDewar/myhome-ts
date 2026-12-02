@@ -58,8 +58,12 @@ export class Wall {
     return this.level?.rooms.find((room) => room.walls.includes(this) && pointInPolygon(probe, roomPolygon(room)));
   }
 
+  // A face is exterior with no room against it, or an outdoor room such as a verandah
   isFaceExterior(face: WallFace) {
-    return (face === "A" ? this.faceA : this.faceB)?.exterior ?? this.roomAgainst(face) === undefined;
+    const explicit = (face === "A" ? this.faceA : this.faceB)?.exterior;
+    if (explicit !== undefined) return explicit;
+    const room = this.roomAgainst(face);
+    return room === undefined || room.outdoor === true;
   }
 
   isExterior() {

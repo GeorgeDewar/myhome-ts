@@ -6,6 +6,8 @@ import type { Wall } from "./Wall";
 export class Room {
   public level?: Level;
   public defaults?: JsonRoomDefaults;
+  /** An outdoor room, such as a verandah, makes the faces of walls against it exterior. */
+  public outdoor?: boolean;
   constructor(
     public name: string,
     public walls: readonly Wall[],
@@ -34,12 +36,14 @@ export class Room {
           },
     );
     if (json.defaults) room.defaults = structuredClone(json.defaults);
+    if (json.outdoor) room.outdoor = true;
     return room;
   }
 
   toJson(): JsonRoom {
     return {
       name: this.name,
+      ...(this.outdoor ? { outdoor: true } : {}),
       ...(this.defaults === undefined ? {} : { defaults: structuredClone(this.defaults) }),
       walls: this.walls.map((wall) => ({ ref: wall.id })),
       ...(this.label !== undefined

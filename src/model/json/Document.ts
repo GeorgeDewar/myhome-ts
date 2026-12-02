@@ -139,7 +139,13 @@ export type JsonWallRef = { ref: JsonWall["id"] };
 
 export type JsonRoomLabel = { text?: string; position?: JsonPosition; rotation?: number; fontSize?: number };
 
-export type JsonRoom = { name: string; defaults?: JsonRoomDefaults; walls: JsonWallRef[]; label?: JsonRoomLabel };
+export type JsonRoom = {
+  name: string;
+  outdoor?: boolean;
+  defaults?: JsonRoomDefaults;
+  walls: JsonWallRef[];
+  label?: JsonRoomLabel;
+};
 
 export type JsonPosition = [number, number];
 import type { WindowType } from "../windowTypes";

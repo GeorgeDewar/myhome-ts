@@ -59,7 +59,11 @@ type WallUpdate = {
   virtual?: boolean;
   attic?: boolean;
 };
-type RoomUpdate = { name?: string; label?: { [K in keyof JsonRoomLabel]?: JsonRoomLabel[K] | null } };
+type RoomUpdate = {
+  name?: string;
+  outdoor?: boolean;
+  label?: { [K in keyof JsonRoomLabel]?: JsonRoomLabel[K] | null };
+};
 type OpeningUpdate = {
   id?: string;
   shape?: NonNullable<Opening["shape"]>;
@@ -772,6 +776,11 @@ export class PlanEditor {
     let changed = false;
     if (update.name !== undefined && update.name !== room.name) {
       room.name = update.name;
+      changed = true;
+    }
+    // Turning the flag off removes it, as false is the default
+    if (update.outdoor !== undefined && (update.outdoor || undefined) !== room.outdoor) {
+      room.outdoor = update.outdoor || undefined;
       changed = true;
     }
     if (label) {

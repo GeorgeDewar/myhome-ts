@@ -12,6 +12,7 @@ type PropertyValues = {
   rotation?: string;
   virtual?: boolean;
   attic?: boolean;
+  outdoor?: boolean;
   width?: string;
   height?: string;
   startX?: string;
@@ -29,8 +30,10 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
   let values: PropertyValues;
   switch (target.kind) {
     case "building":
-    case "room":
       values = { name: target.item.name };
+      break;
+    case "room":
+      values = { name: target.item.name, outdoor: target.item.outdoor ?? false };
       break;
     case "roomLabel":
       values = {
@@ -102,7 +105,12 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       );
       break;
     case "room":
-      report(editPlan.updateRoom(target.item, { name: values.name !== initialValues.name ? values.name : undefined }));
+      report(
+        editPlan.updateRoom(target.item, {
+          name: values.name !== initialValues.name ? values.name : undefined,
+          outdoor: values.outdoor !== initialValues.outdoor ? values.outdoor : undefined,
+        }),
+      );
       break;
     case "roomLabel": {
       const fontSizeText = values.fontSize ?? initialValues.fontSize ?? "";

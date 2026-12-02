@@ -126,6 +126,65 @@ describe("wall faces", () => {
     expect(wall.faceColour("A")).toBe("brown");
   });
 
+  it("treats faces against an outdoor room as exterior, unless the face says otherwise", () => {
+    const document = buildPlan();
+    document.buildings![0].levels[0].rooms![0].outdoor = true;
+    const plan = Plan.fromJson(document);
+    const wall = plan.buildings[0].levels[0].walls[0];
+    expect(wall.isFaceExterior("A")).toBe(true);
+    expect(plan.toJson().buildings?.[0].levels[0].rooms?.[0].outdoor).toBe(true);
+    document.buildings![0].levels[0].walls![0] = { ...squareWalls[0], faceA: { exterior: false } } as never;
+    expect(Plan.fromJson(document).buildings[0].levels[0].walls[0].isFaceExterior("A")).toBe(false);
+  });
+
+  it("faces a window's exterior towards an outdoor room on the other side of its wall", () => {
+    // An indoor room below the wall, on face A, and an outdoor verandah above it, on face B
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "shared",
+                  start: [0, 0],
+                  end: [4000, 0],
+                  openings: [
+                    {
+                      id: "window",
+                      width: 1000,
+                      distanceAlongWall: 2000,
+                      contents: [{ type: "Window", windowType: "awning" }],
+                    },
+                  ],
+                },
+                { id: "east", start: [4000, -2000], end: [4000, 3000] },
+                { id: "south", start: [4000, 3000], end: [0, 3000] },
+                { id: "west", start: [0, 3000], end: [0, -2000] },
+                { id: "north", start: [0, -2000], end: [4000, -2000] },
+              ],
+              rooms: [
+                { name: "Kitchen", walls: [{ ref: "shared" }, { ref: "east" }, { ref: "south" }, { ref: "west" }] },
+                { name: "Verandah", walls: [{ ref: "shared" }, { ref: "west" }, { ref: "north" }, { ref: "east" }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const [level] = plan.buildings[0].levels;
+    const opening = level.walls[0].openings[0];
+    expect(level.walls[0].roomAgainst("A")?.name).toBe("Kitchen");
+    // With rooms on both sides, face A is taken as the exterior
+    expect(opening.windowExteriorFace()).toBe("A");
+    level.rooms[1].outdoor = true;
+    expect(opening.windowExteriorFace()).toBe("B");
+    expect(opening.doorElement()).toBe("exteriorDoor");
+  });
+
   it("does not apply room defaults to the outside of the room's walls", () => {
     const document = buildPlan();
     document.buildings![0].levels[0].rooms![0].defaults = { interiorWall: { colour: "blue" } };

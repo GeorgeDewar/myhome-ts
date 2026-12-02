@@ -176,14 +176,28 @@ export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProp
           </label>
         )}
         {target.kind === "room" && (
-          <label>
-            Name
-            <input
-              value={draft.values.name ?? ""}
-              onChange={(event) => updateValues({ name: event.target.value })}
-              autoFocus
-            />
-          </label>
+          <>
+            <label>
+              Name
+              <input
+                value={draft.values.name ?? ""}
+                onChange={(event) => updateValues({ name: event.target.value })}
+                autoFocus
+              />
+            </label>
+            <label className="property-checkbox">
+              <input
+                type="checkbox"
+                checked={draft.values.outdoor ?? false}
+                aria-describedby="property-outdoor-description"
+                onChange={(event) => updateValues({ outdoor: event.target.checked })}
+              />
+              Outdoors
+            </label>
+            <span className="property-hint" id="property-outdoor-description">
+              Like a verandah or deck: the faces of walls against it count as exterior.
+            </span>
+          </>
         )}
         {target.kind === "roomLabel" && (
           <>

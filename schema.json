@@ -271,6 +271,11 @@
       "unevaluatedProperties": false,
       "properties": {
         "name": { "type": "string" },
+        "outdoor": {
+          "type": "boolean",
+          "description": "Whether the room is outdoors, such as a verandah or deck; the faces of walls against it are exterior unless the wall face says otherwise",
+          "default": false
+        },
         "defaults": { "$ref": "#/$defs/roomDefaults" },
         "label": {
           "type": "object",

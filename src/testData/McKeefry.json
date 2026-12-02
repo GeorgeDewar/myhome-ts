@@ -629,6 +629,7 @@
             },
             {
               "name": "Verandah",
+              "outdoor": true,
               "walls": [
                 { "ref": "wall2" },
                 { "ref": "wall1" },
@@ -639,6 +640,7 @@
             },
             {
               "name": "Mini-verandah",
+              "outdoor": true,
               "walls": [{ "ref": "wall25" }, { "ref": "wall29" }, { "ref": "wall6" }, { "ref": "dsVirtualWall1" }],
               "label": { "position": [19934, 6771] }
             }
