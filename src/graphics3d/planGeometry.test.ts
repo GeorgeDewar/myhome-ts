@@ -12,7 +12,7 @@ const meshesFor = (group: THREE.Group, item: object) => {
 };
 
 describe("3D plan geometry", () => {
-  it("positions opening items from the top left and gives posts wall depth", () => {
+  it("positions opening items from the top left and sets posts back from the exterior face", () => {
     const plan = Plan.fromJson({
       buildings: [
         {
@@ -52,7 +52,9 @@ describe("3D plan geometry", () => {
     expect(bounds.max.x).toBeCloseTo(1.7);
     expect(bounds.min.y).toBeCloseTo(0.75);
     expect(bounds.max.y).toBeCloseTo(1.75);
-    expect(bounds.max.z - bounds.min.z).toBeCloseTo(0.1);
+    // 90mm deep by default, flush with the exterior face, which is face A as neither face has a room against it
+    expect(bounds.max.z - bounds.min.z).toBeCloseTo(0.09);
+    expect(Math.max(Math.abs(bounds.min.z), Math.abs(bounds.max.z))).toBeCloseTo(0.05);
     disposePlanGeometry(group);
   });
 

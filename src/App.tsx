@@ -30,6 +30,7 @@ import type { DefaultsOwner } from "./model/defaults";
 import {
   isSelectionTarget,
   selectedTargets,
+  selectionTargetForOpeningItem,
   selectionTargetNames,
   toggleRoomSelection,
   toggleOpeningSelection,
@@ -769,7 +770,7 @@ function App() {
             request={defaultsRequest}
             onClose={() => setDefaultsRequest(undefined)}
             onManageColours={() => setManagingColours(true)}
-            onOpenWindow={(opening, window) => setEditingTarget({ kind: "window", item: window, opening })}
+            onOpenItem={(opening, item) => setEditingTarget(selectionTargetForOpeningItem(item, opening))}
           />
         )}
         {managingColours && <ColoursDialog plan={plan} editor={editPlan} onClose={() => setManagingColours(false)} />}

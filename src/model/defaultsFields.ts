@@ -17,7 +17,7 @@ import { Room } from "./Room";
  */
 
 export type DefaultsPage = "general" | "windows";
-export type DefaultsSection = "colours" | "walls" | "doors" | "sash" | "glazingBars" | "profiles" | "lining";
+export type DefaultsSection = "colours" | "walls" | "doors" | "sash" | "glazingBars" | "profiles" | "post" | "lining";
 
 export const defaultsSectionNames: Record<DefaultsSection, string> = {
   colours: "Colours",
@@ -26,12 +26,13 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
   sash: "Sash",
   glazingBars: "Glazing bars",
   profiles: "Profiles",
+  post: "Posts",
   lining: "Lining",
 };
 
 export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
   general: ["colours", "walls", "doors"],
-  windows: ["sash", "glazingBars", "profiles", "lining"],
+  windows: ["sash", "glazingBars", "profiles", "post", "lining"],
 };
 
 type BuiltIn = { value?: number; name?: string };
@@ -102,7 +103,9 @@ const windowField = (setting: InheritedSetting): DefaultsField => {
         ? ["window", "sash", ...bevelPath(storage.field)]
         : storage.kind === "glazingBar"
           ? ["window", "glazingBars", ...glazingBarPath(storage.field)]
-          : [];
+          : storage.kind === "post"
+            ? ["post", storage.field]
+            : [];
   return {
     id: setting.id,
     path,
@@ -148,7 +151,8 @@ const liningFields = (side?: LiningSide): DefaultsField[] => {
   ];
 };
 
-const windowSettings = inheritedSettings.filter((setting) => setting.itemKind === "window");
+// Window and post settings; door thickness is on the General page, for interior and exterior doors separately
+const windowSettings = inheritedSettings.filter((setting) => setting.itemKind !== "door");
 
 export const defaultsFields: readonly DefaultsField[] = [
   colour("exteriorWall", "Exterior wall"),
@@ -177,7 +181,15 @@ export const defaultsFields: readonly DefaultsField[] = [
     path: ["window", "glazingBars", "colour"],
     builtIn: () => ({ name: "sash colour" }),
   },
-  ...windowSettings.filter((setting) => setting.section !== "sash").map(windowField),
+  ...windowSettings
+    .filter((setting) => setting.section === "glazingBars" || setting.section === "profiles")
+    .map(windowField),
+  {
+    ...colour("post", "Colour", false, "post"),
+    overrideLabel: "Post colour",
+    builtIn: () => ({ name: "lining colour" }),
+  },
+  ...windowSettings.filter((setting) => setting.section === "post").map(windowField),
   ...liningFields(),
   ...liningSides.flatMap(liningFields),
 ];

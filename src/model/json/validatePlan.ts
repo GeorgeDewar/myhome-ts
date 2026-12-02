@@ -76,7 +76,7 @@ const openingItemValidators = {
   StandardDoor: ajv.compile<JsonOpeningItem>({ ...openingItemSchemas[0], $defs: schema.$defs }),
   SlidingDoor: ajv.compile<JsonOpeningItem>({ ...openingItemSchemas[1], $defs: schema.$defs }),
   Window: ajv.compile<JsonOpeningItem>({ ...openingItemSchemas[2], $defs: schema.$defs }),
-  Post: ajv.compile<JsonOpeningItem>(openingItemSchemas[3]),
+  Post: ajv.compile<JsonOpeningItem>({ ...openingItemSchemas[3], $defs: schema.$defs }),
 };
 
 const describeError = (error: ErrorObject | undefined) => {
@@ -196,6 +196,7 @@ const validDefaults = <T extends JsonDefaults>(
     "ceiling.height": value.ceiling?.height,
     "interiorDoor.thickness": value.interiorDoor?.thickness,
     "exteriorDoor.thickness": value.exteriorDoor?.thickness,
+    "post.depth": value.post?.depth,
     ...Object.fromEntries(positiveSashFields.map((field) => [`window.sash.${field}`, value.window?.sash?.[field]])),
     "window.glazingBars.width": value.window?.glazingBars?.width,
     "window.glazingBars.depth": value.window?.glazingBars?.depth,
@@ -311,6 +312,7 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
                   width: item.width,
                   height: item.height,
                   ...(item.type === "StandardDoor" || item.type === "SlidingDoor" ? { thickness: item.thickness } : {}),
+                  ...(item.type === "Post" ? { depth: item.depth } : {}),
                 },
                 itemPath,
                 warnings,

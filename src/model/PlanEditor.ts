@@ -81,6 +81,7 @@ type DoorUpdate = {
   openAngle?: number | null;
 };
 type SlidingDoorUpdate = { thickness?: number | null };
+type PostUpdate = { colour?: string | null; depth?: number | null; setback?: number | null };
 type WindowUpdate = {
   windowType?: Window["windowType"];
   sash?: Partial<Record<SashField, number | null>>;
@@ -1095,6 +1096,46 @@ export class PlanEditor {
       door.thickness = update.thickness === null ? undefined : Distance.fromJson(update.thickness);
       this.onChange();
     }
+    return { ok: true };
+  }
+
+  /** Sets a post's colour, depth and setback; null removes a value so that it is inherited again. */
+  updatePost(post: Post, update: PostUpdate): EditResult<"colour" | "depth" | "setback"> {
+    if (!this.ownsOpeningItem(post)) return { ok: false, error: "This post is no longer in the plan." };
+    if (
+      update.colour !== undefined &&
+      update.colour !== null &&
+      !this.plan.colours.some((c) => c.id === update.colour)
+    ) {
+      return { ok: false, field: "colour", error: "Choose one of the plan's colours." };
+    }
+    if (update.depth !== undefined && update.depth !== null) {
+      const error = positiveDistanceError(update.depth, "Post depth");
+      if (error) return { ok: false, field: "depth", error };
+    }
+    if (
+      update.setback !== undefined &&
+      update.setback !== null &&
+      (!Number.isFinite(update.setback) || update.setback < 0)
+    ) {
+      return {
+        ok: false,
+        field: "setback",
+        error: "Post setback must be zero or a positive, finite number of millimetres.",
+      };
+    }
+    let changed = false;
+    if (update.colour !== undefined && (update.colour ?? undefined) !== post.colour) {
+      post.colour = update.colour ?? undefined;
+      changed = true;
+    }
+    for (const field of ["depth", "setback"] as const) {
+      const value = update[field];
+      if (value === undefined || sameDistance(post[field], value)) continue;
+      post[field] = value === null ? undefined : Distance.fromJson(value);
+      changed = true;
+    }
+    if (changed) this.onChange();
     return { ok: true };
   }
 }

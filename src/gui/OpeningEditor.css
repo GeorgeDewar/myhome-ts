@@ -416,6 +416,14 @@
   vector-effect: non-scaling-stroke;
 }
 
+.opening-section .section-post.is-beyond {
+  fill: none;
+  stroke: #8c8270;
+  stroke-dasharray: 5 3;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
 .opening-section .section-timber {
   fill: #e9e4d8;
   stroke: #8c8270;
@@ -453,6 +461,7 @@
 }
 
 .opening-section .is-highlighted.section-lining,
+.opening-section .is-highlighted.section-post,
 .opening-section .is-highlighted.section-timber,
 .opening-section .is-highlighted.section-glass {
   fill: var(--oe-highlight-wash);

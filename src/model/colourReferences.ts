@@ -27,8 +27,9 @@ export const renameColourReferences = (plan: Plan, from: string, to: string) => 
           renameInJson(opening.faceB, from, to);
           renameInJson(opening.lining, from, to);
           for (const item of opening.contents) {
-            if (item.type === "StandardDoor" || item.type === "SlidingDoor") item.colour = rename(item.colour);
-            else if (item.type === "Window") {
+            if (item.type === "StandardDoor" || item.type === "SlidingDoor" || item.type === "Post") {
+              item.colour = rename(item.colour);
+            } else if (item.type === "Window") {
               item.sashColour = rename(item.sashColour);
               item.glazingBarColour = rename(item.glazingBarColour);
             }

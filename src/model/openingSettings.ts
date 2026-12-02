@@ -8,7 +8,9 @@ import {
   readGlazingBarField,
   type BevelField,
   type GlazingBarField,
+  DEFAULT_POST_DEPTH_MM,
   type Opening,
+  type Post,
   type SashField,
   type SlidingDoor,
   type StandardDoor,
@@ -22,13 +24,14 @@ import { windowTypes, type WindowType } from "./windowTypes";
  * can present any of them in the same way.
  */
 
-export type SettingSection = "sash" | "glazingBars" | "profiles" | "leaf";
+export type SettingSection = "sash" | "glazingBars" | "profiles" | "leaf" | "post";
 
 export const settingSectionNames: Record<SettingSection, string> = {
   sash: "Sash",
   glazingBars: "Glazing bars",
   profiles: "Profiles",
   leaf: "Door leaf",
+  post: "Post",
 };
 
 /** Where a setting is stored on an item, which decides how an editor writes it. */
@@ -36,7 +39,8 @@ export type SettingStorage =
   | { kind: "sash"; field: SashField }
   | { kind: "sashBevel"; field: BevelField }
   | { kind: "glazingBar"; field: GlazingBarField }
-  | { kind: "doorThickness" };
+  | { kind: "doorThickness" }
+  | { kind: "post"; field: "depth" | "setback" };
 
 /** Where a value comes from: the item itself, a scope of defaults (by name), or the built-in value. */
 export type SettingSource =
@@ -48,13 +52,13 @@ export type ResolvedSetting = { value: number | undefined; source: SettingSource
 /** The parts of a window that decide which settings it has. */
 export type WindowShape = { windowType: WindowType; liteColumns: number; liteRows: number };
 
-export type SettingItem = Window | StandardDoor | SlidingDoor;
+export type SettingItem = Window | StandardDoor | SlidingDoor | Post;
 
 type BuiltIn = { value: number | undefined; name?: string };
 
 export type InheritedSetting = {
   id: string;
-  itemKind: "window" | "door";
+  itemKind: "window" | "door" | "post";
   section: SettingSection;
   /** A heading within the section that groups related settings. */
   group?: string;
@@ -187,15 +191,40 @@ export const inheritedSettings: readonly InheritedSetting[] = [
     overrideLabel: "Door thickness",
     minimum: "positive",
     storage: { kind: "doorThickness" },
-    own: (item) => (item.type === "Window" ? undefined : item.thickness?.toJson()),
+    own: (item) => (item.type === "StandardDoor" || item.type === "SlidingDoor" ? item.thickness?.toJson() : undefined),
     fromDefaults: (scope, opening) => scope[opening.doorElement()]?.thickness,
     builtIn: () => ({ value: DEFAULT_DOOR_THICKNESS_MM }),
+  },
+  {
+    id: "post.depth",
+    itemKind: "post",
+    section: "post",
+    label: "Depth",
+    overrideLabel: "Post depth",
+    minimum: "positive",
+    storage: { kind: "post", field: "depth" },
+    own: (item) => (item.type === "Post" ? item.depth?.toJson() : undefined),
+    fromDefaults: (scope) => scope.post?.depth,
+    builtIn: () => ({ value: DEFAULT_POST_DEPTH_MM }),
+  },
+  {
+    id: "post.setback",
+    itemKind: "post",
+    section: "post",
+    label: "Setback from exterior face",
+    overrideLabel: "Post setback",
+    minimum: "zero",
+    storage: { kind: "post", field: "setback" },
+    own: (item) => (item.type === "Post" ? item.setback?.toJson() : undefined),
+    fromDefaults: (scope) => scope.post?.setback,
+    builtIn: () => ({ value: 0, name: "flush" }),
   },
 ];
 
 export const settingById = new Map(inheritedSettings.map((setting) => [setting.id, setting]));
 
-export const settingItemKind = (item: SettingItem) => (item.type === "Window" ? "window" : "door");
+export const settingItemKind = (item: SettingItem) =>
+  item.type === "Window" ? "window" : item.type === "Post" ? "post" : "door";
 
 /** Whether an item of this shape has the setting; doors have all door settings. */
 export const settingApplies = (setting: InheritedSetting, item: SettingItem, shape?: WindowShape) =>

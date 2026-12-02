@@ -23,6 +23,7 @@ export const DEFAULT_DOOR_THICKNESS_MM = 35;
 export const DEFAULT_OPENING_HEIGHT_METRES = 2.1;
 export const DEFAULT_SASH_DIMENSION_MM = 35;
 export const DEFAULT_LINING_THICKNESS_MM = 19;
+export const DEFAULT_POST_DEPTH_MM = 90;
 export const liningSides = ["head", "left", "right", "bottom"] as const satisfies readonly LiningSide[];
 export const sashSizeFields = ["widthTop", "widthRight", "widthBottom", "widthLeft", "depth"] as const;
 export type SashSizeField = (typeof sashSizeFields)[number];
@@ -221,17 +222,30 @@ export class Window extends ItemGeometry {
   }
 }
 
+/** A post between an opening's items, which windows and doors are hung from and close against. */
 export class Post extends ItemGeometry {
   readonly type = "Post" as const;
+  colour?: string;
+  depth?: Distance;
+  setback?: Distance;
 
   static fromJson(json: Extract<JsonOpeningItem, { type: "Post" }>) {
     const item = new Post();
     item.loadGeometry(json);
+    if (json.colour !== undefined) item.colour = json.colour;
+    if (json.depth !== undefined) item.depth = Distance.fromJson(json.depth);
+    if (json.setback !== undefined) item.setback = Distance.fromJson(json.setback);
     return item;
   }
 
   toJson(): Extract<JsonOpeningItem, { type: "Post" }> {
-    return { type: this.type, ...this.geometryJson() };
+    return {
+      type: this.type,
+      ...this.geometryJson(),
+      ...(this.colour === undefined ? {} : { colour: this.colour }),
+      ...(this.depth === undefined ? {} : { depth: this.depth.toJson() }),
+      ...(this.setback === undefined ? {} : { setback: this.setback.toJson() }),
+    };
   }
 }
 
@@ -410,6 +424,26 @@ export class Opening {
   }
 
   /** Distance from the wall's exterior face to the sash's exterior face, in millimetres. */
+  /** A post's colour: its own, then the defaults, then the opening's lining colour for all sides. */
+  postColour(post: Post) {
+    return (
+      post.colour ??
+      resolveDefault(this.levelScopes(), "post", "colour") ??
+      this.lining?.colour ??
+      resolveDefault(this.levelScopes(), "lining", "colour")
+    );
+  }
+
+  /** A post's depth through the wall, in millimetres. */
+  postDepth(post: Post) {
+    return post.depth?.toJson() ?? resolveDefault(this.levelScopes(), "post", "depth") ?? DEFAULT_POST_DEPTH_MM;
+  }
+
+  /** Distance from the wall's exterior face to a post's exterior face, in millimetres. */
+  postSetback(post: Post) {
+    return post.setback?.toJson() ?? resolveDefault(this.levelScopes(), "post", "setback") ?? 0;
+  }
+
   sashSetback(window: Window) {
     return window.sash?.setback?.toJson() ?? this.inheritedSashSetback();
   }

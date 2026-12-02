@@ -293,12 +293,18 @@ export const drawOpenings = (context: CanvasRenderingContext2D, walls: Wall[], s
         if (content.type === "Window") drawWindow(context, wall, opening, content, scale);
         if (content.type === "Post") {
           const { start, end, normal } = openingPoints(wall, opening, content);
+          // Across the wall from its exterior face, which is on face A's side (the normal's) unless only B is exterior
           const half = wall.width.metres / 2;
+          const sign = opening.windowExteriorFace() === "A" ? 1 : -1;
+          const depth = Math.min(opening.postDepth(content) / 1000, wall.width.metres);
+          const setback = Math.max(0, Math.min(opening.postSetback(content) / 1000, wall.width.metres - depth));
+          const front = sign * (half - setback);
+          const back = sign * (half - setback - depth);
           drawPolygon(context, [
-            { x: start.x + normal.x * half, y: start.y + normal.y * half },
-            { x: end.x + normal.x * half, y: end.y + normal.y * half },
-            { x: end.x - normal.x * half, y: end.y - normal.y * half },
-            { x: start.x - normal.x * half, y: start.y - normal.y * half },
+            { x: start.x + normal.x * front, y: start.y + normal.y * front },
+            { x: end.x + normal.x * front, y: end.y + normal.y * front },
+            { x: end.x + normal.x * back, y: end.y + normal.y * back },
+            { x: start.x + normal.x * back, y: start.y + normal.y * back },
           ]);
           context.fillStyle = "#8b5a2b";
           context.fill();

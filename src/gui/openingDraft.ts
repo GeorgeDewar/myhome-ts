@@ -67,6 +67,7 @@ export type EssentialField =
   | "openAngle"
   | "shape"
   | "openingId"
+  | "postColour"
   | (typeof geometryFields)[number]
   | (typeof openingFields)[number];
 
@@ -115,6 +116,8 @@ const essentialValues = (opening: Opening, item: OpeningItem | undefined, field:
       return item.type === "StandardDoor" ? { own: item[field], value: item[field] } : {};
     case "openAngle":
       return item.type === "StandardDoor" ? { own: text(item.openAngle), value: text(item.effectiveOpenAngle) } : {};
+    case "postColour":
+      return item.type === "Post" ? { own: item.colour, value: item.colour ?? "" } : {};
   }
 };
 
@@ -249,7 +252,7 @@ export const effectiveSetting = (
 
 /** The inherited settings that apply to every selected item, once pending edits are applied. */
 export const applicableSettings = (selection: OpeningSelection, draft: OpeningDraft): InheritedSetting[] => {
-  if (selection.kind === "opening" || selection.kind === "post") return [];
+  if (selection.kind === "opening") return [];
   const items = selection.items as SettingItem[];
   return inheritedSettings.filter((setting) =>
     items.every((item) =>
@@ -338,6 +341,8 @@ const editorField = (field: string | undefined, kind: SelectionKind) => {
     return field;
   }
   if (kind === "door" || kind === "slidingDoor") return field === "thickness" ? "door.thickness" : field;
+  if (kind === "post" && field === "colour") return "postColour";
+  if (kind === "post" && (field === "depth" || field === "setback")) return `post.${field}`;
   const sashBevel = bevelFields.find((bevel) => sashBevelFieldNames[bevel] === field);
   if (sashBevel) return `sashBevel.${sashBevel}`;
   if (settingById.has(`sash.${field}`)) return `sash.${field}`;
@@ -427,6 +432,16 @@ export const applyOpeningDraft = (
       } else {
         ok = report(editPlan.updateSlidingDoor(item, { thickness }), prefix);
       }
+    } else if (item.type === "Post") {
+      const number = (field: string) => (has(field) ? settingValue(value(field)) : undefined);
+      ok = report(
+        editPlan.updatePost(item, {
+          colour: has("postColour") ? value("postColour") || null : undefined,
+          depth: number("post.depth"),
+          setback: number("post.setback"),
+        }),
+        prefix,
+      );
     }
     if (ok && geometryFields.some(has)) {
       const geometry: ItemGeometry = { ...itemGeometry(item) };

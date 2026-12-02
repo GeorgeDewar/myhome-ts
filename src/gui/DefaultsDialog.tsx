@@ -20,7 +20,7 @@ import {
 import { Point2D } from "../model/geom/Point2D";
 import type { JsonDefaults } from "../model/json/Document";
 import { Level } from "../model/Level";
-import { Opening, type Window } from "../model/Opening";
+import { Opening, type Post, type Window } from "../model/Opening";
 import { resolveSetting, settingById, windowShape, type SettingSource } from "../model/openingSettings";
 import { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
@@ -56,6 +56,15 @@ const ownerLevels = (owner: DefaultsOwner): Level[] =>
       : owner instanceof Level
         ? [owner]
         : [];
+
+const postsIn = (owner: DefaultsOwner) =>
+  ownerLevels(owner).flatMap((level) =>
+    level.walls.flatMap((wall) =>
+      wall.openings.flatMap((opening) =>
+        opening.contents.filter((item): item is Post => item.type === "Post").map((item) => ({ opening, item })),
+      ),
+    ),
+  );
 
 const windowsIn = (owner: DefaultsOwner): WindowEntry[] =>
   ownerLevels(owner).flatMap((level) =>
@@ -109,6 +118,11 @@ const previewWindow = (
   };
   const index = source.opening.contents.indexOf(source.window);
   for (const item of opening.contents) {
+    if (item.type === "Post") {
+      item.colour = undefined;
+      item.depth = undefined;
+      item.setback = undefined;
+    }
     if (item.type !== "Window") continue;
     item.sash = undefined;
     item.sashColour = undefined;
@@ -147,7 +161,7 @@ export const DefaultsDialog = ({
   request,
   onClose,
   onManageColours,
-  onOpenWindow,
+  onOpenItem,
 }: {
   ref?: Ref<DefaultsDialogHandle>;
   plan: Plan;
@@ -156,7 +170,8 @@ export const DefaultsDialog = ({
   request: DefaultsRequest;
   onClose: () => void;
   onManageColours: () => void;
-  onOpenWindow: (opening: Opening, window: Window) => void;
+  /** Opens a window or post in the opening editor. */
+  onOpenItem: (opening: Opening, item: Window | Post) => void;
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [owner, setOwner] = useState<DefaultsOwner>(request.owner);
@@ -364,28 +379,34 @@ export const DefaultsDialog = ({
   };
 
   // The windows that set their own value for a field, which its default won't change
-  const ownValues = (id: string): WindowEntry[] => {
-    if (id === "window.sash.colour") return windows.filter(({ window }) => window.sashColour !== undefined);
+  // The windows or posts that set their own value for a field, which its default won't change
+  const posts = postsIn(owner);
+  const ownValues = (id: string): { opening: Opening; item: Window | Post }[] => {
+    const windowItems = windows.map(({ opening, window }) => ({ opening, item: window }));
+    if (id === "window.sash.colour") return windowItems.filter(({ item }) => item.sashColour !== undefined);
     if (id === "window.glazingBars.colour")
-      return windows.filter(({ window }) => window.glazingBarColour !== undefined);
+      return windowItems.filter(({ item }) => item.glazingBarColour !== undefined);
+    if (id === "post.colour") return posts.filter(({ item }) => item.colour !== undefined);
     const setting = settingById.get(id);
-    return setting ? windows.filter(({ window }) => setting.own(window) !== undefined) : [];
+    if (!setting) return [];
+    return (setting.itemKind === "post" ? posts : windowItems).filter(({ item }) => setting.own(item) !== undefined);
   };
   const noteFor = (target: DefaultsField): ReactNode => {
     if (defaultsPage(target) !== "windows") return undefined;
     const own = ownValues(target.id);
     if (own.length === 0) return undefined;
     const what = target.label.toLowerCase();
+    const noun = target.section === "post" ? "post" : "window";
     return (
       <>
-        {own.length === 1 ? "1 window sets its" : `${own.length} windows set their`} own {what} ·{" "}
+        {own.length === 1 ? `1 ${noun} sets its` : `${own.length} ${noun}s set their`} own {what} ·{" "}
         <button type="button" onClick={() => setShownNote(shownNote === target.id ? undefined : target.id)}>
           {shownNote === target.id ? "hide" : "show"}
         </button>
         {shownNote === target.id && (
           <span className="defaults-dialog-window-list">
             {own.map((entry, index) => (
-              <button key={index} type="button" onClick={() => onOpenWindow(entry.opening, entry.window)}>
+              <button key={index} type="button" onClick={() => onOpenItem(entry.opening, entry.item)}>
                 {entry.opening.id}
               </button>
             ))}
@@ -550,6 +571,7 @@ export const DefaultsDialog = ({
                   window={sectionWindow}
                   highlight={highlight}
                   onPick={focusField}
+                  post={{ depth: effectiveNumber("post.depth") ?? 0, setback: effectiveNumber("post.setback") ?? 0 }}
                   pickLining
                 />
                 <p className="opening-editor-note">To scale, with pending changes.</p>
@@ -721,6 +743,8 @@ const summaryOf = (section: DefaultsSection, views: Map<string, FieldView>) => {
       return section === "glazingBars"
         ? `${value("glazingBar.barWidth")} × ${value("glazingBar.barDepth")}`
         : sectionSummary(section, views);
+    case "post":
+      return `${value("post.depth")} deep · setback ${value("post.setback")}`;
     case "lining":
       return `${value("lining.thickness")} thick · projection ${value("lining.interiorProjection")} in, ${value("lining.exteriorProjection")} out`;
     case "walls":

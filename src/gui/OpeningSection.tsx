@@ -16,6 +16,11 @@ type Props = {
   onPick: (id: string) => void;
   /** Whether the lining's parts and dimensions can be picked, where its settings can be edited. */
   pickLining?: boolean;
+  /**
+   * A post to draw standing on the lining, in millimetres. Beside a window it is drawn in outline, as it lies beyond
+   * the cut through the window.
+   */
+  post?: { depth: number; setback: number };
 };
 
 // The defaults fields shown by the bottom lining's parts and dimensions
@@ -28,7 +33,7 @@ const GAP = 60; // Space between the top of the bottom rail and a glazing bar, i
  * lining and, for a window, its bottom sash rail, glass and a glazing bar. Dimensions are labelled with their values
  * and are tagged with the settings they show.
  */
-export const OpeningSection = ({ opening, window, highlight, onPick, pickLining = false }: Props) => {
+export const OpeningSection = ({ opening, window, highlight, onPick, pickLining = false, post }: Props) => {
   const exteriorFace = opening.windowExteriorFace();
   const interiorFace = exteriorFace === "A" ? "B" : "A";
   const wallWidth = opening.wall?.width.toJson() ?? 100;
@@ -52,7 +57,7 @@ export const OpeningSection = ({ opening, window, highlight, onPick, pickLining 
   const barWidth = bars ? Math.max(value("glazingBar.barWidth"), 0.1) : 0;
   const barDepth = bars ? Math.max(value("glazingBar.barDepth"), 0.1) : 0;
   const barCentre = rail + GAP + barWidth / 2;
-  const top = window === undefined ? 70 : bars ? barCentre + barWidth / 2 + 40 : rail + GAP + 20;
+  const top = window === undefined ? (post ? 150 : 70) : bars ? barCentre + barWidth / 2 + 40 : rail + GAP + 20;
 
   const left = -exteriorProjection - 60;
   const right = wallWidth + interiorProjection + 70;
@@ -318,7 +323,26 @@ export const OpeningSection = ({ opening, window, highlight, onPick, pickLining 
     }
   }
 
-  const bottom = -liningThickness - 12 * t;
+  // The post, kept within the wall, with its dimensions below the wall's
+  const postDepth = post ? Math.min(Math.max(post.depth, 0.1), wallWidth) : 0;
+  const postFront = post ? Math.max(0, Math.min(post.setback, wallWidth - postDepth)) : 0;
+  if (post) {
+    const y = -liningThickness - 11 * t;
+    dimensions.push(
+      across("postDepth", postFront, postFront + postDepth, y, `post ${round(postDepth)}`, ["post.depth"], {
+        below: true,
+        from: [
+          [postFront, 0],
+          [postFront + postDepth, 0],
+        ],
+      }),
+    );
+    if (postFront > 0) {
+      dimensions.push(across("postSetback", 0, postFront, y, round(postFront), ["post.setback"], { below: true }));
+    }
+  }
+
+  const bottom = -liningThickness - (post ? 17 : 12) * t;
   return (
     <svg
       className="opening-section"
@@ -343,6 +367,20 @@ export const OpeningSection = ({ opening, window, highlight, onPick, pickLining 
         width={wallWidth + exteriorProjection + interiorProjection}
         height={liningThickness}
       />
+      {post && (
+        <rect
+          className={classes(window ? "section-post is-beyond" : "section-timber section-post", [
+            "post.depth",
+            "post.setback",
+            "post.colour",
+          ])}
+          {...pickable(["post.depth"])}
+          x={postFront}
+          y={Y(top - 10)}
+          width={postDepth}
+          height={top - 10}
+        />
+      )}
       {parts}
       {dimensions}
     </svg>

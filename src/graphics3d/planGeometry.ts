@@ -398,13 +398,30 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
           (inset === undefined
             ? 0
             : exteriorSign * (Math.min(inset / 1000, sashDepth - glassThickness) + glassThickness / 2 - sashDepth / 2));
-        box(
-          group,
-          [width, itemHeight, item.type === "Post" ? wall.width.metres : glassThickness],
-          [(itemLeft + itemRight) / 2, (itemBottom + itemTop) / 2, item.type === "Post" ? 0 : glassOffset],
-          item.type === "Post" ? 0xa57952 : glassMaterial(environment),
-          selectionTargetForOpeningItem(item, opening),
-        );
+        if (item.type === "Post") {
+          // Set back from the wall's exterior face and kept within the wall, like a sash
+          const depth = Math.min(opening.postDepth(item) / 1000, wall.width.metres);
+          const setback = Math.max(0, Math.min(opening.postSetback(item) / 1000, wall.width.metres - depth));
+          box(
+            group,
+            [width, itemHeight, depth],
+            [
+              (itemLeft + itemRight) / 2,
+              (itemBottom + itemTop) / 2,
+              exteriorSign * (wall.width.metres / 2 - setback - depth / 2),
+            ],
+            hexColour(opening.colourValue(opening.postColour(item)), DEFAULT_LINING_COLOUR),
+            selectionTargetForOpeningItem(item, opening),
+          );
+        } else {
+          box(
+            group,
+            [width, itemHeight, glassThickness],
+            [(itemLeft + itemRight) / 2, (itemBottom + itemTop) / 2, glassOffset],
+            glassMaterial(environment),
+            selectionTargetForOpeningItem(item, opening),
+          );
+        }
         const originX = openingLeft + rect.x / 1000;
         const originY = openingTop - rect.y / 1000;
         if (item.type === "Window") {

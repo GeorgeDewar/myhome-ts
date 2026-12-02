@@ -52,7 +52,7 @@ const render = async (plan: Plan, editor: PlanEditor, request: DefaultsRequest) 
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  const onOpenWindow = vi.fn();
+  const onOpenItem = vi.fn();
   await act(async () =>
     root.render(
       <DefaultsDialog
@@ -61,7 +61,7 @@ const render = async (plan: Plan, editor: PlanEditor, request: DefaultsRequest) 
         request={request}
         onClose={() => {}}
         onManageColours={() => {}}
-        onOpenWindow={onOpenWindow}
+        onOpenItem={onOpenItem}
       />,
     ),
   );
@@ -74,7 +74,7 @@ const render = async (plan: Plan, editor: PlanEditor, request: DefaultsRequest) 
       element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
     });
   };
-  return { host, button, setValue, onOpenWindow };
+  return { host, button, setValue, onOpenItem };
 };
 
 afterEach(() => {
@@ -89,7 +89,7 @@ describe("defaults dialog", () => {
   it("edits a building's window defaults, showing what it inherits and which windows set their own", async () => {
     const { plan, editor, notify } = setup();
     const house = plan.buildings[0];
-    const { host, button, setValue, onOpenWindow } = await render(plan, editor, { owner: house, field: "sash.depth" });
+    const { host, button, setValue, onOpenItem } = await render(plan, editor, { owner: house, field: "sash.depth" });
     expect(host.querySelector("#defaults-dialog-title")?.textContent).toBe("House defaults");
     // Opening at a window setting shows the windows page, with the preview window's section
     expect(host.textContent).toContain("bottom rail of opening");
@@ -99,7 +99,7 @@ describe("defaults dialog", () => {
     expect(host.textContent).toContain("1 window sets its own depth");
     await act(async () => button("show").click());
     await act(async () => button("opening").click());
-    expect(onOpenWindow).toHaveBeenCalledWith(plan.buildings[0].levels[0].walls[0].openings[0], expect.anything());
+    expect(onOpenItem).toHaveBeenCalledWith(plan.buildings[0].levels[0].walls[0].openings[0], expect.anything());
 
     await setValue(depth, "50");
     expect(host.textContent).toContain("sash depth 50");

@@ -8,7 +8,7 @@ import {
   largestEmptyRectangle,
   openingSize,
 } from "../model/geom/openingArrangement";
-import type { Opening, OpeningItem, SashSizeField } from "../model/Opening";
+import { Post, type Opening, type OpeningItem, type SashSizeField } from "../model/Opening";
 import type { DefaultsOwner } from "../model/defaults";
 import {
   settingById,
@@ -38,7 +38,7 @@ import { OpeningSection } from "./OpeningSection";
 import { FieldIdPrefix, fieldId, sectionSummary } from "./openingFields";
 import "./OpeningEditor.css";
 
-const sectionOrder: SettingSection[] = ["sash", "glazingBars", "profiles", "leaf"];
+const sectionOrder: SettingSection[] = ["sash", "glazingBars", "profiles", "leaf", "post"];
 const kindNames = { window: "window", door: "door", slidingDoor: "sliding door", post: "post", opening: "opening" };
 const capitalise = (text: string) => text[0].toUpperCase() + text.slice(1);
 
@@ -103,7 +103,9 @@ export const OpeningEditor = ({
   const [message, setMessage] = useState("");
   const [gapPoint, setGapPoint] = useState<{ x: number; y: number }>();
   const [hideInherited, setHideInherited] = useState(false);
-  const [openSections, setOpenSections] = useState<ReadonlySet<SettingSection>>(() => new Set(["sash", "leaf"]));
+  const [openSections, setOpenSections] = useState<ReadonlySet<SettingSection>>(
+    () => new Set(["sash", "leaf", "post"]),
+  );
   const [highlight, setHighlight] = useState<string[]>([]);
   const [openCards, setOpenCards] = useState<ReadonlySet<CardName>>(() => new Set(["face", "section"]));
   const toggleCard = (card: CardName, open: boolean) =>
@@ -219,6 +221,14 @@ export const OpeningEditor = ({
   const settings = applicableSettings(selection, draft);
   const views = new Map(settings.map((setting) => [setting.id, fieldView(opening, selection, draft, setting.id)]));
   const firstWindow = items.find((item) => item.type === "Window");
+  const firstPost = items.find((item) => item.type === "Post");
+  const sectionPost =
+    firstPost?.type === "Post"
+      ? {
+          depth: effectiveSetting(opening, firstPost, draft, "post.depth") ?? 0,
+          setback: effectiveSetting(opening, firstPost, draft, "post.setback") ?? 0,
+        }
+      : undefined;
   const sectionWindow =
     firstWindow?.type === "Window"
       ? {
@@ -352,18 +362,30 @@ export const OpeningEditor = ({
           <Card
             title="Section"
             summary={
-              sectionWindow ? `bottom rail of item ${opening.contents.indexOf(firstWindow!) + 1}` : "bottom lining"
+              sectionWindow
+                ? `bottom rail of item ${opening.contents.indexOf(firstWindow!) + 1}`
+                : firstPost
+                  ? `post ${opening.contents.indexOf(firstPost) + 1} on the bottom lining`
+                  : "bottom lining"
             }
             open={openCards.has("section")}
             onToggle={(open) => toggleCard("section", open)}
           >
-            <OpeningSection opening={opening} window={sectionWindow} highlight={highlight} onPick={pick} />
+            <OpeningSection
+              opening={opening}
+              window={sectionWindow}
+              post={sectionPost}
+              highlight={highlight}
+              onPick={pick}
+            />
             <p className="opening-editor-note">
               {sectionWindow
                 ? `To scale, with pending changes.${items.length > 1 ? " Shows the first selected window." : ""}`
                 : selection.kind === "door" || selection.kind === "slidingDoor"
                   ? "Doors will be drawn here once they have frames."
-                  : "To scale. Lining settings will be editable here later."}
+                  : sectionPost
+                    ? "To scale, with pending changes."
+                    : "To scale. Lining settings will be editable here later."}
             </p>
           </Card>
         </section>
@@ -562,7 +584,14 @@ export const FaceView = ({
             ),
           );
         } else if (item.type === "Post") {
-          parts.push(<rect key="post" className="face-timber" fill="#e9e4d8" {...rectangle} />);
+          parts.push(
+            <rect
+              key="post"
+              className="face-timber"
+              fill={colourFill(opening.postColour(item), "#e9e4d8")}
+              {...rectangle}
+            />,
+          );
         } else {
           const handleOnLeft = item.type === "StandardDoor" && item.hingeSide === "right";
           const handleRadius = Math.min(rectangle.width * 0.04, 25);
@@ -1022,6 +1051,7 @@ const Essentials = ({
           {numbers("Open angle", [["openAngle", "Degrees"]])}
         </>
       )}
+      {selection.kind === "post" && <PostColour opening={opening} items={items} choice={choice} draft={draft} />}
       {selection.kind !== "opening" &&
         numbers("Position and size", [
           ["x", "X"],
@@ -1030,6 +1060,33 @@ const Essentials = ({
           ["height", "Height"],
         ])}
     </div>
+  );
+};
+
+// A post's colour is chosen from the plan's colours, or left to inherit the lining colour
+const PostColour = ({
+  opening,
+  items,
+  choice,
+  draft,
+}: {
+  opening: Opening;
+  items: OpeningItem[];
+  choice: (field: string, label: string, options: [string, string][], description?: string) => ReactNode;
+  draft: OpeningDraft;
+}) => {
+  const colours = opening.wall?.level?.building?.plan?.colours ?? [];
+  const name = (id: string | undefined) =>
+    id === undefined ? "none" : (colours.find((colour) => colour.id === id)?.name ?? id);
+  const post = items[0];
+  // What the colour would be without the post's own, as the first post shows it
+  const inherited = post?.type === "Post" ? name(opening.postColour(new Post())) : "none";
+  const own = draft.postColour ?? (post?.type === "Post" ? post.colour : undefined);
+  return choice(
+    "postColour",
+    "Colour",
+    [["", `${inherited} (inherited)`], ...colours.map((colour): [string, string] => [colour.id, colour.name])],
+    own ? "Set on this post." : "From the defaults, or else the lining colour.",
   );
 };
 

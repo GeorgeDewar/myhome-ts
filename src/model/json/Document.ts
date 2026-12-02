@@ -44,6 +44,7 @@ export type JsonDefaults = {
   exteriorTrim?: JsonTrimProperties;
   lining?: JsonLiningDefaults;
   window?: JsonWindowProperties;
+  post?: JsonPostProperties;
 };
 
 export type JsonRoomDefaults = {
@@ -131,7 +132,8 @@ export type JsonWindow = JsonItemGeometry & {
   windowType: WindowType;
   lites?: JsonLites;
 } & JsonWindowProperties;
-export type JsonPost = JsonItemGeometry & { type: "Post" };
+export type JsonPostProperties = { colour?: JsonColourRef; depth?: number; setback?: number };
+export type JsonPost = JsonItemGeometry & { type: "Post" } & JsonPostProperties;
 
 export type JsonSlidingDoor = JsonItemGeometry & { type: "SlidingDoor" } & JsonDoorProperties;
 

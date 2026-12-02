@@ -39,5 +39,6 @@ export const sectionSummary = (section: SettingSection, views: Map<string, Field
     const bars = [bevel("glazingBar", "exterior"), bevel("glazingBar", "interior")].filter(Boolean).join(", ");
     return [sash && `sash ${sash}`, bars && `bars ${bars}`].filter(Boolean).join(" · ");
   }
+  if (section === "post") return `${value("post.depth")} deep · setback ${value("post.setback")}`;
   return `${value("door.thickness")} thick`;
 };

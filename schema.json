@@ -247,7 +247,8 @@
                         "y": { "type": "integer", "minimum": 0 },
                         "width": { "type": "number", "exclusiveMinimum": 0 },
                         "height": { "type": "number", "exclusiveMinimum": 0 }
-                      }
+                      },
+                      "$ref": "#/$defs/postProperties"
                     }
                   ]
                 }
@@ -401,6 +402,28 @@
         }
       }
     },
+    "postProperties": {
+      "type": "object",
+      "description": "A post between the items of an opening, which windows and doors are hung from and close against. It stands on the bottom lining and runs up to the head lining.",
+      "properties": {
+        "colour": {
+          "$ref": "#/$defs/colourRef",
+          "description": "Colour of the post. By default it is the colour of the opening's lining."
+        },
+        "depth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Depth of the post through the wall, in millimetres. It is kept within the wall's thickness.",
+          "default": 90
+        },
+        "setback": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Distance in millimetres from the wall's exterior face to the exterior face of the post. In a wall where neither or both faces are exterior, face A is treated as exterior.",
+          "default": 0
+        }
+      }
+    },
     "windowProperties": {
       "type": "object",
       "properties": { "sash": { "$ref": "#/$defs/sash" }, "glazingBars": { "$ref": "#/$defs/glazingBars" } }
@@ -431,7 +454,8 @@
         "interiorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
         "exteriorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
         "lining": { "$ref": "#/$defs/liningDefaults", "unevaluatedProperties": false },
-        "window": { "$ref": "#/$defs/windowProperties", "unevaluatedProperties": false }
+        "window": { "$ref": "#/$defs/windowProperties", "unevaluatedProperties": false },
+        "post": { "$ref": "#/$defs/postProperties", "unevaluatedProperties": false }
       }
     },
     "roomDefaults": {
