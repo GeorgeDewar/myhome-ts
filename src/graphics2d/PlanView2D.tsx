@@ -261,7 +261,6 @@ export const PlanView2D = ({
     const press = (pressRef.current ??= new PressTracker());
     const isTouch = (event: MouseEvent) => "pointerType" in event && event.pointerType === "touch";
     let lastPressTouch = false;
-    let longPressLifted = false;
     const hoverTolerance = () => (lastPressTouch ? 16 : 6) / viewport.scale;
     const handleRadius = (event: MouseEvent) => (isTouch(event) ? TOUCH_HIT_RADIUS : undefined);
     // Extra pixels around a room label's handles
@@ -767,9 +766,7 @@ export const PlanView2D = ({
         return;
       }
       const gesture = press.up(event);
-      // The touch event follows the pointer event
-      longPressLifted = gesture === "longPress";
-      if (longPressLifted) return;
+      if (gesture === "longPress") return;
       releasePointer(event);
       if (gesture === "doubleTap") doubleClick(event);
     };
@@ -1124,10 +1121,10 @@ export const PlanView2D = ({
       }
       if (openContextMenuAt(event.clientX, event.clientY)) event.preventDefault();
     };
-    // Lifting the finger after a long press mustn't click whatever is now under it, such as the menu
+    // Lifting the finger after a long press or double tap mustn't click whatever is now under it. This event follows
+    // the pointer event, and the handlers may have been set up again in between.
     const touchEnd = (event: TouchEvent) => {
-      if (press.consumed || longPressLifted) event.preventDefault();
-      longPressLifted = false;
+      if (press.consumed || press.handled) event.preventDefault();
     };
     const wheel = (event: WheelEvent) => {
       event.preventDefault();

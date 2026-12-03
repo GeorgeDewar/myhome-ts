@@ -71,6 +71,11 @@ export class TouchTracker {
 /** Recognises taps, double taps and long presses. Browsers differ in whether and when they report the last two. */
 export class PressTracker {
   private press: { pointerId: number; start: Point; timer: number; held: boolean; consumed: boolean } | undefined;
+  /**
+   * Whether the last press ended as a long press or double tap. Its touchend should then be prevented, or the browser
+   * would click whatever is now under the finger, such as a menu or dialog that the gesture opened.
+   */
+  handled = false;
   private lastTap: { point: Point; time: number } | undefined;
 
   /**
@@ -79,6 +84,7 @@ export class PressTracker {
    */
   down(event: TouchPointer, onLongPress: () => boolean): boolean {
     this.cancel();
+    this.handled = false;
     const press = {
       pointerId: event.pointerId,
       start: clientPoint(event),
@@ -119,11 +125,15 @@ export class PressTracker {
     this.move(event);
     const moved = !this.press;
     this.cancel();
-    if (press.consumed) return "longPress";
+    if (press.consumed) {
+      this.handled = true;
+      return "longPress";
+    }
     if (moved || press.held) return undefined;
     const point = clientPoint(event);
     const double = this.followsTap(point, event.timeStamp);
     this.lastTap = double ? undefined : { point, time: event.timeStamp };
+    this.handled = double;
     return double ? "doubleTap" : "tap";
   }
 

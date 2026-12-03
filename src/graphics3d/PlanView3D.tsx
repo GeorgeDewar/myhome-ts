@@ -227,7 +227,6 @@ export const PlanView3D = ({
       touches.up(event);
       startPinch();
       const gesture = press.up(event);
-      longPressLifted = gesture === "longPress";
       if (gesture !== "tap" && gesture !== "doubleTap") return;
       const target = targetsAt(event)[0];
       onSelectionChange(target ? { targets: [target], activeIndex: 0 } : { targets: [], activeIndex: -1 });
@@ -238,11 +237,9 @@ export const PlanView3D = ({
       startPinch();
       press.cancel();
     };
-    // Lifting the finger after a long press mustn't click whatever is now under it, such as the menu
-    let longPressLifted = false;
+    // Lifting the finger after a long press or double tap mustn't click whatever is now under it
     const touchEnd = (event: TouchEvent) => {
-      if (longPressLifted) event.preventDefault();
-      longPressLifted = false;
+      if (press.handled) event.preventDefault();
     };
 
     const pointerDown = (event: PointerEvent) => {

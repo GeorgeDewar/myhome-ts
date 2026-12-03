@@ -35,9 +35,11 @@ describe("PressTracker", () => {
     const press = new PressTracker();
     expect(press.down(touch(0, 0), none)).toBe(false);
     expect(press.up(touch(2, 2))).toBe("tap");
+    expect(press.handled).toBe(false);
     vi.advanceTimersByTime(100);
     expect(press.down(touch(5, 5), none)).toBe(true);
     expect(press.up(touch(5, 5))).toBe("doubleTap");
+    expect(press.handled).toBe(true);
     press.down(touch(5, 5), none);
     expect(press.up(touch(5, 5))).toBe("tap");
     vi.advanceTimersByTime(1000);
@@ -51,6 +53,7 @@ describe("PressTracker", () => {
     vi.advanceTimersByTime(600);
     expect(press.consumed).toBe(true);
     expect(press.up(touch(30, 30))).toBe("longPress");
+    expect(press.handled).toBe(true);
     const onLongPress = vi.fn(() => true);
     press.down(touch(0, 0), onLongPress);
     press.move(touch(20, 0));
