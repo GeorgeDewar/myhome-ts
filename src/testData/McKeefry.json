@@ -762,7 +762,7 @@
                   "width": 1175,
                   "height": 570,
                   "distanceFromFloor": 1495,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "contents": [{ "type": "Window", "windowType": "awning", "lites": { "columns": 2, "rows": 2 } }]
                 },
                 {
                   "id": "window34",
@@ -785,7 +785,17 @@
                   "width": 1800,
                   "height": 975,
                   "distanceFromFloor": 1100,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "contents": [
+                    { "type": "Window", "windowType": "awning", "width": 873, "lites": { "columns": 2, "rows": 2 } },
+                    { "type": "Post", "x": 873, "width": 54 },
+                    {
+                      "type": "Window",
+                      "windowType": "awning",
+                      "x": 927,
+                      "width": 873,
+                      "lites": { "columns": 2, "rows": 2 }
+                    }
+                  ]
                 },
                 {
                   "id": "usStairwellWindow",

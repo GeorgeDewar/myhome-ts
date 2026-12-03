@@ -19,6 +19,10 @@ The desktop layout and mouse behaviour stay as they are; this is one responsive 
 - **Move options:** Snap and Detach toggles (instead of Ctrl and Alt) and nudge arrows.
 - **Place camera:** an action instead of the right-drag.
 
+## Hosting, desktop and version control
+
+Proposed; see hosting-plan.md for the design, stages and decisions needed. Its first stage covers local drafts and undo below.
+
 ## Saving and undo
 
 - **Local drafts (proposed):** plan edits are kept only in memory until downloaded, and phones often discard background tabs. Save drafts in the browser automatically before relying on editing on a phone.
