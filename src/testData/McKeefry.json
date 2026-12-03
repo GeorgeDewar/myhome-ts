@@ -23,7 +23,8 @@
         "exterior": { "bevelDepth": 15, "bevelWidth": 7 }
       }
     },
-    "door": { "interior": { "colour": "white" }, "exterior": { "colour": "trim-green" } }
+    "door": { "interior": { "colour": "white" }, "exterior": { "colour": "trim-green" } },
+    "interiorWall": { "colour": "white" }
   },
   "fences": [
     { "id": "westFence", "start": [8760, -1137], "end": [34098, -859] },
@@ -121,7 +122,44 @@
                   "width": 3230,
                   "height": 1965,
                   "distanceFromFloor": 30,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "contents": [
+                    {
+                      "type": "Window",
+                      "windowType": "awning",
+                      "width": 773,
+                      "height": 933,
+                      "sash": { "widthBottom": 23 }
+                    },
+                    {
+                      "type": "Window",
+                      "windowType": "fixed",
+                      "y": 933,
+                      "width": 773,
+                      "height": 1032,
+                      "sash": { "widthBottom": 170 }
+                    },
+                    { "type": "Post", "x": 773, "width": 54 },
+                    { "type": "StandardDoor", "x": 827, "width": 788, "hingeSide": "left", "swingDirection": "out" },
+                    { "type": "StandardDoor", "x": 1615, "width": 788, "hingeSide": "right", "swingDirection": "out" },
+                    { "type": "Post", "x": 2403, "width": 54 },
+                    {
+                      "type": "Window",
+                      "windowType": "awning",
+                      "x": 2457,
+                      "width": 773,
+                      "height": 933,
+                      "sash": { "widthBottom": 23 }
+                    },
+                    {
+                      "type": "Window",
+                      "windowType": "fixed",
+                      "x": 2457,
+                      "y": 933,
+                      "width": 773,
+                      "height": 1032,
+                      "sash": { "widthBottom": 170 }
+                    }
+                  ]
                 },
                 {
                   "id": "window7",
