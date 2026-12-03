@@ -147,3 +147,42 @@
 .menu-item[data-disabled] .menu-item-icon {
   color: inherit;
 }
+.is-phone .menubar-bar {
+  height: 50px;
+  gap: 4px;
+  padding: 0 6px;
+}
+.is-phone .menubar-icon {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+}
+.is-phone .building-switcher {
+  flex: 1;
+  min-width: 0;
+  max-width: 320px;
+  height: 40px;
+  margin: 0;
+  /* Smaller text makes iOS zoom in when the control is used */
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+.is-phone .level-switcher {
+  flex: none;
+  margin-left: auto;
+}
+.is-phone .level-switcher button {
+  min-width: 46px;
+  height: 40px;
+}
+.menu-content-phone {
+  max-height: var(--radix-menubar-content-available-height);
+  overflow-y: auto;
+}
+.menu-content-phone .menu-item {
+  min-height: 42px;
+  font-size: 1rem;
+}

@@ -19,6 +19,7 @@ import { MenuBar } from "./gui/MenuBar";
 import { Sidebar } from "./gui/Sidebar";
 import { loadPanelLayout, savePanelLayout } from "./gui/panelLayout";
 import { BaseMapControls } from "./gui/BaseMapControls";
+import { usePhoneLayout } from "./gui/usePhoneLayout";
 import { Layers, type LayerVisibility } from "./gui/Layers";
 import { loadSettings, saveSettings } from "./gui/settingsStorage";
 import { PropertyWindow } from "./gui/PropertyWindow";
@@ -144,6 +145,12 @@ function App() {
   const [camera, setCamera] = useState<CameraState>(() =>
     initialCameraState(plan, window.innerWidth / window.innerHeight),
   );
+  const phone = usePhoneLayout();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const changeView = (id: string) => {
+    setActiveViewId(id);
+    if (id !== "plan-2d") chooseTool();
+  };
   const activeView = initialViews.find((view) => view.id === activeViewId) ?? initialViews[0];
   const activeTarget = selection.targets[selection.activeIndex];
   // Selecting something in another building or on another level makes that level current
@@ -420,10 +427,20 @@ function App() {
   const toolsUnavailable = activeView.kind !== "2d" || !!mapDraft;
   const lockedPanels = { basemap: !!mapDraft };
   const sidebarVisible = Object.values(panelLayout).some((panel) => panel.open) || !!mapDraft;
+  // Panels hide the plan on a phone, so they give way to whatever was opened from them
+  const drawerShown = phone && drawerOpen && !editingTarget && !defaultsRequest;
+  const click = phone ? "tap" : "click";
+  const finish = phone ? "" : " · Esc to finish";
   const toolHint =
     tool === "opening"
-      ? "Add opening — click the wall where its centre should go · Esc to finish"
-      : tool && `Add ${tool} — click the start point, then the end point · Esc to finish`;
+      ? `Add opening — ${click} the wall where its centre should go${finish}`
+      : tool
+        ? `Add ${tool} — ${click} the start point, then the end point${finish}`
+        : phone && mapDraft && activeView.kind === "2d"
+          ? choosingMapPivot
+            ? "Tap the point to rotate the map about"
+            : "Drag the map to align it — open the panels to apply"
+          : undefined;
 
   const menuTarget = contextMenu?.target;
   const selectionMenuTarget = menuTarget && menuTarget.kind !== "level" ? menuTarget : undefined;
@@ -436,7 +453,7 @@ function App() {
 
   return (
     <PlanContext value={plan}>
-      <main className="app-shell">
+      <main className={`app-shell${phone ? " is-phone" : ""}`}>
         <MenuBar
           onDownload={handleDownload}
           onEditSelected={activeTarget ? () => setEditingTarget(activeTarget) : undefined}
@@ -469,6 +486,20 @@ function App() {
           onAddBuilding={() => setAddingBuilding(true)}
           gridSpacing={gridSpacing}
           onGridSpacingChange={setGridSpacing}
+          phone={
+            phone
+              ? {
+                  panelsOpen: drawerShown,
+                  onTogglePanels: () => setDrawerOpen(!drawerShown),
+                  views: initialViews.map((view) => ({ id: view.id, label: view.kind.toUpperCase() })),
+                  activeView: activeView.id,
+                  onViewChange: (id) => {
+                    changeView(id);
+                    setDrawerOpen(false);
+                  },
+                }
+              : undefined
+          }
         />
 
         {plan.loadWarnings.length > 0 && (
@@ -487,89 +518,91 @@ function App() {
           </section>
         )}
 
-        <section className={`workspace${sidebarVisible ? "" : " workspace-full"}`}>
-          <Sidebar
-            layout={panelLayout}
-            onLayoutChange={setPanelLayout}
-            locked={lockedPanels}
-            panels={{
-              layers: <Layers visibility={layerVisibility} onChange={setLayerVisibility} />,
-              basemap: (
-                <BaseMapControls
-                  settings={baseMapSettings}
-                  onSettingsChange={setBaseMapSettings}
-                  reference={mapDraft ?? plan.georeference}
-                  aligning={!!mapDraft}
-                  choosingPivot={choosingMapPivot}
-                  onStart={(latitude, longitude) => {
-                    const pivot = planCentre();
-                    setMapPivot(pivot);
-                    setMapDraft(referenceAt(pivot, latitude, longitude, 0));
-                    setChoosingMapPivot(false);
-                    setBaseMapSettings((current) => ({ ...current, enabled: true }));
-                    chooseTool();
-                    setActiveViewId("plan-2d");
-                  }}
-                  onAdjust={() => {
-                    if (!plan.georeference) return;
-                    setMapPivot(planCentre());
-                    setMapDraft({ ...plan.georeference });
-                    setChoosingMapPivot(false);
-                    setBaseMapSettings((current) => ({ ...current, enabled: true }));
-                    chooseTool();
-                    setActiveViewId("plan-2d");
-                  }}
-                  onChoosePivot={() => setChoosingMapPivot(true)}
-                  onBearing={(bearing) => {
-                    if (!mapDraft) return;
-                    const location = planToGeographic(mapDraft, mapPivot);
-                    setMapDraft(referenceAt(mapPivot, location.latitude, location.longitude, bearing));
-                  }}
-                  onApply={() => {
-                    if (!mapDraft) return;
-                    const result = editPlan.updateGeoreference(mapDraft);
-                    if (!result.ok) {
-                      window.alert(result.error);
-                      return;
-                    }
-                    setMapDraft(undefined);
-                    setChoosingMapPivot(false);
-                  }}
-                  onCancel={() => {
-                    setMapDraft(undefined);
-                    setChoosingMapPivot(false);
-                  }}
-                />
-              ),
-              plan: (
-                <PlanTree
-                  plan={plan}
-                  activeLevel={currentLevel}
-                  selectedTargets={selectedTargets(selection)}
-                  activeTarget={activeTarget}
-                  onLevelSelect={selectLevel}
-                  onSelect={selectTarget}
-                  onEdit={setEditingTarget}
-                  onContextMenu={openContextMenu}
-                  onDeselect={() => setSelection({ targets: [], activeIndex: -1 })}
-                  onLevelContextMenu={(level, x, y) => {
-                    contextReturnFocusRef.current =
-                      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-                    setContextMenu({ target: { kind: "level", item: level }, x, y });
-                  }}
-                />
-              ),
-            }}
-          />
+        <section className={`workspace${sidebarVisible && !phone ? "" : " workspace-full"}`}>
+          {drawerShown && <div className="side-drawer-backdrop" onClick={() => setDrawerOpen(false)} />}
+          <div className={`side-drawer${drawerShown ? " is-open" : ""}`} inert={phone && !drawerShown}>
+            <Sidebar
+              drawer={phone}
+              layout={panelLayout}
+              onLayoutChange={setPanelLayout}
+              locked={lockedPanels}
+              panels={{
+                layers: <Layers visibility={layerVisibility} onChange={setLayerVisibility} />,
+                basemap: (
+                  <BaseMapControls
+                    settings={baseMapSettings}
+                    onSettingsChange={setBaseMapSettings}
+                    reference={mapDraft ?? plan.georeference}
+                    aligning={!!mapDraft}
+                    choosingPivot={choosingMapPivot}
+                    onStart={(latitude, longitude) => {
+                      const pivot = planCentre();
+                      setMapPivot(pivot);
+                      setMapDraft(referenceAt(pivot, latitude, longitude, 0));
+                      setChoosingMapPivot(false);
+                      setBaseMapSettings((current) => ({ ...current, enabled: true }));
+                      chooseTool();
+                      setActiveViewId("plan-2d");
+                      setDrawerOpen(false);
+                    }}
+                    onAdjust={() => {
+                      if (!plan.georeference) return;
+                      setMapPivot(planCentre());
+                      setMapDraft({ ...plan.georeference });
+                      setChoosingMapPivot(false);
+                      setBaseMapSettings((current) => ({ ...current, enabled: true }));
+                      chooseTool();
+                      setActiveViewId("plan-2d");
+                      setDrawerOpen(false);
+                    }}
+                    onChoosePivot={() => {
+                      setChoosingMapPivot(true);
+                      setDrawerOpen(false);
+                    }}
+                    onBearing={(bearing) => {
+                      if (!mapDraft) return;
+                      const location = planToGeographic(mapDraft, mapPivot);
+                      setMapDraft(referenceAt(mapPivot, location.latitude, location.longitude, bearing));
+                    }}
+                    onApply={() => {
+                      if (!mapDraft) return;
+                      const result = editPlan.updateGeoreference(mapDraft);
+                      if (!result.ok) {
+                        window.alert(result.error);
+                        return;
+                      }
+                      setMapDraft(undefined);
+                      setChoosingMapPivot(false);
+                    }}
+                    onCancel={() => {
+                      setMapDraft(undefined);
+                      setChoosingMapPivot(false);
+                    }}
+                  />
+                ),
+                plan: (
+                  <PlanTree
+                    plan={plan}
+                    activeLevel={currentLevel}
+                    selectedTargets={selectedTargets(selection)}
+                    activeTarget={activeTarget}
+                    onLevelSelect={selectLevel}
+                    onSelect={selectTarget}
+                    onEdit={setEditingTarget}
+                    onContextMenu={openContextMenu}
+                    onDeselect={() => setSelection({ targets: [], activeIndex: -1 })}
+                    onLevelContextMenu={(level, x, y) => {
+                      contextReturnFocusRef.current =
+                        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                      setContextMenu({ target: { kind: "level", item: level }, x, y });
+                    }}
+                  />
+                ),
+              }}
+            />
+          </div>
 
-          <Tabs.Root
-            className="view-host"
-            value={activeView.id}
-            onValueChange={(id) => {
-              setActiveViewId(id);
-              if (id !== "plan-2d") chooseTool();
-            }}
-          >
+          <Tabs.Root className="view-host" value={activeView.id} onValueChange={changeView}>
             <Tabs.List className="view-tabs" aria-label="Plan views">
               {initialViews.map((view) => (
                 <Tabs.Trigger className="view-tab" key={view.id} value={view.id}>
@@ -619,6 +652,11 @@ function App() {
               {toolHint && (
                 <div className="tool-hint" role="status">
                   {toolMessage ?? toolHint}
+                  {phone && tool && (
+                    <button type="button" onClick={() => chooseTool()}>
+                      Done
+                    </button>
+                  )}
                 </div>
               )}
             </Tabs.Content>

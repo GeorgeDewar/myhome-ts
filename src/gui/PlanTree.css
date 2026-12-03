@@ -70,6 +70,12 @@
   white-space: nowrap;
 }
 
+.is-phone .tree-row {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .tree-building {
   padding-bottom: 8px;
 }

@@ -6,6 +6,8 @@ import {
   Download,
   House,
   Layers,
+  Menu as MenuGlyph,
+  PanelLeft,
   Merge,
   Minus,
   Palette,
@@ -43,6 +45,14 @@ export type MenuBarProps = {
   onAddBuilding: () => void;
   gridSpacing: GridSpacing;
   onGridSpacingChange: (spacing: GridSpacing) => void;
+  /** On a phone, the bar is compact: one menu, a button for the panels, a drop-down for the floor and a view switch. */
+  phone?: {
+    panelsOpen: boolean;
+    onTogglePanels: () => void;
+    views: { id: string; label: string }[];
+    activeView: string;
+    onViewChange: (id: string) => void;
+  };
 };
 
 const gridSpacingLabels: Record<GridSpacing, string> = { auto: "Auto", 1000: "1000 mm", 100: "100 mm" };
@@ -128,6 +138,7 @@ export const MenuBar = ({
   onAddBuilding,
   gridSpacing,
   onGridSpacingChange,
+  phone,
 }: MenuBarProps) => {
   const activeBuilding = activeLevel?.building;
   const levels = activeBuilding?.levels ?? [];
@@ -135,13 +146,147 @@ export const MenuBar = ({
     <CheckItem
       checked={tool === kind}
       disabled={disabledTools[kind]}
-      hint={hint}
+      hint={phone ? undefined : hint}
       icon={icon}
       onCheckedChange={(checked) => onToolChange(checked ? kind : undefined)}
     >
       {label}
     </CheckItem>
   );
+  const fileItems = (
+    <>
+      <Item onSelect={onDownload} icon={Download}>
+        Download JSON
+      </Item>
+    </>
+  );
+  const editItems = (
+    <>
+      <Item onSelect={onEditSelected} shortcut={phone ? undefined : "Enter"} icon={Pencil}>
+        Edit selected…
+      </Item>
+      <Item onSelect={onDeleteSelected} shortcut={phone ? undefined : "Del"} icon={Trash2}>
+        Delete selected
+      </Item>
+      <Item onSelect={onMergeRooms} icon={Merge}>
+        Merge rooms
+      </Item>
+      <Item onSelect={onMergeOpenings} icon={Merge}>
+        Merge openings
+      </Item>
+      <Menubar.Separator className="menu-separator" />
+      <Item onSelect={onManageColours} icon={Palette}>
+        Colours…
+      </Item>
+      <Item onSelect={onPlanDefaults} icon={SlidersHorizontal}>
+        Plan defaults…
+      </Item>
+    </>
+  );
+  const addItems = (
+    <>
+      {toolItem("wall", "Wall", "click start, end", BrickWall)}
+      {toolItem("fence", "Fence", "click start, end", Minus)}
+      {toolItem("opening", "Opening", "click on a wall", DoorOpen)}
+      <Menubar.Separator className="menu-separator" />
+      <Item onSelect={onAddBuilding} icon={House}>
+        Building…
+      </Item>
+    </>
+  );
+  const gridItems = (
+    <>
+      <Menubar.Label className="menu-label">2D grid</Menubar.Label>
+      <Menubar.RadioGroup
+        value={String(gridSpacing)}
+        onValueChange={(value) =>
+          onGridSpacingChange(gridSpacings.find((spacing) => String(spacing) === value) ?? "auto")
+        }
+      >
+        {gridSpacings.map((spacing) => (
+          <Menubar.RadioItem key={spacing} className="menu-item" value={String(spacing)}>
+            <span className="menu-item-indicator">
+              <Menubar.ItemIndicator>
+                <Check size={14} aria-hidden="true" />
+              </Menubar.ItemIndicator>
+            </span>
+            {gridSpacingLabels[spacing]}
+            {gridSpacingHints[spacing] && <span className="menu-item-hint">{gridSpacingHints[spacing]}</span>}
+          </Menubar.RadioItem>
+        ))}
+      </Menubar.RadioGroup>
+    </>
+  );
+  const allLevels = buildings.flatMap((building) => building.levels);
+  if (phone) {
+    const section = (label: string, items: ReactNode) => (
+      <>
+        <Menubar.Label className="menu-label">{label}</Menubar.Label>
+        {items}
+      </>
+    );
+    return (
+      <header className="menubar-bar" aria-label="Plan menu">
+        <Menubar.Root className="menubar">
+          <Menubar.Menu>
+            <Menubar.Trigger className="menubar-trigger menubar-icon" aria-label="Menu">
+              <MenuGlyph size={22} aria-hidden="true" />
+            </Menubar.Trigger>
+            <Menubar.Portal>
+              <Menubar.Content className="menu-content menu-content-phone" align="start" sideOffset={4}>
+                {section("File", fileItems)}
+                <Menubar.Separator className="menu-separator" />
+                {section("Edit", editItems)}
+                <Menubar.Separator className="menu-separator" />
+                {section("Add", addItems)}
+                <Menubar.Separator className="menu-separator" />
+                {gridItems}
+              </Menubar.Content>
+            </Menubar.Portal>
+          </Menubar.Menu>
+        </Menubar.Root>
+        <button
+          type="button"
+          className="menubar-trigger menubar-icon"
+          aria-label="Panels"
+          aria-expanded={phone.panelsOpen}
+          onClick={phone.onTogglePanels}
+        >
+          <PanelLeft size={22} aria-hidden="true" />
+        </button>
+        <select
+          className="building-switcher"
+          aria-label="Floor"
+          value={allLevels.findIndex((level) => level === activeLevel)}
+          onChange={(event) => {
+            const level = allLevels[Number(event.target.value)];
+            if (level) onLevelSelect(level);
+          }}
+        >
+          {allLevels.length === 0 && <option value={-1}>No levels</option>}
+          {allLevels.map((level, index) => (
+            <option key={index} value={index}>
+              {buildings.length > 1 ? `${level.building?.name} › ${level.name}` : level.name}
+            </option>
+          ))}
+        </select>
+        <div className="level-switcher" role="group" aria-label="View">
+          <div className="level-switcher-buttons">
+            {phone.views.map((view) => (
+              <button
+                key={view.id}
+                type="button"
+                aria-pressed={view.id === phone.activeView}
+                onClick={() => phone.onViewChange(view.id)}
+              >
+                {view.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </header>
+    );
+  }
   return (
     <header className="menubar-bar" aria-label="Plan menu">
       <div className="menubar-brand">
@@ -149,41 +294,9 @@ export const MenuBar = ({
         <span>OpenHome</span>
       </div>
       <Menubar.Root className="menubar">
-        <Menu label="File">
-          <Item onSelect={onDownload} icon={Download}>
-            Download JSON
-          </Item>
-        </Menu>
-        <Menu label="Edit">
-          <Item onSelect={onEditSelected} shortcut="Enter" icon={Pencil}>
-            Edit selected…
-          </Item>
-          <Item onSelect={onDeleteSelected} shortcut="Del" icon={Trash2}>
-            Delete selected
-          </Item>
-          <Item onSelect={onMergeRooms} icon={Merge}>
-            Merge rooms
-          </Item>
-          <Item onSelect={onMergeOpenings} icon={Merge}>
-            Merge openings
-          </Item>
-          <Menubar.Separator className="menu-separator" />
-          <Item onSelect={onManageColours} icon={Palette}>
-            Colours…
-          </Item>
-          <Item onSelect={onPlanDefaults} icon={SlidersHorizontal}>
-            Plan defaults…
-          </Item>
-        </Menu>
-        <Menu label="Add">
-          {toolItem("wall", "Wall", "click start, end", BrickWall)}
-          {toolItem("fence", "Fence", "click start, end", Minus)}
-          {toolItem("opening", "Opening", "click on a wall", DoorOpen)}
-          <Menubar.Separator className="menu-separator" />
-          <Item onSelect={onAddBuilding} icon={House}>
-            Building…
-          </Item>
-        </Menu>
+        <Menu label="File">{fileItems}</Menu>
+        <Menu label="Edit">{editItems}</Menu>
+        <Menu label="Add">{addItems}</Menu>
         <Menu label="View">
           <Menubar.Label className="menu-label">Side panels</Menubar.Label>
           {panelIds.map((id) => (
@@ -198,25 +311,7 @@ export const MenuBar = ({
             </CheckItem>
           ))}
           <Menubar.Separator className="menu-separator" />
-          <Menubar.Label className="menu-label">2D grid</Menubar.Label>
-          <Menubar.RadioGroup
-            value={String(gridSpacing)}
-            onValueChange={(value) =>
-              onGridSpacingChange(gridSpacings.find((spacing) => String(spacing) === value) ?? "auto")
-            }
-          >
-            {gridSpacings.map((spacing) => (
-              <Menubar.RadioItem key={spacing} className="menu-item" value={String(spacing)}>
-                <span className="menu-item-indicator">
-                  <Menubar.ItemIndicator>
-                    <Check size={14} aria-hidden="true" />
-                  </Menubar.ItemIndicator>
-                </span>
-                {gridSpacingLabels[spacing]}
-                {gridSpacingHints[spacing] && <span className="menu-item-hint">{gridSpacingHints[spacing]}</span>}
-              </Menubar.RadioItem>
-            ))}
-          </Menubar.RadioGroup>
+          {gridItems}
           <Menubar.Separator className="menu-separator" />
           <Item onSelect={() => onLayoutChange(defaultPanelLayout())} icon={RotateCcw}>
             Reset panel layout

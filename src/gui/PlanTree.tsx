@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import type { Level } from "../model/Level";
 import type { Plan } from "../model/Plan";
 import {
@@ -7,6 +7,7 @@ import {
   isSelectionTarget,
   type SelectionTarget,
 } from "./selection";
+import { PressTracker } from "./touchGestures";
 import "./PlanTree.css";
 
 // The row's left padding and its arrow, in pixels
@@ -51,8 +52,49 @@ export const PlanTree = ({
     }
   };
 
+  // Not all browsers send a context menu event for a long press, so one is sent here. Any sent by the browser as well
+  // opens the same menu.
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current!;
+    const press = new PressTracker();
+    let longPressed = false;
+    const down = (event: PointerEvent) => {
+      longPressed = false;
+      if (event.pointerType !== "touch") return;
+      const { target, clientX, clientY } = event;
+      press.down(event, () => {
+        const menu = new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY });
+        longPressed = !target?.dispatchEvent(menu);
+        return longPressed;
+      });
+    };
+    const move = (event: PointerEvent) => press.move(event);
+    const up = (event: PointerEvent) => void press.up(event);
+    const cancel = () => press.cancel();
+    const click = (event: Event) => {
+      if (!longPressed) return;
+      longPressed = false;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    nav.addEventListener("pointerdown", down);
+    nav.addEventListener("pointermove", move);
+    nav.addEventListener("pointerup", up);
+    nav.addEventListener("pointercancel", cancel);
+    nav.addEventListener("click", click, true);
+    return () => {
+      press.cancel();
+      nav.removeEventListener("pointerdown", down);
+      nav.removeEventListener("pointermove", move);
+      nav.removeEventListener("pointerup", up);
+      nav.removeEventListener("pointercancel", cancel);
+      nav.removeEventListener("click", click, true);
+    };
+  }, []);
+
   return (
-    <nav>
+    <nav ref={navRef}>
       <details className="tree-group tree-category">
         <summary className="tree-row">
           <span>Fences</span>

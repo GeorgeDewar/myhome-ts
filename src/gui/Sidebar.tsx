@@ -9,13 +9,16 @@ export const Sidebar = ({
   onLayoutChange,
   panels,
   locked = {},
+  drawer = false,
 }: {
   layout: PanelLayout;
   onLayoutChange: (layout: PanelLayout) => void;
   panels: Record<PanelId, ReactNode>;
   locked?: Partial<Record<PanelId, boolean>>;
+  /** In a phone's drawer, every panel is shown, whichever are open on a larger screen. */
+  drawer?: boolean;
 }) => {
-  const visible = panelIds.filter((id) => layout[id].open || locked[id]);
+  const visible = panelIds.filter((id) => drawer || layout[id].open || locked[id]);
   if (visible.length === 0) return null;
   const update = (id: PanelId, change: Partial<PanelLayout[PanelId]>) =>
     onLayoutChange({ ...layout, [id]: { ...layout[id], ...change } });
@@ -40,15 +43,17 @@ export const Sidebar = ({
                 )}
                 {panelTitles[id]}
               </button>
-              <button
-                type="button"
-                className="side-panel-close"
-                aria-label={`Close ${panelTitles[id]} panel`}
-                disabled={locked[id]}
-                onClick={() => update(id, { open: false })}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
+              {!drawer && (
+                <button
+                  type="button"
+                  className="side-panel-close"
+                  aria-label={`Close ${panelTitles[id]} panel`}
+                  disabled={locked[id]}
+                  onClick={() => update(id, { open: false })}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
             </div>
             <div className="side-panel-body" hidden={collapsed}>
               {panels[id]}

@@ -94,12 +94,19 @@ export const labelHandles = (layout: LabelLayout, scale: number) => {
   };
 };
 
-export const labelHit = (layout: LabelLayout, point: Point, scale: number, selected: boolean) => {
+export const labelHit = (
+  layout: LabelLayout,
+  point: Point,
+  scale: number,
+  selected: boolean,
+  // Extra pixels around the handles, for touch
+  extra = 0,
+) => {
   const local = labelLocalPoint(layout, point);
   const handles = labelHandles(layout, scale);
   if (selected) {
-    if (Math.hypot(local.x - handles.rotation.x, local.y - handles.rotation.y) <= 7 / scale) return "rotate";
-    if (handles.corners.some((corner) => Math.hypot(local.x - corner.x, local.y - corner.y) <= 8 / scale))
+    if (Math.hypot(local.x - handles.rotation.x, local.y - handles.rotation.y) <= (7 + extra) / scale) return "rotate";
+    if (handles.corners.some((corner) => Math.hypot(local.x - corner.x, local.y - corner.y) <= (8 + extra) / scale))
       return "resize";
   }
   const { left, right, top, bottom } = layout.bounds;

@@ -8,6 +8,10 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+html {
+  overscroll-behavior: none;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -15,9 +19,6 @@
 body {
   margin: 0;
   min-width: 320px;
-  min-height: 100vh;
-}
-
-#root {
-  min-height: 100vh;
+  /* Pulling down on a phone would otherwise reload the page, losing edits */
+  overscroll-behavior: none;
 }

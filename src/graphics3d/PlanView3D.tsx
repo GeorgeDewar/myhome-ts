@@ -1,8 +1,9 @@
-import { useContext, useEffect, useRef } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { PlanContext } from "../context/PlanContext";
 import { isSelectionTarget, type SelectionState, type SelectionTarget } from "../gui/selection";
+import { PressTracker, TouchTracker } from "../gui/touchGestures";
 import type { Room } from "../model/Room";
 import type { Opening } from "../model/Opening";
 import {
@@ -13,6 +14,8 @@ import {
   type CameraState,
 } from "./camera";
 import { createPlanGeometry, disposePlanGeometry, highlightSelection } from "./planGeometry";
+import { TouchControls } from "./TouchControls";
+import type { TouchMovement } from "./touchMovement";
 
 export type PlanView3DStatus = {
   position: { x: number; y: number; z: number };
@@ -45,6 +48,10 @@ export const PlanView3D = ({
 }) => {
   const plan = useContext(PlanContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // The on-screen controls are shown once the view is touched, until a mouse is used
+  const [touchControls, setTouchControls] = useState(() => !!window.matchMedia?.("(pointer: coarse)").matches);
+  const movementRef = useRef<TouchMovement>({ right: 0, forward: 0, up: 0 });
+  const moveByTouch = useCallback((change: Partial<TouchMovement>) => Object.assign(movementRef.current, change), []);
   const planGroupRef = useRef<THREE.Group | null>(null);
   // Reflected in glass only, so that it doesn't change the lighting of everything else
   const environmentRef = useRef<THREE.Texture | null>(null);
@@ -109,8 +116,10 @@ export const PlanView3D = ({
     // click it starts don't select or edit anything
     let releasedAt = -Infinity;
     const justReleased = () => performance.now() - releasedAt < 600;
+    // Touches are handled from their pointer events, so the mouse events that follow them are ignored
+    let touched = false;
     const select = (event: MouseEvent) => {
-      if (justReleased()) return;
+      if (touched || justReleased()) return;
       const target = targetsAt(event)[0];
       if (event.ctrlKey || event.metaKey) {
         if (target?.kind === "room") onToggleRoom(target.item);
@@ -128,7 +137,9 @@ export const PlanView3D = ({
       onSelectionChange(target ? { targets: [target], activeIndex: 0 } : { targets: [], activeIndex: -1 });
     };
     const edit = (event: MouseEvent) => {
-      if (justReleased()) return;
+      if (!touched && !justReleased()) editAt(event);
+    };
+    const editAt = (event: MouseEvent) => {
       const target = targetsAt(event)[0];
       if (target) onEdit(target);
     };
@@ -166,8 +177,82 @@ export const PlanView3D = ({
     const lookEuler = new THREE.Euler(0, 0, 0, "YXZ");
     const lookSensitivity = 0.003;
     const dragThreshold = 4;
+    const turn = (dx: number, dy: number) => {
+      lookEuler.setFromQuaternion(camera.quaternion);
+      lookEuler.y -= dx;
+      lookEuler.x = THREE.MathUtils.clamp(lookEuler.x - dy, -Math.PI / 2 + 0.001, Math.PI / 2 - 0.001);
+      camera.quaternion.setFromEuler(lookEuler);
+      reportStatus();
+    };
+
+    // With touch, one finger turns the camera and pinching moves it along the view. Spreading the
+    // fingers twice as far apart covers half the distance to what is ahead, so it moves less when close to things.
+    const touches = new TouchTracker();
+    const press = new PressTracker();
+    const touchLookSensitivity = 0.005;
+    let pinch: { spread: number; distance: number; travelled: number } | undefined;
+    const distanceAhead = () => {
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hit = raycaster.intersectObjects(planGroupRef.current?.children ?? [], true)[0];
+      const ground = raycaster.ray.distanceToPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
+      return THREE.MathUtils.clamp(hit?.distance ?? ground ?? 10, 2, 100);
+    };
+    const startPinch = () => {
+      pinch = touches.spread ? { spread: touches.spread, distance: distanceAhead(), travelled: 0 } : undefined;
+    };
+    const touchDown = (event: PointerEvent) => {
+      touches.down(event);
+      if (touches.count > 1) {
+        press.cancel();
+        startPinch();
+        return;
+      }
+      const { clientX, clientY } = event;
+      press.down(event, () => openContextMenuAt(clientX, clientY));
+    };
+    const touchMove = (event: PointerEvent) => {
+      press.move(event);
+      // Nothing moves until a press has become a drag, or after a long press
+      if (press.pressing) return;
+      const change = touches.move(event);
+      if (!change) return;
+      if (pinch) {
+        const travelled = pinch.distance * (1 - pinch.spread / Math.max(1, touches.spread ?? pinch.spread));
+        camera.position.addScaledVector(camera.getWorldDirection(new THREE.Vector3()), travelled - pinch.travelled);
+        pinch.travelled = travelled;
+        reportStatus();
+      } else turn(change.dx * touchLookSensitivity, change.dy * touchLookSensitivity);
+    };
+    const touchUp = (event: PointerEvent) => {
+      touches.up(event);
+      startPinch();
+      const gesture = press.up(event);
+      longPressLifted = gesture === "longPress";
+      if (gesture !== "tap" && gesture !== "doubleTap") return;
+      const target = targetsAt(event)[0];
+      onSelectionChange(target ? { targets: [target], activeIndex: 0 } : { targets: [], activeIndex: -1 });
+      if (gesture === "doubleTap") editAt(event);
+    };
+    const touchCancel = (event: PointerEvent) => {
+      touches.up(event);
+      startPinch();
+      press.cancel();
+    };
+    // Lifting the finger after a long press mustn't click whatever is now under it, such as the menu
+    let longPressLifted = false;
+    const touchEnd = (event: TouchEvent) => {
+      if (longPressLifted) event.preventDefault();
+      longPressLifted = false;
+    };
+
     const pointerDown = (event: PointerEvent) => {
       canvas.focus();
+      touched = event.pointerType === "touch";
+      setTouchControls(touched);
+      if (touched) {
+        touchDown(event);
+        return;
+      }
       if (captured()) {
         if (event.button === 0) {
           releasedAt = performance.now();
@@ -180,6 +265,10 @@ export const PlanView3D = ({
       canvas.setPointerCapture(event.pointerId);
     };
     const pointerMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        touchMove(event);
+        return;
+      }
       if (!captured()) {
         if (!look || event.pointerId !== look.pointerId) return;
         if (!look.moved) {
@@ -188,22 +277,22 @@ export const PlanView3D = ({
           canvas.classList.add("is-looking");
         }
       }
-      lookEuler.setFromQuaternion(camera.quaternion);
-      lookEuler.y -= event.movementX * lookSensitivity;
-      lookEuler.x = THREE.MathUtils.clamp(
-        lookEuler.x - event.movementY * lookSensitivity,
-        -Math.PI / 2 + 0.001,
-        Math.PI / 2 - 0.001,
-      );
-      camera.quaternion.setFromEuler(lookEuler);
-      reportStatus();
+      turn(event.movementX * lookSensitivity, event.movementY * lookSensitivity);
     };
     const endLook = () => {
       look = undefined;
       pressedKeys.clear();
       canvas.classList.remove("is-looking");
     };
+    const pointerCancel = (event: PointerEvent) => {
+      if (event.pointerType === "touch") touchCancel(event);
+      else endLook();
+    };
     const pointerUp = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        touchUp(event);
+        return;
+      }
       if (!look || event.pointerId !== look.pointerId || event.button !== 2) return;
       const { moved } = look;
       endLook();
@@ -241,8 +330,9 @@ export const PlanView3D = ({
     canvas.addEventListener("pointerdown", pointerDown);
     canvas.addEventListener("pointermove", pointerMove);
     canvas.addEventListener("pointerup", pointerUp);
-    canvas.addEventListener("pointercancel", endLook);
+    canvas.addEventListener("pointercancel", pointerCancel);
     canvas.addEventListener("lostpointercapture", endLook);
+    canvas.addEventListener("touchend", touchEnd, { passive: false });
     canvas.addEventListener("wheel", wheel, { passive: false });
     document.addEventListener("keydown", updatePressedKeys);
     document.addEventListener("keyup", clearPressedKey);
@@ -293,15 +383,17 @@ export const PlanView3D = ({
       const distance = previousTime === 0 ? 0 : movementSpeed * Math.min((time - previousTime) / 1000, 0.1);
       previousTime = time;
 
-      if ((look || captured()) && pressedKeys.size > 0) {
+      const keys = (look || captured()) && pressedKeys.size > 0;
+      const touch = movementRef.current;
+      if (keys || touch.right || touch.forward || touch.up) {
         // Forward and sideways movement stays level, whichever way the camera is pitched
         const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
         const forward = new THREE.Vector3().crossVectors(camera.up, right);
         const axis = (positive: string, negative: string) =>
-          (pressedKeys.has(positive) ? 1 : 0) - (pressedKeys.has(negative) ? 1 : 0);
-        camera.position.addScaledVector(forward, axis("KeyW", "KeyS") * distance);
-        camera.position.addScaledVector(right, axis("KeyD", "KeyA") * distance);
-        camera.position.y += axis("KeyE", "KeyQ") * distance;
+          keys ? (pressedKeys.has(positive) ? 1 : 0) - (pressedKeys.has(negative) ? 1 : 0) : 0;
+        camera.position.addScaledVector(forward, (axis("KeyW", "KeyS") + touch.forward) * distance);
+        camera.position.addScaledVector(right, (axis("KeyD", "KeyA") + touch.right) * distance);
+        camera.position.y += (axis("KeyE", "KeyQ") + touch.up) * distance;
         reportStatus();
       }
 
@@ -317,8 +409,10 @@ export const PlanView3D = ({
       canvas.removeEventListener("pointerdown", pointerDown);
       canvas.removeEventListener("pointermove", pointerMove);
       canvas.removeEventListener("pointerup", pointerUp);
-      canvas.removeEventListener("pointercancel", endLook);
+      canvas.removeEventListener("pointercancel", pointerCancel);
       canvas.removeEventListener("lostpointercapture", endLook);
+      press.cancel();
+      canvas.removeEventListener("touchend", touchEnd);
       canvas.removeEventListener("wheel", wheel);
       document.removeEventListener("keydown", updatePressedKeys);
       document.removeEventListener("keyup", clearPressedKey);
@@ -378,5 +472,10 @@ export const PlanView3D = ({
     if (planGroupRef.current) highlightSelection(planGroupRef.current, selection);
   }, [selection, version]);
 
-  return <canvas className="plan-view-3d" ref={canvasRef} />;
+  return (
+    <div className="plan-view-3d-host">
+      <canvas className="plan-view-3d" ref={canvasRef} />
+      {touchControls && <TouchControls onMove={moveByTouch} />}
+    </div>
+  );
 };

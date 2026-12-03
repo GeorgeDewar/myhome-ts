@@ -16,6 +16,7 @@ const DOT_RADIUS = 5;
 const ARROW_GAP = 14;
 const ARROW_LENGTH = 22;
 const HIT_RADIUS = 10;
+export const TOUCH_HIT_RADIUS = 22;
 export const SNAP_PIXELS = 10;
 const ANGLE_STEP = Math.PI / 12;
 const STEP_METRES = 0.01;
@@ -66,14 +67,25 @@ const handlePositions = (item: LineItem, scale: number) => {
 };
 
 /** The handle under a point, or undefined if the point isn't on the line or one of its handles. */
-export const lineHandleAt = (item: LineItem, point: Point, scale: number): LineHandle | undefined => {
+export const lineHandleAt = (
+  item: LineItem,
+  point: Point,
+  scale: number,
+  hitRadius = HIT_RADIUS,
+): LineHandle | undefined => {
   const positions = handlePositions(item, scale);
-  const near = (position: Point) => distance(point, position) * scale <= HIT_RADIUS;
-  if (near(positions.startDot)) return { kind: "endDot", end: "start" };
-  if (near(positions.endDot)) return { kind: "endDot", end: "end" };
-  if (near(positions.startArrow)) return { kind: "endArrow", end: "start" };
-  if (near(positions.endArrow)) return { kind: "endArrow", end: "end" };
-  if (near(positions.perpendicular)) return { kind: "perpendicular" };
+  // With the larger radius for touch, the handles' areas overlap, so the nearest is used
+  const candidates: [Point, LineHandle][] = [
+    [positions.startDot, { kind: "endDot", end: "start" }],
+    [positions.endDot, { kind: "endDot", end: "end" }],
+    [positions.startArrow, { kind: "endArrow", end: "start" }],
+    [positions.endArrow, { kind: "endArrow", end: "end" }],
+    [positions.perpendicular, { kind: "perpendicular" }],
+  ];
+  const [nearest, handle] = candidates.reduce((best, candidate) =>
+    distance(point, candidate[0]) < distance(point, best[0]) ? candidate : best,
+  );
+  if (distance(point, nearest) * scale <= hitRadius) return handle;
   const { from, length, direction } = lineFrame(item);
   const along = dot(subtract(point, from), direction);
   const across = Math.abs(dot(subtract(point, from), { x: direction.y, y: -direction.x }));
@@ -406,6 +418,21 @@ export const isOnLines = (lines: readonly LineItem[], point: Point, scale: numbe
     const segment = { from: toPoint(line.from), to: toPoint(line.to) };
     return distance(nearestPointOnSegment(point, segment), point) <= line.width.metres / 2 + 3 / scale;
   });
+
+/**
+ * The point nearest to the given one on the centreline of a line whose body is within the given distance, in plan
+ * metres. The line whose body is nearest is used.
+ */
+export const nearestOnLines = (lines: readonly LineItem[], point: Point, tolerance: number): Point | undefined => {
+  let best: { point: Point; offset: number } | undefined;
+  for (const line of lines) {
+    const nearest = nearestPointOnSegment(point, { from: toPoint(line.from), to: toPoint(line.to) });
+    const offset = Math.max(0, distance(nearest, point) - line.width.metres / 2);
+    if (offset <= tolerance && (!best || offset < best.offset)) best = { point: nearest, offset };
+  }
+  // A point on a body is left as it is
+  return best && (best.offset === 0 ? point : best.point);
+};
 
 export type TranslationDragResult = { delta: JsonPosition; guides: SnapGuide[]; readout: string };
 

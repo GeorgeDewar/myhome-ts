@@ -78,7 +78,10 @@ const DistanceField = ({
 );
 
 export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProps) => {
-  const [position, setPosition] = useState({ x: 288, y: 88 });
+  const [position, setPosition] = useState({
+    x: Math.max(12, Math.min(288, (globalThis.innerWidth ?? 1024) - 292)),
+    y: 88,
+  });
   const [editor, setEditor] = useState<{ draft: PropertyDraft; errors: PropertyErrors }>(() => ({
     draft: createPropertyDraft(target),
     errors: {},

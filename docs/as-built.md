@@ -60,6 +60,12 @@ The Layers panel controls visibility in the 2D plan only. Fences, normal walls, 
 
 Positions use integer millimetres in JSON and floating-point metres in memory. This includes wall and fence endpoints and opening offsets; widths and other dimensions may be fractional. Position edits must be integers that round-trip accurately through the in-memory representation.
 
+### Phones and touch
+
+Narrow screens (up to 700px) and phones held sideways use a phone layout (`usePhoneLayout`): a compact bar with one menu, a button for the panels, a floor drop-down and a 2D/3D switch. The panels open in a drawer over the plan, which gives way to editors opened from it, and the tabs and status bar are hidden. While drawing, the hint at the bottom has a Done button. Dialogs don't have a phone layout yet, and multiple selection, cycling overlapping items, free and detached dragging, nudging and placing the camera still need a mouse or keyboard.
+
+In the 2D plan, one finger pans or drags the selected item's handles, which have larger hit areas for touch, and two fingers pan and zoom; a second finger cancels a drag in progress. A tap just beside a wall or fence selects it. In 3D, dragging turns the camera, pinching moves it along the view, and an on-screen joystick and up and down buttons move it, with speed rising with the square of the joystick's movement. These controls are shown on touch devices or once the view is touched, until a mouse is used there. In both views, a tap selects, a double tap edits and a long press opens the context menu of a selected item; in the hierarchy, a long press opens an item's context menu. `src/gui/touchGestures.ts` recognises these, as browsers differ in the events they send for them.
+
 ### 3D view
 
 The 3D view shows all levels, room floors, fences, wall openings and their contents. Levels are ordered by number and stacked using each level's total height, or its ceiling height (see Defaults) if total height is absent. Level 0 is at ground level; if there is no level 0, the lowest level is at ground level. Missing level heights use 2.4m for display. Missing fence heights use 1.8m, and missing opening heights use 2.1m. These defaults are not saved.

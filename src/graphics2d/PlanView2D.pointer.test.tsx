@@ -47,6 +47,7 @@ const mount = async (
   });
   const wall = plan.buildings[0].levels[0].walls[0];
   const onSelectionChange = vi.fn();
+  const onStatusChange = vi.fn();
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -67,7 +68,7 @@ const mount = async (
           compass: true,
           camera: true,
         },
-        onStatusChange: () => {},
+        onStatusChange,
         selection,
         onSelectionChange: (next) => {
           onSelectionChange(next);
@@ -90,9 +91,13 @@ const mount = async (
   const canvas = host.querySelector("canvas")!;
   const pointer = (type: string, x: number, y: number, button = 0) =>
     canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button, clientX: x, clientY: y }));
+  const touch = (type: string, clientX: number, clientY: number, pointerId: number) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY });
+    canvas.dispatchEvent(Object.assign(event, { pointerType: "touch", pointerId }));
+  };
   const key = (type: string, init: KeyboardEventInit) =>
     canvas.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
-  return { wall, onSelectionChange, pointer, key, root };
+  return { wall, onSelectionChange, pointer, touch, key, onStatusChange, root };
 };
 
 describe("plan pointer gestures", () => {
@@ -209,6 +214,27 @@ describe("plan pointer gestures", () => {
     expect(onContextMenu).toHaveBeenCalledTimes(2);
     expect(onContextMenu).toHaveBeenCalledWith({ kind: "wall", item: wall }, 200, 200);
     expect(onPlaceCamera).not.toHaveBeenCalled();
+    await act(() => root.unmount());
+  });
+
+  it("cancels a drag when a second finger touches, and zooms about the fingers instead", async () => {
+    const { wall, pointer, touch, onStatusChange, root } = await mount();
+    await act(() => {
+      pointer("pointerdown", 200, 200);
+      pointer("pointerup", 200, 200);
+    });
+    const scale = () => onStatusChange.mock.lastCall![0].scale as number;
+    const before = scale();
+    await act(() => {
+      touch("pointerdown", 317, 200, 1);
+      touch("pointermove", 350, 200, 1);
+      touch("pointerdown", 250, 200, 2);
+      touch("pointermove", 150, 200, 2);
+      touch("pointerup", 150, 200, 2);
+      touch("pointerup", 350, 200, 1);
+    });
+    expect(wall.to.toJson()).toEqual([4000, 0]);
+    expect(scale()).toBeCloseTo(before * 2);
     await act(() => root.unmount());
   });
 

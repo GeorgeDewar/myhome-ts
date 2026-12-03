@@ -40,6 +40,7 @@ import { BaseMap, type BaseMapSettings } from "./BaseMap";
 import { Compass } from "./Compass";
 import { drawCamera, type PlanCamera } from "./cameraIcon";
 import { DEFAULT_HORIZONTAL_FOV, yawForPlanDirection } from "../graphics3d/camera";
+import { PressTracker, TOUCH_SLOP, TouchTracker, type TouchChange } from "../gui/touchGestures";
 import { planToGeographic, referenceAt } from "./georeference";
 import { applyLineChanges, type LineItem } from "../model/geom/lineMove";
 import { applyBuildingMove } from "../model/geom/buildingMove";
@@ -55,7 +56,9 @@ import {
   isOnLines,
   lineNudgeMove,
   lineSnapTargets,
+  nearestOnLines,
   snapTargets,
+  TOUCH_HIT_RADIUS,
   translationDragMove,
   type TranslationDragResult,
   type LineDragResult,
@@ -157,6 +160,11 @@ export const PlanView2D = ({
   // Kept in a ref so that a new callback doesn't interrupt a drag in progress
   const onPlaceCameraRef = useRef(onPlaceCamera);
   const renderRef = useRef<() => void>(() => undefined);
+  // Kept in refs because selecting, such as with the first tap of a double tap, sets the event handlers up again
+  const touchesRef = useRef<TouchTracker>(null);
+  const pressRef = useRef<PressTracker>(null);
+  // Whether fingers are panning and zooming, from when a second finger touches until all are lifted
+  const pinchingRef = useRef(false);
   useLayoutEffect(() => {
     alignmentRef.current = alignment;
     cameraRef.current = camera;
@@ -166,6 +174,8 @@ export const PlanView2D = ({
   useEffect(() => {
     renderRef.current();
   }, [alignment, camera]);
+
+  useEffect(() => () => pressRef.current?.cancel(), []);
 
   const drawingLine = tool === "wall" || tool === "fence";
   useEffect(() => {
@@ -243,7 +253,17 @@ export const PlanView2D = ({
     let suppressContextMenu = false;
     let cursor = { x: 0, y: 0 };
     let openingHover: WallPosition | undefined;
-    const hoverTolerance = () => 6 / viewport.scale;
+    const touches = (touchesRef.current ??= new TouchTracker());
+    const press = (pressRef.current ??= new PressTracker());
+    const isTouch = (event: MouseEvent) => "pointerType" in event && event.pointerType === "touch";
+    let lastPressTouch = false;
+    let longPressLifted = false;
+    const hoverTolerance = () => (lastPressTouch ? 16 : 6) / viewport.scale;
+    const handleRadius = (event: MouseEvent) => (isTouch(event) ? TOUCH_HIT_RADIUS : undefined);
+    // Extra pixels around a room label's handles
+    const labelExtra = (event: MouseEvent) => (isTouch(event) ? 12 : 0);
+    // How far the pointer moves before a press becomes a drag
+    const dragSlop = (event: MouseEvent) => (isTouch(event) ? TOUCH_SLOP : 3);
 
     const worldPoint = (event: MouseEvent | PointerEvent) => {
       const bounds = canvas.getBoundingClientRect();
@@ -271,7 +291,7 @@ export const PlanView2D = ({
       const maxX = Math.max(...points.map((point) => point.x));
       const minY = Math.min(...points.map((point) => point.y));
       const maxY = Math.max(...points.map((point) => point.y));
-      const padding = 80;
+      const padding = Math.min(80, canvas.clientWidth / 5, canvas.clientHeight / 5);
       viewport.scale = Math.max(
         0.1,
         Math.min(
@@ -457,8 +477,49 @@ export const PlanView2D = ({
     const mouseDown = (event: MouseEvent) => {
       if (event.button === 0 && event.detail % 2 === 1) doubleClickStartRef.current = selection;
     };
+    const zoomAt = (point: Point, factor: number) => {
+      const nextScale = Math.min(200, Math.max(0.1, viewport.scale * factor));
+      const worldPoint = {
+        x: (point.x - viewport.offsetX) / viewport.scale,
+        y: (point.y - viewport.offsetY) / viewport.scale,
+      };
+      viewport.scale = nextScale;
+      viewport.offsetX = point.x - worldPoint.x * viewport.scale;
+      viewport.offsetY = point.y - worldPoint.y * viewport.scale;
+    };
+    const pinch = ({ centre, dx, dy, factor }: TouchChange) => {
+      const bounds = canvas.getBoundingClientRect();
+      viewport.offsetX += dx;
+      viewport.offsetY += dy;
+      zoomAt({ x: centre.x - bounds.left, y: centre.y - bounds.top }, factor);
+      render();
+      reportStatus();
+    };
+    const touchDown = (event: PointerEvent) => {
+      touches.down(event);
+      if (touches.count > 1) {
+        // A second finger means panning and zooming, so whatever the first was doing is cancelled
+        press.cancel();
+        pinchingRef.current = true;
+        pointerCancel();
+        return;
+      }
+      pinchingRef.current = false;
+      const { clientX, clientY } = event;
+      const second = press.down(event, () => {
+        if (tool || alignmentRef.current || !openContextMenuAt(clientX, clientY, true)) return false;
+        pointerCancel();
+        return true;
+      });
+      if (!second) doubleClickStartRef.current = selection;
+    };
     const pointerDown = (event: PointerEvent) => {
       suppressContextMenu = false;
+      lastPressTouch = isTouch(event);
+      if (lastPressTouch) {
+        touchDown(event);
+        if (pinchingRef.current) return;
+      }
       if (event.button === 2) {
         if (tool || alignmentRef.current) return;
         cameraDrag = { startClient: { x: event.clientX, y: event.clientY }, start: worldPoint(event), moved: false };
@@ -471,7 +532,10 @@ export const PlanView2D = ({
         const { pivot, reference, choosingPivot } = alignmentRef.current;
         const point = worldPoint(event);
         const handle = mapRotationHandle(pivot, reference.bearing, viewport.scale);
-        if (!choosingPivot && Math.hypot(point.x - handle.x, point.y - handle.y) * viewport.scale <= 10) {
+        if (
+          !choosingPivot &&
+          Math.hypot(point.x - handle.x, point.y - handle.y) * viewport.scale <= (handleRadius(event) ?? 10)
+        ) {
           mapRotationDrag = { pivot, start: point };
           canvas.style.cursor = "grabbing";
         }
@@ -506,7 +570,7 @@ export const PlanView2D = ({
       }
       if (activeLine && !event.metaKey) {
         const point = worldPoint(event);
-        const handle = lineHandleAt(activeLine, point, viewport.scale);
+        const handle = lineHandleAt(activeLine, point, viewport.scale, handleRadius(event));
         // Ctrl-clicking the body still toggles the selection
         if (handle && !(handle.kind === "body" && event.ctrlKey)) {
           lineDrag = {
@@ -533,7 +597,7 @@ export const PlanView2D = ({
         const room = active?.kind === "room" || active?.kind === "roomLabel" ? active.item : undefined;
         if (room && rooms.includes(room)) {
           const layout = labelLayout(context, room);
-          const mode = layout && labelHit(layout, point, viewport.scale, selected === room);
+          const mode = layout && labelHit(layout, point, viewport.scale, selected === room, labelExtra(event));
           const hits =
             mode && selectionAtPoint(context, point, walls, rooms, fences, layerVisibility.roomLabels, viewport.scale);
           const top = hits && hits.targets[hits.activeIndex];
@@ -561,6 +625,15 @@ export const PlanView2D = ({
     };
     const pointerMove = (event: PointerEvent) => {
       cursor = worldPoint(event);
+      if (isTouch(event)) {
+        const change = touches.move(event);
+        press.move(event);
+        if (press.consumed) return;
+        if (pinchingRef.current) {
+          if (change) pinch(change);
+          return;
+        }
+      }
       if (cameraDrag) {
         if (Math.hypot(event.clientX - cameraDrag.startClient.x, event.clientY - cameraDrag.startClient.y) > 3) {
           cameraDrag.moved = true;
@@ -573,7 +646,7 @@ export const PlanView2D = ({
       if (currentAlignment && dragStart && mapDragReference) {
         const dx = (event.clientX - dragStart.x) / viewport.scale;
         const dy = (event.clientY - dragStart.y) / viewport.scale;
-        if (Math.hypot(dx, dy) * viewport.scale > 3) hasPanned = true;
+        if (Math.hypot(dx, dy) * viewport.scale > dragSlop(event)) hasPanned = true;
         if (hasPanned && mapRotationDrag) {
           if (Math.hypot(cursor.x - mapRotationDrag.pivot.x, cursor.y - mapRotationDrag.pivot.y) * viewport.scale > 3) {
             currentAlignment.onReferenceChange(
@@ -602,7 +675,8 @@ export const PlanView2D = ({
       if (buildingDrag) {
         if (
           !buildingDrag.moved &&
-          Math.hypot(event.clientX - buildingDrag.startClient.x, event.clientY - buildingDrag.startClient.y) <= 3
+          Math.hypot(event.clientX - buildingDrag.startClient.x, event.clientY - buildingDrag.startClient.y) <=
+            dragSlop(event)
         ) {
           reportStatus();
           return;
@@ -618,7 +692,7 @@ export const PlanView2D = ({
       if (lineDrag) {
         if (
           !lineDrag.moved &&
-          Math.hypot(event.clientX - lineDrag.startClient.x, event.clientY - lineDrag.startClient.y) <= 3
+          Math.hypot(event.clientX - lineDrag.startClient.x, event.clientY - lineDrag.startClient.y) <= dragSlop(event)
         ) {
           reportStatus();
           return;
@@ -642,7 +716,7 @@ export const PlanView2D = ({
       if (labelDrag) {
         if (
           labelDrag.update ||
-          Math.hypot(cursor.x - labelDrag.start.x, cursor.y - labelDrag.start.y) * viewport.scale > 2
+          Math.hypot(cursor.x - labelDrag.start.x, cursor.y - labelDrag.start.y) * viewport.scale > dragSlop(event) - 1
         ) {
           labelDrag.update = labelDragUpdate(labelDrag.layout, labelDrag.mode, labelDrag.start, cursor, {
             free: event.ctrlKey,
@@ -663,7 +737,11 @@ export const PlanView2D = ({
         reportStatus();
         return;
       }
-      if (!hasPanned && dragStart && Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) <= 3) {
+      if (
+        !hasPanned &&
+        dragStart &&
+        Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) <= dragSlop(event)
+      ) {
         reportStatus();
         return;
       }
@@ -675,6 +753,30 @@ export const PlanView2D = ({
       reportStatus();
     };
     const pointerUp = (event: PointerEvent) => {
+      if (!isTouch(event)) {
+        releasePointer(event);
+        return;
+      }
+      touches.up(event);
+      if (pinchingRef.current) {
+        if (touches.count === 0) pinchingRef.current = false;
+        return;
+      }
+      const gesture = press.up(event);
+      // The touch event follows the pointer event
+      longPressLifted = gesture === "longPress";
+      if (longPressLifted) return;
+      releasePointer(event);
+      if (gesture === "doubleTap") doubleClick(event);
+    };
+    // A finger is less precise than a mouse, so a tap just beside a wall or fence is taken as being on it
+    const touchPoint = (point: Point) => nearestOnLines([...walls, ...fences], point, 8 / viewport.scale) ?? point;
+    const selectionPoint = (event: MouseEvent, point: Point) => {
+      if (!isTouch(event)) return point;
+      const hits = selectionAtPoint(context, point, walls, rooms, fences, layerVisibility.roomLabels, viewport.scale);
+      return hits.targets[hits.activeIndex]?.kind === "roomLabel" ? point : touchPoint(point);
+    };
+    const releasePointer = (event: PointerEvent) => {
       if (cameraDrag && event.button === 2) {
         const { start, moved } = cameraDrag;
         cameraDrag = undefined;
@@ -772,7 +874,8 @@ export const PlanView2D = ({
         return;
       }
       if (dragOrigin && dragStart) {
-        const moved = hasPanned || Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) > 3;
+        const moved =
+          hasPanned || Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) > dragSlop(event);
         if (!moved) {
           const bounds = canvas.getBoundingClientRect();
           const point = {
@@ -796,7 +899,7 @@ export const PlanView2D = ({
           }
           const next = selectionAtPoint(
             context,
-            point,
+            selectionPoint(event, point),
             walls,
             rooms,
             fences,
@@ -916,6 +1019,14 @@ export const PlanView2D = ({
         render();
       }
     };
+    const pointerCancelled = (event: PointerEvent) => {
+      if (isTouch(event)) {
+        touches.up(event);
+        press.cancel();
+        if (touches.count === 0) pinchingRef.current = false;
+      }
+      pointerCancel();
+    };
     const pointerCancel = () => {
       if (lineDrag || buildingDrag) {
         cancelLineDrag();
@@ -937,13 +1048,25 @@ export const PlanView2D = ({
       openingHover = undefined;
       render();
     };
+    // Double taps are recognised from the taps instead, as not all browsers send this event for them
+    const nativeDoubleClick = (event: MouseEvent) => {
+      if (!lastPressTouch) doubleClick(event);
+    };
     const doubleClick = (event: MouseEvent) => {
       if (tool || alignmentRef.current) return;
       const before = doubleClickStartRef.current ?? selection;
       doubleClickStartRef.current = undefined;
       const priorActive = before.targets[before.activeIndex];
       const point = worldPoint(event);
-      const hits = selectionAtPoint(context, point, walls, rooms, fences, layerVisibility.roomLabels, viewport.scale);
+      const hits = selectionAtPoint(
+        context,
+        selectionPoint(event, point),
+        walls,
+        rooms,
+        fences,
+        layerVisibility.roomLabels,
+        viewport.scale,
+      );
       const top = hits.targets[hits.activeIndex];
       const otherLabelHasPriority = top?.kind === "roomLabel" && top.item !== priorActive?.item;
       if (priorActive?.kind === "roomLabel" && layerVisibility.roomLabels) {
@@ -959,7 +1082,7 @@ export const PlanView2D = ({
       onSelectionChange(next);
       if (activeTarget) onEdit(activeTarget);
     };
-    const openContextMenuAt = (clientX: number, clientY: number) => {
+    const openContextMenuAt = (clientX: number, clientY: number, touch = false) => {
       const bounds = canvas.getBoundingClientRect();
       const point = {
         x: (clientX - bounds.left - viewport.offsetX) / viewport.scale,
@@ -972,7 +1095,10 @@ export const PlanView2D = ({
           return onContextMenu(activeTarget, clientX, clientY);
         }
       }
-      const hits = targetsAtPoint(point, walls, rooms, fences);
+      const hits = [
+        ...(touch ? targetsAtPoint(touchPoint(point), walls, rooms, fences) : []),
+        ...targetsAtPoint(point, walls, rooms, fences),
+      ];
       const target =
         hits.find((candidate) => activeTarget && isSelectionTarget(activeTarget, candidate)) ??
         hits.find((candidate) => candidate.kind === "room" && selection.rooms?.includes(candidate.item)) ??
@@ -980,6 +1106,11 @@ export const PlanView2D = ({
       return target ? onContextMenu(target, clientX, clientY) : false;
     };
     const contextMenu = (event: MouseEvent) => {
+      // Long presses are recognised from the press instead, as not all browsers send this event for them
+      if (lastPressTouch) {
+        event.preventDefault();
+        return;
+      }
       if (tool || alignmentRef.current) return;
       // A right button press is handled when it is released, as it might become a drag that places the camera
       if (cameraDrag || suppressContextMenu) {
@@ -989,6 +1120,11 @@ export const PlanView2D = ({
       }
       if (openContextMenuAt(event.clientX, event.clientY)) event.preventDefault();
     };
+    // Lifting the finger after a long press mustn't click whatever is now under it, such as the menu
+    const touchEnd = (event: TouchEvent) => {
+      if (press.consumed || longPressLifted) event.preventDefault();
+      longPressLifted = false;
+    };
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       const bounds = canvas.getBoundingClientRect();
@@ -996,15 +1132,7 @@ export const PlanView2D = ({
       const point = pivot
         ? { x: pivot.x * viewport.scale + viewport.offsetX, y: pivot.y * viewport.scale + viewport.offsetY }
         : { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
-      const zoomFactor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
-      const nextScale = Math.min(200, Math.max(0.1, viewport.scale * zoomFactor));
-      const worldPoint = {
-        x: (point.x - viewport.offsetX) / viewport.scale,
-        y: (point.y - viewport.offsetY) / viewport.scale,
-      };
-      viewport.scale = nextScale;
-      viewport.offsetX = point.x - worldPoint.x * viewport.scale;
-      viewport.offsetY = point.y - worldPoint.y * viewport.scale;
+      zoomAt(point, event.deltaY < 0 ? 1.1 : 1 / 1.1);
       render();
       reportStatus();
     };
@@ -1014,11 +1142,12 @@ export const PlanView2D = ({
     canvas.addEventListener("pointerdown", pointerDown);
     canvas.addEventListener("pointermove", pointerMove);
     canvas.addEventListener("pointerup", pointerUp);
-    canvas.addEventListener("pointercancel", pointerCancel);
+    canvas.addEventListener("pointercancel", pointerCancelled);
     canvas.addEventListener("pointerleave", pointerLeave);
-    canvas.addEventListener("dblclick", doubleClick);
+    canvas.addEventListener("dblclick", nativeDoubleClick);
     canvas.addEventListener("contextmenu", contextMenu);
     canvas.addEventListener("wheel", wheel, { passive: false });
+    canvas.addEventListener("touchend", touchEnd, { passive: false });
     window.addEventListener("keydown", keyDown, true);
     window.addEventListener("keyup", keyUp, true);
     fitToPlan();
@@ -1031,11 +1160,12 @@ export const PlanView2D = ({
       canvas.removeEventListener("pointerdown", pointerDown);
       canvas.removeEventListener("pointermove", pointerMove);
       canvas.removeEventListener("pointerup", pointerUp);
-      canvas.removeEventListener("pointercancel", pointerCancel);
+      canvas.removeEventListener("pointercancel", pointerCancelled);
       canvas.removeEventListener("pointerleave", pointerLeave);
-      canvas.removeEventListener("dblclick", doubleClick);
+      canvas.removeEventListener("dblclick", nativeDoubleClick);
       canvas.removeEventListener("contextmenu", contextMenu);
       canvas.removeEventListener("wheel", wheel);
+      canvas.removeEventListener("touchend", touchEnd);
       window.removeEventListener("keydown", keyDown, true);
       window.removeEventListener("keyup", keyUp, true);
       canvas.style.cursor = "";
