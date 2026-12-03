@@ -36,6 +36,8 @@ import {
 } from "./openingDraft";
 import { OpeningSection } from "./OpeningSection";
 import { FieldIdPrefix, fieldId, sectionSummary } from "./openingFields";
+import { PhoneDiagrams } from "./PhoneDiagrams";
+import { usePhoneLayout } from "./usePhoneLayout";
 import "./OpeningEditor.css";
 
 const sectionOrder: SettingSection[] = ["sash", "glazingBars", "profiles", "leaf", "post"];
@@ -95,6 +97,7 @@ export const OpeningEditor = ({
   onOpenDefaults?: OpenDefaults;
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const phone = usePhoneLayout();
   const [selection, setSelection] = useState<OpeningSelection>(() =>
     initialItem ? selectItems([initialItem]) : { kind: "opening" },
   );
@@ -238,6 +241,164 @@ export const OpeningEditor = ({
       : undefined;
   const selectionIndexes = items.map((item) => opening.contents.indexOf(item) + 1);
 
+  const faceView = (
+    <FaceView
+      opening={opening}
+      selected={items}
+      highlight={highlight}
+      gap={gap}
+      onItemClick={clickItem}
+      onSpaceClick={(point) =>
+        arched ? setMessage("Click-to-add is not available for arched openings.") : chooseSpace(point)
+      }
+    />
+  );
+  // What is below the face-on view: warnings, and choosing an item for a space
+  const faceNotes = (
+    <>
+      {warnings.overlap && <p role="status">Warning: opening items overlap.</p>}
+      {arched ? (
+        <p role="status">
+          Adding items and gap checking are unavailable for arched openings; item bounds are checked against the
+          rectangular outline only.
+        </p>
+      ) : (
+        warnings.gap && <p role="status">Warning: the opening contains gaps. Click a + to add an item there.</p>
+      )}
+      {gap && (
+        <div className="opening-editor-gap" aria-label="Add item in selected space">
+          <p>Choose an item for the highlighted space:</p>
+          {(["Window", "StandardDoor", "SlidingDoor", "Post"] as const).map((type) => (
+            <button
+              key={type}
+              type="button"
+              onClick={() => {
+                if (!confirmDiscard()) return;
+                const result = editPlan.addOpeningItem(opening, type, gap);
+                if (!result.ok) {
+                  setMessage(result.error);
+                  return;
+                }
+                resetEditing();
+                setSelection(selectItems([result.item]));
+              }}
+            >
+              Add{" "}
+              {type === "Window"
+                ? "window"
+                : type === "StandardDoor"
+                  ? "door"
+                  : type === "SlidingDoor"
+                    ? "sliding door"
+                    : "post"}{" "}
+              here
+            </button>
+          ))}
+          <button type="button" onClick={() => setGapPoint(undefined)}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </>
+  );
+  const selectionBar = (
+    <SelectionBar
+      opening={opening}
+      selection={selection}
+      items={items}
+      onSelect={(next) => changeSelection(selectItems(next))}
+      onRemove={() => {
+        if (!confirmDiscard()) return;
+        for (const item of items) {
+          const result = editPlan.deleteOpeningItem(item);
+          if (!result.ok) {
+            setMessage(result.error);
+            return;
+          }
+        }
+        resetEditing();
+        setSelection({ kind: "opening" });
+      }}
+    />
+  );
+  const itemsCard = (
+    <Card
+      title="Items"
+      summary={`${opening.contents.length} ${opening.contents.length === 1 ? "item" : "items"} · ${
+        selection.kind === "opening"
+          ? "opening selected"
+          : `${items.length === 1 ? "item" : "items"} ${selectionIndexes.join(", ")} selected`
+      }`}
+      open={openCards.has("items")}
+      onToggle={(open) => toggleCard("items", open)}
+    >
+      <ItemList
+        opening={opening}
+        selection={selection}
+        items={items}
+        onOpeningClick={() => selection.kind !== "opening" && changeSelection({ kind: "opening" })}
+        onItemClick={clickItem}
+      />
+    </Card>
+  );
+  const section = (
+    <OpeningSection opening={opening} window={sectionWindow} post={sectionPost} highlight={highlight} onPick={pick} />
+  );
+  const inspector = (
+    <>
+      <Essentials
+        opening={opening}
+        selection={selection}
+        items={items}
+        indexes={selectionIndexes}
+        draft={draft}
+        errors={errors}
+        setField={setField}
+        onFocusField={setHighlight}
+      />
+      {settings.length > 0 && (
+        <>
+          <Overrides settings={settings} views={views} selection={selection} onPick={pick} />
+          <div className="opening-editor-toolbar">
+            <h3>Inherited settings</h3>
+            <label>
+              <input
+                type="checkbox"
+                checked={hideInherited}
+                onChange={(event) => setHideInherited(event.target.checked)}
+              />
+              Hide inherited settings
+            </label>
+          </div>
+          <SettingSections
+            settings={settings}
+            views={views}
+            errors={errors}
+            hideInherited={hideInherited}
+            openSections={openSections}
+            multiple={items.length > 1}
+            onToggle={(section, open) =>
+              setOpenSections((current) => {
+                const next = new Set(current);
+                if (open) next.add(section);
+                else next.delete(section);
+                return next;
+              })
+            }
+            setField={setField}
+            onFocusField={setHighlight}
+            onOpenDefaults={onOpenDefaults}
+          />
+        </>
+      )}
+      {errors.form && (
+        <p className="opening-editor-error" role="alert">
+          {errors.form}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <dialog
       ref={dialogRef}
@@ -260,188 +421,64 @@ export const OpeningEditor = ({
           <X size={18} />
         </button>
       </header>
-      <div className="opening-editor-main">
-        <section className="opening-editor-column opening-editor-overview" aria-label="Opening overview">
-          <Card
-            title="Face-on view"
-            summary="Click to select · Ctrl or Shift-click to select several · click again to deselect"
-            open={openCards.has("face")}
-            onToggle={(open) => toggleCard("face", open)}
+      {phone ? (
+        <div className="opening-editor-main">
+          <PhoneDiagrams face={faceView} section={section} highlight={highlight} />
+          <section
+            className="opening-editor-column opening-editor-overview opening-editor-inspector"
+            aria-label="Settings"
           >
-            <FaceView
-              opening={opening}
-              selected={items}
-              highlight={highlight}
-              gap={gap}
-              onItemClick={clickItem}
-              onSpaceClick={(point) =>
-                arched ? setMessage("Click-to-add is not available for arched openings.") : chooseSpace(point)
+            {faceNotes}
+            {selectionBar}
+            {message && <p role="alert">{message}</p>}
+            {itemsCard}
+            {inspector}
+          </section>
+        </div>
+      ) : (
+        <div className="opening-editor-main">
+          <section className="opening-editor-column opening-editor-overview" aria-label="Opening overview">
+            <Card
+              title="Face-on view"
+              summary="Click to select · Ctrl or Shift-click to select several · click again to deselect"
+              open={openCards.has("face")}
+              onToggle={(open) => toggleCard("face", open)}
+            >
+              {faceView}
+              {faceNotes}
+            </Card>
+            {selectionBar}
+            {message && <p role="alert">{message}</p>}
+            {itemsCard}
+            <Card
+              title="Section"
+              summary={
+                sectionWindow
+                  ? `bottom rail of item ${opening.contents.indexOf(firstWindow!) + 1}`
+                  : firstPost
+                    ? `post ${opening.contents.indexOf(firstPost) + 1} on the bottom lining`
+                    : "bottom lining"
               }
-            />
-            {warnings.overlap && <p role="status">Warning: opening items overlap.</p>}
-            {arched ? (
-              <p role="status">
-                Adding items and gap checking are unavailable for arched openings; item bounds are checked against the
-                rectangular outline only.
+              open={openCards.has("section")}
+              onToggle={(open) => toggleCard("section", open)}
+            >
+              {section}
+              <p className="opening-editor-note">
+                {sectionWindow
+                  ? `To scale, with pending changes.${items.length > 1 ? " Shows the first selected window." : ""}`
+                  : selection.kind === "door" || selection.kind === "slidingDoor"
+                    ? "Doors will be drawn here once they have frames."
+                    : sectionPost
+                      ? "To scale, with pending changes."
+                      : "To scale. Lining settings will be editable here later."}
               </p>
-            ) : (
-              warnings.gap && <p role="status">Warning: the opening contains gaps. Click a + to add an item there.</p>
-            )}
-            {gap && (
-              <div className="opening-editor-gap" aria-label="Add item in selected space">
-                <p>Choose an item for the highlighted space:</p>
-                {(["Window", "StandardDoor", "SlidingDoor", "Post"] as const).map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => {
-                      if (!confirmDiscard()) return;
-                      const result = editPlan.addOpeningItem(opening, type, gap);
-                      if (!result.ok) {
-                        setMessage(result.error);
-                        return;
-                      }
-                      resetEditing();
-                      setSelection(selectItems([result.item]));
-                    }}
-                  >
-                    Add{" "}
-                    {type === "Window"
-                      ? "window"
-                      : type === "StandardDoor"
-                        ? "door"
-                        : type === "SlidingDoor"
-                          ? "sliding door"
-                          : "post"}{" "}
-                    here
-                  </button>
-                ))}
-                <button type="button" onClick={() => setGapPoint(undefined)}>
-                  Cancel
-                </button>
-              </div>
-            )}
-          </Card>
-          <SelectionBar
-            opening={opening}
-            selection={selection}
-            items={items}
-            onSelect={(next) => changeSelection(selectItems(next))}
-            onRemove={() => {
-              if (!confirmDiscard()) return;
-              for (const item of items) {
-                const result = editPlan.deleteOpeningItem(item);
-                if (!result.ok) {
-                  setMessage(result.error);
-                  return;
-                }
-              }
-              resetEditing();
-              setSelection({ kind: "opening" });
-            }}
-          />
-          {message && <p role="alert">{message}</p>}
-          <Card
-            title="Items"
-            summary={`${opening.contents.length} ${opening.contents.length === 1 ? "item" : "items"} · ${
-              selection.kind === "opening"
-                ? "opening selected"
-                : `${items.length === 1 ? "item" : "items"} ${selectionIndexes.join(", ")} selected`
-            }`}
-            open={openCards.has("items")}
-            onToggle={(open) => toggleCard("items", open)}
-          >
-            <ItemList
-              opening={opening}
-              selection={selection}
-              items={items}
-              onOpeningClick={() => selection.kind !== "opening" && changeSelection({ kind: "opening" })}
-              onItemClick={clickItem}
-            />
-          </Card>
-          <Card
-            title="Section"
-            summary={
-              sectionWindow
-                ? `bottom rail of item ${opening.contents.indexOf(firstWindow!) + 1}`
-                : firstPost
-                  ? `post ${opening.contents.indexOf(firstPost) + 1} on the bottom lining`
-                  : "bottom lining"
-            }
-            open={openCards.has("section")}
-            onToggle={(open) => toggleCard("section", open)}
-          >
-            <OpeningSection
-              opening={opening}
-              window={sectionWindow}
-              post={sectionPost}
-              highlight={highlight}
-              onPick={pick}
-            />
-            <p className="opening-editor-note">
-              {sectionWindow
-                ? `To scale, with pending changes.${items.length > 1 ? " Shows the first selected window." : ""}`
-                : selection.kind === "door" || selection.kind === "slidingDoor"
-                  ? "Doors will be drawn here once they have frames."
-                  : sectionPost
-                    ? "To scale, with pending changes."
-                    : "To scale. Lining settings will be editable here later."}
-            </p>
-          </Card>
-        </section>
-        <section className="opening-editor-column opening-editor-inspector" aria-label="Settings">
-          <Essentials
-            opening={opening}
-            selection={selection}
-            items={items}
-            indexes={selectionIndexes}
-            draft={draft}
-            errors={errors}
-            setField={setField}
-            onFocusField={setHighlight}
-          />
-          {settings.length > 0 && (
-            <>
-              <Overrides settings={settings} views={views} selection={selection} onPick={pick} />
-              <div className="opening-editor-toolbar">
-                <h3>Inherited settings</h3>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={hideInherited}
-                    onChange={(event) => setHideInherited(event.target.checked)}
-                  />
-                  Hide inherited settings
-                </label>
-              </div>
-              <SettingSections
-                settings={settings}
-                views={views}
-                errors={errors}
-                hideInherited={hideInherited}
-                openSections={openSections}
-                multiple={items.length > 1}
-                onToggle={(section, open) =>
-                  setOpenSections((current) => {
-                    const next = new Set(current);
-                    if (open) next.add(section);
-                    else next.delete(section);
-                    return next;
-                  })
-                }
-                setField={setField}
-                onFocusField={setHighlight}
-                onOpenDefaults={onOpenDefaults}
-              />
-            </>
-          )}
-          {errors.form && (
-            <p className="opening-editor-error" role="alert">
-              {errors.form}
-            </p>
-          )}
-        </section>
-      </div>
+            </Card>
+          </section>
+          <section className="opening-editor-column opening-editor-inspector" aria-label="Settings">
+            {inspector}
+          </section>
+        </div>
+      )}
       <footer className="opening-editor-footer">
         <span>{dirty ? "Unapplied changes" : "No unapplied changes"}</span>
         <button type="button" disabled={!dirty} onClick={resetEditing}>
@@ -1258,8 +1295,8 @@ export const SettingRow = ({
   return (
     <div
       className="opening-editor-setting"
-      onMouseEnter={() => onFocusField([setting.id])}
-      onMouseLeave={() => onFocusField([])}
+      onPointerEnter={(event) => event.pointerType === "mouse" && onFocusField([setting.id])}
+      onPointerLeave={(event) => event.pointerType === "mouse" && onFocusField([])}
     >
       <label htmlFor={fieldId(setting.id, prefix)}>
         {setting.label} <span className="opening-editor-unit">mm</span>

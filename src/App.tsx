@@ -19,6 +19,7 @@ import { MenuBar } from "./gui/MenuBar";
 import { Sidebar } from "./gui/Sidebar";
 import { loadPanelLayout, savePanelLayout } from "./gui/panelLayout";
 import { BaseMapControls } from "./gui/BaseMapControls";
+import { trackVisualViewport } from "./gui/visualViewport";
 import { usePhoneLayout } from "./gui/usePhoneLayout";
 import { Layers, type LayerVisibility } from "./gui/Layers";
 import { loadSettings, saveSettings } from "./gui/settingsStorage";
@@ -27,6 +28,8 @@ import { OpeningEditor } from "./gui/OpeningEditor";
 import { ColoursDialog } from "./gui/ColoursDialog";
 import { AddBuildingDialog } from "./gui/AddBuildingDialog";
 import { DefaultsDialog, type DefaultsDialogHandle, type DefaultsRequest } from "./gui/DefaultsDialog";
+// After the styles it adjusts
+import "./gui/PhoneDialogs.css";
 import type { DefaultsOwner } from "./model/defaults";
 import {
   isSelectionTarget,
@@ -147,6 +150,9 @@ function App() {
   );
   const phone = usePhoneLayout();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Where the property sheet covers the plan from, on a phone
+  const [sheetTop, setSheetTop] = useState<number>();
+  useEffect(() => trackVisualViewport(), []);
   const changeView = (id: string) => {
     setActiveViewId(id);
     if (id !== "plan-2d") chooseTool();
@@ -612,6 +618,7 @@ function App() {
             </Tabs.List>
             <Tabs.Content className="view-panel" value="plan-2d">
               <PlanView2D
+                coveredFrom={sheetTop}
                 level={activeLevel}
                 layerVisibility={layerVisibility}
                 gridSpacing={gridSpacing}
@@ -797,7 +804,12 @@ function App() {
           />
         ) : (
           editingTarget && (
-            <PropertyWindow target={editingTarget} editPlan={editPlan} onClose={() => setEditingTarget(undefined)} />
+            <PropertyWindow
+              target={editingTarget}
+              editPlan={editPlan}
+              onClose={() => setEditingTarget(undefined)}
+              onSheetTop={setSheetTop}
+            />
           )
         )}
         {defaultsRequest && (

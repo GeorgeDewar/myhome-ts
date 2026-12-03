@@ -21,6 +21,7 @@ import {
   rotateMapFromDrag,
   selectionAtPoint,
   targetsAtPoint,
+  targetPoints,
   visibleWalls,
   wallPositionAtPoint,
   type WallPosition,
@@ -123,6 +124,7 @@ export const PlanView2D = ({
   alignment,
   camera,
   onPlaceCamera,
+  coveredFrom,
 }: {
   level: number;
   layerVisibility: LayerVisibility;
@@ -145,6 +147,8 @@ export const PlanView2D = ({
   camera?: PlanCamera;
   /** Called when the camera is placed by dragging with the right mouse button, with a unit direction. */
   onPlaceCamera: (position: Point, direction: Point) => void;
+  /** Where the view is covered from, as a height in the window, such as by a sheet over the bottom of it. */
+  coveredFrom?: number;
 }) => {
   const plan = useContext(PlanContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1189,6 +1193,24 @@ export const PlanView2D = ({
     selection,
     version,
   ]);
+
+  // Pans the selected item into the part of the view that isn't covered
+  const activeItem = selection.targets[selection.activeIndex];
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !activeItem || coveredFrom === undefined) return;
+    const bounds = canvas.getBoundingClientRect();
+    const height = coveredFrom - bounds.top;
+    const points = targetPoints(activeItem);
+    if (points.length === 0 || height <= 0 || height >= bounds.height) return;
+    const viewport = viewportRef.current;
+    const ys = points.map((point) => point.y * viewport.scale + viewport.offsetY);
+    const top = Math.min(...ys);
+    const bottom = Math.max(...ys);
+    if (top >= 0 && bottom <= height) return;
+    viewport.offsetY += height / 2 - (top + bottom) / 2;
+    renderRef.current();
+  }, [activeItem, coveredFrom]);
 
   return (
     <div className="plan-view-host">

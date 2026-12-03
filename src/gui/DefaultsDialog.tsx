@@ -30,6 +30,8 @@ import { Card, FaceView, FieldError, SettingRow, SourceText } from "./OpeningEdi
 import { FieldIdPrefix, fieldId, sectionSummary } from "./openingFields";
 import { OpeningSection } from "./OpeningSection";
 import "./OpeningEditor.css";
+import { PhoneDiagrams } from "./PhoneDiagrams";
+import { usePhoneLayout } from "./usePhoneLayout";
 import "./DefaultsDialog.css";
 
 /** Where to open the defaults editor: a scope, and optionally a field to focus. */
@@ -174,6 +176,7 @@ export const DefaultsDialog = ({
   onOpenItem: (opening: Opening, item: Window | Post) => void;
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const phone = usePhoneLayout();
   const [owner, setOwner] = useState<DefaultsOwner>(request.owner);
   const requestedField = request.field === undefined ? undefined : defaultsFieldById.get(request.field);
   const [page, setPage] = useState<DefaultsPage>(requestedField ? defaultsPage(requestedField) : "general");
@@ -456,6 +459,98 @@ export const DefaultsDialog = ({
     />
   );
 
+  const faceView = (
+    <FaceView
+      opening={preview.opening}
+      selected={[]}
+      highlight={highlight}
+      onItemClick={() => {}}
+      onSpaceClick={() => {}}
+    />
+  );
+  const previewCard = (
+    <Card
+      title="Preview"
+      summary={
+        chosen
+          ? "A window from this scope, drawn with these defaults and none of its own settings"
+          : "There are no windows in this scope, so a sample window is shown"
+      }
+      open={openCards.has("preview")}
+      onToggle={(open) => setOpenCards((current) => toggled(current, "preview", open))}
+    >
+      {chosen ? (
+        <div className="opening-editor-essential defaults-dialog-preview">
+          <label htmlFor="defaults-preview-window">Preview with</label>
+          <div>
+            <select
+              id="defaults-preview-window"
+              value={windows.indexOf(chosen)}
+              onChange={(event) => setPreviewChoice(windows[Number(event.target.value)]?.window)}
+            >
+              {windows.map((entry, index) => (
+                <option key={index} value={index}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+            {commonType && (
+              <p className="opening-editor-description">
+                Most windows in this scope are {commonType === "direct" ? "directly glazed" : `${commonType}s`}.
+              </p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <p className="opening-editor-note">A 900 × 1200 awning window with two lites.</p>
+      )}
+    </Card>
+  );
+  const section = (
+    <OpeningSection
+      opening={preview.opening}
+      window={sectionWindow}
+      highlight={highlight}
+      onPick={focusField}
+      post={{ depth: effectiveNumber("post.depth") ?? 0, setback: effectiveNumber("post.setback") ?? 0 }}
+      pickLining
+    />
+  );
+  const inspector = (
+    <>
+      <p className="opening-editor-overrides">
+        {overridden.length === 0 ? (
+          `${name} don't set anything on this page; everything is inherited.`
+        ) : (
+          <>
+            Set on this page:
+            {overridden.map((target) => {
+              const view = views.get(target.id)!;
+              return (
+                <button key={target.id} type="button" onClick={() => focusField(target.id)}>
+                  {target.overrideLabel} {view.placeholder}
+                </button>
+              );
+            })}
+          </>
+        )}
+      </p>
+      <div className="opening-editor-toolbar">
+        <h3>{shownPage === "general" ? "General settings" : "Window and lining settings"}</h3>
+        <label>
+          <input type="checkbox" checked={hideInherited} onChange={(event) => setHideInherited(event.target.checked)} />
+          Hide inherited settings
+        </label>
+      </div>
+      {sections}
+      {errors.form && (
+        <p className="opening-editor-error" role="alert">
+          {errors.form}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <FieldIdPrefix value={ID_PREFIX}>
       <dialog
@@ -474,6 +569,15 @@ export const DefaultsDialog = ({
             <X size={18} />
           </button>
         </header>
+        {phone && (
+          <ScopeSelect
+            plan={plan}
+            owner={owner}
+            showRooms={shownPage === "general"}
+            setCount={setCount}
+            onSelect={(next) => switchOwner(next)}
+          />
+        )}
         <div className="defaults-dialog-pages" role="group" aria-label="Defaults page">
           <div className="defaults-dialog-page-buttons">
             {(["general", "windows"] as const).map((candidate) => (
@@ -490,131 +594,62 @@ export const DefaultsDialog = ({
             ))}
           </div>
         </div>
-        <div className={`opening-editor-main defaults-dialog-main is-${shownPage}`}>
-          <ScopeTree
-            plan={plan}
-            owner={owner}
-            showRooms={shownPage === "general"}
-            expanded={expandedLevels}
-            setCount={setCount}
-            onSelect={(next) => switchOwner(next)}
-            onExpand={(level, open) =>
-              setExpandedLevels((current) => {
-                const next = new Set(current);
-                if (open) next.add(level);
-                else next.delete(level);
-                return next;
-              })
-            }
-          />
-          {shownPage === "windows" && (
-            <section className="opening-editor-column opening-editor-overview" aria-label="Window preview">
-              <Card
-                title="Face-on view"
-                summary="Hover a setting to see its part · click a part in the section to find its setting"
-                open={openCards.has("face")}
-                onToggle={(open) => setOpenCards((current) => toggled(current, "face", open))}
-              >
-                <FaceView
-                  opening={preview.opening}
-                  selected={[]}
-                  highlight={highlight}
-                  onItemClick={() => {}}
-                  onSpaceClick={() => {}}
-                />
-              </Card>
-              <Card
-                title="Preview"
-                summary={
-                  chosen
-                    ? "A window from this scope, drawn with these defaults and none of its own settings"
-                    : "There are no windows in this scope, so a sample window is shown"
-                }
-                open={openCards.has("preview")}
-                onToggle={(open) => setOpenCards((current) => toggled(current, "preview", open))}
-              >
-                {chosen ? (
-                  <div className="opening-editor-essential defaults-dialog-preview">
-                    <label htmlFor="defaults-preview-window">Preview with</label>
-                    <div>
-                      <select
-                        id="defaults-preview-window"
-                        value={windows.indexOf(chosen)}
-                        onChange={(event) => setPreviewChoice(windows[Number(event.target.value)]?.window)}
-                      >
-                        {windows.map((entry, index) => (
-                          <option key={index} value={index}>
-                            {entry.label}
-                          </option>
-                        ))}
-                      </select>
-                      {commonType && (
-                        <p className="opening-editor-description">
-                          Most windows in this scope are{" "}
-                          {commonType === "direct" ? "directly glazed" : `${commonType}s`}.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <p className="opening-editor-note">A 900 × 1200 awning window with two lites.</p>
-                )}
-              </Card>
-              <Card
-                title="Section"
-                summary={`bottom rail of ${chosen ? chosen.opening.id : "the sample window"}`}
-                open={openCards.has("section")}
-                onToggle={(open) => setOpenCards((current) => toggled(current, "section", open))}
-              >
-                <OpeningSection
-                  opening={preview.opening}
-                  window={sectionWindow}
-                  highlight={highlight}
-                  onPick={focusField}
-                  post={{ depth: effectiveNumber("post.depth") ?? 0, setback: effectiveNumber("post.setback") ?? 0 }}
-                  pickLining
-                />
-                <p className="opening-editor-note">To scale, with pending changes.</p>
-              </Card>
+        {phone ? (
+          <div className="opening-editor-main defaults-dialog-main">
+            {shownPage === "windows" && <PhoneDiagrams face={faceView} section={section} highlight={highlight} />}
+            <section
+              className="opening-editor-column opening-editor-overview opening-editor-inspector"
+              aria-label="Settings"
+            >
+              {shownPage === "windows" && previewCard}
+              {inspector}
             </section>
-          )}
-          <section className="opening-editor-column opening-editor-inspector" aria-label="Settings">
-            <p className="opening-editor-overrides">
-              {overridden.length === 0 ? (
-                `${name} don't set anything on this page; everything is inherited.`
-              ) : (
-                <>
-                  Set on this page:
-                  {overridden.map((target) => {
-                    const view = views.get(target.id)!;
-                    return (
-                      <button key={target.id} type="button" onClick={() => focusField(target.id)}>
-                        {target.overrideLabel} {view.placeholder}
-                      </button>
-                    );
-                  })}
-                </>
-              )}
-            </p>
-            <div className="opening-editor-toolbar">
-              <h3>{shownPage === "general" ? "General settings" : "Window and lining settings"}</h3>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={hideInherited}
-                  onChange={(event) => setHideInherited(event.target.checked)}
-                />
-                Hide inherited settings
-              </label>
-            </div>
-            {sections}
-            {errors.form && (
-              <p className="opening-editor-error" role="alert">
-                {errors.form}
-              </p>
+          </div>
+        ) : (
+          <div className={`opening-editor-main defaults-dialog-main is-${shownPage}`}>
+            <ScopeTree
+              plan={plan}
+              owner={owner}
+              showRooms={shownPage === "general"}
+              expanded={expandedLevels}
+              setCount={setCount}
+              onSelect={(next) => switchOwner(next)}
+              onExpand={(level, open) =>
+                setExpandedLevels((current) => {
+                  const next = new Set(current);
+                  if (open) next.add(level);
+                  else next.delete(level);
+                  return next;
+                })
+              }
+            />
+            {shownPage === "windows" && (
+              <section className="opening-editor-column opening-editor-overview" aria-label="Window preview">
+                <Card
+                  title="Face-on view"
+                  summary="Hover a setting to see its part · click a part in the section to find its setting"
+                  open={openCards.has("face")}
+                  onToggle={(open) => setOpenCards((current) => toggled(current, "face", open))}
+                >
+                  {faceView}
+                </Card>
+                {previewCard}
+                <Card
+                  title="Section"
+                  summary={`bottom rail of ${chosen ? chosen.opening.id : "the sample window"}`}
+                  open={openCards.has("section")}
+                  onToggle={(open) => setOpenCards((current) => toggled(current, "section", open))}
+                >
+                  {section}
+                  <p className="opening-editor-note">To scale, with pending changes.</p>
+                </Card>
+              </section>
             )}
-          </section>
-        </div>
+            <section className="opening-editor-column opening-editor-inspector" aria-label="Settings">
+              {inspector}
+            </section>
+          </div>
+        )}
         <footer className="opening-editor-footer">
           <span>
             {dirty
@@ -653,6 +688,51 @@ const toggled = <T,>(current: ReadonlySet<T>, value: T, open: boolean) => {
   if (open) next.add(value);
   else next.delete(value);
   return next;
+};
+
+// The scopes as a drop-down, for a phone
+const ScopeSelect = ({
+  plan,
+  owner,
+  showRooms,
+  setCount,
+  onSelect,
+}: {
+  plan: Plan;
+  owner: DefaultsOwner;
+  showRooms: boolean;
+  setCount: (owner: DefaultsOwner) => number;
+  onSelect: (owner: DefaultsOwner) => void;
+}) => {
+  const scopes: { scope: DefaultsOwner; label: string }[] = [
+    { scope: plan, label: "Plan" },
+    ...plan.buildings.flatMap((building) => [
+      { scope: building, label: building.name },
+      ...building.levels.flatMap((level) => [
+        { scope: level, label: `\u2003${level.name}` },
+        ...(showRooms ? level.rooms.map((room) => ({ scope: room, label: `\u2003\u2003${room.name}` })) : []),
+      ]),
+    ]),
+  ];
+  return (
+    <label className="defaults-dialog-scope-select">
+      Defaults for
+      <select
+        value={scopes.findIndex(({ scope }) => scope === owner)}
+        onChange={(event) => onSelect(scopes[Number(event.target.value)].scope)}
+      >
+        {scopes.map(({ scope, label }, index) => {
+          const count = setCount(scope);
+          return (
+            <option key={index} value={index}>
+              {label}
+              {count > 0 ? ` (${count} set)` : ""}
+            </option>
+          );
+        })}
+      </select>
+    </label>
+  );
 };
 
 const ScopeTree = ({
@@ -902,8 +982,8 @@ const ColourRow = ({
   return (
     <div
       className="opening-editor-setting defaults-dialog-colour"
-      onMouseEnter={() => onFocusField([field.id])}
-      onMouseLeave={() => onFocusField([])}
+      onPointerEnter={(event) => event.pointerType === "mouse" && onFocusField([field.id])}
+      onPointerLeave={(event) => event.pointerType === "mouse" && onFocusField([])}
     >
       <label htmlFor={fieldId(field.id, ID_PREFIX)}>{field.label}</label>
       <span className="defaults-dialog-swatch-select">

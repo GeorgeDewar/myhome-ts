@@ -12,26 +12,10 @@ Planned and possible work, with the decisions already made about it. See as-buil
 
 The desktop layout and mouse behaviour stay as they are; this is one responsive app, not a separate mobile one.
 
-### Stages 1 and 2: gestures and phone layout (agreed, in progress 2026-12-03)
+### Stage 4 (proposed; to be shaped by trying the first three on a phone)
 
-Gestures:
-
-- **2D:** one finger pans or drags a handle of the selected item; two fingers pan and zoom around their midpoint. A second finger cancels any drag in progress, so a pinch can't move a wall.
-- **3D, modelled on Minecraft's touch controls:** a fixed, translucent joystick at bottom left moves the camera, level whatever the pitch, with a curve so that small movements are slow and full deflection matches the keyboard's 6 m/s. Dragging anywhere else looks around, at the same time as the joystick. Up and down buttons at bottom right. Pinch moves forward and back along the view. Always flying: no gravity, jumping or collisions, and no crosshair (tapping objects is how they are selected). The controls appear after the first touch and hide when a mouse is used.
-- **Both:** tap selects, double-tap edits, long-press (timed by the app, as browsers differ) opens the context menu.
-- Larger hit areas for handles, for touch only.
-
-Layout, under about 700px wide or on short landscape screens:
-
-- One ☰ menu holding File, Edit, Add and View; a compact building and floor picker; a 2D/3D switch.
-- The plan at full width, with the side panels in a drawer that is closed by default.
-- No status bar; height from `100dvh`.
-
-### Stages 3 and 4 (proposed; to be shaped by trying 1 and 2 on a phone)
-
-- **Dialogs:** opening editor, Defaults and Colours full-screen with a fixed header and footer, Colours as a list leading to a detail page; diagrams stay at the top while settings scroll, and focusing a field highlights its part (there is no hover); property windows as bottom sheets, so that the selected item stays visible; inputs at 16px, as iOS zooms in on smaller ones, and touch targets of 44px.
 - **Selection bar:** the item's name, Edit, Delete and More, with Next for overlapping items (instead of Alt) and a Select several toggle with Merge (instead of Ctrl-click).
-- **Drawing bar:** Undo point and Done (instead of Escape); dragging places a point, with a magnifier beside the finger.
+- **Drawing bar:** Undo point beside Done (which is built); dragging places a point, with a magnifier beside the finger.
 - **Move options:** Snap and Detach toggles (instead of Ctrl and Alt) and nudge arrows.
 - **Place camera:** an action instead of the right-drag.
 

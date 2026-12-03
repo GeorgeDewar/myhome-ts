@@ -1,9 +1,10 @@
-import { GripVertical } from "lucide-react";
+import { ArrowLeft, GripVertical } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { uniqueColourId } from "../model/colourId";
 import type { JsonColour } from "../model/json/Document";
 import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
+import { usePhoneLayout } from "./usePhoneLayout";
 import "./ColoursDialog.css";
 
 type Draft = { name: string; id: string; description: string; value: string };
@@ -19,6 +20,9 @@ const draftFor = (colour?: JsonColour): Draft => ({
 
 export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: PlanEditor; onClose: () => void }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const phone = usePhoneLayout();
+  // On a phone, the list and the selected colour's details are separate pages
+  const [detailShown, setDetailShown] = useState(false);
   const dragCleanup = useRef<() => void>(() => {});
   const [selected, setSelected] = useState<JsonColour | "new" | undefined>(() => plan.colours[0]);
   const [draft, setDraft] = useState<Draft>(() => draftFor(plan.colours[0]));
@@ -56,10 +60,19 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
     setErrors({});
   };
   const select = (next: JsonColour | "new") => {
-    if (next !== selected && confirmDiscard()) show(next);
+    if (next !== selected) {
+      if (!confirmDiscard()) return;
+      show(next);
+    }
+    setDetailShown(true);
   };
   const close = () => {
     if (confirmDiscard()) onClose();
+  };
+  const back = () => {
+    if (!confirmDiscard()) return;
+    show(existing);
+    setDetailShown(false);
   };
   const change = (values: Partial<Draft>, field?: keyof Errors) => {
     setDraft({ ...draft, ...values });
@@ -93,6 +106,7 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
       return;
     }
     show(plan.colours[Math.min(index, plan.colours.length - 1)]);
+    setDetailShown(false);
   };
 
   const startDrag = (event: MouseEvent<HTMLElement>) => {
@@ -118,16 +132,25 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
   return (
     <dialog
       ref={dialogRef}
-      className="colours-dialog"
+      className={`colours-dialog${phone ? (detailShown ? " is-detail" : " is-list") : ""}`}
       aria-labelledby="colours-title"
-      style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
+      style={phone ? undefined : { transform: `translate(${offset.x}px, ${offset.y}px)` }}
       onCancel={(event) => {
         event.preventDefault();
-        close();
+        if (phone && detailShown) back();
+        else close();
       }}
     >
-      <header className="colours-dialog-header" onMouseDown={startDrag}>
-        <GripVertical size={16} aria-hidden="true" />
+      <header className="colours-dialog-header" onMouseDown={phone ? undefined : startDrag}>
+        {phone ? (
+          detailShown && (
+            <button type="button" aria-label="Back to colours" onClick={back}>
+              <ArrowLeft size={20} aria-hidden="true" />
+            </button>
+          )
+        ) : (
+          <GripVertical size={16} aria-hidden="true" />
+        )}
         <h2 id="colours-title">Manage colours</h2>
         <button type="button" aria-label="Close colours" onClick={close}>
           ×
@@ -138,7 +161,11 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
           <ul aria-label="Colours">
             {plan.colours.map((colour) => (
               <li key={colour.id}>
-                <button type="button" aria-pressed={selected === colour} onClick={() => select(colour)}>
+                <button
+                  type="button"
+                  aria-pressed={phone ? undefined : selected === colour}
+                  onClick={() => select(colour)}
+                >
                   <span
                     className="colour-swatch"
                     aria-hidden="true"

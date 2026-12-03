@@ -10,4 +10,9 @@ const subscribe = (onChange: () => void) => {
 };
 
 /** Whether the screen is phone-sized. */
-export const usePhoneLayout = () => useSyncExternalStore(subscribe, () => !!window.matchMedia?.(query).matches);
+export const usePhoneLayout = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => !!window.matchMedia?.(query).matches,
+    () => false,
+  );

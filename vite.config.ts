@@ -1,5 +1,9 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { configDefaults, defineConfig } from "vitest/config";
 
 // https://vite.dev/config/
-export default defineConfig({ plugins: [react()] });
+export default defineConfig({
+  plugins: [react()],
+  // Relative to this checkout, so that tests still run from within a worktree
+  test: { exclude: [...configDefaults.exclude, ".claude/worktrees/**"] },
+});

@@ -31,7 +31,7 @@
   cursor: pointer;
 }
 
-.defaults-dialog-page-buttons button:hover:not(:disabled) {
+.defaults-dialog-page-buttons button:hover:not(:disabled, [aria-pressed="true"]) {
   background: #ffffff80;
 }
 

@@ -10,9 +10,16 @@ import {
   type PropertyTarget,
 } from "./propertyDraft";
 import { selectionTargetNames } from "./selection";
+import { usePhoneLayout } from "./usePhoneLayout";
 import "./PropertyWindow.css";
 
-type PropertyWindowProps = { target: PropertyTarget; editPlan: PlanEditor; onClose: () => void };
+type PropertyWindowProps = {
+  target: PropertyTarget;
+  editPlan: PlanEditor;
+  onClose: () => void;
+  /** On a phone held upright, where this is a sheet over the bottom of the window, told where its top is. */
+  onSheetTop?: (top: number | undefined) => void;
+};
 type Values = PropertyDraft["values"];
 
 const IdField = ({
@@ -77,7 +84,7 @@ const DistanceField = ({
   </label>
 );
 
-export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProps) => {
+export const PropertyWindow = ({ target, editPlan, onClose, onSheetTop }: PropertyWindowProps) => {
   const [position, setPosition] = useState({
     x: Math.max(12, Math.min(288, (globalThis.innerWidth ?? 1024) - 292)),
     y: 88,
@@ -93,6 +100,8 @@ export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProp
   const dragOriginRef = useRef<{ pointerX: number; pointerY: number; windowX: number; windowY: number } | undefined>(
     undefined,
   );
+  const phone = usePhoneLayout();
+  const sheetRef = useRef<HTMLElement>(null);
   const dragCleanupRef = useRef<() => void>(() => undefined);
   const title = `${selectionTargetNames[target.kind]} Properties`;
 
@@ -125,6 +134,27 @@ export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProp
 
   useEffect(() => () => dragCleanupRef.current(), []);
 
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!phone || !sheet || !onSheetTop) return;
+    const report = () => {
+      // Held sideways, the sheet only covers one side
+      const { top, width } = sheet.getBoundingClientRect();
+      onSheetTop(width >= window.innerWidth ? top : undefined);
+    };
+    const observer = new ResizeObserver(report);
+    observer.observe(sheet);
+    // The keyboard moves the sheet
+    const viewport = window.visualViewport;
+    const reportMoved = () => requestAnimationFrame(report);
+    viewport?.addEventListener("resize", reportMoved);
+    return () => {
+      viewport?.removeEventListener("resize", reportMoved);
+      observer.disconnect();
+      onSheetTop(undefined);
+    };
+  }, [phone, onSheetTop]);
+
   const updateValues = (values: Partial<Values>) => {
     setEditor((current) => ({
       draft: { ...current.draft, values: { ...current.draft.values, ...values } },
@@ -144,9 +174,14 @@ export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProp
   };
 
   return (
-    <section className="property-window" style={{ left: position.x, top: position.y }} aria-label={title}>
-      <header className="property-window-titlebar" onMouseDown={startDrag}>
-        <GripVertical size={16} aria-hidden="true" />
+    <section
+      ref={sheetRef}
+      className="property-window"
+      style={phone ? undefined : { left: position.x, top: position.y }}
+      aria-label={title}
+    >
+      <header className="property-window-titlebar" onMouseDown={phone ? undefined : startDrag}>
+        {!phone && <GripVertical size={16} aria-hidden="true" />}
         <span>{title}</span>
         <button type="button" className="property-window-close" aria-label="Close properties" onClick={onClose}>
           <X size={16} />
@@ -166,7 +201,7 @@ export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProp
             <input
               value={draft.values.name ?? ""}
               spellCheck={false}
-              autoFocus
+              autoFocus={!phone}
               aria-invalid={!!errors.name}
               aria-describedby={errors.name ? "property-name-error" : undefined}
               onChange={(event) => updateValues({ name: event.target.value })}
@@ -185,7 +220,7 @@ export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProp
               <input
                 value={draft.values.name ?? ""}
                 onChange={(event) => updateValues({ name: event.target.value })}
-                autoFocus
+                autoFocus={!phone}
               />
             </label>
             <label className="property-checkbox">
@@ -214,7 +249,7 @@ export const PropertyWindow = ({ target, editPlan, onClose }: PropertyWindowProp
                 value={draft.values.labelText ?? ""}
                 placeholder="Uses room name"
                 onChange={(event) => updateValues({ labelText: event.target.value })}
-                autoFocus
+                autoFocus={!phone}
               />
             </label>
             <label>

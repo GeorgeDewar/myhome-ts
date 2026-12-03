@@ -332,6 +332,26 @@ const isInsidePolygon = (point: Point, polygon: Point[]) => {
   return isInside;
 };
 
+/** The corners or ends of a selected item, in plan metres. */
+export const targetPoints = (target: SelectionTarget): Point[] => {
+  const ends = (lines: readonly { from: Wall["from"]; to: Wall["to"] }[]) =>
+    lines.flatMap((line) => [toPoint(line.from), toPoint(line.to)]);
+  switch (target.kind) {
+    case "wall":
+    case "fence":
+      return ends([target.item]);
+    case "building":
+      return ends(target.item.levels.flatMap((level) => level.walls));
+    case "room":
+    case "roomLabel":
+      return roomPolygon(target.item);
+    default: {
+      const opening = target.kind === "opening" ? target.item : target.opening;
+      return opening.wall ? openingPolygon(opening.wall, opening) : [];
+    }
+  }
+};
+
 export const targetsAtPoint = (point: Point, walls: Wall[], rooms: Room[], fences: Fence[]): SelectionTarget[] => {
   const targets: SelectionTarget[] = [];
   rooms.forEach((room) => {
