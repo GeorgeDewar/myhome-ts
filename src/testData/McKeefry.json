@@ -727,7 +727,7 @@
                   "contents": [{ "type": "Window", "windowType": "awning" }]
                 },
                 {
-                  "id": "window37",
+                  "id": "usStairwellWindow",
                   "distanceAlongWall": 4435,
                   "width": 1180,
                   "height": 975,
@@ -735,20 +735,40 @@
                   "contents": [{ "type": "Window", "windowType": "awning", "lites": { "columns": 3, "rows": 2 } }]
                 },
                 {
-                  "id": "window38",
+                  "id": "spareRoomWindow",
                   "distanceAlongWall": 7260,
                   "width": 1800,
                   "height": 975,
                   "distanceFromFloor": 1100,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "contents": [
+                    { "type": "Window", "windowType": "fixed", "width": 873, "lites": { "columns": 2, "rows": 2 } },
+                    { "type": "Post", "x": 873, "width": 54 },
+                    {
+                      "type": "Window",
+                      "windowType": "awning",
+                      "x": 927,
+                      "width": 873,
+                      "lites": { "columns": 2, "rows": 2 }
+                    }
+                  ]
                 },
                 {
-                  "id": "window40",
+                  "id": "ciaransRoomMainWindow",
                   "distanceAlongWall": 10420,
                   "width": 1800,
                   "height": 975,
                   "distanceFromFloor": 1100,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "contents": [
+                    { "type": "Window", "windowType": "awning", "width": 873, "lites": { "columns": 2, "rows": 2 } },
+                    { "type": "Post", "x": 873, "width": 54 },
+                    {
+                      "type": "Window",
+                      "windowType": "awning",
+                      "x": 927,
+                      "width": 873,
+                      "lites": { "columns": 2, "rows": 2 }
+                    }
+                  ]
                 }
               ]
             },
@@ -758,7 +778,7 @@
               "end": [10786, 8027],
               "openings": [
                 {
-                  "id": "window42",
+                  "id": "ciaransRoomSideWindow",
                   "distanceAlongWall": 1579,
                   "width": 1790,
                   "height": 565,
