@@ -29,6 +29,7 @@ export type JsonOpeningLiningSide = {
 };
 export type JsonOpeningLining = JsonOpeningLiningSide & Partial<Record<LiningSide, JsonOpeningLiningSide>>;
 export type JsonDoorProperties = { colour?: JsonColourRef; thickness?: number };
+export type JsonDoorDefaults = { thickness?: number; interior?: JsonColourProperties; exterior?: JsonColourProperties };
 export type JsonWallProperties = { width?: number };
 export type JsonWindowProperties = { sash?: JsonSash; glazingBars?: JsonGlazingBars };
 
@@ -38,8 +39,7 @@ export type JsonDefaults = {
   wall?: JsonWallProperties;
   ceiling?: JsonCeilingProperties;
   roof?: JsonColourProperties;
-  interiorDoor?: JsonDoorProperties;
-  exteriorDoor?: JsonDoorProperties;
+  door?: JsonDoorDefaults;
   interiorTrim?: JsonTrimProperties;
   exteriorTrim?: JsonTrimProperties;
   lining?: JsonLiningDefaults;

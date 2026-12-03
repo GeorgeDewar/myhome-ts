@@ -29,8 +29,7 @@ const buildPlan = (overrides: Partial<JsonPlan> = {}) =>
       wall: { width: 90 },
       interiorTrim: { colour: "white" },
       exteriorTrim: { colour: "green" },
-      exteriorDoor: { colour: "green", thickness: 45 },
-      interiorDoor: { colour: "white", thickness: 35 },
+      door: { thickness: 45, interior: { colour: "white" }, exterior: { colour: "green" } },
       window: { sash: { depth: 40, colour: "white" } },
     },
     buildings: [
@@ -104,7 +103,6 @@ describe("wall faces", () => {
     expect(wall.roomAgainst("A")?.name).toBe("Room");
     expect(wall.isFaceExterior("A")).toBe(false);
     expect(wall.isFaceExterior("B")).toBe(true);
-    expect(wall.isExterior()).toBe(true);
   });
 
   it("resolves face colours from the room, then the level, building and plan", () => {
@@ -182,7 +180,6 @@ describe("wall faces", () => {
     expect(opening.windowExteriorFace()).toBe("A");
     level.rooms[1].outdoor = true;
     expect(opening.windowExteriorFace()).toBe("B");
-    expect(opening.doorElement()).toBe("exteriorDoor");
   });
 
   it("does not apply room defaults to the outside of the room's walls", () => {
@@ -246,19 +243,21 @@ describe("openings", () => {
     expect(opening.liningThickness("head")).toBe(19);
   });
 
-  it("uses exterior door defaults for a door in an exterior wall, and interior ones otherwise", () => {
+  it("colours each face of a door from the defaults for its side of the wall, unless the door has its own colour", () => {
     const door = { type: "StandardDoor", hingeSide: "left", swingDirection: "in" };
     const opening = withOpening(0, { contents: [door, { ...door, colour: "blue", thickness: 50 }] });
     const [defaultDoor, customDoor] = opening.contents;
     if (defaultDoor.type !== "StandardDoor" || customDoor.type !== "StandardDoor") throw new Error("Expected doors");
 
-    expect(opening.doorColour(defaultDoor)).toBe("green");
+    expect(opening.doorColour(defaultDoor, "A")).toBe("white");
+    expect(opening.doorColour(defaultDoor, "B")).toBe("green");
     expect(opening.doorThickness(defaultDoor).metres).toBe(0.045);
-    expect(opening.doorColour(customDoor)).toBe("blue");
+    expect(opening.doorColour(customDoor, "A")).toBe("blue");
+    expect(opening.doorColour(customDoor, "B")).toBe("blue");
     expect(opening.doorThickness(customDoor).metres).toBe(0.05);
   });
 
-  it("uses interior door defaults when neither side of the wall is exterior", () => {
+  it("uses the interior door colour on both faces when neither side of the wall is exterior", () => {
     const door = { type: "SlidingDoor" };
     const opening = withOpening(0, { contents: [door] });
     const wall = opening.wall!;
@@ -266,9 +265,8 @@ describe("openings", () => {
     const sliding = opening.contents[0];
     if (sliding.type !== "SlidingDoor") throw new Error("Expected a sliding door");
 
-    expect(wall.isExterior()).toBe(false);
-    expect(opening.doorColour(sliding)).toBe("white");
-    expect(opening.doorThickness(sliding).metres).toBe(0.035);
+    expect(opening.doorColour(sliding, "A")).toBe("white");
+    expect(opening.doorColour(sliding, "B")).toBe("white");
   });
 
   it("resolves the sash colour from the window, then defaults, independently of dimensions", () => {

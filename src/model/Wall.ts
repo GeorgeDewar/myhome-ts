@@ -66,10 +66,6 @@ export class Wall {
     return room === undefined || room.outdoor === true;
   }
 
-  isExterior() {
-    return this.isFaceExterior("A") || this.isFaceExterior("B");
-  }
-
   // The room against the face is the most specific scope for things on that face
   faceDefaultsScopes(face: WallFace): DefaultsScopes {
     return this.roomAgainst(face)?.defaultsScopes() ?? this.level?.defaultsScopes() ?? [];

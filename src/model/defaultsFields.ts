@@ -151,7 +151,7 @@ const liningFields = (side?: LiningSide): DefaultsField[] => {
   ];
 };
 
-// Window and post settings; door thickness is on the General page, for interior and exterior doors separately
+// Window and post settings; door thickness is on the General page
 const windowSettings = inheritedSettings.filter((setting) => setting.itemKind !== "door");
 
 export const defaultsFields: readonly DefaultsField[] = [
@@ -159,8 +159,8 @@ export const defaultsFields: readonly DefaultsField[] = [
   colour("interiorWall", "Interior wall", true),
   colour("ceiling", "Ceiling", true),
   colour("roof", "Roof"),
-  colour("exteriorDoor", "Exterior door"),
-  colour("interiorDoor", "Interior door"),
+  { ...colour("door.exterior", "Exterior door face"), path: ["door", "exterior", "colour"] },
+  { ...colour("door.interior", "Interior door face"), path: ["door", "interior", "colour"] },
   colour("exteriorTrim", "Exterior trim"),
   colour("interiorTrim", "Interior trim", true),
   field(["wall", "width"], "walls", "Wall width", { builtIn: () => ({ value: 100 }) }),
@@ -168,12 +168,7 @@ export const defaultsFields: readonly DefaultsField[] = [
   field(["ceiling", "height"], "walls", "Ceiling height", {
     builtIn: () => ({ value: 2400, name: "level height, or 2400" }),
   }),
-  field(["exteriorDoor", "thickness"], "doors", "Exterior door thickness", {
-    builtIn: () => ({ value: DEFAULT_DOOR_THICKNESS_MM }),
-  }),
-  field(["interiorDoor", "thickness"], "doors", "Interior door thickness", {
-    builtIn: () => ({ value: DEFAULT_DOOR_THICKNESS_MM }),
-  }),
+  field(["door", "thickness"], "doors", "Door thickness", { builtIn: () => ({ value: DEFAULT_DOOR_THICKNESS_MM }) }),
   { ...colour("window.sash", "Sash", false, "sash"), path: ["window", "sash", "colour"], group: "Colour" },
   ...windowSettings.filter((setting) => setting.section === "sash").map(windowField),
   {

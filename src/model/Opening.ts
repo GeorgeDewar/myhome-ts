@@ -359,12 +359,6 @@ export class Opening {
     };
   }
 
-  // Doors take the exterior defaults if either side of the wall is exterior. Room defaults don't apply, as a door
-  // can be between two rooms.
-  doorElement() {
-    return this.wall?.isExterior() ? "exteriorDoor" : "interiorDoor";
-  }
-
   /** The defaults that apply to the opening and its items, nearest first. */
   levelScopes() {
     return this.wall?.level?.defaultsScopes() ?? [];
@@ -380,13 +374,23 @@ export class Opening {
     return this.wall?.level?.defaultsOwners() ?? [];
   }
 
-  doorColour(door: StandardDoor | SlidingDoor) {
-    return door.colour ?? resolveDefault(this.levelScopes(), this.doorElement(), "colour");
+  /**
+   * The colour of the face of a door that is on the given face of the wall when the door is closed: the door's own
+   * colour, or else the default for interior or exterior faces. Room defaults don't apply.
+   */
+  doorColour(door: StandardDoor | SlidingDoor, face: WallFace) {
+    if (door.colour !== undefined) return door.colour;
+    const side = this.wall?.isFaceExterior(face) ? "exterior" : "interior";
+    for (const scope of this.levelScopes()) {
+      const colour = scope?.door?.[side]?.colour;
+      if (colour !== undefined) return colour;
+    }
+    return undefined;
   }
 
   doorThickness(door: StandardDoor | SlidingDoor) {
     if (door.thickness) return door.thickness;
-    const thickness = resolveDefault(this.levelScopes(), this.doorElement(), "thickness");
+    const thickness = resolveDefault(this.levelScopes(), "door", "thickness");
     return Distance.fromJson(thickness ?? DEFAULT_DOOR_THICKNESS_MM);
   }
 

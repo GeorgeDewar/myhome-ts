@@ -515,11 +515,7 @@ describe("3D plan geometry", () => {
         { id: "red", name: "Red", value: "FF0000" },
         { id: "blue", name: "Blue", value: "0000FF" },
       ],
-      defaults: {
-        interiorDoor: { colour: "red" },
-        exteriorDoor: { colour: "red" },
-        window: { sash: { colour: "blue" } },
-      },
+      defaults: { door: { exterior: { colour: "red" } }, window: { sash: { colour: "blue" } } },
       buildings: [
         {
           name: "House",
@@ -554,7 +550,7 @@ describe("3D plan geometry", () => {
     });
     const [door, slidingDoor, window, redSash] = plan.buildings[0].levels[0].walls[0].openings[0].contents;
     const group = createPlanGeometry(plan);
-    const colour = (mesh: THREE.Mesh) => (mesh.material as THREE.MeshStandardMaterial).color.getHex();
+    const colour = (mesh: THREE.Mesh) => ([mesh.material].flat()[0] as THREE.MeshStandardMaterial).color.getHex();
     expect(colour(meshesFor(group, door)[0])).toBe(0xff0000);
     expect(colour(meshesFor(group, slidingDoor)[0])).toBe(0x0000ff);
     expect(colour(meshesFor(group, window)[1])).toBe(0x0000ff);
@@ -595,6 +591,73 @@ describe("3D plan geometry", () => {
     );
     disposePlanGeometry(plainGroup);
   });
+
+  it.each([
+    ["left", "in"],
+    ["left", "out"],
+    ["right", "in"],
+    ["right", "out"],
+  ] as const)(
+    "colours each face of a closed %s-hinged %s door for its side of the wall",
+    (hingeSide, swingDirection) => {
+      const plan = Plan.fromJson({
+        colours: [
+          { id: "white", name: "White", value: "FFFFFF" },
+          { id: "green", name: "Green", value: "00FF00" },
+        ],
+        defaults: { door: { interior: { colour: "white" }, exterior: { colour: "green" } } },
+        buildings: [
+          {
+            name: "House",
+            levels: [
+              {
+                number: 0,
+                name: "Ground",
+                walls: [
+                  {
+                    id: "wall",
+                    start: [0, 0],
+                    end: [4000, 0],
+                    faceA: { exterior: false },
+                    openings: [
+                      {
+                        id: "opening",
+                        width: 2000,
+                        distanceAlongWall: 2000,
+                        contents: [
+                          { type: "StandardDoor", hingeSide, swingDirection, openAngle: 0, width: 1000 },
+                          { type: "SlidingDoor", x: 1000, width: 1000 },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      const group = createPlanGeometry(plan);
+      group.updateMatrixWorld(true);
+      const meshes = plan.buildings[0].levels[0].walls[0].openings[0].contents.flatMap((item) =>
+        meshesFor(group, item),
+      );
+      expect(meshes).toHaveLength(3);
+      for (const mesh of meshes) {
+        // Face A is on the side of positive Z; look at the leaf from each side
+        for (const [side, colour] of [
+          [1, 0xffffff],
+          [-1, 0x00ff00],
+        ]) {
+          const origin = mesh.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0, side));
+          const [hit] = new THREE.Raycaster(origin, new THREE.Vector3(0, 0, -side)).intersectObject(mesh);
+          const material = (mesh.material as THREE.MeshStandardMaterial[])[hit.face!.materialIndex];
+          expect(material.color.getHex()).toBe(colour);
+        }
+      }
+      disposePlanGeometry(group);
+    },
+  );
 
   it.each([
     ["left", "in", 0],

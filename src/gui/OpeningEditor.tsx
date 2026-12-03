@@ -636,7 +636,7 @@ export const FaceView = ({
             <rect
               key="leaf"
               className="face-leaf"
-              fill={colourFill(opening.doorColour(item), "#d9cbb4")}
+              fill={colourFill(opening.doorColour(item, "A"), "#d9cbb4")}
               {...rectangle}
             />,
             <circle

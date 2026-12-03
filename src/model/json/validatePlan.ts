@@ -194,8 +194,7 @@ const validDefaults = <T extends JsonDefaults>(
   const dimensions: Record<string, number | undefined> = {
     "wall.width": value.wall?.width,
     "ceiling.height": value.ceiling?.height,
-    "interiorDoor.thickness": value.interiorDoor?.thickness,
-    "exteriorDoor.thickness": value.exteriorDoor?.thickness,
+    "door.thickness": value.door?.thickness,
     "post.depth": value.post?.depth,
     ...Object.fromEntries(positiveSashFields.map((field) => [`window.sash.${field}`, value.window?.sash?.[field]])),
     "window.glazingBars.width": value.window?.glazingBars?.width,

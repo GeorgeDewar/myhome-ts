@@ -390,15 +390,33 @@
         "bottom": { "$ref": "#/$defs/openingLiningSide", "unevaluatedProperties": false }
       }
     },
+    "doorThickness": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Thickness of the door leaf in millimetres",
+      "default": 35
+    },
     "doorProperties": {
       "type": "object",
       "properties": {
-        "colour": { "$ref": "#/$defs/colourRef" },
-        "thickness": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "description": "Thickness of the door leaf in millimetres",
-          "default": 35
+        "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the whole door, including both faces" },
+        "thickness": { "$ref": "#/$defs/doorThickness" }
+      }
+    },
+    "doorDefaults": {
+      "type": "object",
+      "description": "Doors of all kinds. Each face of a door takes the interior or exterior colour according to the wall face on its side.",
+      "properties": {
+        "thickness": { "$ref": "#/$defs/doorThickness" },
+        "interior": {
+          "$ref": "#/$defs/colourProperties",
+          "unevaluatedProperties": false,
+          "description": "Faces of doors on an interior wall face: both faces of an interior door, and the inside of an exterior door"
+        },
+        "exterior": {
+          "$ref": "#/$defs/colourProperties",
+          "unevaluatedProperties": false,
+          "description": "Faces of doors on an exterior wall face"
         }
       }
     },
@@ -449,8 +467,7 @@
         "wall": { "$ref": "#/$defs/wallProperties", "unevaluatedProperties": false },
         "ceiling": { "$ref": "#/$defs/ceilingProperties", "unevaluatedProperties": false },
         "roof": { "$ref": "#/$defs/colourProperties", "unevaluatedProperties": false },
-        "interiorDoor": { "$ref": "#/$defs/doorProperties", "unevaluatedProperties": false },
-        "exteriorDoor": { "$ref": "#/$defs/doorProperties", "unevaluatedProperties": false },
+        "door": { "$ref": "#/$defs/doorDefaults", "unevaluatedProperties": false },
         "interiorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
         "exteriorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
         "lining": { "$ref": "#/$defs/liningDefaults", "unevaluatedProperties": false },

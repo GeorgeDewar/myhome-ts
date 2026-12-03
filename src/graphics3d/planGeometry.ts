@@ -18,9 +18,16 @@ import {
 import { liningOuterRectangle, liningPieces, openingRectangle } from "../model/geom/openingLining";
 import type { LiningSide } from "../model/json/Document";
 import type { Level } from "../model/Level";
-import { DEFAULT_OPENING_HEIGHT_METRES, GLASS_THICKNESS_MM, type Opening, type Window } from "../model/Opening";
+import {
+  DEFAULT_OPENING_HEIGHT_METRES,
+  GLASS_THICKNESS_MM,
+  type Opening,
+  type SlidingDoor,
+  type StandardDoor,
+  type Window,
+} from "../model/Opening";
 import type { Plan } from "../model/Plan";
-import type { Wall } from "../model/Wall";
+import type { Wall, WallFace } from "../model/Wall";
 import { windowTypes } from "../model/windowTypes";
 
 const DEFAULT_LEVEL_HEIGHT = 2.4;
@@ -55,7 +62,7 @@ const box = (
   parent: THREE.Group,
   size: [number, number, number],
   position: [number, number, number],
-  appearance: number | THREE.Material,
+  appearance: number | THREE.Material | THREE.Material[],
   target: SelectionTarget,
 ) => {
   const material = typeof appearance === "number" ? new THREE.MeshStandardMaterial({ color: appearance }) : appearance;
@@ -65,6 +72,20 @@ const box = (
   mesh.userData.target = target;
   parent.add(mesh);
   return mesh;
+};
+
+/**
+ * Materials for a door leaf's box, in the order of a box's sides. `frontFace` is the wall face on the leaf's +Z side
+ * when it is closed. The edges match the interior face.
+ */
+const doorMaterials = (opening: Opening, door: StandardDoor | SlidingDoor, frontFace: WallFace) => {
+  const material = (face: WallFace) =>
+    new THREE.MeshStandardMaterial({
+      color: hexColour(opening.colourValue(opening.doorColour(door, face)), DEFAULT_ITEM_COLOUR),
+    });
+  const faces = { A: material("A"), B: material("B") };
+  const edge = faces[opening.windowExteriorFace() === "A" ? "B" : "A"];
+  return [edge, edge, edge, edge, faces[frontFace], faces[frontFace === "A" ? "B" : "A"]];
 };
 
 // Each bar's cross-section is extruded along its length. The bases map the profile's across and depth axes and
@@ -340,20 +361,19 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
       if (width <= 0 || itemHeight <= 0) continue;
       if (item.type === "SlidingDoor") {
         const leafThickness = opening.doorThickness(item).metres;
-        const doorColour = hexColour(opening.colourValue(opening.doorColour(item)), DEFAULT_ITEM_COLOUR);
         const leafWidth = width * 0.55;
         box(
           group,
           [leafWidth, itemHeight, leafThickness],
           [itemLeft + leafWidth / 2, (itemBottom + itemTop) / 2, -leafThickness / 2],
-          doorColour,
+          doorMaterials(opening, item, "A"),
           selectionTargetForOpeningItem(item, opening),
         );
         box(
           group,
           [leafWidth, itemHeight, leafThickness],
           [itemRight - leafWidth / 2, (itemBottom + itemTop) / 2, leafThickness / 2],
-          doorColour,
+          doorMaterials(opening, item, "A"),
           selectionTargetForOpeningItem(item, opening),
         );
       } else if (item.type === "StandardDoor") {
@@ -363,7 +383,6 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
         const dx = direction * Math.cos(sweep);
         const dz = direction * Math.sin(sweep);
         const thickness = opening.doorThickness(item).metres;
-        const doorColour = hexColour(opening.colourValue(opening.doorColour(item)), DEFAULT_ITEM_COLOUR);
         const hinge = leftHinged ? itemLeft : itemRight;
         const hingeDepth = ((item.swingDirection === "out" ? -1 : 1) * wall.width.metres) / 2;
         const mesh = box(
@@ -374,7 +393,8 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
             (itemBottom + itemTop) / 2,
             hingeDepth + (dz * width) / 2 - (dx * thickness) / 2,
           ],
-          doorColour,
+          // A right-hinged leaf is turned around, so its local Z axis points away from face A when closed
+          doorMaterials(opening, item, leftHinged ? "A" : "B"),
           selectionTargetForOpeningItem(item, opening),
         );
         mesh.rotation.y = -Math.atan2(dz, dx);
@@ -528,9 +548,13 @@ export const highlightSelection = (group: THREE.Group, selection: SelectionState
     if (!target) return;
     const isActive = active !== undefined && isSelectionTarget(active, target);
     const selected = targets.some((candidate) => isSelectionTarget(candidate, target));
-    if (object.material instanceof THREE.MeshStandardMaterial) {
-      object.material.emissive.setHex(isActive ? 0x8b1111 : selected ? 0x155177 : 0);
-    } else if (object.material instanceof THREE.MeshBasicMaterial) {
+    const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of materials) {
+      if (material instanceof THREE.MeshStandardMaterial) {
+        material.emissive.setHex(isActive ? 0x8b1111 : selected ? 0x155177 : 0);
+      }
+    }
+    if (object.material instanceof THREE.MeshBasicMaterial) {
       object.material.color.setHex(isActive ? 0xd64545 : 0x2680c2);
       object.material.opacity = selected ? 0.3 : 0;
     }

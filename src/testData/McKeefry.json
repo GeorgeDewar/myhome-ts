@@ -23,7 +23,7 @@
         "exterior": { "bevelDepth": 15, "bevelWidth": 7 }
       }
     },
-    "interiorDoor": { "colour": "white" }
+    "door": { "interior": { "colour": "white" }, "exterior": { "colour": "trim-green" } }
   },
   "fences": [
     { "id": "westFence", "start": [8760, -1137], "end": [34098, -859] },

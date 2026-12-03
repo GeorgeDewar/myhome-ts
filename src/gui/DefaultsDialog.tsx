@@ -830,7 +830,7 @@ const summaryOf = (section: DefaultsSection, views: Map<string, FieldView>) => {
     case "walls":
       return views.has("wall.width") ? `wall ${value("wall.width")} · ceiling ${value("ceiling.height")}` : "";
     case "doors":
-      return `${value("exteriorDoor.thickness")} exterior · ${value("interiorDoor.thickness")} interior`;
+      return `${value("door.thickness")} thick`;
     case "colours":
       return "";
   }

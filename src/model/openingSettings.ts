@@ -192,7 +192,7 @@ export const inheritedSettings: readonly InheritedSetting[] = [
     minimum: "positive",
     storage: { kind: "doorThickness" },
     own: (item) => (item.type === "StandardDoor" || item.type === "SlidingDoor" ? item.thickness?.toJson() : undefined),
-    fromDefaults: (scope, opening) => scope[opening.doorElement()]?.thickness,
+    fromDefaults: (scope) => scope.door?.thickness,
     builtIn: () => ({ value: DEFAULT_DOOR_THICKNESS_MM }),
   },
   {

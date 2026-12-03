@@ -18,7 +18,7 @@ const setup = () => {
     buildings: [
       {
         name: "House",
-        defaults: { exteriorDoor: { thickness: 40 }, interiorDoor: { thickness: 38 } },
+        defaults: { door: { thickness: 40 } },
         levels: [
           {
             number: 0,
@@ -237,7 +237,6 @@ describe("opening drafts", () => {
   it("edits door settings, letting the thickness and open angle inherit again", () => {
     const { opening, door, slidingDoor, editor } = setup();
     const selection = selectItems([door]);
-    // A wall with no rooms against it is exterior, so the door takes the exterior defaults
     expect(fieldView(opening, selection, {}, "door.thickness")).toMatchObject({
       placeholder: "40",
       source: { kind: "defaults", name: "House defaults" },
