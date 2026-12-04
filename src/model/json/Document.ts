@@ -2,6 +2,8 @@ export type JsonGeoreference = { latitude: number; longitude: number; bearing: n
 export type JsonColour = { id: string; name: string; description?: string; value: string };
 export type JsonPlan = {
   $schema?: string;
+  /** See `PLAN_FORMAT_VERSION`. Missing means 1. */
+  formatVersion?: number;
   georeference?: JsonGeoreference;
   colours?: JsonColour[];
   defaults?: JsonDefaults;

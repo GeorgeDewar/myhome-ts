@@ -45,7 +45,7 @@ Ctrl-click (Cmd-click on macOS) also selects openings in the plan, 3D view or hi
 
 ### Menus, tools and panels
 
-The menu bar has File (Download JSON), Edit (edit and delete the selected item, merge rooms or openings when the selection allows, Colours… and Plan defaults…), Add and View. The Add menu holds the Wall, Fence and Opening tools and Building…, which work only in the 2D view and are unavailable during basemap alignment. A tool stays active, with a hint over the plan, until Escape, choosing it again in the menu, changing level or leaving the 2D view. Otherwise, Escape clears the selection in either view, unless a dialog or menu has focus.
+The menu bar has File (Open… and Download JSON), Edit (edit and delete the selected item, merge rooms or openings when the selection allows, Colours… and Plan defaults…), Add and View. The Add menu holds the Wall, Fence and Opening tools and Building…, which work only in the 2D view and are unavailable during basemap alignment. A tool stays active, with a hint over the plan, until Escape, choosing it again in the menu, changing level or leaving the 2D view. Otherwise, Escape clears the selection in either view, unless a dialog or menu has focus.
 
 - **Wall and Fence:** click a start point and an end point; coordinates snap to integer millimetres. New IDs are generated within their parent.
 - **Opening:** click a wall at the desired centre. The opening is 900mm wide, but shrinks to fit a smaller free gap and slides along the gap rather than shrinking when the click is near an end. A click inside an existing opening is refused and the preview turns red. Height and distance from floor are left unset so their defaults apply.
@@ -113,6 +113,12 @@ The bars' properties take defaults in the usual way: `defaults.window.glazingBar
 The 3D view extrudes each bar's bevelled cross-section (`glazingBarProfile`) along its length, flush with the sash on both faces; bevels too large for the bar are scaled down, keeping their angle. The glass remains a single pane, passing through the bars. The opening editor draws the bars face on, without bevels. The opening editor edits the lite counts and, when there is more than one lite, optional overrides of the bar width, depth and bevels, with the inherited values as placeholders. Returning a window to a single pane discards its bar overrides. Bars are not shown in the 2D plan, and there's no editor for their colour.
 
 ### Loading plans
+
+The app starts with the test plan built in. File → Open… replaces it with a plan from a JSON file. It asks first if the current plan has changed since it was opened or last downloaded, and reports a file that isn't JSON without changing anything. Opening a plan starts the workspace afresh: selection, windows, tool and camera.
+
+`PlanDocument` (`src/model/PlanDocument.ts`) holds the plan and its `PlanEditor`, counts edits for the views, and replaces the plan. A replacement is either an opening, or a history change (for undo, redo and sync, not yet used). After a history change, the views and camera stay, and the selection, the window being edited, the current level and the defaults dialog's scope are found again in the new plan by path (`src/gui/targetPaths.ts`). Paths use building names, level numbers and wall, fence and opening IDs, and positions for rooms and opening items, which have no IDs; anything no longer there is dropped. The context menu and any tool are closed, and windows with drafts start afresh on their objects.
+
+Saved plans record `formatVersion` (`PLAN_FORMAT_VERSION`, now 1; missing means 1). It changes only for changes that older versions would misread. A plan with a newer format loads with a warning that parts may be missing or wrong, and that saving it may lose data.
 
 Plans are validated against `schema.json` as they load. Items with fractional positions are ignored with a warning. Invalid colours, buildings, levels, walls, fences, openings, opening items and rooms are omitted, and the app lists warnings identifying their locations. Invalid `defaults` are omitted on their own without affecting the plan, building, level or room that holds them. Children of an invalid item are not checked. Walls are checked before rooms so that warnings about invalid walls appear before warnings about rooms that reference them.
 

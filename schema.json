@@ -7,6 +7,11 @@
   "unevaluatedProperties": false,
   "properties": {
     "$schema": { "type": "string" },
+    "formatVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Version of this file format. It changes only when older versions of the app would misread the file, not when optional properties are added. Missing means 1."
+    },
     "georeference": {
       "type": "object",
       "description": "Geographic position of the plan origin and clockwise bearing of the plan's upward axis from true north",

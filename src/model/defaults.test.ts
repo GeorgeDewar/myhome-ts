@@ -359,7 +359,7 @@ describe("openings", () => {
 
 describe("round-tripping and validation", () => {
   it("round-trips defaults at every level, wall and opening faces, and door colours", () => {
-    const document = buildPlan();
+    const document = { formatVersion: 1, ...buildPlan() };
     const level = document.buildings![0].levels[0];
     level.defaults = { ceiling: { height: 2700, colour: "white" }, roof: { colour: "green" } };
     level.rooms![0].defaults = {

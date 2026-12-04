@@ -4,6 +4,12 @@ import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import type { JsonColour, JsonDefaults, JsonGeoreference, JsonPlan } from "./json/Document";
 import { validatePlanJson } from "./json/validatePlan";
 
+/**
+ * The version of the plan file format this app reads and writes. Increase it only for changes that
+ * older versions of the app would misread, not for new optional properties.
+ */
+export const PLAN_FORMAT_VERSION = 1;
+
 export class Plan {
   public buildings: Building[];
   public fences: Fence[];
@@ -22,6 +28,12 @@ export class Plan {
 
   static fromJson(input: unknown): Plan {
     const { document, warnings } = validatePlanJson(input);
+    const formatVersion = document.formatVersion ?? 1;
+    if (formatVersion > PLAN_FORMAT_VERSION) {
+      warnings.unshift(
+        `This plan was saved by a newer version of MyHome (file format ${formatVersion}; this version reads format ${PLAN_FORMAT_VERSION}). Parts of it may be missing or wrong, and saving it here may lose data.`,
+      );
+    }
     const plan = new Plan(document.$schema, warnings);
     if (document.georeference) {
       const { latitude, longitude, bearing } = document.georeference;
@@ -38,6 +50,7 @@ export class Plan {
   toJson(): JsonPlan {
     return {
       ...(this.schema === undefined ? {} : { $schema: this.schema }),
+      formatVersion: PLAN_FORMAT_VERSION,
       ...(this.georeference === undefined ? {} : { georeference: { ...this.georeference } }),
       ...(this.colours.length > 0 ? { colours: this.colours.map((colour) => ({ ...colour })) } : {}),
       ...(this.defaults === undefined ? {} : { defaults: structuredClone(this.defaults) }),

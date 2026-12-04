@@ -1,5 +1,5 @@
 import * as Tabs from "@radix-ui/react-tabs";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import "./App.css";
 import { PlanContext } from "./context/PlanContext";
 import { PlanView2D, type PlanTool, type PlanView2DStatus } from "./graphics2d/PlanView2D";
@@ -41,10 +41,11 @@ import {
   type SelectionState,
   type SelectionTarget,
 } from "./gui/selection";
+import { findLevel, levelPath, retarget, retargetOwner, retargetSelection } from "./gui/targetPaths";
 import type { JsonGeoreference, JsonPlan, JsonPosition } from "./model/json/Document";
 import { downloadPlan } from "./model/json/downloadPlan";
 import { Plan } from "./model/Plan";
-import { PlanEditor } from "./model/PlanEditor";
+import { PlanDocument } from "./model/PlanDocument";
 import type { Level } from "./model/Level";
 import type { Room } from "./model/Room";
 import type { Opening } from "./model/Opening";
@@ -80,9 +81,20 @@ const initialViews: ViewDescriptor[] = [
   { id: "plan-3d", kind: "3d", level: 0 },
 ];
 
-function App() {
-  const jsonPlan = testPlan as JsonPlan;
-  const [plan] = useState(() => Plan.fromJson(jsonPlan));
+type WorkspaceProps = {
+  planDocument: PlanDocument;
+  /** The document's version, which changes with every edit and replacement. */
+  version: number;
+  onOpen: () => void;
+  onDownloaded: () => void;
+};
+
+/** Everything shown for one opened plan. Opening another plan replaces the whole workspace. */
+function Workspace({ planDocument, version: planVersion, onOpen, onDownloaded }: WorkspaceProps) {
+  const plan = planDocument.plan;
+  const editPlan = planDocument.editor;
+  // Windows with drafts start afresh when the plan is replaced, having found their objects again
+  const replacements = planDocument.replacements;
   // The level new walls go on, which also picks the building; the 2D view shows every building's level with its number
   const [currentLevel, setCurrentLevel] = useState<Level | undefined>(() => plan.buildings[0]?.levels[0]);
   const activeLevel = currentLevel?.number ?? 0;
@@ -134,8 +146,6 @@ function App() {
   }, []);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const contextReturnFocusRef = useRef<HTMLElement | null>(null);
-  const [planVersion, setPlanVersion] = useState(0);
-  const [editPlan] = useState(() => new PlanEditor(plan, () => setPlanVersion((version) => version + 1)));
   const [twoDStatus, setTwoDStatus] = useState<PlanView2DStatus>({
     cursor: { x: 0, y: 0 },
     offset: { x: 0, y: 0 },
@@ -153,6 +163,21 @@ function App() {
   // Where the property sheet covers the plan from, on a phone
   const [sheetTop, setSheetTop] = useState<number>();
   useEffect(() => trackVisualViewport(), []);
+  // After an undo or a sync, the plan's objects are new: find the selection and open windows again
+  const [shownPlan, setShownPlan] = useState(plan);
+  if (shownPlan !== plan) {
+    setShownPlan(plan);
+    setSelection((current) => retargetSelection(plan, current));
+    setEditingTarget((current) => retarget(plan, current));
+    setCurrentLevel((current) => findLevel(plan, levelPath(current)) ?? plan.buildings[0]?.levels[0]);
+    setContextMenu(undefined);
+    setTool(undefined);
+    setToolMessage(undefined);
+    setDefaultsRequest((current) => {
+      const owner = current && retargetOwner(plan, current.owner);
+      return owner && { ...current, owner };
+    });
+  }
   const changeView = (id: string) => {
     setActiveViewId(id);
     if (id !== "plan-2d") chooseTool();
@@ -284,6 +309,7 @@ function App() {
   const handleDownload = async () => {
     try {
       await downloadPlan(plan);
+      onDownloaded();
     } catch (error) {
       console.error("Failed to download the plan", error);
       window.alert("Could not download the plan. Please try again.");
@@ -461,6 +487,7 @@ function App() {
     <PlanContext value={plan}>
       <main className={`app-shell${phone ? " is-phone" : ""}`}>
         <MenuBar
+          onOpen={onOpen}
           onDownload={handleDownload}
           onEditSelected={activeTarget ? () => setEditingTarget(activeTarget) : undefined}
           onDeleteSelected={activeTarget && canDelete(activeTarget) ? () => deleteTarget(activeTarget) : undefined}
@@ -796,6 +823,7 @@ function App() {
           editingTarget.kind === "window" ||
           editingTarget.kind === "post") ? (
           <OpeningEditor
+            key={replacements}
             opening={editingTarget.kind === "opening" ? editingTarget.item : editingTarget.opening}
             initialItem={editingTarget.kind === "opening" ? undefined : editingTarget.item}
             editPlan={editPlan}
@@ -805,6 +833,7 @@ function App() {
         ) : (
           editingTarget && (
             <PropertyWindow
+              key={replacements}
               target={editingTarget}
               editPlan={editPlan}
               onClose={() => setEditingTarget(undefined)}
@@ -814,6 +843,7 @@ function App() {
         )}
         {defaultsRequest && (
           <DefaultsDialog
+            key={replacements}
             ref={defaultsDialogRef}
             plan={plan}
             editor={editPlan}
@@ -823,9 +853,12 @@ function App() {
             onOpenItem={(opening, item) => setEditingTarget(selectionTargetForOpeningItem(item, opening))}
           />
         )}
-        {managingColours && <ColoursDialog plan={plan} editor={editPlan} onClose={() => setManagingColours(false)} />}
+        {managingColours && (
+          <ColoursDialog key={replacements} plan={plan} editor={editPlan} onClose={() => setManagingColours(false)} />
+        )}
         {addingBuilding && (
           <AddBuildingDialog
+            key={replacements}
             editor={editPlan}
             onAdd={(building) => {
               setAddingBuilding(false);
@@ -836,6 +869,60 @@ function App() {
         )}
       </main>
     </PlanContext>
+  );
+}
+
+function App() {
+  const [planDocument] = useState(() => new PlanDocument(Plan.fromJson(testPlan as JsonPlan)));
+  const version = useSyncExternalStore(planDocument.subscribe, planDocument.getVersion);
+  // The version last downloaded or opened, to warn before discarding changes
+  const [savedVersion, setSavedVersion] = useState(version);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const chooseFile = () => {
+    if (
+      version !== savedVersion &&
+      !window.confirm("Open another plan? Changes to this plan since it was opened or last downloaded will be lost.")
+    )
+      return;
+    fileInputRef.current?.click();
+  };
+
+  const openFile = async (file: File) => {
+    let plan: Plan;
+    try {
+      plan = Plan.fromJson(JSON.parse(await file.text()));
+    } catch (error) {
+      console.error("Failed to open the plan", error);
+      window.alert(`Could not open ${file.name}: it isn't a JSON file.`);
+      return;
+    }
+    planDocument.replace(plan, "open");
+    setSavedVersion(planDocument.version);
+  };
+
+  return (
+    <>
+      <Workspace
+        key={planDocument.opened}
+        planDocument={planDocument}
+        version={version}
+        onOpen={chooseFile}
+        onDownloaded={() => setSavedVersion(planDocument.version)}
+      />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        aria-label="Plan file to open"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void openFile(file);
+        }}
+      />
+    </>
   );
 }
 

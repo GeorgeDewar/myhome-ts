@@ -235,6 +235,7 @@ describe("Plan", () => {
 
   it("round-trips optional sliding-door thickness", () => {
     const document = {
+      formatVersion: 1,
       buildings: [
         {
           name: "House",
@@ -311,6 +312,7 @@ describe("Plan", () => {
     } satisfies JsonPlan;
 
     expect(Plan.fromJson(document).toJson()).toEqual({
+      formatVersion: 1,
       fences: [{ id: "fence", start: [0, 0], end: [1000, 0], height: 1800 }],
       buildings: [
         {
@@ -335,12 +337,18 @@ describe("Plan", () => {
         },
       ],
     });
-    expect(Plan.fromJson({}).toJson()).toEqual({});
-    expect(Plan.fromJson({ fences: [], buildings: [] }).toJson()).toEqual({});
+    expect(Plan.fromJson({}).toJson()).toEqual({ formatVersion: 1 });
+    expect(Plan.fromJson({ fences: [], buildings: [] }).toJson()).toEqual({ formatVersion: 1 });
     expect(Plan.fromJson({ buildings: [{ name: "Empty", levels: [] }] }).toJson()).toEqual({
+      formatVersion: 1,
       buildings: [{ name: "Empty", levels: [] }],
     });
-    expect(Plan.fromJson({ $schema: "" }).toJson()).toEqual({ $schema: "" });
+    expect(Plan.fromJson({ $schema: "" }).toJson()).toEqual({ $schema: "", formatVersion: 1 });
+  });
+
+  it("warns about a plan saved in a newer file format", () => {
+    expect(Plan.fromJson({ formatVersion: 1 }).loadWarnings).toEqual([]);
+    expect(Plan.fromJson({ formatVersion: 2 }).loadWarnings[0]).toMatch(/newer version of MyHome \(file format 2;/);
   });
 
   it("rejects walls without both endpoints and rooms without a walls array", () => {

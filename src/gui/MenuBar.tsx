@@ -4,6 +4,7 @@ import {
   Check,
   DoorOpen,
   Download,
+  FolderOpen,
   House,
   Layers,
   Menu as MenuGlyph,
@@ -26,6 +27,7 @@ import { panelIds, panelTitles, defaultPanelLayout, type PanelId, type PanelLayo
 import "./MenuBar.css";
 
 export type MenuBarProps = {
+  onOpen: () => void;
   onDownload: () => void;
   onEditSelected?: () => void;
   onDeleteSelected?: () => void;
@@ -119,6 +121,7 @@ const CheckItem = ({
 );
 
 export const MenuBar = ({
+  onOpen,
   onDownload,
   onEditSelected,
   onDeleteSelected,
@@ -155,6 +158,9 @@ export const MenuBar = ({
   );
   const fileItems = (
     <>
+      <Item onSelect={onOpen} icon={FolderOpen}>
+        Open…
+      </Item>
       <Item onSelect={onDownload} icon={Download}>
         Download JSON
       </Item>
