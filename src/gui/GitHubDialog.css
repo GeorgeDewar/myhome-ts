@@ -1,0 +1,58 @@
+/* Builds on the Add building dialog's styles */
+.github-dialog {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.github-dialog-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.github-text {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.github-repositories {
+  display: grid;
+  gap: 4px;
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.github-dialog .github-repositories button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+
+.github-dialog .github-repositories button:hover,
+.github-dialog .github-repositories button[aria-current="true"] {
+  border-color: #2680c2;
+  background: #f0f4f8;
+}
+
+.github-repository-note {
+  color: #829ab1;
+  font-size: 0.75rem;
+}
+
+.github-dialog footer .github-sign-out {
+  margin-right: auto;
+}
+
+.status-sync[data-state="stopped"],
+.status-sync[data-state="error"] {
+  color: #c0392b;
+  font-weight: 600;
+}
+
+.status-sync[data-state="offline"] {
+  color: #b7791f;
+}

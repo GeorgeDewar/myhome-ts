@@ -46,6 +46,10 @@ import type { JsonGeoreference, JsonPlan, JsonPosition } from "./model/json/Docu
 import { downloadPlan } from "./model/json/downloadPlan";
 import { Plan } from "./model/Plan";
 import { PlanDocument } from "./model/PlanDocument";
+import { GitHubDialog } from "./gui/GitHubDialog";
+import type { GitHubRepository } from "./storage/github/api";
+import { accessToken, completeSignIn, githubConfig, isSignedIn } from "./storage/github/auth";
+import type { GitHubSync, SyncStatus } from "./storage/github/GitHubSync";
 import type { Level } from "./model/Level";
 import type { Room } from "./model/Room";
 import type { Opening } from "./model/Opening";
@@ -74,6 +78,14 @@ const targetLevel = (target: SelectionTarget | undefined, number: number): Level
   }
 };
 
+const syncStateNames: Record<SyncStatus["state"], string> = {
+  synced: "saved to GitHub",
+  saving: "saving…",
+  offline: "saved here, not yet on GitHub",
+  stopped: "syncing stopped",
+  error: "not saved",
+};
+
 type ViewDescriptor = { id: string; kind: "2d" | "3d"; level: number };
 
 const initialViews: ViewDescriptor[] = [
@@ -86,11 +98,20 @@ type WorkspaceProps = {
   /** The document's version, which changes with every edit and replacement. */
   version: number;
   onOpen: () => void;
+  onOpenFromGitHub: () => void;
   onDownloaded: () => void;
+  sync?: SyncStatus;
 };
 
 /** Everything shown for one opened plan. Opening another plan replaces the whole workspace. */
-function Workspace({ planDocument, version: planVersion, onOpen, onDownloaded }: WorkspaceProps) {
+function Workspace({
+  planDocument,
+  version: planVersion,
+  onOpen,
+  onOpenFromGitHub,
+  onDownloaded,
+  sync,
+}: WorkspaceProps) {
   const plan = planDocument.plan;
   const editPlan = planDocument.editor;
   // Windows with drafts start afresh when the plan is replaced, having found their objects again
@@ -488,6 +509,7 @@ function Workspace({ planDocument, version: planVersion, onOpen, onDownloaded }:
       <main className={`app-shell${phone ? " is-phone" : ""}`}>
         <MenuBar
           onOpen={onOpen}
+          onOpenFromGitHub={onOpenFromGitHub}
           onDownload={handleDownload}
           onEditSelected={activeTarget ? () => setEditingTarget(activeTarget) : undefined}
           onDeleteSelected={activeTarget && canDelete(activeTarget) ? () => deleteTarget(activeTarget) : undefined}
@@ -534,6 +556,14 @@ function Workspace({ planDocument, version: planVersion, onOpen, onDownloaded }:
               : undefined
           }
         />
+
+        {(sync?.state === "stopped" || sync?.state === "error") && (
+          <section className="load-warnings" role="alert" aria-label="Syncing with GitHub">
+            <p>
+              {sync.repository}: {sync.message}
+            </p>
+          </section>
+        )}
 
         {plan.loadWarnings.length > 0 && (
           <section className="load-warnings" role="alert" aria-label="Plan loading warnings">
@@ -731,6 +761,11 @@ function Workspace({ planDocument, version: planVersion, onOpen, onDownloaded }:
             </span>
           )}
           <span className="status-spacer" />
+          {sync && (
+            <span className="status-sync" data-state={sync.state} title={sync.message}>
+              {sync.repository}: {syncStateNames[sync.state]}
+            </span>
+          )}
           <span>{activeView.kind.toUpperCase()} view</span>
         </footer>
         {contextMenu && (
@@ -872,20 +907,52 @@ function Workspace({ planDocument, version: planVersion, onOpen, onDownloaded }:
   );
 }
 
+const LAST_REPOSITORY_KEY = "myhome.github.repository";
+
+function lastRepository(): GitHubRepository | undefined {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_REPOSITORY_KEY) ?? "null") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function rememberRepository(repository: GitHubRepository | undefined) {
+  try {
+    if (repository) localStorage.setItem(LAST_REPOSITORY_KEY, JSON.stringify(repository));
+    else localStorage.removeItem(LAST_REPOSITORY_KEY);
+  } catch {
+    // The repository just isn't reopened next time
+  }
+}
+
 function App() {
   const [planDocument] = useState(() => new PlanDocument(Plan.fromJson(testPlan as JsonPlan)));
   const version = useSyncExternalStore(planDocument.subscribe, planDocument.getVersion);
   // The version last downloaded or opened, to warn before discarding changes
   const [savedVersion, setSavedVersion] = useState(version);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [githubConfigValue] = useState(() => githubConfig());
+  const [choosingRepository, setChoosingRepository] = useState(false);
+  const [sync, setSync] = useState<GitHubSync>();
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>();
+  const [busy, setBusy] = useState<string>();
+  useEffect(() => sync?.subscribe(setSyncStatus), [sync]);
+
+  // Changes are only at risk when the plan isn't being saved to GitHub
+  const confirmDiscard = () =>
+    !!sync ||
+    version === savedVersion ||
+    window.confirm("Open another plan? Changes to this plan since it was opened or last downloaded will be lost.");
+
+  const stopSync = () => {
+    sync?.stop();
+    setSync(undefined);
+    setSyncStatus(undefined);
+  };
 
   const chooseFile = () => {
-    if (
-      version !== savedVersion &&
-      !window.confirm("Open another plan? Changes to this plan since it was opened or last downloaded will be lost.")
-    )
-      return;
-    fileInputRef.current?.click();
+    if (confirmDiscard()) fileInputRef.current?.click();
   };
 
   const openFile = async (file: File) => {
@@ -897,9 +964,93 @@ function App() {
       window.alert(`Could not open ${file.name}: it isn't a JSON file.`);
       return;
     }
+    stopSync();
+    rememberRepository(undefined);
     planDocument.replace(plan, "open");
     setSavedVersion(planDocument.version);
   };
+
+  const openRepository = async (repository: GitHubRepository, startup = false) => {
+    const config = githubConfigValue;
+    if (!config) return;
+    setChoosingRepository(false);
+    setBusy(`Opening ${repository.fullName} from GitHub…`);
+    try {
+      const token = await accessToken(config);
+      if (!token) {
+        if (!startup) setChoosingRepository(true);
+        return;
+      }
+      // Loaded only when used, as git is large
+      const [{ currentUser, commitAuthor }, { PlanRepository }, { GitHubSync }] = await Promise.all([
+        import("./storage/github/api"),
+        import("./storage/github/PlanRepository"),
+        import("./storage/github/GitHubSync"),
+      ]);
+      const author = commitAuthor(await currentUser(token));
+      const planRepository = new PlanRepository({
+        fullName: repository.fullName,
+        branch: repository.defaultBranch,
+        corsProxy: config.workerUrl,
+        token: () => accessToken(config),
+        author,
+      });
+      const text = await planRepository.open();
+      console.info("Opened from GitHub", await planRepository.summary());
+      if (text === undefined) {
+        if (
+          !window.confirm(
+            `${repository.fullName} has no plan.json yet. Save the plan that's open now there, and keep saving it there?`,
+          )
+        )
+          return;
+        stopSync();
+        const started = new GitHubSync(planDocument, planRepository);
+        setSync(started);
+        setSyncStatus(started.status);
+        await started.commit("Add plan");
+        void started.pushNow();
+      } else {
+        const plan = Plan.fromJson(JSON.parse(text));
+        stopSync();
+        planDocument.replace(plan, "open");
+        const started = new GitHubSync(planDocument, planRepository);
+        setSync(started);
+        setSyncStatus(started.status);
+        // Commit anything saved here earlier but not committed, then push anything not yet sent
+        void started.commit().then(() => started.pushNow());
+      }
+      rememberRepository(repository);
+      setSavedVersion(planDocument.version);
+    } catch (error) {
+      console.error("Failed to open the plan from GitHub", error);
+      window.alert(`Could not open ${repository.fullName}: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  // Back from GitHub's sign-in page, list the repositories; otherwise reopen the last one
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (startedRef.current || !githubConfigValue) return;
+    startedRef.current = true;
+    void (async () => {
+      try {
+        if (await completeSignIn(githubConfigValue)) {
+          setChoosingRepository(true);
+          return;
+        }
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : String(error));
+        return;
+      }
+      const repository = lastRepository();
+      if (repository && isSignedIn()) await openRepository(repository, true);
+    })();
+    // Once, on starting: openRepository only reads state that is current then
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [githubConfigValue]);
 
   return (
     <>
@@ -908,7 +1059,11 @@ function App() {
         planDocument={planDocument}
         version={version}
         onOpen={chooseFile}
+        onOpenFromGitHub={() => {
+          if (sync || confirmDiscard()) setChoosingRepository(true);
+        }}
         onDownloaded={() => setSavedVersion(planDocument.version)}
+        sync={syncStatus}
       />
       <input
         ref={fileInputRef}
@@ -922,6 +1077,19 @@ function App() {
           if (file) void openFile(file);
         }}
       />
+      {choosingRepository && (
+        <GitHubDialog
+          config={githubConfigValue}
+          current={sync?.repository.fullName}
+          onChoose={(repository) => void openRepository(repository)}
+          onClose={() => setChoosingRepository(false)}
+        />
+      )}
+      {busy && (
+        <div className="busy-notice" role="status">
+          {busy}
+        </div>
+      )}
     </>
   );
 }

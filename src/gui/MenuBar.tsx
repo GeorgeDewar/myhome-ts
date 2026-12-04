@@ -5,6 +5,7 @@ import {
   DoorOpen,
   Download,
   FolderOpen,
+  FolderGit2,
   House,
   Layers,
   Menu as MenuGlyph,
@@ -28,6 +29,7 @@ import "./MenuBar.css";
 
 export type MenuBarProps = {
   onOpen: () => void;
+  onOpenFromGitHub: () => void;
   onDownload: () => void;
   onEditSelected?: () => void;
   onDeleteSelected?: () => void;
@@ -122,6 +124,7 @@ const CheckItem = ({
 
 export const MenuBar = ({
   onOpen,
+  onOpenFromGitHub,
   onDownload,
   onEditSelected,
   onDeleteSelected,
@@ -160,6 +163,9 @@ export const MenuBar = ({
     <>
       <Item onSelect={onOpen} icon={FolderOpen}>
         Open…
+      </Item>
+      <Item onSelect={onOpenFromGitHub} icon={FolderGit2}>
+        Open from GitHub…
       </Item>
       <Item onSelect={onDownload} icon={Download}>
         Download JSON

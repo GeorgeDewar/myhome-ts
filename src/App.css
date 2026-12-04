@@ -241,3 +241,17 @@
   font-weight: 600;
   pointer-events: auto;
 }
+
+.busy-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  z-index: 50;
+  padding: 8px 14px;
+  border: 1px solid #9fb3c8;
+  border-radius: 6px;
+  color: #243b53;
+  background: white;
+  box-shadow: 0 6px 16px rgb(16 42 67 / 20%);
+  transform: translateX(-50%);
+}

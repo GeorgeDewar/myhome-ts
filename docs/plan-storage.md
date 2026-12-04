@@ -207,16 +207,16 @@ GitHub is the only storage for now, built so that others can be added. It counts
    - Token expiry on, and no webhook.
    - The plan's repository is created by the user, who installs the app on it.
 3. **Opening and replacing plans** (stage 1, built): the app can swap its `Plan` for one loaded from elsewhere.
-4. **Sign-in and opening:**
+4. **Sign-in and opening (built on 2026-12-04; working from a PC and a phone on 2026-12-05):**
    - sign in and choose a repository the app is installed on;
    - clone it into browser storage;
-   - load `plan.json`.
-5. **Commits and sync:**
-   - commit every change, with messages;
-   - push in the background after a pause;
-   - fetch when opening.
+   - load `plan.json`, or start it with the plan open now.
+5. **Commits and sync (built and working, as above):**
+   - commit every change, with the message "Edit plan" for now;
+   - push 30 seconds after the last commit, when the page is hidden, and every minute after a failure;
+   - fetch when opening, and reopen the last repository on starting.
 
-   If GitHub has moved on since the last fetch, syncing stops with a message, rather than merging. Merging by object comes later.
+   If GitHub has moved on since the last fetch, syncing stops with a message, rather than merging. Merging by object comes later. Messages describing each change come with `PlanEditor`'s operations reporting what they did.
 
 6. **Undo and redo** along the history.
 
