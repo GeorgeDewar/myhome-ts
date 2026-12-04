@@ -119,3 +119,7 @@ Plans are validated against `schema.json` as they load. Items with fractional po
 Unexpected properties produce warnings without excluding otherwise valid objects. They are ignored and are not included in downloaded JSON.
 
 Colour IDs and fence IDs must be unique within the plan, wall IDs within a level, opening IDs within a wall, and level numbers within a building. The first valid item is retained when an ID or level number is duplicated. Positive dimensions must also remain positive when saved. Warnings are not saved to the plan; downloading JSON exports only the retained items.
+
+### Cloudflare Worker
+
+`worker/` holds a separate package: a stateless Cloudflare Worker for using GitHub from the browser (`worker/README.md`). It exchanges and refreshes GitHub App sign-in tokens, adding the client secret, and forwards git's smart HTTP requests to github.com only, for allowed origins only. The app doesn't use it yet; see `docs/plan-storage.md`.

@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `pnpm dev`. Never commit .dev.vars.
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5174

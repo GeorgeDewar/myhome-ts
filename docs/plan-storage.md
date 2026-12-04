@@ -1,0 +1,258 @@
+# Plan storage, history and sync
+
+How plans are stored, versioned and shared between devices, and the decisions behind it. Nothing here is built yet. Decided with the user on 2026-12-04, except where an item says "proposed". Planned work is summarised in todo.md.
+
+## Goals
+
+- Edit the same plan on any device, through a hosted copy of the app, and locally through a desktop app (Tauri).
+- When others use the app, let them choose where their plans are kept: on their own device, in their own GitHub account, or perhaps in their own Google Drive or OneDrive.
+- Keep a git history of every plan, mostly invisible to the user, while the JSON stays easy to get at for anyone who wants to inspect or edit it.
+
+## Decisions
+
+- **One file per plan.** It is a zip file with its own extension, holding the plan JSON, all supporting files (such as textures) and the history. A single file is easy to download, email, open in the desktop app and store in any cloud service.
+- **The history is git.** Anyone can inspect git with common tools: the command line, VS Code, GitHub Desktop. Alternatives considered are listed at the end.
+- **Everything runs in the client, using isomorphic-git.** There is no server of ours holding plans or users' sign-in tokens. The hosted app is static files. Cloud storage can only replace whole files, so a server would not avoid re-uploading the file. It would only move the upload, at the cost of running a service and holding other people's tokens.
+- **Every change is a commit.** Each finished action (a drag, an Apply in a dialog, a property change) commits, with a message describing it. This gives undo and redo, and a complete record.
+- **Offline editing of a plan kept in cloud storage is not supported.** So history may be rewritten. Devices sync often, so long-diverged copies do not arise, and old history can be thinned to keep the file small.
+
+## The file
+
+Proposed contents, with the extension still to be chosen (`.myhome`, say):
+
+    mimetype                 the file's media type, first and uncompressed
+    README.txt               what this file is and how to look inside it
+    plan.json                the current plan
+    textures/3f9a….png       supporting files, named by content hash
+    .git/HEAD
+    .git/packed-refs         main and the tags of named versions
+    .git/objects/pack/….pack the history, in one or a few packs
+    .git/objects/pack/….idx  an index for each pack
+
+- **`mimetype`, as in EPUB and OpenDocument:** lets tools recognise the file without relying on its extension.
+- **`README.txt`:**
+  - says the file is a zip;
+  - says `plan.json` is the current plan;
+  - explains how to see the history: rename the file to `.zip`, unzip it, then run `git log`;
+  - points to the format's documentation.
+- **A cut-down `.git`:** only what git needs to read the history. Unzipping the file gives a working repository.
+  - Never written: `config`, hooks, the working-tree index, reflogs, loose objects, `ORIG_HEAD`, `FETCH_HEAD`. Git 2.43 reads a repository with no `config` (see Findings).
+  - Pack indexes are stored (proposed). They cost about 1.3 MB for 15,000 commits, as they're mostly hashes and don't compress. Leaving them out would save that, but isomorphic-git takes about 6 s to rebuild them, and anyone inspecting the file with git would have to run `git index-pack` first.
+  - Leaving out hooks and config also matters for security. Someone who unzips a shared plan and runs git in it can't be made to run commands, at least not by a file the app wrote.
+- **Supporting files are stored once, as Git LFS does:**
+  - each file sits in the zip under its content hash;
+  - git tracks only a small pointer file with that hash;
+  - the history stays small however many textures there are, and the textures stay visible without git;
+  - a file is kept while any version in the history refers to it.
+- **The zip:**
+  - Packs are stored uncompressed, since they're compressed already.
+  - Unchanged entries are copied without recompressing them.
+- **Reading a file:**
+  - Read packs and loose objects, and any number of packs, so a file someone has committed to with ordinary git still opens. The next save tidies it up.
+  - Ignore everything else under `.git`.
+  - Reject paths that escape the zip, and entries whose uncompressed size is unreasonable.
+- **Edits made outside the app:** if `plan.json` differs from the latest commit when the file is opened, the app commits it as "Edited outside MyHome", after checking it as when loading.
+- **SHA-1 hashes,** as SHA-256 repositories aren't supported by most tools.
+
+## History
+
+- **Every change commits, off the main thread (proposed: a Web Worker).** Formatting this 44 KB plan took about 14 ms, and committing about 5 ms, in Node on a desktop (45 ms was measured for formatting earlier, in the app). Phones will be several times slower. Commits are queued so that edits never wait.
+- **Commit messages** come from `PlanEditor`'s operations, such as "Move wall W3" or "Change window W3-1 width".
+- **Trailers in each commit message** record the app version, the format version and the device.
+- **Named versions are tags.**
+- **Undo and redo move along the history (proposed):**
+  - Undo moves `main` back one commit and keeps the undone commits on a redo ref. Redo moves forward again. A new edit after an undo drops the redo commits.
+  - Once another device's changes have been merged in after the commit being undone, undo instead makes a new commit reversing it.
+- **We write packs ourselves, with deltas.** isomorphic-git reads packs with deltas but writes every object whole, which would make 15,000 commits about 85 MB. Our writer stays narrow to avoid git's general (and hard) problem of choosing bases:
+  - Only `plan.json` is stored as deltas, each against the next newer version, matched line by line. Everything else is stored whole.
+  - Chains are capped at 250 deltas, then a full copy. If a delta isn't smaller than the full text, the full text is stored.
+  - We also write each pack's index.
+  - Combining packs and thinning rewrite every pack from scratch, rather than patching packs.
+  - Tests check every pack written with real git (`git index-pack`, `git fsck --full --strict`, `git log -p`), and decode deltas against the originals, including after randomised edits.
+- **Packs are built incrementally (proposed):** each sync packs only the new commits, and packs are combined occasionally, say beyond 10. A sync of 30 commits added a 15 KB pack in the spike.
+- **The history screen must load commits as it scrolls:** listing 50 commits took 14 ms, listing all 15,000 about 3 s.
+- **Thinning (proposed policy, numbers to be tuned):**
+  - Keep every commit from the last 7 days.
+  - For older history, combine runs of commits into one per editing session, where a gap of 30 minutes or more separates sessions.
+  - Beyond 90 days, keep one commit per day.
+  - Never remove tagged commits.
+  - A combined commit's message lists those it replaces.
+  - Thinning rewrites history, which is acceptable as above. A device whose base commit has gone reloads, replaying any unsynced changes by object.
+
+## Storage and sync
+
+The app always works on a git repository on the device, and treats the chosen storage as where it syncs to:
+
+| Storage                  | Repository on the device               | Syncs to                                                                |
+| ------------------------ | -------------------------------------- | ----------------------------------------------------------------------- |
+| Local, desktop app       | The plan file, unpacked in app storage | The plan file, written in full and atomically                           |
+| Local, browser           | Browser storage (IndexedDB)            | Download and open; on Chromium, a real file through the File System API |
+| Google Drive or OneDrive | Browser storage                        | The plan file                                                           |
+| GitHub                   | Browser storage                        | A real repository, by push and fetch through our Cloudflare Worker      |
+
+- **Saving and uploading are separate.** Each change is saved and committed on the device at once. The file is uploaded in the background, about 30 seconds after the last change and when the app closes (proposed). Phones on metered connections could sync less often.
+- **Concurrent saves:**
+  - Before uploading, the app checks that the stored file hasn't changed since it was read. OneDrive can refuse an upload on that basis; whether Google Drive's current API can needs checking.
+  - If the file has changed, the app downloads it and merges by object, as below, then uploads.
+- **Merging by object:**
+  - Walls, openings and so on are matched by ID, in TypeScript, not line by line.
+  - If both devices changed the same property, the user chooses.
+  - Lists without IDs, such as an opening's items, count as one property.
+  - The result must pass validation.
+  - Both sides stay in the history.
+- **Sign-in:** Google Drive and OneDrive allow sign-in and file access from the browser alone. The narrow permissions, `drive.file` and OneDrive's app folder, let the app see only its own files, and keep Google's review lighter. GitHub's sign-in needs a client secret, and its token endpoint doesn't accept browser requests, even with PKCE (added in July 2025), so it goes through our Worker (below).
+- **The providers' own version history:** Drive and OneDrive keep earlier copies on each upload, which may count against the user's storage quota. Uploading in the background rather than on every save limits this.
+
+### GitHub
+
+Decided on 2026-12-04:
+
+- **A plan is a real repository** on GitHub, not a copy of the plan file, so that its history and diffs can be browsed on github.com. It holds what the plan file holds without `.git`: `plan.json`, supporting files and `README.txt`. Thinning force-pushes. Pushes from isomorphic-git carry no deltas, but each sync is small, and GitHub repacks on its side.
+- **A Cloudflare Worker,** stateless and holding no plans, because GitHub's git endpoints and token endpoint don't accept browser requests. It:
+  - exchanges sign-in codes for tokens, holding the client secret, and refreshes tokens;
+  - proxies git's smart HTTP requests (`info/refs`, `git-upload-pack`, `git-receive-pack`) to github.com only, for the app's own origins only, passing the user's token through without storing it.
+- **A GitHub App rather than an OAuth app,** so that users grant access to chosen repositories only, with Contents read and write. Its tokens expire after 8 hours and are refreshed.
+- Recreating commits through GitHub's Git Data API was ruled out: GitHub limits requests that create content to about 80 a minute and 500 an hour, and each commit needs about three.
+- Treating the plan file as the store on GitHub too was considered: simpler, and the same as Drive, but github.com would show only a binary file.
+
+## Protecting data
+
+- Loading ignores unknown properties and invalid items, and saving then drops them. That would silently delete hand-edited data, or data from a newer version of the app. If loading gives warnings, the original is committed as it was. Automatic saving then stays off until the user agrees to what would be lost.
+- **Format version:**
+  - The plan gets a format version.
+  - The app never saves a file newer than it understands.
+  - An open tab reloads after a deployment, before it saves.
+- **Editing the JSON in the app (File > Edit JSON):** checked with the plan's own validation before it is applied.
+
+## Findings
+
+- Saving the test plan reproduces its file exactly (`formatPlanJson`), so diffs show only real changes. It is 44 KB, and takes about 45 ms to format and 4 ms to load.
+- The app holds one `Plan` for its lifetime, imported from the test data at build time. It can't open or replace a plan. Selection and open editors refer to the plan's objects.
+- Edits apply to the plan in memory at once; downloading the JSON is the only output. There's no undo.
+- The Tauri project is a bare shell: no file access, and no content security policy.
+
+### Delta spike (2026-12-04)
+
+The test plan was given 15,000 simulated edits: 75% changed one or two numbers, 7% changed a name, and the rest added or removed a small object, with the plan kept near its own size (43.6 KB on average). Each version was formatted as the app formats it and committed with isomorphic-git 1.45, with trailers in the messages. Packs were then written by isomorphic-git and by a prototype writer of ours (about 190 lines, encoder and pack writer), and checked with git 2.43. Times are from Node on the desktop, reading files from disk, not a browser or phone.
+
+| Pack for 15,000 commits    | Size    | Read a random old version | Open: read the latest plan |
+| -------------------------- | ------- | ------------------------- | -------------------------- |
+| isomorphic-git's own       | 84.6 MB | 0.9 ms                    | 177 ms                     |
+| Ours, chains of up to 50   | 6.6 MB  | 1.5 ms                    | 26 ms                      |
+| Ours, chains of up to 250  | 5.4 MB  | 3.4 ms                    | 22 ms                      |
+| Ours, chains of up to 1000 | 5.2 MB  | 12 ms                     | 20 ms                      |
+| git `gc --aggressive`      | 6.5 MB  |                           |                            |
+
+- All of our packs passed `git fsck --full --strict`, and `git log -p` showed the changes.
+- **Git reads a repository without `config`:** one holding only `HEAD`, `packed-refs`, `refs/` and the pack.
+- **The plan's deltas averaged 69 bytes.** Commits (about 190 bytes each, 2.8 MB) and trees (about 83 bytes each, 1.2 MB) now dominate. Git stores them no smaller, so about 0.3 KB per commit is the floor.
+- **Pack index:** 1.26 MB for 45,000 objects. isomorphic-git takes about 6 s to build one, against 0.8 s for git.
+- **The simulated edits are kinder than real ones.** Most changed one line, whereas renaming an ID that is referenced in many places, or a change to the formatting, changes many lines.
+- The spike's code was not kept in the project.
+
+## Stages
+
+Each is useful alone.
+
+1. **Opening and replacing plans (built on 2026-12-04):**
+   - a document layer around `Plan`, with selection restored by path;
+   - the format version;
+   - File → Open… for JSON files.
+
+   The existing load-warnings notice already says what downloading would drop. Keeping the original and turning automatic saving off come with automatic saving.
+
+2. **History on the device:**
+   - isomorphic-git in a worker, over browser storage;
+   - a commit for every change, with messages;
+   - undo and redo.
+
+   Plans then survive the tab being closed, which matters on phones.
+
+3. **The plan file:**
+   - reading and writing the zip, with open, save and download;
+   - the cut-down `.git`, `mimetype` and `README.txt`;
+   - noticing outside edits;
+   - our pack writer, with deltas and indexes, and incremental packs;
+   - supporting files stored once, when there are any.
+4. **History screen:**
+   - a list of versions grouped by session or day, loading more on scrolling, with named versions given prominence;
+   - preview, restore and naming;
+   - the JSON editor.
+5. **Desktop:**
+   - Tauri file access and dialogs;
+   - the file association, recent plans and watching the file;
+   - a content security policy;
+   - a Windows build.
+6. **Cloud storage:**
+   - the first sync target, with sign-in;
+   - background upload and the check for concurrent saves;
+   - merging by object;
+   - thinning;
+   - hosting the static app on the cluster over HTTPS.
+
+Merging, thinning, undo across merges and writing the file need thorough automated tests, including a crash part-way through a save. Each pack and zip written should be read back with real git in tests.
+
+## Proof of concept: GitHub (proposed)
+
+GitHub is the only storage for now, built so that others can be added. It counts as a proof of concept until it is seen working.
+
+1. **The Worker (built on 2026-12-04, not yet deployed):**
+   - It's in `worker/`, with its own `package.json`; `worker/README.md` covers running, registering the GitHub App and deploying.
+   - Unit tests run with the app's.
+   - Locally under `wrangler dev`, isomorphic-git cloned a public GitHub repository through it.
+   - The user deploys it to a free `workers.dev` address, with the GitHub App's client ID and secret, and the allowed origins, as Worker secrets.
+2. **The GitHub App:** registered by the user.
+   - Permissions: Contents read and write, and Metadata read.
+   - Callback addresses: the dev server and the hosted app.
+   - Token expiry on, and no webhook.
+   - The plan's repository is created by the user, who installs the app on it.
+3. **Opening and replacing plans** (stage 1, built): the app can swap its `Plan` for one loaded from elsewhere.
+4. **Sign-in and opening:**
+   - sign in and choose a repository the app is installed on;
+   - clone it into browser storage;
+   - load `plan.json`.
+5. **Commits and sync:**
+   - commit every change, with messages;
+   - push in the background after a pause;
+   - fetch when opening.
+
+   If GitHub has moved on since the last fetch, syncing stops with a message, rather than merging. Merging by object comes later.
+
+6. **Undo and redo** along the history.
+
+PKCE and `crypto.subtle` need a secure context. The phone reaches the dev server over plain HTTP, so testing sign-in on the phone needs HTTPS, or the hosted app.
+
+## Open questions
+
+1. **The file extension.**
+2. **Thinning's numbers.**
+3. **Undo of commits already uploaded:** whether to move `main` back and re-upload, or always make a reversing commit.
+4. **Whether the test plan may stay in the app's repository as test data,** as it holds the house's location.
+
+## Alternatives considered
+
+- **A server holding a git repository** (axum in Rust, with a crate shared with Tauri via libgit2), on the cluster.
+  - Good for one person keeping a plan at home.
+  - Cloud storage still needs whole-file uploads, and serving others would mean holding their tokens.
+  - The client-side design lets a server sync helper be added later without changing the file format.
+- **GitHub's API straight from the front end, with no git on the device:** simple for GitHub alone, but doesn't cover other storage or local files.
+- **A serverless function (Cloudflare Worker with a Durable Object, or AWS Lambda) between the app and GitHub:**
+  - Gives proper sign-in, keeps tokens off devices and allows live updates.
+  - Can't hold a repository itself.
+  - Chosen for GitHub sign-in and as the git proxy, but not as a store.
+  - Lambda needs too many other AWS services for this.
+- **Full snapshots of the plan in the zip:** inspectable with no tools, but merging would need a common ancestor, which turns this into a home-made git.
+- **Automerge (a CRDT):** merges automatically and allows live co-editing. But its file is unreadable without the library, and "no conflicts" still allows merges that are valid but wrong. Worth revisiting only for live co-editing, as a sync layer over this format.
+- **Fossil:** a whole repository in one SQLite file, but few people have its tools.
+- **A git bundle instead of `.git`:** git's own single-file format, compact and safe. But it needs `git clone` before anything can be seen, and is opaque without git.
+- **A full `.git` in the zip:**
+  - Holds clutter.
+  - Hooks and config in a shared file can run commands when someone uses git in it.
+- **libgit2 compiled to WebAssembly, for deltas:**
+  - Mature, and writes deltas as git does.
+  - Probably a megabyte or more to download.
+  - Threads would need cross-origin isolation, which could block the LINZ basemap tiles.
+  - Needs a C wrapper of our own and Emscripten in the build.
+  - GPL v2 with a linking exception.
+  - Kept as the fallback if our own writer proves hard to keep right, or if we need much more of git.
+- **Separate files in a cloud folder instead of one file:** avoids re-uploading the whole file. The single file was preferred for portability, and background upload keeps the cost acceptable.
