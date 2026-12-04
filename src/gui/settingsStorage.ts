@@ -1,7 +1,7 @@
 import { gridSpacings, type GridSpacing } from "../graphics2d/planView2DHelpers";
 import type { LayerVisibility } from "./Layers";
 
-const storageKey = "openhome.settings";
+const storageKey = "myhome.settings";
 
 export const defaultLayerVisibility: LayerVisibility = {
   fences: true,

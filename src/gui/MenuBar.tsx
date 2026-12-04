@@ -291,7 +291,7 @@ export const MenuBar = ({
     <header className="menubar-bar" aria-label="Plan menu">
       <div className="menubar-brand">
         <Layers aria-hidden="true" size={18} strokeWidth={2.4} />
-        <span>OpenHome</span>
+        <span>MyHome</span>
       </div>
       <Menubar.Root className="menubar">
         <Menu label="File">{fileItems}</Menu>

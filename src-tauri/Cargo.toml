@@ -1,7 +1,7 @@
 [package]
-name = "openhome"
+name = "myhome"
 version = "0.1.0"
-description = "OpenHome desktop app"
+description = "MyHome desktop app"
 authors = ["you"]
 license = ""
 repository = ""
@@ -11,7 +11,7 @@ rust-version = "1.77.2"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
-name = "openhome_lib"
+name = "myhome_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

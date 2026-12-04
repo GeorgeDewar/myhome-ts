@@ -1,6 +1,6 @@
-# OpenHome
+# MyHome
 
-OpenHome is a React and TypeScript desktop application built with Vite and Tauri.
+MyHome is a React and TypeScript desktop application built with Vite and Tauri.
 
 ## Development
 

@@ -5,7 +5,7 @@ export const panelTitles: Record<PanelId, string> = { layers: "Layers", basemap:
 export type PanelState = { open: boolean; collapsed: boolean };
 export type PanelLayout = Record<PanelId, PanelState>;
 
-const storageKey = "openhome.panels";
+const storageKey = "myhome.panels";
 
 export const defaultPanelLayout = (): PanelLayout => ({
   layers: { open: true, collapsed: false },
