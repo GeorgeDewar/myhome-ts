@@ -80,16 +80,6 @@ const targetLevel = (target: SelectionTarget | undefined, number: number): Level
   }
 };
 
-const syncStateNames: Record<SyncStatus["state"], string> = {
-  synced: "saved to GitHub",
-  saving: "saving…",
-  offline: "saved here, not yet on GitHub",
-  stopped: "syncing stopped",
-  error: "not saved",
-  elsewhere: "open in another tab",
-  outdated: "saved by a newer version",
-};
-
 /** Shown while another tab or window is syncing the plan that's open. */
 const ELSEWHERE_MESSAGE = "This plan is open in another tab or window. Changes here aren't saved.";
 
@@ -582,55 +572,21 @@ function Workspace({
                     changeView(id);
                     setDrawerOpen(false);
                   },
-                  sync: sync && (
-                    <SyncIndicator
-                      sync={sync}
-                      onDownload={() => void handleDownload()}
-                      onUseGitHubVersion={onUseGitHubVersion}
-                      onTakeOver={onTakeOver}
-                    />
-                  ),
                 }
               : undefined
           }
+          sync={
+            sync && (
+              <SyncIndicator
+                sync={sync}
+                onDownload={() => void handleDownload()}
+                onUseGitHubVersion={onUseGitHubVersion}
+                onTakeOver={onTakeOver}
+                iconSize={phone ? 22 : 20}
+              />
+            )
+          }
         />
-
-        {/* On a phone, the sync indicator in the top bar says this */}
-        {!phone &&
-          (sync?.state === "stopped" ||
-            sync?.state === "error" ||
-            sync?.state === "elsewhere" ||
-            sync?.state === "outdated") && (
-            <section className="load-warnings" role="alert" aria-label="Syncing with GitHub">
-              <p>
-                {sync.repository}: {sync.message}
-              </p>
-              {sync.state === "outdated" && (
-                <p className="sync-actions">
-                  <button type="button" onClick={() => window.location.reload()}>
-                    Reload
-                  </button>
-                </p>
-              )}
-              {sync.state === "elsewhere" && onTakeOver && (
-                <p className="sync-actions">
-                  <button type="button" onClick={onTakeOver}>
-                    Use it here
-                  </button>
-                </p>
-              )}
-              {sync.state === "stopped" && onUseGitHubVersion && (
-                <p className="sync-actions">
-                  <button type="button" onClick={() => void handleDownload()}>
-                    Download this device's version
-                  </button>
-                  <button type="button" onClick={onUseGitHubVersion}>
-                    Use GitHub's version
-                  </button>
-                </p>
-              )}
-            </section>
-          )}
 
         {plan.loadWarnings.length > 0 && (
           <section className="load-warnings" role="alert" aria-label="Plan loading warnings">
@@ -828,11 +784,6 @@ function Workspace({
             </span>
           )}
           <span className="status-spacer" />
-          {sync && (
-            <span className="status-sync" data-state={sync.state} title={sync.message}>
-              {sync.repository}: {syncStateNames[sync.state]}
-            </span>
-          )}
           <span>{activeView.kind.toUpperCase()} view</span>
         </footer>
         {contextMenu && (

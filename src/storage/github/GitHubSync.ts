@@ -9,6 +9,8 @@ export type SyncState =
   | "synced"
   /** Committing or pushing, or waiting to. */
   | "saving"
+  /** Looking for changes on GitHub, or bringing them in. */
+  | "fetching"
   /** Committed on this device, but GitHub couldn't be reached. Pushing is tried again later. */
   | "offline"
   /** GitHub has changes this device hasn't, and this device has its own. Nothing more is pushed. */
@@ -124,6 +126,14 @@ export class GitHubSync {
   #replacing = false;
   #pushTimer?: ReturnType<typeof setTimeout>;
   #pushing?: Promise<void>;
+  /** Whether this copy has commits GitHub hasn't, as far as is known. */
+  #unpushed = false;
+  /** Why the last push failed, until one succeeds. */
+  #pushError?: string;
+  /** Why the last work on the repository failed, until it succeeds. */
+  #workError?: string;
+  /** Set when syncing has stopped for good, saying why. */
+  #halted?: { state: "stopped" | "outdated"; message: string };
   /** Set when a push is asked for during one, which may have already looked for commits to push. */
   #pushAgain = false;
   #fetchTimer?: ReturnType<typeof setInterval>;
@@ -207,15 +217,21 @@ export class GitHubSync {
 
   /** Stops for good, saving nothing more, as the plan is in a newer format than this app understands. */
   #outdated() {
-    this.#setStatus("outdated", OUTDATED_MESSAGE);
+    this.#halted ??= { state: "outdated", message: OUTDATED_MESSAGE };
     this.abandon();
+    this.#notify();
   }
 
-  #setStatus(state: SyncState, message?: string) {
-    const current = this.#status.state;
-    if ((current === "stopped" || current === "outdated") && state !== current) return;
-    this.#status = { ...this.#status, state, message };
-    this.#notify();
+  /** The state, worked out from what is going on, so that it can't be left behind by work that has ended. */
+  #state(): Pick<SyncStatus, "state" | "message"> {
+    if (this.#halted) return this.#halted;
+    if (this.#workError) return { state: "error", message: this.#workError };
+    const committing = this.#action !== undefined || this.#queue.some((work) => work.kind !== "fastForward");
+    if (committing) return { state: "saving" };
+    if (this.#unpushed && this.#pushError) return { state: "offline", message: this.#pushError };
+    if (this.#unpushed && (this.#pushing || this.#pushTimer)) return { state: "saving" };
+    if (this.#checking || this.#queue.length > 0) return { state: "fetching" };
+    return { state: "synced" };
   }
 
   /** Tells listeners the status, with what undo and redo would do now. */
@@ -223,7 +239,8 @@ export class GitHubSync {
     const top = this.#undo.at(-1);
     const settled = !this.#action && this.#queue.length === 0;
     this.#status = {
-      ...this.#status,
+      repository: this.repository.fullName,
+      ...this.#state(),
       undo: this.#action?.changes[0].summary ?? (settled && top?.parent ? top.summary : undefined),
       redo: settled ? this.#redo.at(-1)?.summary : undefined,
     };
@@ -289,9 +306,9 @@ export class GitHubSync {
       this.#action = { changes: [latest], json, alone };
       if (this.#queue.length > 0) void this.#work();
     }
-    this.#setStatus("saving");
     clearTimeout(this.#actionTimer);
     this.#actionTimer = setTimeout(() => void this.flush(), COMMIT_DELAY_MS);
+    this.#notify();
   }
 
   #queueAction() {
@@ -339,29 +356,44 @@ export class GitHubSync {
   }
 
   #work(): Promise<void> {
-    this.#working ??= (async () => {
-      this.#setStatus("saving");
-      try {
-        while (this.#queue.length > 0) {
-          await this.#do(this.#queue[0]);
-          this.#queue.shift();
-          this.#notify();
-        }
-        this.#schedulePush(PUSH_DELAY_MS);
-      } catch (error) {
-        // The work stays queued, and is tried again with the next change or when the page is hidden
-        console.error("Failed to commit the plan", error);
-        this.#setStatus("error", `Couldn't save the change: ${String(error)}`);
-      } finally {
+    if (this.#working) return this.#working;
+    // Started after a tick, so that it is recorded as working before it can finish, even with nothing to do
+    const working = Promise.resolve()
+      .then(() => this.#runQueue())
+      .then((done) => {
         this.#working = undefined;
+        this.#notify();
+        // Work queued as this was finishing
+        if (done && this.#queue.length > 0) return this.#work();
+      });
+    this.#working = working;
+    this.#notify();
+    return working;
+  }
+
+  /** Does the work queued, returning whether it all succeeded. */
+  async #runQueue() {
+    try {
+      while (this.#queue.length > 0) {
+        await this.#do(this.#queue[0]);
+        this.#queue.shift();
+        this.#workError = undefined;
+        this.#notify();
       }
-    })();
-    return this.#working;
+      this.#schedulePush(PUSH_DELAY_MS);
+      return true;
+    } catch (error) {
+      // The work stays queued, and is tried again with the next change or when the page is hidden
+      console.error("Failed to commit the plan", error);
+      this.#workError = `Couldn't save the change: ${String(error)}`;
+      return false;
+    }
   }
 
   async #do(work: Work) {
     if (work.kind === "fastForward") {
       await this.repository.fastForward();
+      this.#unpushed = false;
       // GitHub's changes are undone like this device's
       await this.#loadHistory();
       return;
@@ -374,6 +406,7 @@ export class GitHubSync {
       await formatPlanJsonText(commit.json),
       withTrailers(commit.message, commit.trailers),
     );
+    if (result) this.#unpushed = true;
     if (commit.moves === "undo") this.#redo.push(this.#undo.pop()!);
     else if (commit.moves === "redo") this.#undo.push(this.#redo.pop()!);
     else if (commit.trailers?.[UPGRADE_TRAILER]) {
@@ -428,15 +461,17 @@ export class GitHubSync {
    * waiting. If both have moved on, syncing stops.
    */
   async check() {
-    if (this.#stopped || this.#status.state === "stopped" || this.#checking || this.#busy()) return;
+    if (this.#stopped || this.#halted || this.#checking || this.#busy()) return;
     this.#checking = true;
+    this.#notify();
     try {
       const version = this.planDocument.version;
       const relation = await this.repository.fetch();
       if (relation === "diverged") {
-        this.#setStatus("stopped", new DivergedError().message);
+        this.#halted = { state: "stopped", message: new DivergedError().message };
         return;
       }
+      this.#unpushed = relation === "ahead";
       // Commits that were never pushed, for whatever reason, are pushed now
       if (relation === "ahead") void this.pushNow();
       if (relation !== "behind") return;
@@ -464,6 +499,7 @@ export class GitHubSync {
       console.warn("Couldn't check GitHub for changes", error);
     } finally {
       this.#checking = false;
+      this.#notify();
     }
   }
 
@@ -473,8 +509,10 @@ export class GitHubSync {
 
   #schedulePush(delay: number) {
     clearTimeout(this.#pushTimer);
-    if (this.#stopped) return;
+    this.#pushTimer = undefined;
+    if (this.#stopped || this.#halted) return;
     this.#pushTimer = setTimeout(() => void this.pushNow(), delay);
+    this.#notify();
   }
 
   /** Whether changes are waiting to be committed, or being committed. */
@@ -483,37 +521,48 @@ export class GitHubSync {
   }
 
   /** Pushes any commits GitHub hasn't got, then any made while pushing. */
-  async pushNow(): Promise<void> {
+  pushNow(): Promise<void> {
     clearTimeout(this.#pushTimer);
+    this.#pushTimer = undefined;
     if (this.#pushing) {
       this.#pushAgain = true;
       return this.#pushing;
     }
+    if (this.#halted) return Promise.resolve();
     this.#pushAgain = false;
-    this.#pushing = (async () => {
-      try {
-        while (await this.repository.hasUnpushed()) {
-          this.#setStatus("saving");
-          await this.repository.push();
-          console.info("Pushed to GitHub", this.repository.fullName);
-        }
-        if (!this.#uncommitted()) this.#setStatus("synced");
-      } catch (error) {
-        // Pushing is tried again later instead
-        this.#pushAgain = false;
-        if (error instanceof DivergedError) {
-          this.#setStatus("stopped", error.message);
-          clearTimeout(this.#pushTimer);
-          return;
-        }
-        console.warn("Failed to push the plan", error);
-        this.#setStatus("offline", String(error));
-        this.#schedulePush(RETRY_DELAY_MS);
-      } finally {
+    // Started after a tick, so that it is recorded as pushing before it can finish
+    const pushing = Promise.resolve()
+      .then(() => this.#push())
+      .then(() => {
         this.#pushing = undefined;
+        this.#notify();
+        if (this.#pushAgain && !this.#stopped) return this.pushNow();
+      });
+    this.#pushing = pushing;
+    this.#notify();
+    return pushing;
+  }
+
+  async #push() {
+    try {
+      while (await this.repository.hasUnpushed()) {
+        this.#unpushed = true;
+        this.#notify();
+        await this.repository.push();
+        console.info("Pushed to GitHub", this.repository.fullName);
       }
-      if (this.#pushAgain) await this.pushNow();
-    })();
-    return this.#pushing;
+      this.#unpushed = false;
+      this.#pushError = undefined;
+    } catch (error) {
+      // Pushing is tried again later instead
+      this.#pushAgain = false;
+      if (error instanceof DivergedError) {
+        this.#halted = { state: "stopped", message: error.message };
+        return;
+      }
+      console.warn("Failed to push the plan", error);
+      this.#pushError = String(error);
+      this.#schedulePush(RETRY_DELAY_MS);
+    }
   }
 }

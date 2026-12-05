@@ -311,19 +311,3 @@
   border-color: #2680c2;
   background: #f0f4f8;
 }
-
-.sync-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.sync-actions button {
-  padding: 4px 10px;
-  border: 1px solid #c99a2e;
-  border-radius: 4px;
-  color: #704300;
-  background: white;
-  font: inherit;
-  cursor: pointer;
-}

@@ -63,9 +63,9 @@ export type MenuBarProps = {
     views: { id: string; label: string }[];
     activeView: string;
     onViewChange: (id: string) => void;
-    /** Whether the plan is saved, at the end of the bar. */
-    sync?: ReactNode;
   };
+  /** Whether the plan is saved, at the end of the bar. */
+  sync?: ReactNode;
 };
 
 const gridSpacingLabels: Record<GridSpacing, string> = { auto: "Auto", 1000: "1000 mm", 100: "100 mm" };
@@ -158,6 +158,7 @@ export const MenuBar = ({
   gridSpacing,
   onGridSpacingChange,
   phone,
+  sync,
 }: MenuBarProps) => {
   const activeBuilding = activeLevel?.building;
   const levels = activeBuilding?.levels ?? [];
@@ -316,7 +317,7 @@ export const MenuBar = ({
             ))}
           </div>
         </div>
-        {phone.sync}
+        {sync}
       </header>
     );
   }
@@ -383,6 +384,7 @@ export const MenuBar = ({
           {levels.length === 0 && <span className="level-switcher-label">No levels</span>}
         </div>
       </div>
+      {sync && <div className="menubar-end">{sync}</div>}
     </header>
   );
 };

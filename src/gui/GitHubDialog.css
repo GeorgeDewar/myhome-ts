@@ -46,15 +46,3 @@
 .github-dialog footer .github-sign-out {
   margin-right: auto;
 }
-
-.status-sync[data-state="stopped"],
-.status-sync[data-state="outdated"],
-.status-sync[data-state="error"] {
-  color: #c0392b;
-  font-weight: 600;
-}
-
-.status-sync[data-state="offline"],
-.status-sync[data-state="elsewhere"] {
-  color: #b7791f;
-}

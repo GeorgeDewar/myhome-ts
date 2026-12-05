@@ -2,15 +2,23 @@
   flex: none;
 }
 
+.sync-indicator-button {
+  display: grid;
+  place-items: center;
+  padding: 4px 8px;
+}
+
 .is-phone .sync-indicator-button {
   width: 40px;
+  padding: 0;
 }
 
 .sync-indicator-button[data-state="synced"] {
   color: #829ab1;
 }
 
-.sync-indicator-button[data-state="saving"] {
+.sync-indicator-button[data-state="saving"],
+.sync-indicator-button[data-state="fetching"] {
   color: #2680c2;
 }
 
@@ -27,7 +35,7 @@
 
 .sync-panel {
   position: fixed;
-  top: 52px;
+  top: 46px;
   right: 8px;
   z-index: 60;
   display: grid;
@@ -74,4 +82,8 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.is-phone .sync-panel {
+  top: 52px;
 }

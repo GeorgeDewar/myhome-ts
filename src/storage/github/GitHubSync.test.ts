@@ -134,6 +134,21 @@ describe("GitHubSync", () => {
     expect(sync.status.state).toBe("synced");
   });
 
+  it("carries on saving after being asked to save with nothing waiting, as when the page is hidden", async () => {
+    const { repository, sync, rename } = setUp();
+    await sync.start("Add plan");
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
+    await sync.flush();
+    rename("First");
+    await committed();
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
+    expect(repository.commits.map((commit) => commit.message.split("\n")[0])).toEqual([
+      "Add plan",
+      "Rename House to First",
+    ]);
+    expect(sync.status.state).toBe("synced");
+  });
+
   it("makes one commit for a run of the same action", async () => {
     const { repository, nudge, text } = setUp();
     for (let i = 1; i <= 20; i++) {
@@ -372,6 +387,19 @@ describe("GitHubSync", () => {
       expect(planDocument.lastReplacement).toBe("history");
       expect(repository.commits.at(-1)?.text).toBe(elsewhere);
       expect(sync.status).toMatchObject({ state: "synced", undo: "Elsewhere" });
+    });
+
+    it("show as fetching, not saving, while being looked for and brought in", async () => {
+      const { repository, sync } = setUp();
+      await sync.start("Add plan");
+      await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
+      const states: string[] = [];
+      sync.subscribe((status) => states.push(status.state));
+      repository.pushFromElsewhere(await formatPlanJson(Plan.fromJson({ ...testPlan, buildings: [] })));
+      await sync.check();
+      await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
+      expect(new Set(states)).toEqual(new Set(["fetching", "synced"]));
+      expect(sync.status.state).toBe("synced");
     });
 
     it("can be undone and redone like this device's", async () => {

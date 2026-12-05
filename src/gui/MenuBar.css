@@ -92,6 +92,9 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+.menubar-end {
+  margin-left: auto;
+}
 .level-switcher {
   display: flex;
   align-items: center;

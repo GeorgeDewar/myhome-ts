@@ -1,4 +1,4 @@
-import { AppWindow, CloudAlert, CloudCheck, CloudOff, CloudUpload, type LucideIcon } from "lucide-react";
+import { AppWindow, CloudAlert, CloudCheck, CloudDownload, CloudOff, CloudUpload, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { SyncState, SyncStatus } from "../storage/github/GitHubSync";
 import "./SyncIndicator.css";
@@ -6,6 +6,7 @@ import "./SyncIndicator.css";
 const icons: Record<SyncState, LucideIcon> = {
   synced: CloudCheck,
   saving: CloudUpload,
+  fetching: CloudDownload,
   offline: CloudOff,
   stopped: CloudAlert,
   error: CloudAlert,
@@ -16,6 +17,7 @@ const icons: Record<SyncState, LucideIcon> = {
 const labels: Record<SyncState, string> = {
   synced: "Saved to GitHub",
   saving: "Saving to GitHub",
+  fetching: "Checking GitHub for changes",
   offline: "Saved on this device; GitHub can't be reached",
   stopped: "Syncing stopped",
   error: "Not saved",
@@ -28,7 +30,7 @@ const needsAttention = (state: SyncState) =>
   state === "stopped" || state === "error" || state === "elsewhere" || state === "outdated";
 
 /**
- * For the phone's top bar: an icon showing whether the plan is saved to GitHub, which opens a panel saying
+ * For the end of the top bar: an icon showing whether the plan is saved to GitHub, which opens a panel saying
  * what that means, with the choices when syncing has stopped or another tab is syncing the plan. The panel
  * opens by itself when syncing stops, a change can't be saved, or another tab takes the plan over.
  */
@@ -37,8 +39,10 @@ export const SyncIndicator = ({
   onDownload,
   onUseGitHubVersion,
   onTakeOver,
+  iconSize = 22,
 }: {
   sync: SyncStatus;
+  iconSize?: number;
   onDownload: () => void;
   onUseGitHubVersion?: () => void;
   onTakeOver?: () => void;
@@ -78,10 +82,11 @@ export const SyncIndicator = ({
         className="menubar-trigger menubar-icon sync-indicator-button"
         data-state={sync.state}
         aria-label={labels[sync.state]}
+        title={labels[sync.state]}
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        <Icon size={22} aria-hidden="true" />
+        <Icon size={iconSize} aria-hidden="true" />
       </button>
       {open && (
         <section className="sync-panel" role="dialog" aria-label="Syncing with GitHub">
@@ -95,6 +100,7 @@ export const SyncIndicator = ({
             </>
           )}
           {sync.state === "saving" && <p>Saving to GitHub…</p>}
+          {sync.state === "fetching" && <p>Checking GitHub for changes from your other devices…</p>}
           {sync.state === "offline" && (
             <>
               <p>Saved on this device. GitHub can't be reached, so changes will be sent when it can.</p>
