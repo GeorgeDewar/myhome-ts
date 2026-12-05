@@ -1,0 +1,109 @@
+import { Building } from "./Building";
+import type { Fence } from "./Fence";
+import { Level } from "./Level";
+import type { Opening, OpeningItem } from "./Opening";
+import type { Plan } from "./Plan";
+import type { Room } from "./Room";
+import type { Wall } from "./Wall";
+
+/*
+ * Short descriptions of edits, in the imperative as git messages are, such as "Move wall wall1 on
+ * Floor 0", used as commit messages. Items are named by their IDs and names, as the plan tree shows them.
+ */
+
+const itemTypeNames: Record<OpeningItem["type"], string> = {
+  StandardDoor: "door",
+  SlidingDoor: "sliding door",
+  Window: "window",
+  Post: "post",
+};
+
+/** "Floor 0", naming the building too when the plan has more than one. */
+const levelName = (level: Level) => {
+  const buildings = level.building?.plan?.buildings.length ?? 1;
+  return buildings > 1 && level.building ? `${level.name} of ${level.building.name}` : level.name;
+};
+
+/** " on Floor 0", or nothing when the level isn't known. */
+export const onLevel = (level: Level | undefined) => (level ? ` on ${levelName(level)}` : "");
+
+export const buildingName = (building: Building) => `building ${building.name}`;
+export const fenceName = (fence: Fence) => `fence ${fence.id}`;
+export const wallName = (wall: Wall) => `wall ${wall.id}${onLevel(wall.level)}`;
+export const roomName = (room: Room) => `room ${room.name}${onLevel(room.level)}`;
+export const openingName = (opening: Opening) => `opening ${opening.id}${onLevel(opening.wall?.level)}`;
+
+/** "window in opening frontDoor on Floor 0", numbered when the opening has more than one window. */
+export const openingItemName = (item: OpeningItem, opening: Opening | undefined) => {
+  const type = itemTypeNames[item.type];
+  if (!opening) return type;
+  const same = opening.contents.filter((other) => other.type === item.type);
+  const number = same.length > 1 && same.includes(item) ? ` ${same.indexOf(item) + 1}` : "";
+  return `${type}${number} in ${openingName(opening)}`;
+};
+
+/** Names the plan, a building, a level or a room as the holder of defaults, briefly. */
+export const defaultsOwnerShortName = (owner: Plan | Building | Level | Room, plan: Plan) =>
+  owner === plan ? "the plan" : (owner as Building | Level | Room).name;
+
+/** Names the plan, a building, a level or a room as the holder of defaults. */
+export const defaultsOwnerName = (owner: Plan | Building | Level | Room, plan: Plan) => {
+  if (owner === plan) return "the plan";
+  if (owner instanceof Building) return buildingName(owner);
+  if (owner instanceof Level) return levelName(owner);
+  return roomName(owner as Room);
+};
+
+/** A change of an item's ID or name, for `describeEdit`. */
+export type Rename = { field: "ID" | "name"; from: string; to: string; suffix?: string };
+
+/**
+ * What a change did: a short summary as an undo menu would show it, such as "Move wall12", and the
+ * detail, such as "Move the start of wall wall12 on Floor 0 of House".
+ */
+export type Change = { summary: string; detail: string };
+
+export const change = (summary: string, detail = summary): Change => ({ summary, detail });
+
+/** "A", "A and B", or "A, B, and C". */
+export const listNames = (names: readonly string[]) =>
+  names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
+
+/**
+ * "Edit wall12", detailed as "Edit wall wall12 on Floor 0: width, attic"; or "Rename wall12 to north"
+ * when only that changed. `shortName` is the item's name after the change.
+ */
+export const describeEdit = (
+  kind: string,
+  shortName: string,
+  name: string,
+  fields: readonly string[],
+  rename?: Rename,
+): Change => {
+  if (rename && fields.length === 0) {
+    return change(
+      `Rename ${rename.from} to ${rename.to}`,
+      `Rename ${kind} ${rename.from} to ${rename.to}${rename.suffix ?? ""}`,
+    );
+  }
+  const list = [...(rename ? [`${rename.field} (was ${rename.from})`] : []), ...fields];
+  return change(`Edit ${shortName}`, `Edit ${name}${list.length > 0 ? `: ${list.join(", ")}` : ""}`);
+};
+
+/** A change to something in an opening, summarised as an edit of the opening. */
+export const inOpening = (opening: Opening | undefined, detail: string): Change =>
+  change(opening ? `Edit ${opening.id}` : detail, detail);
+
+const unique = (values: readonly string[]) => values.filter((value, index) => values.indexOf(value) === index);
+
+/**
+ * A commit message for one action's changes, which share a summary: the summary, followed by the
+ * details, each once, unless they would only repeat it.
+ */
+export const commitMessage = (changes: readonly Change[]): string | undefined => {
+  if (changes.length === 0) return undefined;
+  const subject = changes[0].summary;
+  const details = unique(changes.map((item) => item.detail));
+  if (details.length === 1 && details[0] === subject) return subject;
+  return `${subject}\n\n${details.map((detail) => `- ${detail}`).join("\n")}`;
+};

@@ -1,0 +1,143 @@
+import { AppWindow, CloudAlert, CloudCheck, CloudOff, CloudUpload, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { SyncState, SyncStatus } from "../storage/github/GitHubSync";
+import "./SyncIndicator.css";
+
+const icons: Record<SyncState, LucideIcon> = {
+  synced: CloudCheck,
+  saving: CloudUpload,
+  offline: CloudOff,
+  stopped: CloudAlert,
+  error: CloudAlert,
+  elsewhere: AppWindow,
+};
+
+const labels: Record<SyncState, string> = {
+  synced: "Saved to GitHub",
+  saving: "Saving to GitHub",
+  offline: "Saved on this device; GitHub can't be reached",
+  stopped: "Syncing stopped",
+  error: "Not saved",
+  elsewhere: "Open in another tab; not saved here",
+};
+
+/** States that need the user, for which the panel opens by itself. */
+const needsAttention = (state: SyncState) => state === "stopped" || state === "error" || state === "elsewhere";
+
+/**
+ * For the phone's top bar: an icon showing whether the plan is saved to GitHub, which opens a panel saying
+ * what that means, with the choices when syncing has stopped or another tab is syncing the plan. The panel
+ * opens by itself when syncing stops, a change can't be saved, or another tab takes the plan over.
+ */
+export const SyncIndicator = ({
+  sync,
+  onDownload,
+  onUseGitHubVersion,
+  onTakeOver,
+}: {
+  sync: SyncStatus;
+  onDownload: () => void;
+  onUseGitHubVersion?: () => void;
+  onTakeOver?: () => void;
+}) => {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Opened once each time the state comes to need attention
+  const [attention, setAttention] = useState(false);
+  if (needsAttention(sync.state) !== attention) {
+    setAttention(needsAttention(sync.state));
+    if (needsAttention(sync.state)) setOpen(true);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  const Icon = icons[sync.state];
+  const name = sync.repository.split("/").at(-1) ?? sync.repository;
+  return (
+    <div className="sync-indicator" ref={rootRef}>
+      <button
+        type="button"
+        className="menubar-trigger menubar-icon sync-indicator-button"
+        data-state={sync.state}
+        aria-label={labels[sync.state]}
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <Icon size={22} aria-hidden="true" />
+      </button>
+      {open && (
+        <section className="sync-panel" role="dialog" aria-label="Syncing with GitHub">
+          <strong title={sync.repository}>{name}</strong>
+          {sync.state === "synced" && (
+            <>
+              <p>Saved to GitHub.</p>
+              <p className="sync-panel-note">
+                Changes are saved as you make them, and changes from your other devices appear here.
+              </p>
+            </>
+          )}
+          {sync.state === "saving" && <p>Saving to GitHub…</p>}
+          {sync.state === "offline" && (
+            <>
+              <p>Saved on this device. GitHub can't be reached, so changes will be sent when it can.</p>
+              {sync.message && <p className="sync-panel-note">{sync.message}</p>}
+            </>
+          )}
+          {(sync.state === "stopped" || sync.state === "error" || sync.state === "elsewhere") && <p>{sync.message}</p>}
+          {sync.state === "elsewhere" && onTakeOver && (
+            <div className="sync-panel-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onTakeOver();
+                }}
+              >
+                Use it here
+              </button>
+            </div>
+          )}
+          {sync.state === "stopped" && (
+            <div className="sync-panel-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onDownload();
+                }}
+              >
+                Download this device's version
+              </button>
+              {onUseGitHubVersion && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onUseGitHubVersion();
+                  }}
+                >
+                  Use GitHub's version
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+};

@@ -41,3 +41,17 @@ export async function accessibleRepositories(token: string): Promise<GitHubRepos
     }))
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
 }
+
+/**
+ * A file's text on a branch, or undefined if there is no such file. Read without git, for a tab that shows a
+ * plan another tab is syncing.
+ */
+export async function fileText(token: string, fullName: string, path: string, branch: string) {
+  const response = await fetch(
+    `https://api.github.com/repos/${fullName}/contents/${path}?ref=${encodeURIComponent(branch)}`,
+    { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github.raw+json" }, cache: "no-store" },
+  );
+  if (response.status === 404) return undefined;
+  if (!response.ok) throw new Error(`GitHub returned ${response.status} for ${path} in ${fullName}`);
+  return response.text();
+}

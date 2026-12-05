@@ -14,9 +14,11 @@ import {
   Minus,
   Palette,
   Pencil,
+  Redo2,
   RotateCcw,
   SlidersHorizontal,
   Trash2,
+  Undo2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -31,6 +33,11 @@ export type MenuBarProps = {
   onOpen: () => void;
   onOpenFromGitHub: () => void;
   onDownload: () => void;
+  /** What Undo would undo, such as "Move wall12". */
+  undoLabel?: string;
+  onUndo?: () => void;
+  redoLabel?: string;
+  onRedo?: () => void;
   onEditSelected?: () => void;
   onDeleteSelected?: () => void;
   onMergeRooms?: () => void;
@@ -56,6 +63,8 @@ export type MenuBarProps = {
     views: { id: string; label: string }[];
     activeView: string;
     onViewChange: (id: string) => void;
+    /** Whether the plan is saved, at the end of the bar. */
+    sync?: ReactNode;
   };
 };
 
@@ -126,6 +135,10 @@ export const MenuBar = ({
   onOpen,
   onOpenFromGitHub,
   onDownload,
+  undoLabel,
+  onUndo,
+  redoLabel,
+  onRedo,
   onEditSelected,
   onDeleteSelected,
   onMergeRooms,
@@ -174,6 +187,13 @@ export const MenuBar = ({
   );
   const editItems = (
     <>
+      <Item onSelect={onUndo} shortcut={phone ? undefined : "Ctrl+Z"} icon={Undo2}>
+        {onUndo && undoLabel ? `Undo ${undoLabel}` : "Undo"}
+      </Item>
+      <Item onSelect={onRedo} shortcut={phone ? undefined : "Ctrl+Y"} icon={Redo2}>
+        {onRedo && redoLabel ? `Redo ${redoLabel}` : "Redo"}
+      </Item>
+      <Menubar.Separator className="menu-separator" />
       <Item onSelect={onEditSelected} shortcut={phone ? undefined : "Enter"} icon={Pencil}>
         Edit selected…
       </Item>
@@ -296,6 +316,7 @@ export const MenuBar = ({
             ))}
           </div>
         </div>
+        {phone.sync}
       </header>
     );
   }

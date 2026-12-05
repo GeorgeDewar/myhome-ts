@@ -119,6 +119,30 @@ export const isSignedIn = () => !!currentTokens();
 
 export function signOut() {
   setTokens(undefined);
+  try {
+    localStorage.removeItem(AUTHOR_KEY);
+  } catch {
+    // Nothing kept
+  }
+}
+
+const AUTHOR_KEY = "myhome.github.author";
+
+/** The commit author for the signed-in GitHub user, kept so that opening a plan needn't ask GitHub. */
+export function loadAuthor(): { name: string; email: string } | undefined {
+  try {
+    return JSON.parse(localStorage.getItem(AUTHOR_KEY) ?? "null") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveAuthor(author: { name: string; email: string }) {
+  try {
+    localStorage.setItem(AUTHOR_KEY, JSON.stringify(author));
+  } catch {
+    // Asked of GitHub again next time
+  }
 }
 
 async function callWorker(config: GitHubConfig, path: string, body: unknown): Promise<Record<string, unknown>> {

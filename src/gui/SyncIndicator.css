@@ -1,0 +1,76 @@
+.sync-indicator {
+  flex: none;
+}
+
+.is-phone .sync-indicator-button {
+  width: 40px;
+}
+
+.sync-indicator-button[data-state="synced"] {
+  color: #829ab1;
+}
+
+.sync-indicator-button[data-state="saving"] {
+  color: #2680c2;
+}
+
+.sync-indicator-button[data-state="offline"],
+.sync-indicator-button[data-state="elsewhere"] {
+  color: #b7791f;
+}
+
+.sync-indicator-button[data-state="stopped"],
+.sync-indicator-button[data-state="error"] {
+  color: #c0392b;
+}
+
+.sync-panel {
+  position: fixed;
+  top: 52px;
+  right: 8px;
+  z-index: 60;
+  display: grid;
+  gap: 8px;
+  width: min(300px, calc(100vw - 16px));
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #9fb3c8;
+  border-radius: 6px;
+  color: #243b53;
+  background: white;
+  box-shadow: 0 12px 28px rgb(16 42 67 / 24%);
+  font-size: 15px;
+}
+
+.sync-panel strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sync-panel p {
+  margin: 0;
+}
+
+.sync-panel-note {
+  color: #627d98;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.sync-panel-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.sync-panel-actions button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid #9fb3c8;
+  border-radius: 4px;
+  color: #243b53;
+  background: white;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}

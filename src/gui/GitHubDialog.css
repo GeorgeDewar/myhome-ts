@@ -53,6 +53,7 @@
   font-weight: 600;
 }
 
-.status-sync[data-state="offline"] {
+.status-sync[data-state="offline"],
+.status-sync[data-state="elsewhere"] {
   color: #b7791f;
 }

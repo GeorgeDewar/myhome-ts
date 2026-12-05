@@ -8,11 +8,19 @@ export const PLAN_FILE = "plan.json";
 /** Another device has pushed changes that this one hasn't got, and this one has changes of its own. */
 export class DivergedError extends Error {
   constructor() {
-    super("The plan has been changed elsewhere since this device last synced. Syncing has stopped.");
+    super(
+      "The plan has been changed on GitHub since this device last synced, and this device has changes of its own. Syncing has stopped.",
+    );
   }
 }
 
 export type Author = { name: string; email: string };
+
+/** How this copy's branch stands against GitHub's, as of the last fetch. */
+export type Relation = "same" | "behind" | "ahead" | "diverged";
+
+/** A commit, newest first in `log`. */
+export type LoggedCommit = { oid: string; parent?: string; message: string };
 
 type Options = {
   /** `owner/name` on github.com. */
@@ -21,12 +29,21 @@ type Options = {
   /** Our Worker, which forwards git's requests to github.com. */
   corsProxy: string;
   token: () => Promise<string | undefined>;
-  author: Author;
+  /** Asked for only when committing, as it may need GitHub. */
+  author: () => Promise<Author>;
 };
 
-// One browser database holds every repository, each in its own folder
-let sharedFs: LightningFS | undefined;
-const fileSystem = () => (sharedFs ??= new LightningFS("myhome-plans"));
+// Each repository has its own browser database. LightningFS lets one tab use a database at a time, so tabs
+// with different plans open would otherwise wait for each other.
+const fileSystems = new Map<string, LightningFS>();
+const fileSystem = (fullName: string) => {
+  let fs = fileSystems.get(fullName);
+  if (!fs) {
+    fs = new LightningFS(`myhome-plan:${fullName}`);
+    fileSystems.set(fullName, fs);
+  }
+  return fs;
+};
 
 /** A plan's GitHub repository, copied into browser storage, where commits are made before pushing. */
 export class PlanRepository {
@@ -35,7 +52,7 @@ export class PlanRepository {
 
   constructor(private readonly options: Options) {
     this.dir = `/${options.fullName}`;
-    this.#fs = fileSystem();
+    this.#fs = fileSystem(options.fullName);
   }
 
   get fullName() {
@@ -75,9 +92,24 @@ export class PlanRepository {
     }
   }
 
+  /** Whether the repository has been copied into browser storage. */
+  hasCopy() {
+    return this.#exists();
+  }
+
   /**
-   * Copies the repository into browser storage, or brings an existing copy up to date, and returns the
-   * plan file's text, or undefined if the repository has none. Local commits not yet pushed are kept.
+   * Opens the copy in browser storage without going to GitHub, returning the plan file's text, or
+   * undefined if the copy has none. Changes on GitHub are brought in afterwards (`GitHubSync.check`).
+   */
+  async openCopy(): Promise<string | undefined> {
+    await this.#useBranch();
+    return this.readPlan();
+  }
+
+  /**
+   * Copies the repository into browser storage, or brings an existing copy up to date if it has no
+   * changes of its own, and returns the plan file's text, or undefined if the repository has none. Local
+   * commits not yet pushed are kept, even if GitHub has others; pushing then reports the divergence.
    */
   async open(): Promise<string | undefined> {
     const remote = await this.#remote();
@@ -90,7 +122,7 @@ export class PlanRepository {
       });
     } else {
       await git.fetch({ ...remote, ref: this.options.branch, singleBranch: true });
-      await this.#fastForward();
+      if ((await this.relation()) === "behind") await this.fastForward();
     }
     await this.#useBranch();
     return this.readPlan();
@@ -113,21 +145,64 @@ export class PlanRepository {
     }
   }
 
-  /** Moves the local branch to GitHub's, if it has only gained commits. */
-  async #fastForward() {
+  /** Fetches GitHub's branch, without changing this copy's. */
+  async fetch(): Promise<Relation> {
+    await git.fetch({ ...(await this.#remote()), ref: this.options.branch, singleBranch: true });
+    return this.relation();
+  }
+
+  /** GitHub's branch as of the last fetch. */
+  remoteHead() {
+    return this.#resolve(`refs/remotes/origin/${this.options.branch}`);
+  }
+
+  async relation(): Promise<Relation> {
     const local = await this.#resolve(this.#branchRef());
-    const remote = await this.#resolve(`refs/remotes/origin/${this.options.branch}`);
-    if (!remote || local === remote) return;
-    if (local) {
-      const behind = await git.isDescendent({ fs: this.#fs, dir: this.dir, oid: remote, ancestor: local, depth: -1 });
-      if (!behind) {
-        const ahead = await git.isDescendent({ fs: this.#fs, dir: this.dir, oid: local, ancestor: remote, depth: -1 });
-        if (ahead) return;
-        throw new DivergedError();
-      }
-    }
+    const remote = await this.remoteHead();
+    if (local === remote) return "same";
+    if (!remote) return "ahead";
+    if (!local) return "behind";
+    const isAncestor = (oid: string, ancestor: string) =>
+      git.isDescendent({ fs: this.#fs, dir: this.dir, oid, ancestor, depth: -1 });
+    if (await isAncestor(remote, local)) return "behind";
+    if (await isAncestor(local, remote)) return "ahead";
+    return "diverged";
+  }
+
+  /** Moves this copy's branch to GitHub's, as of the last fetch, and checks it out. */
+  async fastForward() {
+    const remote = await this.remoteHead();
+    if (!remote) return;
     await git.writeRef({ fs: this.#fs, dir: this.dir, ref: this.#branchRef(), value: remote, force: true });
     await git.checkout({ fs: this.#fs, dir: this.dir, ref: this.options.branch, force: true });
+  }
+
+  /**
+   * Replaces this copy's branch with GitHub's, dropping commits GitHub hasn't got, and returns the plan
+   * file's text. The dropped commits stay in browser storage until it is cleaned up.
+   */
+  async useGitHubVersion(): Promise<string | undefined> {
+    await this.fetch();
+    if (!(await this.remoteHead())) throw new Error("GitHub has no plan in this repository yet.");
+    await this.fastForward();
+    return this.readPlan();
+  }
+
+  /** The plan file's text in a commit, or undefined if it has none. */
+  async planAt(oid: string): Promise<string | undefined> {
+    try {
+      const { blob } = await git.readBlob({ fs: this.#fs, dir: this.dir, oid, filepath: PLAN_FILE });
+      return new TextDecoder().decode(blob);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The branch's latest commits, newest first. */
+  async log(depth: number): Promise<LoggedCommit[]> {
+    if (!(await this.#resolve(this.#branchRef()))) return [];
+    const entries = await git.log({ fs: this.#fs, dir: this.dir, ref: this.options.branch, depth });
+    return entries.map((entry) => ({ oid: entry.oid, parent: entry.commit.parent[0], message: entry.commit.message }));
   }
 
   async readPlan(): Promise<string | undefined> {
@@ -138,35 +213,24 @@ export class PlanRepository {
     }
   }
 
-  /** The plan as of the latest commit, or undefined if no commit has one. */
-  async #committedPlan(): Promise<string | undefined> {
-    const head = await this.#resolve(this.#branchRef());
-    if (!head) return undefined;
-    try {
-      const { blob } = await git.readBlob({ fs: this.#fs, dir: this.dir, oid: head, filepath: PLAN_FILE });
-      return new TextDecoder().decode(blob);
-    } catch {
-      return undefined;
-    }
-  }
-
   /**
-   * Writes and commits the plan, returning false if it is the same as in the latest commit. It compares
-   * with the commit, not the file, so that a commit that failed after writing the file is made next time.
+   * Writes and commits the plan, returning the commit and its parent, or undefined if the plan is the same
+   * as in the latest commit. It compares with the commit, not the file, so that a commit that failed after
+   * writing the file is made next time.
    */
-  async commit(text: string, message: string): Promise<boolean> {
-    if ((await this.#committedPlan()) === text) return false;
+  async commit(text: string, message: string): Promise<{ oid: string; parent?: string } | undefined> {
+    const parent = await this.#resolve(this.#branchRef());
+    if (parent && (await this.planAt(parent)) === text) return undefined;
     await this.#fs.promises.writeFile(`${this.dir}/${PLAN_FILE}`, text, "utf8");
     await git.add({ fs: this.#fs, dir: this.dir, filepath: PLAN_FILE });
-    await git.commit({ fs: this.#fs, dir: this.dir, message, author: this.options.author });
-    return true;
+    const oid = await git.commit({ fs: this.#fs, dir: this.dir, message, author: await this.options.author() });
+    return { oid, parent };
   }
 
-  /** Whether there are commits GitHub hasn't got. */
+  /** Whether there are commits GitHub hasn't got, as of the last fetch or push. */
   async hasUnpushed() {
-    const local = await this.#resolve(this.#branchRef());
-    const remote = await this.#resolve(`refs/remotes/origin/${this.options.branch}`);
-    return !!local && local !== remote;
+    const relation = await this.relation();
+    return relation === "ahead" || relation === "diverged";
   }
 
   async push() {
@@ -180,21 +244,5 @@ export class PlanRepository {
     if (!result.ok || update?.ok === false) {
       throw new Error(`GitHub refused the push: ${update?.error ?? result.error ?? "unknown reason"}`);
     }
-  }
-
-  /** The state of the copy in browser storage, for the console. */
-  async summary() {
-    const local = await this.#resolve(this.#branchRef());
-    const remote = await this.#resolve(`refs/remotes/origin/${this.options.branch}`);
-    const recent = local ? await git.log({ fs: this.#fs, dir: this.dir, ref: this.options.branch, depth: 5 }) : [];
-    const planFile = await git.status({ fs: this.#fs, dir: this.dir, filepath: PLAN_FILE }).catch(String);
-    return {
-      repository: this.fullName,
-      branch: this.options.branch,
-      local: local?.slice(0, 7),
-      github: remote?.slice(0, 7),
-      planFile,
-      recent: recent.map((entry) => `${entry.oid.slice(0, 7)} ${entry.commit.message.trim()}`),
-    };
   }
 }

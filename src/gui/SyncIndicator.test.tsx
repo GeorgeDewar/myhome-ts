@@ -1,0 +1,66 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import type { SyncStatus } from "../storage/github/GitHubSync";
+import { SyncIndicator } from "./SyncIndicator";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
+});
+
+it("shows the state, says more when tapped, and opens by itself when syncing stops", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const useGitHubVersion = vi.fn();
+  const render = (sync: SyncStatus) =>
+    act(() => root.render(<SyncIndicator sync={sync} onDownload={() => {}} onUseGitHubVersion={useGitHubVersion} />));
+  const button = () => document.querySelector<HTMLButtonElement>(".sync-indicator-button")!;
+  const panel = () => document.querySelector(".sync-panel");
+
+  render({ repository: "owner/home-plan", state: "synced" });
+  expect(button().getAttribute("aria-label")).toBe("Saved to GitHub");
+  expect(panel()).toBeNull();
+  act(() => button().click());
+  expect(panel()?.textContent).toContain("Saved to GitHub.");
+  act(() => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  expect(panel()).toBeNull();
+
+  render({ repository: "owner/home-plan", state: "saving" });
+  expect(panel()).toBeNull();
+  render({ repository: "owner/home-plan", state: "stopped", message: "Syncing has stopped." });
+  expect(panel()?.textContent).toContain("Syncing has stopped.");
+  const useGitHub = [...panel()!.querySelectorAll("button")].find((b) => b.textContent === "Use GitHub's version")!;
+  act(() => useGitHub.click());
+  expect(useGitHubVersion).toHaveBeenCalledOnce();
+  expect(panel()).toBeNull();
+  // Only once while it stays stopped
+  render({ repository: "owner/home-plan", state: "stopped", message: "Syncing has stopped." });
+  expect(panel()).toBeNull();
+  act(() => root.unmount());
+});
+
+it("offers to take the plan over from another tab", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const takeOver = vi.fn();
+  act(() =>
+    root.render(
+      <SyncIndicator
+        sync={{ repository: "owner/home-plan", state: "elsewhere", message: "Open in another tab." }}
+        onDownload={() => {}}
+        onTakeOver={takeOver}
+      />,
+    ),
+  );
+  const panel = document.querySelector(".sync-panel")!;
+  expect(panel.textContent).toContain("Open in another tab.");
+  act(() => [...panel.querySelectorAll("button")].find((b) => b.textContent === "Use it here")!.click());
+  expect(takeOver).toHaveBeenCalledOnce();
+  act(() => root.unmount());
+});

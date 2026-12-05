@@ -1,5 +1,6 @@
 import { Plan } from "./Plan";
 import { PlanEditor } from "./PlanEditor";
+import type { Change } from "./changeDescriptions";
 
 /**
  * How a plan was replaced. Opening another plan starts afresh; a history change (undo, redo, or
@@ -18,6 +19,7 @@ export class PlanDocument {
   #opened = 0;
   #replacements = 0;
   #lastReplacement?: PlanReplacement;
+  #lastChange?: Change;
   readonly #listeners = new Set<() => void>();
 
   constructor(plan: Plan) {
@@ -52,10 +54,16 @@ export class PlanDocument {
     return this.#lastReplacement;
   }
 
+  /** What the latest edit did, such as "Move wall1"; undefined after a replacement. */
+  get lastChange() {
+    return this.#lastChange;
+  }
+
   replace(plan: Plan, replacement: PlanReplacement) {
     this.#plan = plan;
     this.#editor = this.#editorFor(plan);
     this.#lastReplacement = replacement;
+    this.#lastChange = undefined;
     this.#replacements++;
     if (replacement === "open") this.#opened++;
     this.#changed();
@@ -72,9 +80,11 @@ export class PlanDocument {
   getVersion = () => this.#version;
 
   #editorFor(plan: Plan) {
-    return new PlanEditor(plan, () => {
+    return new PlanEditor(plan, (change) => {
       // Edits made through an editor for a plan that has since been replaced are ignored
-      if (plan === this.#plan) this.#changed();
+      if (plan !== this.#plan) return;
+      this.#lastChange = change;
+      this.#changed();
     });
   }
 

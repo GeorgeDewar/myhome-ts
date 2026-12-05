@@ -50,6 +50,23 @@ import type { Plan } from "./Plan";
 import type { Room } from "./Room";
 import { Wall } from "./Wall";
 import { isWindowType, windowTypes } from "./windowTypes";
+import {
+  buildingName,
+  change,
+  defaultsOwnerName,
+  defaultsOwnerShortName,
+  describeEdit,
+  inOpening,
+  listNames,
+  type Change,
+  fenceName,
+  onLevel,
+  openingItemName,
+  openingName,
+  roomName,
+  wallName,
+  type Rename,
+} from "./changeDescriptions";
 
 type WallUpdate = {
   id?: string;
@@ -157,7 +174,8 @@ const nextId = (prefix: string, ids: readonly string[]) => {
 export class PlanEditor {
   constructor(
     private plan: Plan,
-    private onChange: () => void,
+    /** Called after each change, with a description of it, such as "Move wall1". */
+    private onChange: (change: Change) => void,
   ) {}
 
   saveColour(colour: JsonColour, existing?: JsonColour): EditResult<"name" | "id" | "value"> {
@@ -179,21 +197,26 @@ export class PlanEditor {
         existing.description === colour.description
       )
         return { ok: true };
+      const description =
+        existing.name !== colour.name && existing.value === colour.value
+          ? change(`Rename ${existing.name} to ${colour.name}`, `Rename colour ${existing.name} to ${colour.name}`)
+          : change(`Edit ${colour.name}`, `Edit colour ${colour.name}`);
       if (existing.id !== colour.id) renameColourReferences(this.plan, existing.id, colour.id);
       Object.assign(existing, { id: colour.id, name: colour.name, value: colour.value });
       if (colour.description === undefined) delete existing.description;
       else existing.description = colour.description;
+      this.onChange(description);
     } else {
       this.plan.colours.push({ ...colour });
+      this.onChange(change(`Add colour: ${colour.name}`));
     }
-    this.onChange();
     return { ok: true };
   }
 
   deleteColour(colour: JsonColour): EditResult {
     if (!this.plan.colours.includes(colour)) return { ok: false, error: "This colour is no longer in the plan." };
     this.plan.colours = this.plan.colours.filter((item) => item !== colour);
-    this.onChange();
+    this.onChange(change(`Delete ${colour.name}`, `Delete colour ${colour.name}`));
     return { ok: true };
   }
 
@@ -212,8 +235,14 @@ export class PlanEditor {
     }
     const next = defaults === undefined ? undefined : structuredClone(defaults);
     if (JSON.stringify(next) === JSON.stringify(owner.defaults)) return { ok: true };
+    const verb = next === undefined ? "Remove" : owner.defaults === undefined ? "Set" : "Edit";
     owner.defaults = next;
-    this.onChange();
+    this.onChange(
+      change(
+        `${verb} defaults for ${defaultsOwnerShortName(owner, this.plan)}`,
+        `${verb} defaults for ${defaultsOwnerName(owner, this.plan)}`,
+      ),
+    );
     return { ok: true };
   }
 
@@ -231,7 +260,7 @@ export class PlanEditor {
     }
     if (JSON.stringify(this.plan.georeference) !== JSON.stringify(reference)) {
       this.plan.georeference = { ...reference };
-      this.onChange();
+      this.onChange(change("Set map location", "Set the plan's location on the map"));
     }
     return { ok: true };
   }
@@ -242,6 +271,20 @@ export class PlanEditor {
 
   private ownsOpening(opening: Opening) {
     return this.levels.some((level) => level.walls.some((wall) => wall.openings.includes(opening)));
+  }
+
+  /** An edit of an item in an opening, summarised as an edit of the opening. */
+  #itemEdit(item: OpeningItem, fields: readonly string[]) {
+    const opening = this.openingOf(item);
+    return inOpening(opening, `Edit ${openingItemName(item, opening)}: ${fields.join(", ")}`);
+  }
+
+  /** The opening holding an item. */
+  private openingOf(item: OpeningItem) {
+    return this.levels
+      .flatMap((level) => level.walls)
+      .flatMap((wall) => wall.openings)
+      .find((candidate) => candidate.contents.includes(item));
   }
 
   private ownsOpeningItem(item: OpeningItem) {
@@ -277,7 +320,7 @@ export class PlanEditor {
     level.building = building;
     building.levels.push(level);
     this.plan.buildings.push(building);
-    this.onChange();
+    this.onChange(change(`Add building: ${building.name}`));
     return { ok: true, item: building };
   }
 
@@ -287,8 +330,9 @@ export class PlanEditor {
     const others = this.plan.buildings.filter((other) => other !== building);
     const error = nameError(update.name, others, "Another building already has this name.");
     if (error) return { ok: false, field: "name", error };
+    const from = building.name;
     building.name = update.name;
-    this.onChange();
+    this.onChange(change(`Rename ${from} to ${update.name}`, `Rename building ${from} to ${update.name}`));
     return { ok: true };
   }
 
@@ -306,7 +350,7 @@ export class PlanEditor {
       restore();
       return { ok: false, error: "The building would move too far to store its positions accurately." };
     }
-    this.onChange();
+    this.onChange(change(`Move ${building.name}`, `Move ${buildingName(building)}`));
     return { ok: true };
   }
 
@@ -324,7 +368,7 @@ export class PlanEditor {
     );
     wall.level = level;
     level.walls.push(wall);
-    this.onChange();
+    this.onChange(change(`Add wall: ${wall.id}`, `Add ${wallName(wall)}`));
     return { ok: true, item: wall };
   }
 
@@ -340,7 +384,7 @@ export class PlanEditor {
       Point2D.fromJson(end),
     );
     this.plan.fences.push(fence);
-    this.onChange();
+    this.onChange(change(`Add fence: ${fence.id}`));
     return { ok: true, item: fence };
   }
 
@@ -376,7 +420,7 @@ export class PlanEditor {
     );
     opening.wall = wall;
     wall.openings.push(opening);
-    this.onChange();
+    this.onChange(change(`Add opening: ${opening.id}`, `Add opening ${opening.id} to ${wallName(wall)}`));
     return { ok: true, item: opening };
   }
 
@@ -434,7 +478,7 @@ export class PlanEditor {
       }
     }
     opening.contents.push(item);
-    this.onChange();
+    this.onChange(inOpening(opening, `Add ${openingItemName(item, opening)}`));
     return { ok: true, item };
   }
 
@@ -450,21 +494,23 @@ export class PlanEditor {
     const result = openingItemGeometryError(opening, geometry);
     if (!result.ok) return result;
     const current = itemGeometry(item);
-    let changed = false;
+    const fields = new Set<string>();
     for (const field of ["x", "y", "width", "height"] as const) {
       const value = geometry[field];
       if (value === current[field]) continue;
       item[field] = value === undefined ? undefined : Distance.fromJson(value);
-      changed = true;
+      fields.add(field === "x" || field === "y" ? "position" : "size");
     }
-    if (changed) this.onChange();
+    if (fields.size > 0) {
+      this.onChange(inOpening(opening, `Edit ${openingItemName(item, opening)}: ${[...fields].join(", ")}`));
+    }
     return { ok: true };
   }
 
   deleteFence(fence: Fence): EditResult {
     if (!this.plan.fences.includes(fence)) return { ok: false, error: "This fence is no longer in the plan." };
     this.plan.fences = this.plan.fences.filter((candidate) => candidate !== fence);
-    this.onChange();
+    this.onChange(change(`Delete ${fence.id}`, `Delete ${fenceName(fence)}`));
     return { ok: true };
   }
 
@@ -491,31 +537,33 @@ export class PlanEditor {
       const error = lineError(update.start ?? fence.from.toJson(), update.end ?? fence.to.toJson());
       if (error) return { ok: false, error };
     }
-    let changed = false;
+    const fields = new Set<string>();
+    let rename: Rename | undefined;
     if (update.id !== undefined && update.id !== fence.id) {
+      rename = { field: "ID", from: fence.id, to: update.id };
       fence.id = update.id;
-      changed = true;
     }
     if (update.width !== undefined && fence.explicitWidth?.metres !== update.width / 1000) {
       fence.explicitWidth = Distance.fromJson(update.width);
-      changed = true;
+      fields.add("width");
     }
     if (
       update.height !== undefined &&
       fence.height?.metres !== (update.height === null ? undefined : update.height / 1000)
     ) {
       fence.height = update.height === null ? undefined : Distance.fromJson(update.height);
-      changed = true;
+      fields.add("height");
     }
     if (update.start !== undefined && !fence.from.equals(Point2D.fromJson(update.start))) {
       fence.from = Point2D.fromJson(update.start);
-      changed = true;
+      fields.add("position");
     }
     if (update.end !== undefined && !fence.to.equals(Point2D.fromJson(update.end))) {
       fence.to = Point2D.fromJson(update.end);
-      changed = true;
+      fields.add("position");
     }
-    if (changed) this.onChange();
+    if (rename || fields.size > 0)
+      this.onChange(describeEdit("fence", fence.id, fenceName(fence), [...fields], rename));
     return { ok: true };
   }
 
@@ -557,7 +605,10 @@ export class PlanEditor {
     );
     if (changes.length === 0) return { ok: true };
     applyLineChanges(changes);
-    this.onChange();
+    const name = move.item instanceof Fence ? fenceName(move.item) : wallName(move.item);
+    this.onChange(
+      change(`Move ${move.item.id}`, move.kind === "end" ? `Move the ${move.end} of ${name}` : `Move ${name}`),
+    );
     return { ok: true };
   }
 
@@ -565,14 +616,19 @@ export class PlanEditor {
     const level = this.levels.find((candidate) => candidate.walls.includes(wall));
     if (!level) return { ok: false, error: "This wall is no longer in the plan." };
 
+    const name = wallName(wall);
+    const removedRooms: string[] = [];
     level.walls = level.walls.filter((candidate) => candidate !== wall);
     wall.level = undefined;
     level.rooms = level.rooms.filter((room) => {
       if (!room.walls.includes(wall)) return true;
+      removedRooms.push(room.name);
       room.level = undefined;
       return false;
     });
-    this.onChange();
+    const rooms =
+      removedRooms.length === 0 ? "" : `, and room${removedRooms.length === 1 ? "" : "s"} ${removedRooms.join(", ")}`;
+    this.onChange(change(`Delete ${listNames([wall.id, ...removedRooms])}`, `Delete ${name}${rooms}`));
     return { ok: true };
   }
 
@@ -580,9 +636,10 @@ export class PlanEditor {
     const level = this.levels.find((candidate) => candidate.rooms.includes(room));
     if (!level) return { ok: false, error: "This room is no longer in the plan." };
 
+    const name = roomName(room);
     level.rooms = level.rooms.filter((candidate) => candidate !== room);
     room.level = undefined;
-    this.onChange();
+    this.onChange(change(`Delete ${room.name}`, `Delete ${name}`));
     return { ok: true };
   }
 
@@ -602,13 +659,18 @@ export class PlanEditor {
     const walls = this.mergedRoomWalls(rooms);
     if (!walls) return { ok: false, error: "These rooms cannot be merged." };
     const level = this.levels.find((candidate) => candidate.rooms.includes(retainedRoom))!;
+    const others = rooms.filter((room) => room !== retainedRoom).map((room) => room.name);
+    const description = change(
+      `Merge ${listNames(rooms.map((room) => room.name))}`,
+      `Merge room${others.length === 1 ? "" : "s"} ${others.join(", ")} into ${roomName(retainedRoom)}`,
+    );
     retainedRoom.walls = walls;
     level.rooms = level.rooms.filter((room) => {
       if (room === retainedRoom || !rooms.includes(room)) return true;
       room.level = undefined;
       return false;
     });
-    this.onChange();
+    this.onChange(description);
     return { ok: true };
   }
 
@@ -669,6 +731,11 @@ export class PlanEditor {
     if (!openings.includes(retainedOpening)) return { ok: false, error: "Select the opening to keep." };
     const merged = this.mergedOpeningBounds(openings);
     if (!merged) return { ok: false, error: "These openings cannot be merged." };
+    const others = openings.filter((opening) => opening !== retainedOpening).map((opening) => opening.id);
+    const description = change(
+      `Merge ${listNames(openings.map((opening) => opening.id))}`,
+      `Merge opening${others.length === 1 ? "" : "s"} ${others.join(", ")} into ${openingName(retainedOpening)}`,
+    );
     const ordered = [...openings].sort((a, b) => a.distanceAlongWall.metres - b.distanceAlongWall.metres);
     const contents = ordered.flatMap((opening) => opening.contents);
     retainedOpening.distanceAlongWall = Distance.fromJson(merged.centre);
@@ -683,7 +750,7 @@ export class PlanEditor {
       opening.contents = [];
       return false;
     });
-    this.onChange();
+    this.onChange(description);
     return { ok: true };
   }
 
@@ -691,21 +758,20 @@ export class PlanEditor {
     const wall = this.levels.flatMap((level) => level.walls).find((candidate) => candidate.openings.includes(opening));
     if (!wall) return { ok: false, error: "This opening is no longer in the plan." };
 
+    const name = openingName(opening);
     wall.openings = wall.openings.filter((candidate) => candidate !== opening);
     opening.wall = undefined;
-    this.onChange();
+    this.onChange(change(`Delete ${opening.id}`, `Delete ${name}`));
     return { ok: true };
   }
 
   deleteOpeningItem(item: OpeningItem): EditResult {
-    const opening = this.levels
-      .flatMap((level) => level.walls)
-      .flatMap((wall) => wall.openings)
-      .find((candidate) => candidate.contents.includes(item));
+    const opening = this.openingOf(item);
     if (!opening) return { ok: false, error: "This opening item is no longer in the plan." };
 
+    const name = openingItemName(item, opening);
     opening.contents = opening.contents.filter((candidate) => candidate !== item);
-    this.onChange();
+    this.onChange(inOpening(opening, `Delete ${name}`));
     return { ok: true };
   }
 
@@ -726,33 +792,34 @@ export class PlanEditor {
       const error = lineError(update.start ?? wall.from.toJson(), update.end ?? wall.to.toJson());
       if (error) return { ok: false, error };
     }
-    let changed = false;
+    const fields = new Set<string>();
+    let rename: Rename | undefined;
     // Rooms refer to the wall itself, and take its new id when saved
     if (update.id !== undefined && update.id !== wall.id) {
+      rename = { field: "ID", from: wall.id, to: update.id, suffix: onLevel(level) };
       wall.id = update.id;
-      changed = true;
     }
     if (update.width !== undefined && wall.explicitWidth?.metres !== update.width / 1000) {
       wall.explicitWidth = Distance.fromJson(update.width);
-      changed = true;
+      fields.add("width");
     }
     if (update.start !== undefined && !wall.from.equals(Point2D.fromJson(update.start))) {
       wall.from = Point2D.fromJson(update.start);
-      changed = true;
+      fields.add("position");
     }
     if (update.end !== undefined && !wall.to.equals(Point2D.fromJson(update.end))) {
       wall.to = Point2D.fromJson(update.end);
-      changed = true;
+      fields.add("position");
     }
     // Turning a flag off removes it, as false is the default.
     for (const flag of ["virtual", "attic"] as const) {
       const value = update[flag];
       if (value === undefined || (value || undefined) === wall[flag]) continue;
       wall[flag] = value || undefined;
-      changed = true;
+      fields.add(flag);
     }
 
-    if (changed) this.onChange();
+    if (rename || fields.size > 0) this.onChange(describeEdit("wall", wall.id, wallName(wall), [...fields], rename));
     return { ok: true };
   }
 
@@ -774,15 +841,16 @@ export class PlanEditor {
     if (label?.rotation !== undefined && label.rotation !== null && !Number.isFinite(label.rotation)) {
       return { ok: false, error: "Label rotation must be finite." };
     }
-    let changed = false;
+    const fields: string[] = [];
+    let rename: Rename | undefined;
     if (update.name !== undefined && update.name !== room.name) {
+      rename = { field: "name", from: room.name, to: update.name, suffix: onLevel(room.level) };
       room.name = update.name;
-      changed = true;
     }
     // Turning the flag off removes it, as false is the default
     if (update.outdoor !== undefined && (update.outdoor || undefined) !== room.outdoor) {
       room.outdoor = update.outdoor || undefined;
-      changed = true;
+      fields.push("outdoor");
     }
     if (label) {
       const next = { ...room.label };
@@ -801,12 +869,23 @@ export class PlanEditor {
         }
       }
       const newLabel = Object.keys(next).length ? next : undefined;
-      if (JSON.stringify(newLabel) !== JSON.stringify(room.label)) {
-        room.label = newLabel;
-        changed = true;
+      for (const [key, name] of [
+        ["text", "label text"],
+        ["position", "label position"],
+        ["rotation", "label rotation"],
+        ["fontSize", "label size"],
+      ] as const) {
+        if (JSON.stringify(newLabel?.[key]) !== JSON.stringify(room.label?.[key])) fields.push(name);
       }
+      room.label = newLabel;
     }
-    if (changed) this.onChange();
+    if (rename || fields.length > 0) {
+      const description = describeEdit("room", room.name, roomName(room), fields, rename);
+      // Dragging a label moves it and nothing else
+      if (!rename && fields.length === 1 && fields[0] === "label position")
+        description.summary = `Move ${room.name} label`;
+      this.onChange(description);
+    }
     return { ok: true };
   }
 
@@ -868,35 +947,36 @@ export class PlanEditor {
       }
     }
 
-    let changed = false;
+    const fields: string[] = [];
+    let rename: Rename | undefined;
     if (update.id !== undefined && update.id !== opening.id) {
+      rename = { field: "ID", from: opening.id, to: update.id, suffix: onLevel(opening.wall?.level) };
       opening.id = update.id;
-      changed = true;
     }
     if (update.shape !== undefined) {
       const shape = update.shape === "rectangle" ? undefined : update.shape;
       if (shape !== opening.shape) {
         opening.shape = shape;
-        changed = true;
+        fields.push("shape");
       }
     }
     if (update.width !== undefined && opening.width.metres !== update.width / 1000) {
       opening.width = Distance.fromJson(update.width);
-      changed = true;
+      fields.push("width");
     }
     if (
       update.distanceAlongWall !== undefined &&
       opening.distanceAlongWall.metres !== update.distanceAlongWall / 1000
     ) {
       opening.distanceAlongWall = Distance.fromJson(update.distanceAlongWall);
-      changed = true;
+      fields.push("position along the wall");
     }
     if (
       update.height !== undefined &&
       opening.height?.metres !== (update.height === null ? undefined : update.height / 1000)
     ) {
       opening.height = update.height === null ? undefined : Distance.fromJson(update.height);
-      changed = true;
+      fields.push("height");
     }
     if (
       update.distanceFromFloor !== undefined &&
@@ -905,9 +985,10 @@ export class PlanEditor {
     ) {
       opening.distanceFromFloor =
         update.distanceFromFloor === null ? undefined : Distance.fromJson(update.distanceFromFloor);
-      changed = true;
+      fields.push("height above the floor");
     }
-    if (changed) this.onChange();
+    if (rename || fields.length > 0)
+      this.onChange(describeEdit("opening", opening.id, openingName(opening), fields, rename));
     return { ok: true };
   }
 
@@ -935,24 +1016,24 @@ export class PlanEditor {
       if (error) return { ok: false, field: "thickness", error };
     }
 
-    let changed = false;
+    const fields: string[] = [];
     if (update.hingeSide !== undefined && update.hingeSide !== door.hingeSide) {
       door.hingeSide = update.hingeSide;
-      changed = true;
+      fields.push("hinge side");
     }
     if (update.swingDirection !== undefined && update.swingDirection !== door.swingDirection) {
       door.swingDirection = update.swingDirection;
-      changed = true;
+      fields.push("swing");
     }
     if (update.thickness !== undefined && !sameDistance(door.thickness, update.thickness)) {
       door.thickness = update.thickness === null ? undefined : Distance.fromJson(update.thickness);
-      changed = true;
+      fields.push("thickness");
     }
     if (update.openAngle !== undefined && (update.openAngle ?? undefined) !== door.openAngle) {
       door.openAngle = update.openAngle ?? undefined;
-      changed = true;
+      fields.push("open angle");
     }
-    if (changed) this.onChange();
+    if (fields.length > 0) this.onChange(this.#itemEdit(door, fields));
     return { ok: true };
   }
 
@@ -1010,10 +1091,10 @@ export class PlanEditor {
         return { ok: false, field, error: bevelError };
       }
     }
-    let changed = false;
+    const fields = new Set<string>();
     if (update.windowType !== undefined && update.windowType !== window.windowType) {
       window.windowType = update.windowType;
-      changed = true;
+      fields.add("type");
     }
     if (
       !windowTypes[windowType].sashRequired &&
@@ -1022,7 +1103,7 @@ export class PlanEditor {
       window.sash = undefined;
       window.sashColour = undefined;
       window.sashBevels = undefined;
-      changed = true;
+      fields.add("sash");
     }
     for (const field of sashFields) {
       const value = update.sash?.[field];
@@ -1031,12 +1112,12 @@ export class PlanEditor {
         if (window.sash?.[field] !== undefined) {
           delete window.sash[field];
           if (Object.keys(window.sash).length === 0) window.sash = undefined;
-          changed = true;
+          fields.add("sash");
         }
       } else if (window.sash?.[field]?.metres !== value / 1000) {
         window.sash ??= {};
         window.sash[field] = Distance.fromJson(value);
-        changed = true;
+        fields.add("sash");
       }
     }
     for (const field of bevelFields) {
@@ -1046,19 +1127,19 @@ export class PlanEditor {
         if (window.sashBevels?.[field] !== undefined) {
           delete window.sashBevels[field];
           if (Object.keys(window.sashBevels).length === 0) window.sashBevels = undefined;
-          changed = true;
+          fields.add("sash bevels");
         }
       } else if (window.sashBevels?.[field]?.metres !== value / 1000) {
         window.sashBevels ??= {};
         window.sashBevels[field] = Distance.fromJson(value);
-        changed = true;
+        fields.add("sash bevels");
       }
     }
     for (const field of ["liteColumns", "liteRows"] as const) {
       const value = update[field];
       if (value !== undefined && value !== window[field]) {
         window[field] = value;
-        changed = true;
+        fields.add("lites");
       }
     }
     for (const field of glazingBarFields) {
@@ -1068,20 +1149,22 @@ export class PlanEditor {
         if (window.glazingBars?.[field] !== undefined) {
           delete window.glazingBars[field];
           if (Object.keys(window.glazingBars).length === 0) window.glazingBars = undefined;
-          changed = true;
+          fields.add("glazing bars");
         }
       } else if (window.glazingBars?.[field]?.metres !== value / 1000) {
         window.glazingBars ??= {};
         window.glazingBars[field] = Distance.fromJson(value);
-        changed = true;
+        fields.add("glazing bars");
       }
     }
     // A single pane has no bars, so any bar settings the window had would be hidden
     if (window.liteColumns === 1 && window.liteRows === 1 && window.glazingBars !== undefined) {
       window.glazingBars = undefined;
-      changed = true;
+      fields.add("glazing bars");
     }
-    if (changed) this.onChange();
+    if (fields.size > 0) {
+      this.onChange(this.#itemEdit(window, [...fields]));
+    }
     return { ok: true };
   }
 
@@ -1094,7 +1177,7 @@ export class PlanEditor {
     }
     if (update.thickness !== undefined && !sameDistance(door.thickness, update.thickness)) {
       door.thickness = update.thickness === null ? undefined : Distance.fromJson(update.thickness);
-      this.onChange();
+      this.onChange(this.#itemEdit(door, ["thickness"]));
     }
     return { ok: true };
   }
@@ -1124,18 +1207,18 @@ export class PlanEditor {
         error: "Post setback must be zero or a positive, finite number of millimetres.",
       };
     }
-    let changed = false;
+    const fields: string[] = [];
     if (update.colour !== undefined && (update.colour ?? undefined) !== post.colour) {
       post.colour = update.colour ?? undefined;
-      changed = true;
+      fields.push("colour");
     }
     for (const field of ["depth", "setback"] as const) {
       const value = update[field];
       if (value === undefined || sameDistance(post[field], value)) continue;
       post[field] = value === null ? undefined : Distance.fromJson(value);
-      changed = true;
+      fields.push(field);
     }
-    if (changed) this.onChange();
+    if (fields.length > 0) this.onChange(this.#itemEdit(post, fields));
     return { ok: true };
   }
 }

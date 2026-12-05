@@ -57,12 +57,10 @@ Proposed contents, with the extension still to be chosen (`.myhome`, say):
 ## History
 
 - **Every change commits, off the main thread (proposed: a Web Worker).** Formatting this 44 KB plan took about 14 ms, and committing about 5 ms, in Node on a desktop (45 ms was measured for formatting earlier, in the app). Phones will be several times slower. Commits are queued so that edits never wait.
-- **Commit messages** come from `PlanEditor`'s operations, such as "Move wall W3" or "Change window W3-1 width".
-- **Trailers in each commit message** record the app version, the format version and the device.
+- **Commit messages** come from `PlanEditor`'s operations, summarised as an undo menu would show them, such as "Move wall12" or "Edit frontDoor", with the details listed after (built for GitHub).
+- **Trailers in each commit message** record the app version and the format version.
 - **Named versions are tags.**
-- **Undo and redo move along the history (proposed):**
-  - Undo moves `main` back one commit and keeps the undone commits on a redo ref. Redo moves forward again. A new edit after an undo drops the redo commits.
-  - Once another device's changes have been merged in after the commit being undone, undo instead makes a new commit reversing it.
+- **Undo and redo are new commits** restoring an earlier version, so history is never rewritten (built; see open question 3).
 - **We write packs ourselves, with deltas.** isomorphic-git reads packs with deltas but writes every object whole, which would make 15,000 commits about 85 MB. Our writer stays narrow to avoid git's general (and hard) problem of choosing bases:
   - Only `plan.json` is stored as deltas, each against the next newer version, matched line by line. Everything else is stored whole.
   - Chains are capped at 250 deltas, then a full copy. If a delta isn't smaller than the full text, the full text is stored.
@@ -90,7 +88,7 @@ The app always works on a git repository on the device, and treats the chosen st
 | Google Drive or OneDrive | Browser storage                        | The plan file                                                           |
 | GitHub                   | Browser storage                        | A real repository, by push and fetch through our Cloudflare Worker      |
 
-- **Saving and uploading are separate.** Each change is saved and committed on the device at once. The file is uploaded in the background, about 30 seconds after the last change and when the app closes (proposed). Phones on metered connections could sync less often.
+- **Saving and uploading are separate.** Each action is saved and committed on the device as soon as its changes pause (half a second) or another action starts, so one action, even a held arrow key, is one commit. The file is uploaded in the background, a few seconds after the last change and when the app closes (GitHub pushes 2 seconds after the last commit). Phones on metered connections could sync less often.
 - **Concurrent saves:**
   - Before uploading, the app checks that the stored file hasn't changed since it was read. OneDrive can refuse an upload on that basis; whether Google Drive's current API can needs checking.
   - If the file has changed, the app downloads it and merges by object, as below, then uploads.
@@ -114,6 +112,16 @@ Decided on 2026-12-04:
 - **A GitHub App rather than an OAuth app,** so that users grant access to chosen repositories only, with Contents read and write. Its tokens expire after 8 hours and are refreshed.
 - Recreating commits through GitHub's Git Data API was ruled out: GitHub limits requests that create content to about 80 a minute and 500 an hour, and each commit needs about three.
 - Treating the plan file as the store on GitHub too was considered: simpler, and the same as Drive, but github.com would show only a binary file.
+
+## Several windows
+
+Decided on 2026-12-05: views and dialogs may later be popped out into their own windows, at least in the desktop app, and two tabs may open the same plan. Each plan has **one owner**: the window that holds the plan being edited, the copy in browser storage and the sync. Nothing else writes to the copy.
+
+- **Child windows sharing the owner's JavaScript** (a browser pop-out from `window.open`, drawn into by the main window with React) use the owner's `PlanDocument` directly, and need no sync. The views must then use the window they're in, not the global `window` and `document`. Whether Tauri can open such windows is to be found out.
+- **Windows with their own JavaScript** (Tauri's own windows, a second tab) follow the owner over a channel such as `BroadcastChannel` or Tauri's events: the owner sends the plan as JSON after each change, applied as a history replacement, and followers send edits back, naming their targets by path (`targetPaths.ts`). Undo and redo are asked of the owner.
+- A Web Lock per plan chooses the owner (built). Until followers are built, another tab or window shows GitHub's version, read through GitHub's API without touching the copy, with a notice that the plan is open elsewhere and changes there aren't saved, and "Use it here" to take the lock over. Later it follows the owner instead.
+- **Each repository's copy has its own browser database** (built, 2026-12-05). LightningFS lets one tab use a database at a time, holding a lock while it works, and the others wait for it without saying so, for up to 10 minutes. With every copy in one database, two tabs blocked each other even with different plans open, and undo or redo seemed to do nothing while the other tab held it. Copies kept in the earlier shared database (`myhome-plans`) are no longer used, so each plan is cloned again once.
+- Taking over doesn't take the database's lock from the other tab, which might be in the middle of writing; that tab gives it up once it stops syncing. Without Web Locks (pages not served over HTTPS or from localhost, such as a phone on the dev server), there is no owner check.
 
 ## Protecting data
 
@@ -192,11 +200,11 @@ Each is useful alone.
 
 Merging, thinning, undo across merges and writing the file need thorough automated tests, including a crash part-way through a save. Each pack and zip written should be read back with real git in tests.
 
-## Proof of concept: GitHub (proposed)
+## Proof of concept: GitHub (built)
 
 GitHub is the only storage for now, built so that others can be added. It counts as a proof of concept until it is seen working.
 
-1. **The Worker (built on 2026-12-04, not yet deployed):**
+1. **The Worker (built on 2026-12-04, deployed by the user):**
    - It's in `worker/`, with its own `package.json`; `worker/README.md` covers running, registering the GitHub App and deploying.
    - Unit tests run with the app's.
    - Locally under `wrangler dev`, isomorphic-git cloned a public GitHub repository through it.
@@ -212,21 +220,23 @@ GitHub is the only storage for now, built so that others can be added. It counts
    - clone it into browser storage;
    - load `plan.json`, or start it with the plan open now.
 5. **Commits and sync (built and working, as above):**
-   - commit every change, with the message "Edit plan" for now;
-   - push 30 seconds after the last commit, when the page is hidden, and every minute after a failure;
+   - commit every change, with a message describing it, such as "Move wall12";
+   - commit each action, once its changes pause for half a second or another action starts, push 2 seconds after the last commit, when the page is hidden, and every minute after a failure;
    - fetch when opening, and reopen the last repository on starting.
 
-   If GitHub has moved on since the last fetch, syncing stops with a message, rather than merging. Merging by object comes later. Messages describing each change come with `PlanEditor`'s operations reporting what they did.
+   - fetch every 30 seconds while the page is showing, and when it is shown again, moving on to GitHub's version when this device has nothing of its own waiting.
 
-6. **Undo and redo** along the history.
+   If both GitHub and this device have moved on, syncing stops, offering to download this device's version and to use GitHub's version instead. Merging by object comes later. Each commit's message describes its action (built).
 
-PKCE and `crypto.subtle` need a secure context. The phone reaches the dev server over plain HTTP, so testing sign-in on the phone needs HTTPS, or the hosted app.
+6. **Undo and redo (built):** reversing commits, with `Undoes:` and `Redoes:` trailers naming the commit acted on, and the undo and redo lists rebuilt from the history. One list is shared by all devices, whichever made each change, as with reverting a commit in git. See `as-built.md`.
+
+PKCE and `crypto.subtle` need a secure context. The phone reaches the dev server over plain HTTP, so it signs in without PKCE, which GitHub allows with the client secret held by the Worker.
 
 ## Open questions
 
 1. **The file extension.**
 2. **Thinning's numbers.**
-3. **Undo of commits already uploaded:** whether to move `main` back and re-upload, or always make a reversing commit.
+3. **Undo of commits already uploaded:** decided: always a reversing commit, so history is never rewritten. Undo works back through the shared history in order, whichever device made each change, so restoring the plan before an action never loses a later one (decided 2026-12-05). Commits don't record the device; that can be added if a use for it arises.
 4. **Whether the test plan may stay in the app's repository as test data,** as it holds the house's location.
 
 ## Alternatives considered

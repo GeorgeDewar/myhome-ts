@@ -12,5 +12,10 @@ const prettierOptions = {
 };
 
 export async function formatPlanJson(plan: Plan) {
-  return prettier.format(JSON.stringify(plan.toJson()), prettierOptions);
+  return formatPlanJsonText(JSON.stringify(plan.toJson()));
+}
+
+/** Formats a plan already turned into JSON, for formatting a snapshot later. */
+export async function formatPlanJsonText(json: string) {
+  return prettier.format(json, prettierOptions);
 }
