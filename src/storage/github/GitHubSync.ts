@@ -1,4 +1,4 @@
-import { Plan } from "../../model/Plan";
+import { Plan, PLAN_FORMAT_VERSION } from "../../model/Plan";
 import type { PlanDocument } from "../../model/PlanDocument";
 import { change, commitMessage, type Change } from "../../model/changeDescriptions";
 import { formatPlanJsonText } from "../../model/json/formatPlanJson";
@@ -15,7 +15,9 @@ export type SyncState =
   | "stopped"
   | "error"
   /** Another tab or window is syncing the plan, so this one isn't. Set by the app, not by `GitHubSync`. */
-  | "elsewhere";
+  | "elsewhere"
+  /** The plan was saved by a newer version of the app, which this one may misread, so nothing is saved. */
+  | "outdated";
 
 export type SyncStatus = {
   repository: string;
@@ -44,6 +46,25 @@ const HISTORY_DEPTH = 200;
 const HISTORY_CHANGE = "Return to another version";
 /** The message for changes saved on this device earlier but never committed. */
 export const UNDESCRIBED_CHANGE = "Save earlier changes";
+/** Shown when the plan was saved by a newer version of the app. */
+export const OUTDATED_MESSAGE =
+  "This plan was saved by a newer version of MyHome, which this version may misread, so nothing is saved. Reload to update.";
+/** The trailer of a commit upgrading the plan's file format, at which undo stops. */
+const UPGRADE_TRAILER = "Upgrade";
+
+/** The commit for a plan upgraded from an older file format when read, if it was. */
+const upgradeCommit = (plan: Plan): Work | undefined => {
+  const format = plan.format;
+  if (!format || format.upgrades.length === 0) return undefined;
+  const summary = `Upgrade to format ${PLAN_FORMAT_VERSION}`;
+  return {
+    kind: "commit",
+    json: JSON.stringify(plan.toJson()),
+    message: [summary, format.upgrades.map((step) => `- ${step}`).join("\n")].join("\n\n"),
+    summary,
+    trailers: { [UPGRADE_TRAILER]: `${format.from} to ${PLAN_FORMAT_VERSION}` },
+  };
+};
 
 /** One action's changes, not yet committed: what they did, and the plan after them, as JSON. */
 type Action = { changes: Change[]; json: string; alone: boolean };
@@ -142,7 +163,14 @@ export class GitHubSync {
    * brings in changes from GitHub, pushes, and starts looking for changes from other devices.
    */
   async start(message = UNDESCRIBED_CHANGE) {
+    if (this.planDocument.plan.format?.newer) {
+      this.#outdated();
+      return;
+    }
     await this.#loadHistory();
+    // An upgrade is committed on its own, before any changes
+    const upgrade = upgradeCommit(this.planDocument.plan);
+    if (upgrade) this.#queue.push(upgrade);
     await this.commit(message);
     if (this.#stopped) return;
     await this.check();
@@ -177,8 +205,15 @@ export class GitHubSync {
     return flushed;
   }
 
+  /** Stops for good, saving nothing more, as the plan is in a newer format than this app understands. */
+  #outdated() {
+    this.#setStatus("outdated", OUTDATED_MESSAGE);
+    this.abandon();
+  }
+
   #setStatus(state: SyncState, message?: string) {
-    if (this.#status.state === "stopped" && state !== "stopped") return;
+    const current = this.#status.state;
+    if ((current === "stopped" || current === "outdated") && state !== current) return;
     this.#status = { ...this.#status, state, message };
     this.#notify();
   }
@@ -207,7 +242,8 @@ export class GitHubSync {
       const consistent =
         (values.Undoes === undefined || undo.at(-1)?.oid === values.Undoes) &&
         (values.Redoes === undefined || redo.at(-1)?.oid === values.Redoes);
-      if (!consistent) {
+      // An upgrade wasn't the user's doing, and undoing it would only bring back the old format
+      if (!consistent || values[UPGRADE_TRAILER]) {
         undo = [];
         redo = [];
       } else if (values.Undoes) redo.push(undo.pop()!);
@@ -340,7 +376,10 @@ export class GitHubSync {
     );
     if (commit.moves === "undo") this.#redo.push(this.#undo.pop()!);
     else if (commit.moves === "redo") this.#undo.push(this.#redo.pop()!);
-    else if (result) {
+    else if (commit.trailers?.[UPGRADE_TRAILER]) {
+      this.#undo = [];
+      this.#redo = [];
+    } else if (result) {
       this.#undo.push({ oid: result.oid, parent: result.parent, summary: commit.summary });
       this.#redo = [];
     }
@@ -356,11 +395,17 @@ export class GitHubSync {
     if (!entry || !oid) return;
     const text = await this.repository.planAt(oid);
     if (text === undefined || this.planDocument.version !== version || this.#action) return;
-    this.#replace(text);
+    const plan = Plan.fromJson(JSON.parse(text));
+    if (plan.format?.newer) {
+      this.#outdated();
+      return;
+    }
+    this.#replace(plan);
     const verb = kind === "undo" ? "Undo" : "Redo";
     return {
       kind: "commit" as const,
-      json: text,
+      // A version in an older format is saved in the current one
+      json: plan.format?.upgrades.length ? JSON.stringify(plan.toJson()) : text,
       message: `${verb} ${entry.summary}`,
       trailers: { [kind === "undo" ? "Undoes" : "Redoes"]: entry.oid },
       summary: entry.summary,
@@ -369,10 +414,10 @@ export class GitHubSync {
   }
 
   /** Shows a version of the plan from the repository, keeping the views and finding the selection again. */
-  #replace(text: string) {
+  #replace(plan: Plan) {
     this.#replacing = true;
     try {
-      this.planDocument.replace(Plan.fromJson(JSON.parse(text)), "history");
+      this.planDocument.replace(plan, "history");
     } finally {
       this.#replacing = false;
     }
@@ -399,11 +444,19 @@ export class GitHubSync {
       const text = remote && (await this.repository.planAt(remote));
       // Edits made meanwhile are left alone; pushing them reports the divergence if there is one
       if (text === undefined || this.#stopped || this.planDocument.version !== version || this.#busy()) return;
-      this.#replace(text);
+      const plan = Plan.fromJson(JSON.parse(text));
+      if (plan.format?.newer) {
+        this.#outdated();
+        return;
+      }
+      this.#replace(plan);
       // Rebuilt from GitHub's history once the copy has moved on to it
       this.#undo = [];
       this.#redo = [];
       this.#queue.push({ kind: "fastForward" });
+      // Saved by an older version of the app on another device
+      const upgrade = upgradeCommit(plan);
+      if (upgrade) this.#queue.push(upgrade);
       console.info("Updated from GitHub", this.repository.fullName);
       await this.#work();
     } catch (error) {

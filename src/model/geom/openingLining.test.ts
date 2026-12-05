@@ -40,7 +40,7 @@ const bounds = { wallLength: 4, wallHeight: 2.4, revealA: 0.05, revealB: -0.05 }
 
 describe("opening lining geometry", () => {
   it("places the head and bottom across the full outer width and the sides between them", () => {
-    const opening = openingIn({ height: 1000, distanceFromFloor: 900 }, { lining: { thickness: 20 } });
+    const opening = openingIn({ height: 1000, distanceFromFloor: 900 }, { openingLining: { thickness: 20 } });
     const pieces = Object.fromEntries(liningPieces(opening, bounds).map((piece) => [piece.side, piece]));
     expect(pieces.head).toMatchObject({ xMin: 1.48, xMax: 2.52, yMin: 1.9, yMax: 1.92 });
     expect(pieces.bottom).toMatchObject({ xMin: 1.48, xMax: 2.52, yMin: 0.88, yMax: 0.9 });
@@ -49,7 +49,7 @@ describe("opening lining geometry", () => {
   });
 
   it("projects beyond each face by the interior or exterior projection", () => {
-    const opening = openingIn({}, { lining: { interiorProjection: 8, exteriorProjection: 2 } });
+    const opening = openingIn({}, { openingLining: { interiorProjection: 8, exteriorProjection: 2 } });
     const [head] = liningPieces(opening, bounds);
     expect(head.zMax).toBeCloseTo(0.058);
     expect(head.zMin).toBeCloseTo(-0.052);

@@ -43,7 +43,7 @@ const setup = (post?: object, defaults?: JsonPlan["defaults"]) => {
 
 describe("posts", () => {
   it("default to 90mm deep, flush with the exterior, in the lining colour", () => {
-    const { opening, post } = setup({}, { lining: { colour: "white" } });
+    const { opening, post } = setup({}, { openingLining: { colour: "white" } });
     expect(opening.postDepth(post)).toBe(90);
     expect(opening.postSetback(post)).toBe(0);
     expect(opening.postColour(post)).toBe("white");

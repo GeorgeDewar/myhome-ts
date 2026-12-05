@@ -48,6 +48,7 @@
 }
 
 .status-sync[data-state="stopped"],
+.status-sync[data-state="outdated"],
 .status-sync[data-state="error"] {
   color: #c0392b;
   font-weight: 600;

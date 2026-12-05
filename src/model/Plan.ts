@@ -2,13 +2,20 @@ import { Building } from "./Building";
 import { Fence } from "./Fence";
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import type { JsonColour, JsonDefaults, JsonGeoreference, JsonPlan } from "./json/Document";
+import { PLAN_FORMAT_VERSION, upgradePlanJson } from "./json/upgrades";
 import { validatePlanJson } from "./json/validatePlan";
 
-/**
- * The version of the plan file format this app reads and writes. Increase it only for changes that
- * older versions of the app would misread, not for new optional properties.
- */
-export const PLAN_FORMAT_VERSION = 1;
+export { PLAN_FORMAT_VERSION };
+
+/** How a plan's file format compared with this app's when it was opened. */
+export type PlanFormat = {
+  /** The format the file was in. */
+  from: number;
+  /** What upgrading it to the current format did, if it was older. */
+  upgrades: readonly string[];
+  /** Whether the file was written by a newer version of the app, which this one may misread. */
+  newer: boolean;
+};
 
 export class Plan {
   public buildings: Building[];
@@ -16,6 +23,8 @@ export class Plan {
   public colours: JsonColour[];
   public defaults?: JsonDefaults;
   public georeference?: JsonGeoreference;
+  /** Set for a plan read from a file. */
+  public format?: PlanFormat;
 
   constructor(
     public schema?: string,
@@ -27,14 +36,16 @@ export class Plan {
   }
 
   static fromJson(input: unknown): Plan {
-    const { document, warnings } = validatePlanJson(input);
-    const formatVersion = document.formatVersion ?? 1;
-    if (formatVersion > PLAN_FORMAT_VERSION) {
+    const upgraded = upgradePlanJson(input);
+    const { document, warnings } = validatePlanJson(upgraded.json);
+    const newer = upgraded.from > PLAN_FORMAT_VERSION;
+    if (newer) {
       warnings.unshift(
-        `This plan was saved by a newer version of MyHome (file format ${formatVersion}; this version reads format ${PLAN_FORMAT_VERSION}). Parts of it may be missing or wrong, and saving it here may lose data.`,
+        `This plan was saved by a newer version of MyHome (file format ${upgraded.from}; this version reads format ${PLAN_FORMAT_VERSION}). Parts of it may be missing or wrong, and saving it here may lose data.`,
       );
     }
     const plan = new Plan(document.$schema, warnings);
+    plan.format = { from: upgraded.from, upgrades: upgraded.steps, newer };
     if (document.georeference) {
       const { latitude, longitude, bearing } = document.georeference;
       plan.georeference = { latitude, longitude, bearing };

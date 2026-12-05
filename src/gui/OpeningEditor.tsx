@@ -546,7 +546,7 @@ export const FaceView = ({
       }}
     >
       <path
-        className={`face-lining${highlight.some((id) => id.startsWith("lining.")) ? " is-highlighted" : ""}`}
+        className={`face-lining${highlight.some((id) => id.startsWith("openingLining.")) ? " is-highlighted" : ""}`}
         fillRule="evenodd"
         d={`M ${-lining.left} ${-lining.head} H ${width + lining.right} V ${height + lining.bottom} H ${-lining.left} Z ${outline}`}
       />

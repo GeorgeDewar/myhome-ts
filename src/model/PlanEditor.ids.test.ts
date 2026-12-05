@@ -9,7 +9,7 @@ const setup = () => {
       { id: "white", name: "White", value: "FFFFFF" },
       { id: "grey", name: "Grey", value: "888888" },
     ],
-    defaults: { interiorWall: { colour: "white" }, lining: { colour: "white", head: { colour: "white" } } },
+    defaults: { interiorWall: { colour: "white" }, openingLining: { colour: "white", head: { colour: "white" } } },
     fences: [
       { id: "fence0", start: [0, 5000], end: [1000, 5000] },
       { id: "fence1", start: [1000, 5000], end: [2000, 5000] },

@@ -20,6 +20,7 @@
 }
 
 .sync-indicator-button[data-state="stopped"],
+.sync-indicator-button[data-state="outdated"],
 .sync-indicator-button[data-state="error"] {
   color: #c0392b;
 }

@@ -44,7 +44,7 @@ export type JsonDefaults = {
   door?: JsonDoorDefaults;
   interiorTrim?: JsonTrimProperties;
   exteriorTrim?: JsonTrimProperties;
-  lining?: JsonLiningDefaults;
+  openingLining?: JsonLiningDefaults;
   window?: JsonWindowProperties;
   post?: JsonPostProperties;
 };

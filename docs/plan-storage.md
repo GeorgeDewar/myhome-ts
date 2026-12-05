@@ -126,9 +126,10 @@ Decided on 2026-12-05: views and dialogs may later be popped out into their own 
 ## Protecting data
 
 - Loading ignores unknown properties and invalid items, and saving then drops them. That would silently delete hand-edited data, or data from a newer version of the app. If loading gives warnings, the original is committed as it was. Automatic saving then stays off until the user agrees to what would be lost.
-- **Format version:**
-  - The plan gets a format version.
-  - The app never saves a file newer than it understands.
+- **Format version (built 2026-12-05, except reloading after a deployment):**
+  - The plan has a format version, increased only for changes that older versions of the app would misread.
+  - Each increase has an upgrade step, run on the plain JSON when a plan is read; a plan from GitHub is upgraded in a commit of its own, at which undo stops. See `as-built.md`.
+  - The app never saves a file newer than it understands: syncing stops with a notice to reload.
   - An open tab reloads after a deployment, before it saves.
 - **Editing the JSON in the app (File > Edit JSON):** checked with the plan's own validation before it is applied.
 

@@ -158,7 +158,7 @@ describe("3D plan geometry", () => {
         { id: "red", name: "Red", value: "FF0000" },
         { id: "blue", name: "Blue", value: "0000FF" },
       ],
-      defaults: { lining: { colour: "red", thickness: 20, interiorProjection: 8, bottom: { colour: "blue" } } },
+      defaults: { openingLining: { colour: "red", thickness: 20, interiorProjection: 8, bottom: { colour: "blue" } } },
       buildings: [
         {
           name: "House",

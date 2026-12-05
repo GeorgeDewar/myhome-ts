@@ -475,7 +475,7 @@
         "door": { "$ref": "#/$defs/doorDefaults", "unevaluatedProperties": false },
         "interiorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
         "exteriorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
-        "lining": { "$ref": "#/$defs/liningDefaults", "unevaluatedProperties": false },
+        "openingLining": { "$ref": "#/$defs/liningDefaults", "unevaluatedProperties": false },
         "window": { "$ref": "#/$defs/windowProperties", "unevaluatedProperties": false },
         "post": { "$ref": "#/$defs/postProperties", "unevaluatedProperties": false }
       }

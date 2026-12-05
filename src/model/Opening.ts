@@ -434,7 +434,7 @@ export class Opening {
       post.colour ??
       resolveDefault(this.levelScopes(), "post", "colour") ??
       this.lining?.colour ??
-      resolveDefault(this.levelScopes(), "lining", "colour")
+      resolveDefault(this.levelScopes(), "openingLining", "colour")
     );
   }
 

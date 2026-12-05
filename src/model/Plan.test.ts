@@ -3,7 +3,7 @@ import testPlan from "../testData/McKeefry.json";
 import { Fence } from "./Fence";
 import { Opening, SlidingDoor, StandardDoor } from "./Opening";
 import { Distance } from "./geom/Distance";
-import { Plan } from "./Plan";
+import { Plan, PLAN_FORMAT_VERSION } from "./Plan";
 import { Room } from "./Room";
 import { Wall } from "./Wall";
 import type { JsonFence, JsonPlan, JsonRoom, JsonWall } from "./json/Document";
@@ -235,7 +235,7 @@ describe("Plan", () => {
 
   it("round-trips optional sliding-door thickness", () => {
     const document = {
-      formatVersion: 1,
+      formatVersion: PLAN_FORMAT_VERSION,
       buildings: [
         {
           name: "House",
@@ -312,7 +312,7 @@ describe("Plan", () => {
     } satisfies JsonPlan;
 
     expect(Plan.fromJson(document).toJson()).toEqual({
-      formatVersion: 1,
+      formatVersion: PLAN_FORMAT_VERSION,
       fences: [{ id: "fence", start: [0, 0], end: [1000, 0], height: 1800 }],
       buildings: [
         {
@@ -337,18 +337,20 @@ describe("Plan", () => {
         },
       ],
     });
-    expect(Plan.fromJson({}).toJson()).toEqual({ formatVersion: 1 });
-    expect(Plan.fromJson({ fences: [], buildings: [] }).toJson()).toEqual({ formatVersion: 1 });
+    expect(Plan.fromJson({}).toJson()).toEqual({ formatVersion: PLAN_FORMAT_VERSION });
+    expect(Plan.fromJson({ fences: [], buildings: [] }).toJson()).toEqual({ formatVersion: PLAN_FORMAT_VERSION });
     expect(Plan.fromJson({ buildings: [{ name: "Empty", levels: [] }] }).toJson()).toEqual({
-      formatVersion: 1,
+      formatVersion: PLAN_FORMAT_VERSION,
       buildings: [{ name: "Empty", levels: [] }],
     });
-    expect(Plan.fromJson({ $schema: "" }).toJson()).toEqual({ $schema: "", formatVersion: 1 });
+    expect(Plan.fromJson({ $schema: "" }).toJson()).toEqual({ $schema: "", formatVersion: PLAN_FORMAT_VERSION });
   });
 
   it("warns about a plan saved in a newer file format", () => {
-    expect(Plan.fromJson({ formatVersion: 1 }).loadWarnings).toEqual([]);
-    expect(Plan.fromJson({ formatVersion: 2 }).loadWarnings[0]).toMatch(/newer version of MyHome \(file format 2;/);
+    expect(Plan.fromJson({ formatVersion: PLAN_FORMAT_VERSION }).loadWarnings).toEqual([]);
+    const newer = Plan.fromJson({ formatVersion: PLAN_FORMAT_VERSION + 1 });
+    expect(newer.loadWarnings[0]).toMatch(`newer version of MyHome (file format ${PLAN_FORMAT_VERSION + 1};`);
+    expect(newer.format).toMatchObject({ newer: true, upgrades: [] });
   });
 
   it("rejects walls without both endpoints and rooms without a walls array", () => {

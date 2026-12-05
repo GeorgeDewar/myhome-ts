@@ -32,7 +32,7 @@ export const resolveLiningProperty = <P extends keyof JsonLiningSideDefaults>(
   property: P,
 ): JsonLiningSideDefaults[P] | undefined => {
   for (const scope of scopes) {
-    const value = scope?.lining?.[side]?.[property] ?? scope?.lining?.[property];
+    const value = scope?.openingLining?.[side]?.[property] ?? scope?.openingLining?.[property];
     if (value !== undefined) return value;
   }
   return undefined;

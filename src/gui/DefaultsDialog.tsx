@@ -826,7 +826,7 @@ const summaryOf = (section: DefaultsSection, views: Map<string, FieldView>) => {
     case "post":
       return `${value("post.depth")} deep · setback ${value("post.setback")}`;
     case "lining":
-      return `${value("lining.thickness")} thick · projection ${value("lining.interiorProjection")} in, ${value("lining.exteriorProjection")} out`;
+      return `${value("openingLining.thickness")} thick · projection ${value("openingLining.interiorProjection")} in, ${value("openingLining.exteriorProjection")} out`;
     case "walls":
       return views.has("wall.width") ? `wall ${value("wall.width")} · ceiling ${value("ceiling.height")}` : "";
     case "doors":

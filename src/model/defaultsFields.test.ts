@@ -15,20 +15,22 @@ describe("defaults fields", () => {
   });
 
   it("write values, removing objects left empty", () => {
-    const written = writeDefault(undefined, ["lining", "head", "thickness"], 25);
-    expect(written).toEqual({ lining: { head: { thickness: 25 } } });
-    expect(readDefault(written, ["lining", "head", "thickness"])).toBe(25);
+    const written = writeDefault(undefined, ["openingLining", "head", "thickness"], 25);
+    expect(written).toEqual({ openingLining: { head: { thickness: 25 } } });
+    expect(readDefault(written, ["openingLining", "head", "thickness"])).toBe(25);
     const withColour = writeDefault(written, ["roof", "colour"], "red");
-    expect(writeDefault(withColour, ["lining", "head", "thickness"], undefined)).toEqual({ roof: { colour: "red" } });
+    expect(writeDefault(withColour, ["openingLining", "head", "thickness"], undefined)).toEqual({
+      roof: { colour: "red" },
+    });
     expect(writeDefault({ roof: { colour: "red" } }, ["roof", "colour"], undefined)).toBeUndefined();
     // The original isn't changed
-    expect(written).toEqual({ lining: { head: { thickness: 25 } } });
+    expect(written).toEqual({ openingLining: { head: { thickness: 25 } } });
   });
 
   it("resolve a side of the lining from its own scope's all-sides value, then further scopes", () => {
     const plan = Plan.fromJson({
-      defaults: { lining: { thickness: 20, head: { thickness: 30 } } },
-      buildings: [{ name: "House", defaults: { lining: { exteriorProjection: 5 } }, levels: [] }],
+      defaults: { openingLining: { thickness: 20, head: { thickness: 30 } } },
+      buildings: [{ name: "House", defaults: { openingLining: { exteriorProjection: 5 } }, levels: [] }],
     });
     const house = plan.buildings[0];
     const parents = { scopes: plan.defaultsScopes(), names: plan.defaultsScopeNames(), owners: plan.defaultsOwners() };
@@ -38,13 +40,13 @@ describe("defaults fields", () => {
         name: "House defaults",
         owner: house,
       });
-    expect(resolve("lining.head.thickness")).toMatchObject({ value: 30, source: { name: "Plan defaults" } });
-    expect(resolve("lining.left.thickness")).toMatchObject({ value: 20, source: { owner: plan } });
-    expect(resolve("lining.left.exteriorProjection", house.defaults)).toMatchObject({
+    expect(resolve("openingLining.head.thickness")).toMatchObject({ value: 30, source: { name: "Plan defaults" } });
+    expect(resolve("openingLining.left.thickness")).toMatchObject({ value: 20, source: { owner: plan } });
+    expect(resolve("openingLining.left.exteriorProjection", house.defaults)).toMatchObject({
       value: 5,
       source: { name: "House defaults, all sides", owner: house },
     });
-    expect(resolve("lining.left.interiorProjection")).toMatchObject({ value: 0, source: { kind: "builtIn" } });
+    expect(resolve("openingLining.left.interiorProjection")).toMatchObject({ value: 0, source: { kind: "builtIn" } });
   });
 
   it("save scopes through the editor, checking them as when loading", () => {

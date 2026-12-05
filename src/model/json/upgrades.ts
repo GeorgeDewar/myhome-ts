@@ -1,0 +1,72 @@
+// Upgrades plan files written in older formats to the current one. Each step works on the plain JSON, as it
+// was written in its day, rather than on the model, so that it keeps working as the model changes. A step
+// is never changed once released. Steps run before validation, so they assume nothing about the file and
+// leave anything unexpected for validation to report.
+
+type JsonObject = Record<string, unknown>;
+
+/** A step bringing a plan from format `to - 1` to format `to`. */
+type Upgrade = { to: number; description: string; apply: (plan: JsonObject) => void };
+
+const isObject = (value: unknown): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const objects = (value: unknown): JsonObject[] => (Array.isArray(value) ? value.filter(isObject) : []);
+
+/** The defaults of the plan, its buildings and their levels. */
+const defaultsScopes = (plan: JsonObject): JsonObject[] =>
+  [
+    plan.defaults,
+    ...objects(plan.buildings).flatMap((building) => [
+      building.defaults,
+      ...objects(building.levels).map((level) => level.defaults),
+    ]),
+  ].filter(isObject);
+
+/** Renames a property, unless the new name is already taken, in which case validation reports the old one. */
+const rename = (object: JsonObject, from: string, to: string) => {
+  if (!(from in object) || to in object) return;
+  const entries = Object.entries(object).map(([key, value]): [string, unknown] => [key === from ? to : key, value]);
+  for (const key of Object.keys(object)) delete object[key];
+  Object.assign(object, Object.fromEntries(entries));
+};
+
+const UPGRADES: readonly Upgrade[] = [
+  {
+    to: 2,
+    description: "Rename the opening lining defaults from lining to openingLining",
+    apply: (plan) => defaultsScopes(plan).forEach((defaults) => rename(defaults, "lining", "openingLining")),
+  },
+];
+
+/**
+ * The version of the plan file format this app reads and writes. It increases only for changes that older
+ * versions of the app would misread, not for new optional properties, and each increase has an upgrade.
+ */
+export const PLAN_FORMAT_VERSION = UPGRADES.at(-1)?.to ?? 1;
+
+/** The format a plan file says it is in; files from before formats were numbered are format 1. */
+export const formatVersionOf = (input: unknown): number => {
+  const version = isObject(input) ? input.formatVersion : undefined;
+  return typeof version === "number" && Number.isInteger(version) && version >= 1 ? version : 1;
+};
+
+export type UpgradeResult = {
+  /** The plan, upgraded; the input itself if it needed nothing. */
+  json: unknown;
+  /** The format it was in. */
+  from: number;
+  /** What each step did, in order. */
+  steps: string[];
+};
+
+/** Brings a plan file in an older format up to the current one. Newer formats are left as they are. */
+export function upgradePlanJson(input: unknown): UpgradeResult {
+  const from = formatVersionOf(input);
+  const needed = UPGRADES.filter((upgrade) => upgrade.to > from);
+  if (!isObject(input) || needed.length === 0) return { json: input, from, steps: [] };
+  const json = structuredClone(input);
+  for (const upgrade of needed) upgrade.apply(json);
+  json.formatVersion = PLAN_FORMAT_VERSION;
+  return { json, from, steps: needed.map((upgrade) => upgrade.description) };
+}

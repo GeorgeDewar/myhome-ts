@@ -27,6 +27,14 @@ Agreed in outline; see plan-storage.md for the decisions, stages and open questi
 - **Signing in again** when GitHub's refresh token runs out, rather than only an error.
 - **The view in the URL (parked 2026-12-05):** keep the open plan, the view (2D or 3D), the floor and both cameras after `#` in the address, for example `#plan=github:owner/repo&view=3d&level=House:0&3d=x,y,z,yaw,pitch&2d=x,y,zoom`, rewritten in place (`replaceState`, a few times a second at most) as they change. A discarded tab then comes back where it was, and links and bookmarks open the plan at the same place. A plan named in the URL opens instead of the last repository; the `#` part is kept across signing in. Not the selection, layers, panels or grid. Open: whether opening another plan adds a history entry, so that Back returns to the previous one. The 2D view's pan and zoom would need to be reported and set from outside it. Until then, a discarded tab reopens the plan but not the view.
 
+## Wall layers
+
+A wall's width becomes its framing, with lining and cladding outside it (decided); the rest is proposed in wall-layers.md.
+
+- **Framing and build-ups:** named lining and cladding build-ups as defaults (`interiorWall.lining`, `exteriorWall.cladding`) and face overrides, drawn in 2D and 3D, with the test plan's widths worked out.
+- **Surfaces:** split wall faces by the rooms against them.
+- **Paint:** on surfaces, with areas, replacing the wall face colours.
+
 ## Trim
 
 Trim means the finishing pieces that cover the joints where surfaces meet. The lining and the sill are not trim: the lining is modelled separately and the sill belongs to the window frame.

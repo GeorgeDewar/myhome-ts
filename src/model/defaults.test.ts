@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveDefault, resolveLiningProperty } from "./defaults";
 import type { JsonPlan } from "./json/Document";
 import { Distance } from "./geom/Distance";
-import { Plan } from "./Plan";
+import { Plan, PLAN_FORMAT_VERSION } from "./Plan";
 
 const colours = [
   { id: "white", name: "White", value: "FFFFFF" },
@@ -62,10 +62,10 @@ describe("defaults resolution", () => {
   });
 
   it("prefers a lining side's own value within a scope, but a nearer scope's value for all sides", () => {
-    const outer = { lining: { thickness: 19, bottom: { thickness: 30 } } };
+    const outer = { openingLining: { thickness: 19, bottom: { thickness: 30 } } };
     expect(resolveLiningProperty([{}, outer], "bottom", "thickness")).toBe(30);
     expect(resolveLiningProperty([{}, outer], "head", "thickness")).toBe(19);
-    expect(resolveLiningProperty([{ lining: { thickness: 12 } }, outer], "bottom", "thickness")).toBe(12);
+    expect(resolveLiningProperty([{ openingLining: { thickness: 12 } }, outer], "bottom", "thickness")).toBe(12);
     expect(resolveLiningProperty([{}, outer], "head", "colour")).toBeUndefined();
   });
 
@@ -213,7 +213,7 @@ describe("openings", () => {
     expect(opening.liningColour("head")).toBeUndefined();
 
     opening.wall!.level!.defaults = {
-      lining: {
+      openingLining: {
         colour: "white",
         thickness: 20,
         interiorProjection: 8,
@@ -239,7 +239,7 @@ describe("openings", () => {
 
   it("does not take lining defaults from rooms", () => {
     const opening = withOpening(0, {});
-    opening.wall!.level!.rooms[0].defaults = { lining: { thickness: 5 } } as never;
+    opening.wall!.level!.rooms[0].defaults = { openingLining: { thickness: 5 } } as never;
     expect(opening.liningThickness("head")).toBe(19);
   });
 
@@ -359,7 +359,7 @@ describe("openings", () => {
 
 describe("round-tripping and validation", () => {
   it("round-trips defaults at every level, wall and opening faces, and door colours", () => {
-    const document = { formatVersion: 1, ...buildPlan() };
+    const document = { formatVersion: PLAN_FORMAT_VERSION, ...buildPlan() };
     const level = document.buildings![0].levels[0];
     level.defaults = { ceiling: { height: 2700, colour: "white" }, roof: { colour: "green" } };
     level.rooms![0].defaults = {
@@ -367,7 +367,11 @@ describe("round-tripping and validation", () => {
       ceiling: { colour: "green" },
       interiorTrim: { colour: "brown" },
     };
-    level.defaults.lining = { thickness: 18, interiorProjection: 8, head: { colour: "green", exteriorProjection: 0 } };
+    level.defaults.openingLining = {
+      thickness: 18,
+      interiorProjection: 8,
+      head: { colour: "green", exteriorProjection: 0 },
+    };
     level.walls![0] = {
       ...squareWalls[0],
       faceA: { exterior: false, colour: "blue" },

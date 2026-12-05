@@ -10,6 +10,7 @@ const icons: Record<SyncState, LucideIcon> = {
   stopped: CloudAlert,
   error: CloudAlert,
   elsewhere: AppWindow,
+  outdated: CloudAlert,
 };
 
 const labels: Record<SyncState, string> = {
@@ -19,10 +20,12 @@ const labels: Record<SyncState, string> = {
   stopped: "Syncing stopped",
   error: "Not saved",
   elsewhere: "Open in another tab; not saved here",
+  outdated: "Saved by a newer version; not saved here",
 };
 
 /** States that need the user, for which the panel opens by itself. */
-const needsAttention = (state: SyncState) => state === "stopped" || state === "error" || state === "elsewhere";
+const needsAttention = (state: SyncState) =>
+  state === "stopped" || state === "error" || state === "elsewhere" || state === "outdated";
 
 /**
  * For the phone's top bar: an icon showing whether the plan is saved to GitHub, which opens a panel saying
@@ -98,7 +101,17 @@ export const SyncIndicator = ({
               {sync.message && <p className="sync-panel-note">{sync.message}</p>}
             </>
           )}
-          {(sync.state === "stopped" || sync.state === "error" || sync.state === "elsewhere") && <p>{sync.message}</p>}
+          {(sync.state === "stopped" ||
+            sync.state === "error" ||
+            sync.state === "elsewhere" ||
+            sync.state === "outdated") && <p>{sync.message}</p>}
+          {sync.state === "outdated" && (
+            <div className="sync-panel-actions">
+              <button type="button" onClick={() => window.location.reload()}>
+                Reload
+              </button>
+            </div>
+          )}
           {sync.state === "elsewhere" && onTakeOver && (
             <div className="sync-panel-actions">
               <button

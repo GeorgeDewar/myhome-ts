@@ -6,6 +6,7 @@ import { formatPlanJson } from "../../model/json/formatPlanJson";
 import { PlanDocument } from "../../model/PlanDocument";
 import { COMMIT_DELAY_MS, FETCH_INTERVAL_MS, GitHubSync, PUSH_DELAY_MS, trailers } from "./GitHubSync";
 import { DivergedError, type PlanRepository, type Relation } from "./PlanRepository";
+import { PLAN_FORMAT_VERSION } from "../../model/Plan";
 
 type FakeCommit = { oid: string; parent?: string; text: string; message: string };
 
@@ -293,6 +294,69 @@ describe("GitHubSync", () => {
       const reopened = setUp(repository, JSON.parse(repository.commits.at(-1)!.text));
       await reopened.sync.start();
       expect(reopened.sync.status).toMatchObject({ undo: "Rename House to First", redo: "Move First" });
+    });
+  });
+
+  describe("file formats", () => {
+    // The test plan as format 1 had it
+    const { openingLining, ...otherDefaults } = testPlan.defaults;
+    const formatOne = { ...testPlan, formatVersion: 1, defaults: { ...otherDefaults, lining: openingLining } };
+    const newer = { ...testPlan, formatVersion: PLAN_FORMAT_VERSION + 1 };
+
+    it("commit an upgrade on its own when opening an older plan, and undo stops there", async () => {
+      const { repository, sync, rename } = setUp(fakeRepository(), formatOne);
+      await sync.start();
+      const [upgrade] = repository.commits;
+      expect(withoutTrailers(upgrade.message)).toBe(
+        `Upgrade to format ${PLAN_FORMAT_VERSION}\n\n- Rename the opening lining defaults from lining to openingLining`,
+      );
+      expect(trailers(upgrade.message)).toEqual({ Upgrade: `1 to ${PLAN_FORMAT_VERSION}` });
+      expect(JSON.parse(upgrade.text)).toMatchObject({
+        formatVersion: PLAN_FORMAT_VERSION,
+        defaults: { openingLining: {} },
+      });
+      expect(sync.status.undo).toBeUndefined();
+
+      rename("First");
+      await committed();
+      await sync.undo();
+      expect(sync.status).toMatchObject({ undo: undefined, redo: "Rename House to First" });
+      await sync.stop();
+      const reopened = setUp(repository, JSON.parse(repository.commits.at(-1)!.text));
+      await reopened.sync.start();
+      expect(reopened.sync.status).toMatchObject({ undo: undefined, redo: "Rename House to First" });
+    });
+
+    it("save nothing for a plan saved by a newer version", async () => {
+      const { repository, sync, rename } = setUp(fakeRepository(), newer);
+      await sync.start();
+      rename("First");
+      await committed();
+      await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
+      expect(repository.commits).toHaveLength(0);
+      expect(sync.status.state).toBe("outdated");
+    });
+
+    it("stop when GitHub has a plan saved by a newer version", async () => {
+      const { planDocument, repository, sync } = setUp();
+      await sync.start("Add plan");
+      await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
+      const shown = planDocument.plan;
+      repository.pushFromElsewhere(JSON.stringify(newer));
+      await sync.check();
+      expect(sync.status.state).toBe("outdated");
+      expect(planDocument.plan).toBe(shown);
+      expect(repository.commits).toHaveLength(1);
+    });
+
+    it("upgrade a plan brought in from a device with an older version", async () => {
+      const { planDocument, repository, sync } = setUp();
+      await sync.start("Add plan");
+      await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
+      repository.pushFromElsewhere(JSON.stringify(formatOne));
+      await sync.check();
+      expect(planDocument.plan.defaults?.openingLining).toBeDefined();
+      expect(repository.commits.at(-1)!.message.split("\n")[0]).toBe(`Upgrade to format ${PLAN_FORMAT_VERSION}`);
     });
   });
 

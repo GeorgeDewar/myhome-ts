@@ -24,7 +24,7 @@ type Props = {
 };
 
 // The defaults fields shown by the bottom lining's parts and dimensions
-const liningIds = (property: string) => [`lining.bottom.${property}`, `lining.${property}`];
+const liningIds = (property: string) => [`openingLining.bottom.${property}`, `openingLining.${property}`];
 
 const GAP = 60; // Space between the top of the bottom rail and a glazing bar, in millimetres
 
@@ -67,7 +67,7 @@ export const OpeningSection = ({ opening, window, highlight, onPick, pickLining 
   const lit = (ids: string[]) => ids.some((id) => highlight.includes(id));
   const classes = (base: string, ids: string[]) => `${base}${lit(ids) ? " is-highlighted" : ""}`;
   const pickable = (ids: string[]) =>
-    ids.length === 0 || (!pickLining && ids[0].startsWith("lining."))
+    ids.length === 0 || (!pickLining && ids[0].startsWith("openingLining."))
       ? {}
       : { role: "button", tabIndex: -1, onClick: () => onPick(ids[0]), "data-settings": ids.join(" ") };
 
