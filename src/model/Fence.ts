@@ -3,6 +3,9 @@ import { Line2D } from "./geom/Line2D";
 import { Point2D } from "./geom/Point2D";
 import type { JsonFence } from "./json/Document";
 
+/** A fence's width when it doesn't set its own. */
+export const DEFAULT_FENCE_WIDTH_MM = 50;
+
 export class Fence {
   constructor(
     public id: string,
@@ -15,7 +18,7 @@ export class Fence {
   }
 
   get width() {
-    return this.explicitWidth ?? new Distance(0.05);
+    return this.explicitWidth ?? Distance.fromJson(DEFAULT_FENCE_WIDTH_MM);
   }
 
   static fromJson(json: JsonFence) {

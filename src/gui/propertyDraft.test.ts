@@ -141,11 +141,32 @@ describe("property drafts", () => {
     expect(notify).toHaveBeenCalledOnce();
   });
 
+  it("shows where an inherited wall width comes from, and clears the wall's own width to inherit it again", () => {
+    const { wall, editor } = setup();
+    const markup = () =>
+      renderToStaticMarkup(
+        createElement(PropertyWindow, { target: { kind: "wall", item: wall }, editPlan: editor, onClose: () => {} }),
+      );
+    expect(markup()).toContain("Framing width (mm)");
+    expect(markup()).toContain('placeholder="100"');
+    expect(markup()).toContain("built-in");
+
+    const draft = createPropertyDraft({ kind: "wall", item: wall });
+    draft.values = { width: "90" };
+    applyPropertyDraft(draft, editor);
+    expect(markup()).toContain("● set here");
+    expect(markup()).toContain("Reset to 100");
+
+    const reset = createPropertyDraft({ kind: "wall", item: wall });
+    expect(reset.values.width).toBe("90");
+    reset.values = { width: "" };
+    expect(applyPropertyDraft(reset, editor)).toEqual({});
+    expect(wall.explicitWidth).toBeUndefined();
+  });
+
   it("rejects invalid and stale wall edits without mutating or notifying", () => {
     const { level, wall, editor, notify } = setup();
     const draft = createPropertyDraft({ kind: "wall", item: wall });
-    draft.values = { width: "" };
-    expect(applyPropertyDraft(draft, editor).width).toBeDefined();
     draft.values = { width: "-10" };
     expect(applyPropertyDraft(draft, editor).width).toBeDefined();
     level.walls.pop();
@@ -206,7 +227,7 @@ describe("property drafts", () => {
     const draft = createPropertyDraft({ kind: "wall", item: wall });
     draft.values = { ...draft.values, width: "-1", endX: "1500" };
     expect(applyPropertyDraft(draft, editor)).toEqual({
-      width: "Wall width must be a positive, finite number of millimetres.",
+      width: "Framing width must be a positive, finite number of millimetres.",
     });
     draft.values = { ...draft.values, width: "200", endX: "0" };
     expect(applyPropertyDraft(draft, editor).form).toBeDefined();

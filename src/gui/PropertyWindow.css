@@ -115,3 +115,39 @@
 .property-window-actions button:hover {
   background: #d9e2ec;
 }
+.property-field {
+  display: grid;
+  gap: 4px;
+}
+.property-window-body .property-field label {
+  display: block;
+}
+.property-field .property-hint {
+  margin-top: 0;
+}
+.property-window-body input.is-own {
+  border-color: #0f6f68;
+}
+.property-source {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  color: #627d98;
+  font-size: 0.72rem;
+}
+.property-own {
+  color: #0f6f68;
+  font-weight: 600;
+}
+.property-source button {
+  padding: 0;
+  border: 0;
+  color: #0f6f68;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

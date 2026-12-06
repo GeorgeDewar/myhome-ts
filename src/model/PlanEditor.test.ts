@@ -405,14 +405,14 @@ describe("PlanEditor.updateWall", () => {
       expect(editor.updateWall(wall, { width })).toEqual({
         ok: false,
         field: "width",
-        error: "Wall width must be a positive, finite number of millimetres.",
+        error: "Framing width must be a positive, finite number of millimetres.",
       });
     }
     for (const width of [Number.MIN_VALUE, 0.0000000001]) {
       expect(editor.updateWall(wall, { width })).toEqual({
         ok: false,
         field: "width",
-        error: "Wall width is too small to save.",
+        error: "Framing width is too small to save.",
       });
     }
     expect(plan.toJson()).toEqual(before);

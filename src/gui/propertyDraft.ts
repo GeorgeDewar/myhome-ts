@@ -1,3 +1,6 @@
+import { defaultsFieldById, resolveDefaultField } from "../model/defaultsFields";
+import { DEFAULT_FENCE_WIDTH_MM } from "../model/Fence";
+import type { SettingSource } from "../model/openingSettings";
 import type { PlanEditor } from "../model/PlanEditor";
 import type { SelectionTarget } from "./selection";
 
@@ -26,6 +29,22 @@ export type PropertyDraft = { target: PropertyTarget; values: PropertyValues; in
 export type DistanceField = "width" | "height" | "startX" | "startY" | "endX" | "endY";
 export type PropertyErrors = Partial<Record<DistanceField | "id" | "name" | "fontSize" | "rotation" | "form", string>>;
 
+/** The width a wall or fence has when it doesn't set its own, and where that comes from. */
+export const inheritedWidth = (
+  target: Extract<PropertyTarget, { kind: "wall" | "fence" }>,
+): { value: number; source: SettingSource } => {
+  if (target.kind === "fence") return { value: DEFAULT_FENCE_WIDTH_MM, source: { kind: "builtIn" } };
+  const level = target.item.level;
+  const resolved = resolveDefaultField(
+    defaultsFieldById.get("wall.width")!,
+    level?.defaultsScopes() ?? [],
+    level?.defaultsScopeNames() ?? [],
+    level?.defaultsOwners() ?? [],
+    () => undefined,
+  );
+  return { value: Number(resolved.value), source: resolved.source };
+};
+
 export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
   let values: PropertyValues;
   switch (target.kind) {
@@ -46,7 +65,8 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
     case "fence":
       values = {
         id: target.item.id,
-        width: String(target.item.width.toJson()),
+        // Blank inherits the width
+        width: target.item.explicitWidth === undefined ? "" : String(target.item.explicitWidth.toJson()),
         ...(target.kind === "fence"
           ? { height: target.item.height === undefined ? "" : String(target.item.height.toJson()) }
           : { virtual: target.item.virtual ?? false, attic: target.item.attic ?? false }),
@@ -72,7 +92,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     }
     return value;
   };
-  const optionalDistance = (field: "height") => {
+  const optionalDistance = (field: "width" | "height") => {
     if (values[field] === undefined || values[field] === initialValues[field]) return undefined;
     return values[field].trim() === "" ? null : parseDistance(field);
   };
@@ -139,8 +159,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       break;
     }
     case "wall": {
-      const width =
-        values.width !== undefined && values.width !== initialValues.width ? parseDistance("width") : undefined;
+      const width = optionalDistance("width");
       const start = point("startX", "startY");
       const end = point("endX", "endY");
       const virtual = values.virtual !== initialValues.virtual ? values.virtual : undefined;
@@ -159,8 +178,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       break;
     }
     case "fence": {
-      const width =
-        values.width !== undefined && values.width !== initialValues.width ? parseDistance("width") : undefined;
+      const width = optionalDistance("width");
       const height = optionalDistance("height");
       const start = point("startX", "startY");
       const end = point("endX", "endY");

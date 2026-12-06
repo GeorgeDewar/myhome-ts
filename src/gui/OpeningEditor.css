@@ -709,6 +709,12 @@
   grid-area: input;
 }
 
+.opening-editor-setting-description {
+  display: block;
+  color: var(--oe-muted);
+  font-size: 0.72rem;
+}
+
 .opening-editor-unit {
   color: var(--oe-muted);
   font-size: 0.75rem;

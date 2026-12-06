@@ -35,6 +35,9 @@ export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
   windows: ["sash", "glazingBars", "profiles", "post", "lining"],
 };
 
+/** What a wall's width covers. */
+export const WALL_WIDTH_DESCRIPTION = "The framing only, excluding lining and cladding.";
+
 type BuiltIn = { value?: number; name?: string };
 
 export type DefaultsField = {
@@ -43,6 +46,8 @@ export type DefaultsField = {
   section: DefaultsSection;
   group?: string;
   label: string;
+  /** A line under the label saying what the value covers. */
+  description?: string;
   /** The label used away from the field's section, such as in the list of what a scope sets. */
   overrideLabel: string;
   kind: "colour" | "length";
@@ -163,7 +168,11 @@ export const defaultsFields: readonly DefaultsField[] = [
   { ...colour("door.interior", "Interior door face"), path: ["door", "interior", "colour"] },
   colour("exteriorTrim", "Exterior trim"),
   colour("interiorTrim", "Interior trim", true),
-  field(["wall", "width"], "walls", "Wall width", { builtIn: () => ({ value: 100 }) }),
+  field(["wall", "width"], "walls", "Framing width", {
+    overrideLabel: "Wall framing width",
+    description: WALL_WIDTH_DESCRIPTION,
+    builtIn: () => ({ value: 100 }),
+  }),
   // Without a ceiling height, the level's total height or 2400 is used
   field(["ceiling", "height"], "walls", "Ceiling height", {
     builtIn: () => ({ value: 2400, name: "level height, or 2400" }),

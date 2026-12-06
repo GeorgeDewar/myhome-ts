@@ -70,7 +70,8 @@ import {
 
 type WallUpdate = {
   id?: string;
-  width?: number;
+  /** The framing width in millimetres, or null to inherit it from the defaults. */
+  width?: number | null;
   start?: JsonPosition;
   end?: JsonPosition;
   virtual?: boolean;
@@ -516,7 +517,7 @@ export class PlanEditor {
 
   updateFence(
     fence: Fence,
-    update: { id?: string; width?: number; height?: number | null; start?: JsonPosition; end?: JsonPosition },
+    update: { id?: string; width?: number | null; height?: number | null; start?: JsonPosition; end?: JsonPosition },
   ): EditResult<"id" | "width" | "height"> {
     if (!this.plan.fences.includes(fence)) return { ok: false, error: "This fence is no longer in the plan." };
     if (update.id !== undefined) {
@@ -543,8 +544,11 @@ export class PlanEditor {
       rename = { field: "ID", from: fence.id, to: update.id };
       fence.id = update.id;
     }
-    if (update.width !== undefined && fence.explicitWidth?.metres !== update.width / 1000) {
-      fence.explicitWidth = Distance.fromJson(update.width);
+    if (
+      update.width !== undefined &&
+      fence.explicitWidth?.metres !== (update.width === null ? undefined : update.width / 1000)
+    ) {
+      fence.explicitWidth = update.width === null ? undefined : Distance.fromJson(update.width);
       fields.add("width");
     }
     if (
@@ -784,8 +788,8 @@ export class PlanEditor {
       const error = idError(update.id, others, "Another wall on this level already has this ID.");
       if (error) return { ok: false, field: "id", error };
     }
-    if (update.width !== undefined) {
-      const error = positiveDistanceError(update.width, "Wall width");
+    if (update.width !== undefined && update.width !== null) {
+      const error = positiveDistanceError(update.width, "Framing width");
       if (error) return { ok: false, field: "width", error };
     }
     if (update.start !== undefined || update.end !== undefined) {
@@ -799,8 +803,11 @@ export class PlanEditor {
       rename = { field: "ID", from: wall.id, to: update.id, suffix: onLevel(level) };
       wall.id = update.id;
     }
-    if (update.width !== undefined && wall.explicitWidth?.metres !== update.width / 1000) {
-      wall.explicitWidth = Distance.fromJson(update.width);
+    if (
+      update.width !== undefined &&
+      wall.explicitWidth?.metres !== (update.width === null ? undefined : update.width / 1000)
+    ) {
+      wall.explicitWidth = update.width === null ? undefined : Distance.fromJson(update.width);
       fields.add("width");
     }
     if (update.start !== undefined && !wall.from.equals(Point2D.fromJson(update.start))) {

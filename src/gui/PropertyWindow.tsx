@@ -1,9 +1,12 @@
 import { GripVertical, X } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { WALL_WIDTH_DESCRIPTION } from "../model/defaultsFields";
 import type { PlanEditor } from "../model/PlanEditor";
+import { SourceText, type OpenDefaults } from "./OpeningEditor";
 import {
   applyPropertyDraft,
   createPropertyDraft,
+  inheritedWidth,
   type DistanceField as DistanceFieldName,
   type PropertyDraft,
   type PropertyErrors,
@@ -19,6 +22,8 @@ type PropertyWindowProps = {
   onClose: () => void;
   /** On a phone held upright, where this is a sheet over the bottom of the window, told where its top is. */
   onSheetTop?: (top: number | undefined) => void;
+  /** Opens the defaults editor, from the link to where an inherited value comes from. */
+  onOpenDefaults?: OpenDefaults;
 };
 type Values = PropertyDraft["values"];
 
@@ -84,7 +89,72 @@ const DistanceField = ({
   </label>
 );
 
-export const PropertyWindow = ({ target, editPlan, onClose, onSheetTop }: PropertyWindowProps) => {
+/**
+ * A wall's or fence's width, which is inherited when blank: the inherited value shows as the placeholder, with where it
+ * comes from, or "set here" with a reset when the item has its own.
+ */
+const WidthField = ({
+  target,
+  values,
+  errors,
+  onChange,
+  onOpenDefaults,
+}: {
+  target: Extract<PropertyTarget, { kind: "wall" | "fence" }>;
+  values: Values;
+  errors: PropertyErrors;
+  onChange: (values: Partial<Values>) => void;
+  onOpenDefaults?: OpenDefaults;
+}) => {
+  const inherited = inheritedWidth(target);
+  const own = (values.width ?? "").trim() !== "";
+  const wall = target.kind === "wall";
+  return (
+    <div className="property-field">
+      <label htmlFor="property-width">{wall ? "Framing width (mm)" : "Width (mm)"}</label>
+      {wall && (
+        <span className="property-hint" id="property-width-description">
+          {WALL_WIDTH_DESCRIPTION}
+        </span>
+      )}
+      <input
+        id="property-width"
+        type="number"
+        step="any"
+        className={own ? "is-own" : undefined}
+        value={values.width ?? ""}
+        placeholder={String(inherited.value)}
+        aria-invalid={!!errors.width}
+        aria-describedby={
+          [wall ? "property-width-description" : "", errors.width ? "property-width-error" : ""]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
+        onChange={(event) => onChange({ width: event.target.value })}
+      />
+      {errors.width ? (
+        <span className="property-error" id="property-width-error" role="alert">
+          {errors.width}
+        </span>
+      ) : (
+        <span className="property-source">
+          {own ? (
+            <>
+              <span className="property-own">● set here</span>
+              <button type="button" onClick={() => onChange({ width: "" })}>
+                Reset to {inherited.value}
+              </button>
+            </>
+          ) : (
+            <SourceText source={inherited.source} field="wall.width" onOpenDefaults={onOpenDefaults} />
+          )}
+        </span>
+      )}
+    </div>
+  );
+};
+
+export const PropertyWindow = ({ target, editPlan, onClose, onSheetTop, onOpenDefaults }: PropertyWindowProps) => {
   const [position, setPosition] = useState({
     x: Math.max(12, Math.min(288, (globalThis.innerWidth ?? 1024) - 292)),
     y: 88,
@@ -308,25 +378,19 @@ export const PropertyWindow = ({ target, editPlan, onClose, onSheetTop }: Proper
               />
               Attic
             </label>
-            <DistanceField
-              label="Width (mm)"
-              field="width"
+            <WidthField
+              target={target}
               values={draft.values}
               errors={errors}
               onChange={updateValues}
+              onOpenDefaults={onOpenDefaults}
             />
           </>
         )}
         {target.kind === "fence" && (
           <>
             <IdField label="Fence ID" values={draft.values} error={errors.id} onChange={updateValues} />
-            <DistanceField
-              label="Width (mm)"
-              field="width"
-              values={draft.values}
-              errors={errors}
-              onChange={updateValues}
-            />
+            <WidthField target={target} values={draft.values} errors={errors} onChange={updateValues} />
             <DistanceField
               label="Height (mm, optional)"
               field="height"

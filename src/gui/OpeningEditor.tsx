@@ -1255,7 +1255,7 @@ export const SettingRow = ({
   onOpenDefaults,
   note,
 }: {
-  setting: { id: string; label: string };
+  setting: { id: string; label: string; description?: string };
   view: FieldView;
   error?: string;
   multiple: boolean;
@@ -1300,6 +1300,7 @@ export const SettingRow = ({
     >
       <label htmlFor={fieldId(setting.id, prefix)}>
         {setting.label} <span className="opening-editor-unit">mm</span>
+        {setting.description && <span className="opening-editor-setting-description">{setting.description}</span>}
       </label>
       <NumberInput field={setting.id} view={view} error={error} setField={setField} onFocusField={onFocusField} />
       <div className="opening-editor-source">{status}</div>

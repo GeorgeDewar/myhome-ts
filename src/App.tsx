@@ -122,6 +122,7 @@ function Workspace({
   const plan = planDocument.plan;
   const editPlan = planDocument.editor;
   // Windows with drafts start afresh when the plan is replaced, having found their objects again
+  // Windows and dialogs start afresh when the plan is replaced; each needs its own key, as they are siblings
   const replacements = planDocument.replacements;
   // The level new walls go on, which also picks the building; the 2D view shows every building's level with its number
   const [currentLevel, setCurrentLevel] = useState<Level | undefined>(() => plan.buildings[0]?.levels[0]);
@@ -876,7 +877,7 @@ function Workspace({
           editingTarget.kind === "window" ||
           editingTarget.kind === "post") ? (
           <OpeningEditor
-            key={replacements}
+            key={`opening-${replacements}`}
             opening={editingTarget.kind === "opening" ? editingTarget.item : editingTarget.opening}
             initialItem={editingTarget.kind === "opening" ? undefined : editingTarget.item}
             editPlan={editPlan}
@@ -886,17 +887,18 @@ function Workspace({
         ) : (
           editingTarget && (
             <PropertyWindow
-              key={replacements}
+              key={`properties-${replacements}`}
               target={editingTarget}
               editPlan={editPlan}
               onClose={() => setEditingTarget(undefined)}
               onSheetTop={setSheetTop}
+              onOpenDefaults={openDefaults}
             />
           )
         )}
         {defaultsRequest && (
           <DefaultsDialog
-            key={replacements}
+            key={`defaults-${replacements}`}
             ref={defaultsDialogRef}
             plan={plan}
             editor={editPlan}
@@ -907,11 +909,16 @@ function Workspace({
           />
         )}
         {managingColours && (
-          <ColoursDialog key={replacements} plan={plan} editor={editPlan} onClose={() => setManagingColours(false)} />
+          <ColoursDialog
+            key={`colours-${replacements}`}
+            plan={plan}
+            editor={editPlan}
+            onClose={() => setManagingColours(false)}
+          />
         )}
         {addingBuilding && (
           <AddBuildingDialog
-            key={replacements}
+            key={`addBuilding-${replacements}`}
             editor={editPlan}
             onAdd={(building) => {
               setAddingBuilding(false);
