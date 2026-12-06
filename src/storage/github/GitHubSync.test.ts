@@ -93,7 +93,12 @@ const committed = () => vi.advanceTimersByTimeAsync(COMMIT_DELAY_MS);
 
 describe("GitHubSync", () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  // For tests where a failure is logged on purpose
+  const expectLogged = (method: "error" | "warn") => vi.spyOn(console, method).mockImplementation(() => undefined);
 
   const setUp = (repository = fakeRepository(), plan: unknown = testPlan) => {
     const planDocument = new PlanDocument(Plan.fromJson(plan));
@@ -123,6 +128,7 @@ describe("GitHubSync", () => {
 
   it("pushes commits GitHub hasn't got when it checks for changes", async () => {
     const { repository, sync, rename } = setUp();
+    const logged = expectLogged("warn");
     repository.pushError = new Error("offline");
     rename("First");
     await committed();
@@ -132,6 +138,7 @@ describe("GitHubSync", () => {
     await settle();
     expect(repository.pushed).toBe(1);
     expect(sync.status.state).toBe("synced");
+    expect(logged).toHaveBeenCalled();
   });
 
   it("carries on saving after being asked to save with nothing waiting, as when the page is hidden", async () => {
@@ -180,6 +187,7 @@ describe("GitHubSync", () => {
 
   it("keeps a commit that failed, and makes it with the next change", async () => {
     const { repository, sync, rename, nudge } = setUp();
+    const logged = expectLogged("error");
     repository.commitError = new Error("quota exceeded");
     rename("First");
     await committed();
@@ -192,6 +200,7 @@ describe("GitHubSync", () => {
       "Rename House to First",
       "Move First",
     ]);
+    expect(logged).toHaveBeenCalled();
   });
 
   it("stops syncing when GitHub has changes from elsewhere", async () => {
@@ -208,6 +217,7 @@ describe("GitHubSync", () => {
 
   it("keeps the commits and tries again when GitHub can't be reached", async () => {
     const { repository, sync, rename } = setUp();
+    const logged = expectLogged("warn");
     repository.pushError = new Error("offline");
     rename("First");
     await committed();
@@ -217,6 +227,7 @@ describe("GitHubSync", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(repository.pushed).toBe(1);
     expect(sync.status.state).toBe("synced");
+    expect(logged).toHaveBeenCalled();
   });
 
   it("drops changes still waiting when abandoned for another tab", async () => {
@@ -441,6 +452,7 @@ describe("GitHubSync", () => {
 
     it("stop syncing when this device has changes of its own", async () => {
       const { repository, sync, rename } = setUp();
+      const logged = expectLogged("warn");
       await sync.start("Add plan");
       await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
       repository.pushError = new Error("offline");
@@ -451,6 +463,7 @@ describe("GitHubSync", () => {
       repository.pushFromElsewhere("{}");
       await sync.check();
       expect(sync.status.state).toBe("stopped");
+      expect(logged).toHaveBeenCalled();
     });
   });
 });

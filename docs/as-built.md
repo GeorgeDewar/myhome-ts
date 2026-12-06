@@ -141,3 +141,7 @@ Colour IDs and fence IDs must be unique within the plan, wall IDs within a level
 ### Cloudflare Worker
 
 `worker/` holds a separate package: a stateless Cloudflare Worker for using GitHub from the browser (`worker/README.md`). It exchanges and refreshes GitHub App sign-in tokens, adding the client secret, and forwards git's smart HTTP requests to github.com only, for allowed origins only. The app doesn't use it yet; see `docs/plan-storage.md`.
+
+### Tests
+
+Tests use Vitest. A test fails if it logs a console warning or error (`src/test/failOnConsole.ts`), so that React's warnings, such as two sibling windows sharing a key, aren't missed; a test that expects one mocks the console method and checks the call. This came from a bug where the wall window couldn't be closed after visiting the defaults, which React had reported only in the console.

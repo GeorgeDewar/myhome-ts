@@ -5,5 +5,5 @@ import { configDefaults, defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react()],
   // Relative to this checkout, so that tests still run from within a worktree
-  test: { exclude: [...configDefaults.exclude, ".claude/worktrees/**"] },
+  test: { exclude: [...configDefaults.exclude, ".claude/worktrees/**"], setupFiles: ["src/test/failOnConsole.ts"] },
 });
