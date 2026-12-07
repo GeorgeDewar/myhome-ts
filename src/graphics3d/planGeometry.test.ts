@@ -11,6 +11,20 @@ const meshesFor = (group: THREE.Group, item: object) => {
   return meshes;
 };
 
+/** The volume enclosed by a mesh's geometry, scaled by the mesh's world transform. */
+const meshVolume = (mesh: THREE.Mesh) => {
+  const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+  const position = geometry.getAttribute("position");
+  mesh.updateMatrixWorld(true);
+  const corner = (index: number) =>
+    new THREE.Vector3().fromBufferAttribute(position, index).applyMatrix4(mesh.matrixWorld);
+  let volume = 0;
+  for (let i = 0; i < position.count; i += 3) {
+    volume += corner(i).dot(corner(i + 1).cross(corner(i + 2))) / 6;
+  }
+  return volume;
+};
+
 /**
  * Reads a plan in which a wall can name a face with `interiorFace`, which puts a room against that face, bounded by
  * virtual walls, so that the face is interior.
@@ -238,6 +252,45 @@ describe("3D plan geometry", () => {
     expect(colour(windowPieces[0])).toBe(0xff0000);
     expect(colour(windowPieces[3])).toBe(0x0000ff);
     expect(meshesFor(group, door)).toHaveLength(3);
+    disposePlanGeometry(group);
+  });
+
+  it("cuts an arched hole and curves the head lining of a half-circle arch", () => {
+    const plan = Plan.fromJson({
+      defaults: { openingLining: { thickness: 20 } },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              defaults: { ceiling: { height: 3000 } },
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [4000, 0],
+                  width: 100,
+                  openings: [
+                    { id: "arch", shape: "halfCircleArch", width: 1000, height: 2000, distanceAlongWall: 2000 },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const wall = plan.buildings[0].levels[0].walls[0];
+    const group = createPlanGeometry(plan);
+    const volume = (item: object) => meshesFor(group, item).reduce((sum, mesh) => sum + meshVolume(mesh), 0);
+    // The hole is the lined opening: 1.04m wide up to the spring line at 1.5m, then a half circle of radius 0.52m,
+    // drawn with straight segments
+    const halfCircle = (radius: number) => 16 * radius * radius * Math.sin(Math.PI / 32);
+    expect(volume(wall)).toBeCloseTo((12 - 1.04 * 1.5 - halfCircle(0.52)) * 0.1, 6);
+    // The lining fills the hole around the opening: the sides up to the spring line and the curved head
+    expect(volume(wall.openings[0])).toBeCloseTo((2 * 0.02 * 1.5 + halfCircle(0.52) - halfCircle(0.5)) * 0.1, 6);
     disposePlanGeometry(group);
   });
 

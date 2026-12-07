@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Plan } from "../Plan";
 import type { JsonOpening } from "../json/Document";
-import { bareRevealPieces, liningPieces } from "./openingLining";
+import { archedLiningPieces, archPoints, bareRevealPieces, liningPieces, openingArch } from "./openingLining";
 
 // A wall with a room against face A, so that face A is interior and face B exterior
 const openingIn = (opening: Partial<JsonOpening>, defaults = {}) => {
@@ -84,5 +84,38 @@ describe("opening lining geometry", () => {
     expect([left.zMin, left.zMax]).toEqual([-0.05, 0.05]);
     // The bottom is at the floor, so there is nothing to finish there
     expect(bare.some((piece) => piece.side === "bottom")).toBe(false);
+  });
+
+  it("curves the head of an arched opening and stops its sides at the spring line", () => {
+    const opening = openingIn({ shape: "halfCircleArch", height: 2000 }, { openingLining: { thickness: 20 } });
+    // Half the 1m width rises from 1.5m to the top at 2m
+    expect(openingArch(opening)).toEqual({ centre: 2, spring: 1.5, radiusX: 0.5, radiusY: 0.5 });
+    const pieces = Object.fromEntries(liningPieces(opening, bounds).map((piece) => [piece.side, piece]));
+    expect(Object.keys(pieces)).toEqual(["left", "right"]);
+    expect(pieces.left).toMatchObject({ yMin: 0, yMax: 1.5 });
+    const [head] = archedLiningPieces(opening, bounds);
+    expect(head.inner.radiusX).toBeCloseTo(0.5);
+    expect(head.outer.radiusX).toBeCloseTo(0.52);
+    expect(head.outer.radiusY).toBeCloseTo(0.52);
+    const points = archPoints(head.inner, 2);
+    expect(points[0]).toEqual([2.5, 1.5]);
+    expect(points[1][0]).toBeCloseTo(2);
+    expect(points[1][1]).toBeCloseTo(2);
+    expect(points[2][0]).toBeCloseTo(1.5);
+  });
+
+  it("finishes a bare arched head with a thin curve inside the arch", () => {
+    const opening = openingIn({ shape: "halfCircleArch", width: 2000, height: 600, lining: { thickness: 0 } });
+    // A low arch rises only the opening's height
+    expect(openingArch(opening)).toMatchObject({ spring: 0, radiusX: 1, radiusY: 0.6 });
+    expect(bareRevealPieces(opening, bounds)).toEqual([]);
+    const [head] = archedLiningPieces(opening, bounds);
+    expect(head.outer.radiusY).toBeCloseTo(0.6);
+    expect(head.inner.radiusY).toBeCloseTo(0.5995);
+    expect([head.zMin, head.zMax]).toEqual([-0.05, 0.05]);
+  });
+
+  it("has no arch for a rectangular opening", () => {
+    expect(archedLiningPieces(openingIn({}), bounds)).toEqual([]);
   });
 });

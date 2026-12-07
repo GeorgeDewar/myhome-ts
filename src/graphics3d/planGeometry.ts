@@ -17,7 +17,17 @@ import {
   sashMemberProfile,
   windowGlassRectangle,
 } from "../model/geom/glazingBars";
-import { bareRevealPieces, liningOuterRectangle, liningPieces, openingRectangle } from "../model/geom/openingLining";
+import {
+  type Arch,
+  archedLiningPieces,
+  archPoints,
+  bareRevealPieces,
+  liningOuterRectangle,
+  liningPieces,
+  offsetArch,
+  openingArch,
+  openingRectangle,
+} from "../model/geom/openingLining";
 import type { LiningSide } from "../model/json/Document";
 import type { Level } from "../model/Level";
 import {
@@ -271,7 +281,9 @@ const lineGroup = (
 
 type Rectangle = { left: number; right: number; bottom: number; top: number };
 // The hole in the wall includes the lining, while the opening's contents fill its clear size
-type Cutout = { opening: Opening; hole: Rectangle } & Rectangle;
+// An arched hole also has the arch that bounds its top, which is the opening's arch offset by its head lining
+type Hole = Rectangle & { arch?: Arch };
+type Cutout = { opening: Opening; hole: Hole } & Rectangle;
 
 const clip = ({ left, right, bottom, top }: Rectangle, length: number, height: number): Rectangle => ({
   left: Math.max(0, left),
@@ -284,6 +296,59 @@ const clip = ({ left, right, bottom, top }: Rectangle, length: number, height: n
  * Boxes filling a stretch of wall, `left` to `right` along it and `zMin` to `zMax` across it, from the floor to
  * `height`, around the holes.
  */
+/** A prism with a cross-section in the wall's plane (x along it, y up), spanning z from `zMin` to `zMax`. */
+const prism = (
+  group: THREE.Group,
+  points: [number, number][],
+  zMin: number,
+  zMax: number,
+  colour: number,
+  target: SelectionTarget,
+) => {
+  const outline = points.map(([x, y]) => new THREE.Vector2(x, y));
+  if (Math.abs(THREE.ShapeUtils.area(outline)) < 1e-9) return;
+  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(outline), {
+    depth: zMax - zMin,
+    bevelEnabled: false,
+    curveSegments: 1,
+  });
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colour }));
+  mesh.position.z = zMin;
+  mesh.userData.item = target.item;
+  mesh.userData.target = target;
+  group.add(mesh);
+};
+
+/**
+ * Fills the corners of arched holes' rectangles above their arches, within a slab of wall, as `boxesAround` cuts
+ * the whole rectangle.
+ */
+const archSpandrels = (
+  group: THREE.Group,
+  holes: Hole[],
+  { left, right, height, zMin, zMax }: { left: number; right: number; height: number; zMin: number; zMax: number },
+  colour: number,
+  target: SelectionTarget,
+) => {
+  for (const hole of holes) {
+    if (!hole.arch || hole.left >= right || hole.right <= left) continue;
+    const xMin = Math.max(left, hole.left);
+    const xMax = Math.min(right, hole.right);
+    const clamp = ([x, y]: [number, number]): [number, number] => [
+      Math.min(xMax, Math.max(xMin, x)),
+      Math.min(height, Math.max(0, y)),
+    ];
+    const { spring } = hole.arch;
+    const corners: [number, number][] = [
+      [xMin, spring],
+      [xMin, hole.top],
+      [xMax, hole.top],
+      [xMax, spring],
+    ];
+    prism(group, [...corners, ...archPoints(hole.arch)].map(clamp), zMin, zMax, colour, target);
+  }
+};
+
 const boxesAround = (
   group: THREE.Group,
   holes: Rectangle[],
@@ -347,37 +412,34 @@ const wallGroup = (
   const openings: Cutout[] = [];
   for (const opening of wall.openings) {
     const clear = clip(openingRectangle(opening), length, height);
-    const hole = clip(liningOuterRectangle(opening), length, height);
+    const arch = openingArch(opening);
+    const hole: Hole = {
+      ...clip(liningOuterRectangle(opening), length, height),
+      ...(arch && { arch: offsetArch(arch, opening.liningThickness("head") / 1000) }),
+    };
     if (clear.left < clear.right && clear.bottom < clear.top) openings.push({ opening, hole, ...clear });
   }
 
   const holes = openings.map(({ hole }) => hole);
   const target: SelectionTarget = { kind: "wall", item: wall };
   const half = wall.width.metres / 2;
-  boxesAround(
-    group,
-    holes,
-    { left: 0, right: length, height, zMin: -half, zMax: half },
-    hexColour(planColourValue(wall, wall.colour), FALLBACK_COLOUR),
-    target,
-  );
+  const framing = { left: 0, right: length, height, zMin: -half, zMax: half };
+  const framingColour = hexColour(planColourValue(wall, wall.colour), FALLBACK_COLOUR);
+  boxesAround(group, holes, framing, framingColour, target);
+  archSpandrels(group, holes, framing, framingColour, target);
   for (const piece of linings) {
     // A painted lining shows its paint
     const paint = resolveDefault(piece.room.defaultsScopes(), "interiorWall", "colour");
     const colour = hexColour(planColourValue(wall, paint ?? piece.lining.colour), FALLBACK_COLOUR);
-    boxesAround(
-      group,
-      holes,
-      {
-        left: piece.from,
-        right: piece.to,
-        height,
-        zMin: Math.min(piece.near, piece.far),
-        zMax: Math.max(piece.near, piece.far),
-      },
-      colour,
-      target,
-    );
+    const slab = {
+      left: piece.from,
+      right: piece.to,
+      height,
+      zMin: Math.min(piece.near, piece.far),
+      zMax: Math.max(piece.near, piece.far),
+    };
+    boxesAround(group, holes, slab, colour, target);
+    archSpandrels(group, holes, slab, colour, target);
   }
 
   for (const { opening, left, right, bottom, top } of openings) {
@@ -394,6 +456,16 @@ const wallGroup = (
         group,
         [piece.xMax - piece.xMin, piece.yMax - piece.yMin, piece.zMax - piece.zMin],
         [(piece.xMin + piece.xMax) / 2, (piece.yMin + piece.yMax) / 2, (piece.zMin + piece.zMax) / 2],
+        liningColour(piece.side),
+        { kind: "opening", item: opening },
+      );
+    }
+    for (const piece of archedLiningPieces(opening, lining)) {
+      prism(
+        group,
+        [...archPoints(piece.outer), ...archPoints(piece.inner).reverse()],
+        piece.zMin,
+        piece.zMax,
         liningColour(piece.side),
         { kind: "opening", item: opening },
       );
