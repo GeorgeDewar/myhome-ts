@@ -5,6 +5,10 @@ import { Plan } from "./Plan";
 it("lists the defaults and items that use a colour", () => {
   const plan = Plan.fromJson({
     formatVersion: 3,
+    fences: [
+      { id: "f1", start: [0, 5000], end: [2000, 5000] },
+      { id: "f2", start: [2000, 5000], end: [4000, 5000] },
+    ],
     colours: [
       { id: "white", name: "White", value: "FFFFFF" },
       { id: "green", name: "Green", value: "2E5E4E" },
@@ -53,5 +57,6 @@ it("lists the defaults and items that use a colour", () => {
   ]);
   expect(colourUses(plan, "grey")).toEqual(["Built-in default for: Plasterboard colour"]);
   expect(colourUses(plan, "green")).toEqual(["Plan defaults: Exterior wall colour"]);
+  expect(colourUses(plan, "brown")).toEqual(["2 fences"]);
   expect(colourUses(plan, "unknown")).toEqual([]);
 });

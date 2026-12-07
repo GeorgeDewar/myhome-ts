@@ -8,12 +8,14 @@ export const BUILT_IN_COLOURS: readonly JsonColour[] = [
   { id: "white", name: "White", value: "FFFFFF" },
   { id: "grey", name: "Grey", description: "Bare plasterboard", value: "D0D0CC" },
   { id: "pine", name: "Pine", description: "Bare timber framing", value: "E6D994" },
+  { id: "brown", name: "Brown", description: "Fences", value: "8B5A2B" },
 ];
 
 /** Ids of the built-in colours that the built-in defaults use. */
 export const WHITE = "white";
 export const GREY = "grey";
 export const PINE = "pine";
+export const BROWN = "brown";
 
 export const builtInColour = (id: string) => BUILT_IN_COLOURS.find((colour) => colour.id === id);
 

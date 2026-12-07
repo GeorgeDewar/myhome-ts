@@ -958,6 +958,17 @@ describe("3D plan geometry", () => {
     expect(meshesFor(group, level.walls[4].openings[0].contents[0])).toHaveLength(0);
     const fence = meshesFor(group, plan.fences[0])[0];
     expect(new THREE.Box3().setFromObject(fence).max.y).toBeCloseTo(1.5);
+    // Fences are the built-in brown, unless the plan replaces it
+    expect((fence.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0x8b5a2b);
+    const replaced = createPlanGeometry(
+      Plan.fromJson({
+        colours: [{ id: "brown", name: "Brown", value: "5C4033" }],
+        fences: [{ id: "f", start: [0, 0], end: [2000, 0] }],
+      }),
+    );
+    const replacedFence = replaced.children[0].children[0] as THREE.Mesh;
+    expect((replacedFence.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0x5c4033);
+    disposePlanGeometry(replaced);
     expect(levelElevations([level]).get(level)).toBe(0);
     disposePlanGeometry(group);
   });

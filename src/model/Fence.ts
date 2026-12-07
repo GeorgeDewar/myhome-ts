@@ -1,7 +1,11 @@
+import { BROWN } from "./builtInColours";
 import { Distance } from "./geom/Distance";
 import { Line2D } from "./geom/Line2D";
 import { Point2D } from "./geom/Point2D";
 import type { JsonFence } from "./json/Document";
+
+/** The colour of every fence, which a plan colour with the same id replaces. Fences can't yet set their own. */
+export const BUILT_IN_FENCE_COLOUR = BROWN;
 
 /** A fence's width when it doesn't set its own. */
 export const DEFAULT_FENCE_WIDTH_MM = 50;

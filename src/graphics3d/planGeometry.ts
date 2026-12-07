@@ -29,6 +29,7 @@ import {
   openingRectangle,
 } from "../model/geom/openingLining";
 import type { LiningSide } from "../model/json/Document";
+import { BUILT_IN_FENCE_COLOUR } from "../model/Fence";
 import type { Level } from "../model/Level";
 import {
   DEFAULT_OPENING_HEIGHT_METRES,
@@ -673,7 +674,8 @@ export const createPlanGeometry = (
     const fenceGroup = lineGroup(fence.from, fence.to, 0);
     const length = Math.hypot(fence.to.x.metres - fence.from.x.metres, fence.to.y.metres - fence.from.y.metres);
     const height = fence.height?.metres ?? DEFAULT_FENCE_HEIGHT;
-    box(fenceGroup, [length, height, fence.width.metres], [length / 2, height / 2, 0], 0x8b5a2b, {
+    const colour = hexColour(colourHex(plan.colours, BUILT_IN_FENCE_COLOUR), FALLBACK_COLOUR);
+    box(fenceGroup, [length, height, fence.width.metres], [length / 2, height / 2, 0], colour, {
       kind: "fence",
       item: fence,
     });

@@ -128,7 +128,7 @@ it("shows built-in colours, customises one for the plan and restores it on remov
     await act(() => found.click());
   };
 
-  expect(builtIns()).toEqual(["White", "Grey", "Pine"]);
+  expect(builtIns()).toEqual(["White", "Grey", "Pine", "Brown"]);
   await click("Grey");
   expect(host.textContent).toContain("Built in to MyHome");
   expect(host.textContent).toContain("Built-in default for: Plasterboard colour");
@@ -136,13 +136,13 @@ it("shows built-in colours, customises one for the plan and restores it on remov
 
   await click("Customise");
   expect(plan.colours.map((colour) => colour.id)).toEqual(["green", "grey"]);
-  expect(builtIns()).toEqual(["White", "Pine"]);
+  expect(builtIns()).toEqual(["White", "Pine", "Brown"]);
   expect(host.querySelector<HTMLInputElement>('[aria-label="Name"]')!.value).toBe("Grey");
   expect(host.textContent).toContain("Replaces the built-in Grey");
 
   await click("Remove…");
   expect(plan.colours.map((colour) => colour.id)).toEqual(["green"]);
-  expect(builtIns()).toEqual(["White", "Grey", "Pine"]);
+  expect(builtIns()).toEqual(["White", "Grey", "Pine", "Brown"]);
   expect(host.textContent).toContain("Built in to MyHome");
   await act(() => root.unmount());
 });

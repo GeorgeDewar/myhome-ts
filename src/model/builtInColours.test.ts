@@ -18,7 +18,13 @@ it("lets plans use built-in colours without defining them, and replace them by d
   });
   // Built-in colours aren't saved in the plan
   expect(plan.toJson().colours?.map((colour) => colour.id)).toEqual(["white", "green"]);
-  expect(availableColours(plan.colours).map((colour) => colour.id)).toEqual(["white", "green", "grey", "pine"]);
+  expect(availableColours(plan.colours).map((colour) => colour.id)).toEqual([
+    "white",
+    "green",
+    "grey",
+    "pine",
+    "brown",
+  ]);
   expect(findColour(plan.colours, "white")?.name).toBe("Off white");
   expect(colourHex(plan.colours, "white")).toBe("FFFFF0");
   expect(colourHex([], "white")).toBe("FFFFFF");

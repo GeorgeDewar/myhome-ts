@@ -1,5 +1,6 @@
 import type { Plan } from "./Plan";
 import { defaultsFields } from "./defaultsFields";
+import { BUILT_IN_FENCE_COLOUR } from "./Fence";
 
 // Replaces every `colour` property with the old id in a fragment of plan JSON, such as defaults or a face; in these
 // fragments every `colour` is a reference to a colour definition.
@@ -96,6 +97,8 @@ export const colourUses = (plan: Plan, id: string): string[] => {
   if (counts.sashes > 0) lines.push(`The sash of ${plural(counts.sashes, "window")}`);
   if (counts.glazingBars > 0) lines.push(`The glazing bars of ${plural(counts.glazingBars, "window")}`);
   if (counts.posts > 0) lines.push(plural(counts.posts, "post"));
+  // Fences can't set a colour, so they all take this one
+  if (id === BUILT_IN_FENCE_COLOUR && plan.fences.length > 0) lines.push(plural(plan.fences.length, "fence"));
   // Sides of the opening lining fall back to all sides, so only the all-sides setting is named
   const builtInDefaults = defaultsFields
     .filter((field) => !field.allSides && field.builtIn(() => undefined).colour === id)
