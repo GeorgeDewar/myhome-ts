@@ -52,7 +52,7 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 
 /**
  * Where the colour `id` is used, one line for each scope of defaults that uses it, naming the settings, then one for
- * each kind of item, counting them.
+ * each kind of item, counting them, and last the settings it is the built-in default for.
  */
 export const colourUses = (plan: Plan, id: string): string[] => {
   const lines: string[] = [];
@@ -96,5 +96,10 @@ export const colourUses = (plan: Plan, id: string): string[] => {
   if (counts.sashes > 0) lines.push(`The sash of ${plural(counts.sashes, "window")}`);
   if (counts.glazingBars > 0) lines.push(`The glazing bars of ${plural(counts.glazingBars, "window")}`);
   if (counts.posts > 0) lines.push(plural(counts.posts, "post"));
+  // Sides of the opening lining fall back to all sides, so only the all-sides setting is named
+  const builtInDefaults = defaultsFields
+    .filter((field) => !field.allSides && field.builtIn(() => undefined).colour === id)
+    .map((field) => field.overrideLabel);
+  if (builtInDefaults.length > 0) lines.push(`Built-in default for: ${builtInDefaults.join(", ")}`);
   return lines;
 };

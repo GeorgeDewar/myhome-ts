@@ -1,3 +1,4 @@
+import { availableColours, colourChoiceName, colourHex, findColour } from "../model/builtInColours";
 import { X } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Building } from "../model/Building";
@@ -114,10 +115,7 @@ const previewWindow = (
   opening.levelScopes = () => scopes;
   opening.levelScopeNames = () => names;
   opening.levelScopeOwners = () => owners;
-  opening.colourValue = (id) => {
-    const value = id === undefined ? undefined : plan.colours.find((colour) => colour.id === id)?.value;
-    return value !== undefined && /^[0-9a-fA-F]{6}$/.test(value) ? value : undefined;
-  };
+  opening.colourValue = (id) => colourHex(plan.colours, id);
   const index = source.opening.contents.indexOf(source.window);
   for (const item of opening.contents) {
     if (item.type === "Post") {
@@ -284,7 +282,7 @@ export const DefaultsDialog = ({
     return value === undefined ? "" : String(value);
   };
   const colourName = (id: string | number | undefined) =>
-    id === undefined ? undefined : (plan.colours.find((colour) => colour.id === id)?.name ?? String(id));
+    id === undefined ? undefined : (findColour(plan.colours, String(id))?.name ?? String(id));
   const effectiveNumber = (id: string): number | undefined => {
     const target = defaultsFieldById.get(id);
     if (!target) return undefined;
@@ -466,7 +464,7 @@ export const DefaultsDialog = ({
       onFocusField={setHighlight}
       onOpenDefaults={(target, field) => switchOwner(target, field)}
       noteFor={noteFor}
-      colours={plan.colours}
+      colours={availableColours(plan.colours)}
       onManageColours={onManageColours}
     />
   );
@@ -980,7 +978,7 @@ const ColourRow = ({
   const own = view.value;
   const choice = field.kind === "choice";
   const options: readonly (readonly [string, string])[] =
-    field.options ?? colours.map((colour) => [colour.id, colour.name] as const);
+    field.options ?? colours.map((colour) => [colour.id, colourChoiceName(colour)] as const);
   const swatch = choice
     ? undefined
     : colours.find((colour) => colour.id === own || (own === "" && colour.name === view.inherited))?.value;

@@ -1,3 +1,4 @@
+import { knownColourIds } from "./builtInColours";
 import { Distance, isValidPositiveDistance, isValidPositionInMillimetres } from "./geom/Distance";
 import { Point2D } from "./geom/Point2D";
 import { mergeRoomWalls } from "./geom/mergeRoomWalls";
@@ -230,7 +231,7 @@ export class PlanEditor {
       this.levels.some((level) => level.rooms.includes(owner as Room));
     if (!owned) return { ok: false, error: "These defaults are no longer in the plan." };
     if (defaults !== undefined) {
-      const colourIds = new Set(this.plan.colours.map((colour) => colour.id));
+      const colourIds = knownColourIds(this.plan.colours);
       const problems = defaultsProblems(defaults, isRoomOwner(owner), colourIds);
       if (problems.length > 0) return { ok: false, error: problems.join(" ") };
     }
@@ -1195,9 +1196,9 @@ export class PlanEditor {
     if (
       update.colour !== undefined &&
       update.colour !== null &&
-      !this.plan.colours.some((c) => c.id === update.colour)
+      !knownColourIds(this.plan.colours).has(update.colour)
     ) {
-      return { ok: false, field: "colour", error: "Choose one of the plan's colours." };
+      return { ok: false, field: "colour", error: "Choose one of the colours." };
     }
     if (update.depth !== undefined && update.depth !== null) {
       const error = positiveDistanceError(update.depth, "Post depth");

@@ -1,3 +1,4 @@
+import { WHITE } from "./builtInColours";
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import type { LiningSide } from "./json/Document";
 import {
@@ -9,7 +10,12 @@ import {
 } from "./Opening";
 import { inheritedSettings, type InheritedSetting, type SettingSource } from "./openingSettings";
 import { Room } from "./Room";
-import { BUILT_IN_LINING_THICKNESS_MM, BUILT_IN_WALL_WIDTH_MM } from "./Wall";
+import {
+  BUILT_IN_LINING_COLOUR,
+  BUILT_IN_LINING_THICKNESS_MM,
+  BUILT_IN_WALL_COLOUR,
+  BUILT_IN_WALL_WIDTH_MM,
+} from "./Wall";
 
 /**
  * Every setting that a scope of defaults can hold, for the defaults editor. Each is a value at a path in the defaults
@@ -45,7 +51,8 @@ export const wallLiningTypeOptions = [
 /** What a wall's width covers. */
 export const WALL_WIDTH_DESCRIPTION = "The framing only, excluding lining and cladding.";
 
-type BuiltIn = { value?: number; name?: string };
+/** A built-in value: a number, or for a colour field the id of a colour; `name` describes it if there's none. */
+type BuiltIn = { value?: number; colour?: string; name?: string };
 
 export type DefaultsField = {
   id: string;
@@ -91,12 +98,18 @@ const field = (
   ...options,
 });
 
-const colour = (element: string, label: string, room = false, section: DefaultsSection = "colours") =>
+const colour = (
+  element: string,
+  label: string,
+  room = false,
+  section: DefaultsSection = "colours",
+  builtInColour?: string,
+) =>
   field([element, "colour"], section, label, {
     kind: "colour",
     room,
     overrideLabel: `${label} colour`,
-    builtIn: () => ({ name: "none" }),
+    builtIn: () => (builtInColour ? { colour: builtInColour } : { name: "none" }),
   });
 
 const bevelPath = (field: BevelField) => {
@@ -146,7 +159,7 @@ const liningFields = (side?: LiningSide): DefaultsField[] => {
   });
   return [
     field([...prefix, "colour"], "lining", "Colour", {
-      ...options("colour", { name: "none" }),
+      ...options("colour", { colour: WHITE }),
       kind: "colour",
       overrideLabel: `${sideLabel} colour`,
     }),
@@ -171,12 +184,12 @@ const windowSettings = inheritedSettings.filter((setting) => setting.itemKind !=
 export const defaultsFields: readonly DefaultsField[] = [
   colour("exteriorWall", "Exterior wall"),
   colour("interiorWall", "Interior wall", true),
-  colour("ceiling", "Ceiling", true),
+  colour("ceiling", "Ceiling", true, "colours", WHITE),
   colour("roof", "Roof"),
-  { ...colour("door.exterior", "Exterior door face"), path: ["door", "exterior", "colour"] },
-  { ...colour("door.interior", "Interior door face"), path: ["door", "interior", "colour"] },
-  colour("exteriorTrim", "Exterior trim"),
-  colour("interiorTrim", "Interior trim", true),
+  { ...colour("door.exterior", "Exterior door face", false, "colours", WHITE), path: ["door", "exterior", "colour"] },
+  { ...colour("door.interior", "Interior door face", false, "colours", WHITE), path: ["door", "interior", "colour"] },
+  colour("exteriorTrim", "Exterior trim", false, "colours", WHITE),
+  colour("interiorTrim", "Interior trim", true, "colours", WHITE),
   field(["wall", "timberFramed", "width"], "walls", "Framing width", {
     group: "Timber-framed walls",
     overrideLabel: "Timber framing width",
@@ -184,7 +197,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     builtIn: () => ({ value: BUILT_IN_WALL_WIDTH_MM.timberFramed }),
   }),
   {
-    ...colour("wall.timberFramed", "Framing", false, "walls"),
+    ...colour("wall.timberFramed", "Framing", false, "walls", BUILT_IN_WALL_COLOUR.timberFramed),
     label: "Framing colour",
     path: ["wall", "timberFramed", "colour"],
     group: "Timber-framed walls",
@@ -205,7 +218,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     builtIn: () => ({ value: BUILT_IN_LINING_THICKNESS_MM.plasterboard }),
   }),
   {
-    ...colour("interiorWall.lining.plasterboard", "Plasterboard", true, "walls"),
+    ...colour("interiorWall.lining.plasterboard", "Plasterboard", true, "walls", BUILT_IN_LINING_COLOUR.plasterboard),
     label: "Plasterboard colour",
     path: ["interiorWall", "lining", "plasterboard", "colour"],
     group: "Interior wall lining",
@@ -217,7 +230,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     builtIn: () => ({ value: 2400, name: "level height, or 2400" }),
   }),
   field(["door", "thickness"], "doors", "Door thickness", { builtIn: () => ({ value: DEFAULT_DOOR_THICKNESS_MM }) }),
-  { ...colour("window.sash", "Sash", false, "sash"), path: ["window", "sash", "colour"], group: "Colour" },
+  { ...colour("window.sash", "Sash", false, "sash", WHITE), path: ["window", "sash", "colour"], group: "Colour" },
   ...windowSettings.filter((setting) => setting.section === "sash").map(windowField),
   {
     ...colour("window.glazingBars", "Glazing bar", false, "glazingBars"),
@@ -325,5 +338,8 @@ export const resolveDefaultField = (
     }
   }
   const builtIn = candidate.builtIn(value);
-  return { value: builtIn.value, source: { kind: "builtIn", ...(builtIn.name ? { name: builtIn.name } : {}) } };
+  return {
+    value: builtIn.colour ?? builtIn.value,
+    source: { kind: "builtIn", ...(builtIn.name ? { name: builtIn.name } : {}) },
+  };
 };

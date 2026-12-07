@@ -1,6 +1,7 @@
 import { ArrowLeft, GripVertical } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { uniqueColourId } from "../model/colourId";
+import { availableColours, builtInColour, isBuiltInColour } from "../model/builtInColours";
 import { colourUses } from "../model/colourReferences";
 import type { JsonColour } from "../model/json/Document";
 import type { Plan } from "../model/Plan";
@@ -42,10 +43,16 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
   }, []);
 
   const existing = selected === "new" ? undefined : selected;
+  // A built-in colour the plan doesn't replace, which is shown but not edited
+  const builtIn = existing !== undefined && isBuiltInColour(existing);
+  const builtIns = availableColours(plan.colours).filter(isBuiltInColour);
   const initial = draftFor(existing);
   const dirty =
     selected !== undefined && (Object.keys(initial) as (keyof Draft)[]).some((key) => draft[key] !== initial[key]);
-  const takenIds = plan.colours.filter((colour) => colour !== existing).map((colour) => colour.id);
+  // New colours don't take built-in colours' ids, which would replace them
+  const takenIds = availableColours(plan.colours)
+    .filter((colour) => colour !== existing)
+    .map((colour) => colour.id);
   const generatedId = uniqueColourId(draft.name, takenIds);
   const trimmedName = draft.name.trim().toLowerCase();
   const duplicateName =
@@ -53,6 +60,19 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
     plan.colours.some((colour) => colour !== existing && colour.name.trim().toLowerCase() === trimmedName);
   const validHex = isHex(draft.value);
   const uses = existing ? colourUses(plan, existing.id) : [];
+  const usesView =
+    uses.length === 0 ? (
+      <p className="colours-dialog-hint">Not used by anything in the plan.</p>
+    ) : (
+      <div className="colours-dialog-uses">
+        <span className="colours-dialog-hint">Used by</span>
+        <ul aria-label="Used by">
+          {uses.map((use) => (
+            <li key={use}>{use}</li>
+          ))}
+        </ul>
+      </div>
+    );
 
   const confirmDiscard = () => !dirty || window.confirm("Discard unapplied colour changes?");
   const show = (next: JsonColour | "new" | undefined) => {
@@ -99,16 +119,36 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
     show(existing ?? plan.colours.at(-1));
   };
 
+  const replaced = existing === undefined || builtIn ? undefined : builtInColour(existing.id);
+
   const remove = () => {
-    if (!existing || !window.confirm(`Remove colour "${existing.name}"?`)) return;
+    const message = replaced
+      ? `Remove colour "${existing!.name}"? The built-in ${replaced.name} will be used instead.`
+      : `Remove colour "${existing?.name}"?`;
+    if (!existing || !window.confirm(message)) return;
     const index = plan.colours.indexOf(existing);
     const result = editor.deleteColour(existing);
     if (!result.ok) {
       setErrors({ form: result.error });
       return;
     }
+    if (replaced) {
+      show(replaced);
+      return;
+    }
     show(plan.colours[Math.min(index, plan.colours.length - 1)]);
     setDetailShown(false);
+  };
+
+  // Adds a copy of a built-in colour to the plan, with its id, so that it can be changed for this plan
+  const customise = () => {
+    if (!existing || !builtIn) return;
+    const result = editor.saveColour({ ...existing });
+    if (!result.ok) {
+      setErrors({ form: result.error });
+      return;
+    }
+    show(plan.colours.at(-1));
   };
 
   const startDrag = (event: MouseEvent<HTMLElement>) => {
@@ -160,35 +200,89 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
       </header>
       <div className="colours-dialog-layout">
         <aside className="colours-dialog-list">
-          <ul aria-label="Colours">
-            {plan.colours.map((colour) => (
-              <li key={colour.id}>
-                <button
-                  type="button"
-                  aria-pressed={phone ? undefined : selected === colour}
-                  onClick={() => select(colour)}
-                >
-                  <span
-                    className="colour-swatch"
-                    aria-hidden="true"
-                    style={{ backgroundColor: isHex(colour.value) ? `#${colour.value}` : "transparent" }}
-                  />
-                  <span>
-                    <strong>{colour.name}</strong>
-                    <small>
-                      #{colour.value} · {colour.id}
-                    </small>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="colours-dialog-lists">
+            <ul aria-label="Colours">
+              {plan.colours.map((colour) => (
+                <li key={colour.id}>
+                  <button
+                    type="button"
+                    aria-pressed={phone ? undefined : selected === colour}
+                    onClick={() => select(colour)}
+                  >
+                    <span
+                      className="colour-swatch"
+                      aria-hidden="true"
+                      style={{ backgroundColor: isHex(colour.value) ? `#${colour.value}` : "transparent" }}
+                    />
+                    <span>
+                      <strong>{colour.name}</strong>
+                      <small>
+                        #{colour.value} · {colour.id}
+                        {builtInColour(colour.id) && " · replaces built-in"}
+                      </small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {builtIns.length > 0 && (
+              <>
+                <h3 className="colours-dialog-group">Built-in</h3>
+                <ul aria-label="Built-in colours">
+                  {builtIns.map((colour) => (
+                    <li key={colour.id}>
+                      <button
+                        type="button"
+                        aria-pressed={phone ? undefined : selected === colour}
+                        onClick={() => select(colour)}
+                      >
+                        <span
+                          className="colour-swatch"
+                          aria-hidden="true"
+                          style={{ backgroundColor: `#${colour.value}` }}
+                        />
+                        <span>
+                          <strong>{colour.name}</strong>
+                          <small>
+                            #{colour.value} · {colour.id}
+                          </small>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
           <button type="button" className="colours-dialog-add" onClick={() => select("new")}>
             + Add colour
           </button>
         </aside>
         <section className="colours-dialog-detail">
-          {selected === undefined ? (
+          {builtIn ? (
+            <div className="colours-dialog-built-in">
+              <h3>{existing.name}</h3>
+              <div className="colours-dialog-preview" style={{ backgroundColor: `#${existing.value}` }}>
+                <span>#{existing.value}</span>
+              </div>
+              {existing.description && <p>{existing.description}</p>}
+              <p className="colours-dialog-hint">
+                Built in to MyHome, with the ID “{existing.id}”. Customise it to change it for this plan.
+              </p>
+              {usesView}
+              {errors.form && (
+                <p className="colours-dialog-error" role="alert">
+                  {errors.form}
+                </p>
+              )}
+              <footer>
+                <span />
+                <button type="button" className="colours-dialog-primary" onClick={customise}>
+                  Customise
+                </button>
+              </footer>
+            </div>
+          ) : selected === undefined ? (
             <p className="colours-dialog-empty">
               {plan.colours.length === 0 ? "No colours defined yet." : "Select a colour to edit it."}
             </p>
@@ -330,17 +424,11 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
                   onChange={(event) => change({ description: event.target.value })}
                 />
               </label>
-              {uses.length === 0 ? (
-                <p className="colours-dialog-hint">Not used by anything in the plan.</p>
-              ) : (
-                <div className="colours-dialog-uses">
-                  <span className="colours-dialog-hint">Used by</span>
-                  <ul aria-label="Used by">
-                    {uses.map((use) => (
-                      <li key={use}>{use}</li>
-                    ))}
-                  </ul>
-                </div>
+              {usesView}
+              {replaced && (
+                <p className="colours-dialog-hint">
+                  Replaces the built-in {replaced.name}. Remove it to use the built-in colour again.
+                </p>
               )}
               {errors.form && (
                 <p className="colours-dialog-error" role="alert">
@@ -365,7 +453,7 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
       </div>
       <div className="colours-dialog-footer">
         <span>
-          {plan.colours.length} {plan.colours.length === 1 ? "colour" : "colours"}
+          {plan.colours.length} {plan.colours.length === 1 ? "colour" : "colours"}, {builtIns.length} built-in
         </span>
         <button type="button" onClick={close}>
           Close

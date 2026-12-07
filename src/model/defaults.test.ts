@@ -237,18 +237,18 @@ describe("openings", () => {
     const opening = withOpening(0, {});
     expect(opening.liningThickness("head")).toBe(19);
     expect(opening.liningProjection("head", "A")).toBe(0);
-    expect(opening.liningColour("head")).toBeUndefined();
+    expect(opening.liningColour("head")).toBe("white");
 
     opening.wall!.level!.defaults = {
       openingLining: {
-        colour: "white",
+        colour: "cream",
         thickness: 20,
         interiorProjection: 8,
         exteriorProjection: 2,
         bottom: { colour: "brown" },
       },
     };
-    expect(opening.liningColour("head")).toBe("white");
+    expect(opening.liningColour("head")).toBe("cream");
     expect(opening.liningColour("bottom")).toBe("brown");
     expect(opening.liningThickness("left")).toBe(20);
     // Face A is inside the room and face B is outside it

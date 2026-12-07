@@ -28,6 +28,7 @@ import {
   type StandardDoor,
   type Window,
 } from "../model/Opening";
+import { colourHex } from "../model/builtInColours";
 import type { Plan } from "../model/Plan";
 import type { Wall, WallFace } from "../model/Wall";
 import { windowTypes } from "../model/windowTypes";
@@ -35,18 +36,15 @@ import { windowTypes } from "../model/windowTypes";
 const DEFAULT_LEVEL_HEIGHT = 2.4;
 const DEFAULT_FENCE_HEIGHT = 1.8;
 
-const DEFAULT_ITEM_COLOUR = 0xa57952;
-const DEFAULT_LINING_COLOUR = 0xffffff;
+// Every part resolves to a colour, built in if nothing else; this is only for a colour with an invalid value
+const FALLBACK_COLOUR = 0xffffff;
 
 const hexColour = (value: string | undefined, fallback: number) =>
   value === undefined ? fallback : Number.parseInt(value, 16);
 
-// The value of one of the plan's colours, for a wall's own parts
-const planColourValue = (wall: Wall, id: string | undefined) => {
-  const value =
-    id === undefined ? undefined : wall.level?.building?.plan?.colours.find((colour) => colour.id === id)?.value;
-  return value !== undefined && /^[0-9a-fA-F]{6}$/.test(value) ? value : undefined;
-};
+// The value of a plan or built-in colour, for a wall's own parts
+const planColourValue = (wall: Wall, id: string | undefined) =>
+  colourHex(wall.level?.building?.plan?.colours ?? [], id);
 
 // Clear float glass passes about 90% of light. Most of the rest is reflected at its two surfaces, which the
 // physical material's reflections account for; the slight absorption is shown by a faint green tint.
@@ -90,7 +88,7 @@ const box = (
 const doorMaterials = (opening: Opening, door: StandardDoor | SlidingDoor, frontFace: WallFace) => {
   const material = (face: WallFace) =>
     new THREE.MeshStandardMaterial({
-      color: hexColour(opening.colourValue(opening.doorColour(door, face)), DEFAULT_ITEM_COLOUR),
+      color: hexColour(opening.colourValue(opening.doorColour(door, face)), FALLBACK_COLOUR),
     });
   const faces = { A: material("A"), B: material("B") };
   const edge = faces[opening.windowExteriorFace() === "A" ? "B" : "A"];
@@ -152,7 +150,7 @@ const addSash = (
   });
   const square = { width: 0, depth: 0 };
   const exteriorSign = opening.windowExteriorFace() === "A" ? 1 : -1;
-  const colour = hexColour(opening.colourValue(opening.sashColour(window)), DEFAULT_ITEM_COLOUR);
+  const colour = hexColour(opening.colourValue(opening.sashColour(window)), FALLBACK_COLOUR);
   const target = selectionTargetForOpeningItem(window, opening);
   const members: { towardsGlass: keyof typeof sashMemberBases; area: Rectangle; innerEdge: number }[] = [
     { towardsGlass: "down", area: { ...outer, bottom: inner.top }, innerEdge: inner.top },
@@ -218,7 +216,7 @@ const addGlazingBars = (
     { width: dimension("exteriorBevelWidth"), depth: dimension("exteriorBevelDepth") },
   ).map(([across, depth]) => new THREE.Vector2(across / 1000, (depth * exteriorSign) / 1000));
   const shape = new THREE.Shape(profile);
-  const colour = hexColour(opening.colourValue(opening.glazingBarColour(window)), DEFAULT_ITEM_COLOUR);
+  const colour = hexColour(opening.colourValue(opening.glazingBarColour(window)), FALLBACK_COLOUR);
   const target = selectionTargetForOpeningItem(window, opening);
   const sashBevel = windowTypes[window.windowType].sashRequired
     ? Math.max(
@@ -337,10 +335,6 @@ const boxesAround = (
   }
 };
 
-// Bare timber framing, and plasterboard where it isn't painted
-const DEFAULT_FRAMING_COLOUR = 0xe6d994;
-const DEFAULT_PLASTERBOARD_COLOUR = 0xe4e4e0;
-
 const wallGroup = (
   wall: Wall,
   height: number,
@@ -364,13 +358,13 @@ const wallGroup = (
     group,
     holes,
     { left: 0, right: length, height, zMin: -half, zMax: half },
-    hexColour(planColourValue(wall, wall.colour), DEFAULT_FRAMING_COLOUR),
+    hexColour(planColourValue(wall, wall.colour), FALLBACK_COLOUR),
     target,
   );
   for (const piece of linings) {
     // A painted lining shows its paint
     const paint = resolveDefault(piece.room.defaultsScopes(), "interiorWall", "colour");
-    const colour = hexColour(planColourValue(wall, paint ?? piece.lining.colour), DEFAULT_PLASTERBOARD_COLOUR);
+    const colour = hexColour(planColourValue(wall, paint ?? piece.lining.colour), FALLBACK_COLOUR);
     boxesAround(
       group,
       holes,
@@ -393,7 +387,7 @@ const wallGroup = (
     const wallDepth = faceA + faceB;
     const lining = { wallLength: length, wallHeight: height, revealA: faceA, revealB: -faceB };
     const liningColour = (side: LiningSide) =>
-      hexColour(opening.colourValue(opening.liningColour(side)), DEFAULT_LINING_COLOUR);
+      hexColour(opening.colourValue(opening.liningColour(side)), FALLBACK_COLOUR);
     for (const piece of liningPieces(opening, lining)) {
       box(
         group,
@@ -499,7 +493,7 @@ const wallGroup = (
               (itemBottom + itemTop) / 2,
               exteriorSign * (exteriorOffset - setback - depth / 2),
             ],
-            hexColour(opening.colourValue(opening.postColour(item)), DEFAULT_LINING_COLOUR),
+            hexColour(opening.colourValue(opening.postColour(item)), FALLBACK_COLOUR),
             selectionTargetForOpeningItem(item, opening),
           );
         } else {

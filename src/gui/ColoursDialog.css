@@ -75,8 +75,11 @@
   background: #f0f4f8;
 }
 
-.colours-dialog-list ul {
+.colours-dialog-lists {
   flex: 1;
+}
+
+.colours-dialog-list ul {
   margin: 0;
   padding: 6px;
   list-style: none;
@@ -356,4 +359,23 @@ button.colours-dialog-link {
   margin: 4px 0 0;
   padding-left: 18px;
   color: #243b53;
+}
+
+.colours-dialog-group {
+  margin: 8px 14px 0;
+  color: #627d98;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.colours-dialog-built-in {
+  display: grid;
+  gap: 12px;
+  font-size: 0.85rem;
+}
+
+.colours-dialog-built-in p {
+  margin: 0;
 }

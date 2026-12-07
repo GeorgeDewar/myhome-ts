@@ -33,7 +33,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Unique identifier for the colour, used internally to reference it"
+            "description": "Unique identifier for the colour, used internally to reference it. Using the id of a built-in colour (white, grey or pine) replaces that colour throughout the plan."
           },
           "name": {
             "type": "string",
@@ -316,7 +316,10 @@
         }
       }
     },
-    "colourRef": { "type": "string", "description": "The id of a colour defined in the plan's colours" },
+    "colourRef": {
+      "type": "string",
+      "description": "The id of a colour defined in the plan's colours, or of a built-in colour (white, grey or pine). A plan colour with a built-in colour's id takes its place."
+    },
     "colourProperties": { "type": "object", "properties": { "colour": { "$ref": "#/$defs/colourRef" } } },
     "ceilingProperties": {
       "type": "object",

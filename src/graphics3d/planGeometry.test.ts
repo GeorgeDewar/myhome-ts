@@ -596,7 +596,9 @@ describe("3D plan geometry", () => {
     expect(colour(meshesFor(group, redSash)[1])).toBe(0xff0000);
     disposePlanGeometry(group);
 
+    // A plan colour with a built-in colour's id takes its place
     const plain = Plan.fromJson({
+      colours: [{ id: "white", name: "Off white", value: "FFFFF0" }],
       buildings: [
         {
           name: "House",
@@ -626,7 +628,7 @@ describe("3D plan geometry", () => {
     });
     const plainGroup = createPlanGeometry(plain);
     expect(colour(meshesFor(plainGroup, plain.buildings[0].levels[0].walls[0].openings[0].contents[0])[0])).toBe(
-      0xa57952,
+      0xfffff0,
     );
     disposePlanGeometry(plainGroup);
   });

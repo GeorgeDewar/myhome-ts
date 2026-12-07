@@ -54,6 +54,12 @@ const UPGRADES: readonly Upgrade[] = [
       }
     },
   },
+  {
+    // Nothing to change: the new format only marks plans that may name built-in colours, which older versions drop
+    to: 4,
+    description: "Allow colours to refer to the built-in colours (white, grey and pine)",
+    apply: () => {},
+  },
 ];
 
 /**

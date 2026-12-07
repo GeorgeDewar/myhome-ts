@@ -1,3 +1,4 @@
+import { GREY, PINE } from "./builtInColours";
 import type { DefaultsScopes } from "./defaults";
 import { resolveDefault, resolveDefaultPath } from "./defaults";
 import { Distance } from "./geom/Distance";
@@ -13,13 +14,17 @@ import type { Room } from "./Room";
 export const BUILT_IN_WALL_WIDTH_MM: Record<WallType, number> = { timberFramed: 90 };
 /** A lining's thickness, for each type, when no scope of defaults sets one. */
 export const BUILT_IN_LINING_THICKNESS_MM: Record<Exclude<WallLiningType, "none">, number> = { plasterboard: 10 };
+/** The colour of a bare wall core, for each type, when nothing sets one. */
+export const BUILT_IN_WALL_COLOUR: Record<WallType, string> = { timberFramed: PINE };
+/** The colour of a bare lining, for each type, when nothing sets one. */
+export const BUILT_IN_LINING_COLOUR: Record<Exclude<WallLiningType, "none">, string> = { plasterboard: GREY };
 // How far from the centerline to probe when finding the room against a face
 const FACE_PROBE_METRES = 0.001;
 
 export type WallFace = "A" | "B";
 
 /** The lining of an interior wall face. */
-export type WallLining = { type: Exclude<WallLiningType, "none">; thickness: Distance; colour?: JsonColourRef };
+export type WallLining = { type: Exclude<WallLiningType, "none">; thickness: Distance; colour: JsonColourRef };
 
 /** The lining a scope of defaults gives interior faces, nearest first, or undefined for none. */
 export const resolveWallLining = (scopes: DefaultsScopes): WallLining | undefined => {
@@ -30,7 +35,7 @@ export const resolveWallLining = (scopes: DefaultsScopes): WallLining | undefine
   return {
     type,
     thickness: Distance.fromJson(thickness ?? BUILT_IN_LINING_THICKNESS_MM[type]),
-    ...(colour === undefined ? {} : { colour }),
+    colour: colour ?? BUILT_IN_LINING_COLOUR[type],
   };
 };
 
@@ -61,12 +66,13 @@ export class Wall {
     return Distance.fromJson(width ?? BUILT_IN_WALL_WIDTH_MM[this.type]);
   }
 
-  /** The colour of the bare core, or undefined if none is set. */
-  get colour(): JsonColourRef | undefined {
+  /** The colour of the bare core. */
+  get colour(): JsonColourRef {
     return (
       this.explicitColour ??
       (resolveDefaultPath(this.level?.defaultsScopes() ?? [], ["wall", this.type, "colour"]) as
-        JsonColourRef | undefined)
+        JsonColourRef | undefined) ??
+      BUILT_IN_WALL_COLOUR[this.type]
     );
   }
 

@@ -1,3 +1,4 @@
+import { availableColours, colourChoiceName } from "../model/builtInColours";
 import { X } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { glazingBarRectangles, type GlazingBarRectangle } from "../model/geom/glazingBars";
@@ -1100,7 +1101,7 @@ const Essentials = ({
   );
 };
 
-// A post's colour is chosen from the plan's colours, or left to inherit the lining colour
+// A post's colour is chosen from the plan's and built-in colours, or left to inherit the lining colour
 const PostColour = ({
   opening,
   items,
@@ -1112,7 +1113,7 @@ const PostColour = ({
   choice: (field: string, label: string, options: [string, string][], description?: string) => ReactNode;
   draft: OpeningDraft;
 }) => {
-  const colours = opening.wall?.level?.building?.plan?.colours ?? [];
+  const colours = availableColours(opening.wall?.level?.building?.plan?.colours ?? []);
   const name = (id: string | undefined) =>
     id === undefined ? "none" : (colours.find((colour) => colour.id === id)?.name ?? id);
   const post = items[0];
@@ -1122,7 +1123,10 @@ const PostColour = ({
   return choice(
     "postColour",
     "Colour",
-    [["", `${inherited} (inherited)`], ...colours.map((colour): [string, string] => [colour.id, colour.name])],
+    [
+      ["", `${inherited} (inherited)`],
+      ...colours.map((colour): [string, string] => [colour.id, colourChoiceName(colour)]),
+    ],
     own ? "Set on this post." : "From the defaults, or else the lining colour.",
   );
 };

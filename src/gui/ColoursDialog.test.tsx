@@ -108,3 +108,41 @@ it("manages named colours with generated IDs, field errors, draft protection and
   expect(host.querySelector("dialog")).toBeNull();
   await act(() => root.unmount());
 });
+
+it("shows built-in colours, customises one for the plan and restores it on removal", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: () => {} });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: () => {} });
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const plan = Plan.fromJson({ colours: [{ id: "green", name: "Green", value: "2E5E4E" }] });
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const editor = new PlanEditor(plan, () => {});
+  await act(() => root.render(<ColoursDialog plan={plan} editor={editor} onClose={() => {}} />));
+  const builtIns = () =>
+    [...host.querySelectorAll('[aria-label="Built-in colours"] strong')].map((item) => item.textContent);
+  const click = async (name: string) => {
+    const found = [...host.querySelectorAll("button")].find((item) => item.textContent?.includes(name));
+    if (!found) throw new Error(`Missing button: ${name}`);
+    await act(() => found.click());
+  };
+
+  expect(builtIns()).toEqual(["White", "Grey", "Pine"]);
+  await click("Grey");
+  expect(host.textContent).toContain("Built in to MyHome");
+  expect(host.textContent).toContain("Built-in default for: Plasterboard colour");
+  expect(host.querySelector('[aria-label="Name"]')).toBeNull();
+
+  await click("Customise");
+  expect(plan.colours.map((colour) => colour.id)).toEqual(["green", "grey"]);
+  expect(builtIns()).toEqual(["White", "Pine"]);
+  expect(host.querySelector<HTMLInputElement>('[aria-label="Name"]')!.value).toBe("Grey");
+  expect(host.textContent).toContain("Replaces the built-in Grey");
+
+  await click("Remove…");
+  expect(plan.colours.map((colour) => colour.id)).toEqual(["green"]);
+  expect(builtIns()).toEqual(["White", "Grey", "Pine"]);
+  expect(host.textContent).toContain("Built in to MyHome");
+  await act(() => root.unmount());
+});

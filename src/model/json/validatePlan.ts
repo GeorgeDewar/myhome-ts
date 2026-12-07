@@ -1,3 +1,4 @@
+import { BUILT_IN_COLOURS } from "../builtInColours";
 import Ajv2020 from "ajv/dist/2020.js";
 import type { ErrorObject, ValidateFunction } from "ajv";
 import schema from "../../../schema.json";
@@ -242,6 +243,9 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
       value: value.value,
     });
   });
+
+  // References can also name built-in colours
+  for (const builtIn of BUILT_IN_COLOURS) colourIds.add(builtIn.id);
 
   const fences: JsonFence[] = [];
   const fenceIds = new Set<string>();

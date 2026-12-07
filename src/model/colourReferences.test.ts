@@ -49,7 +49,9 @@ it("lists the defaults and items that use a colour", () => {
     "House Ground defaults: Plasterboard colour",
     "The trim or lining of 1 opening",
     "1 door",
+    "Built-in default for: Ceiling colour, Exterior door face colour, Interior door face colour, Exterior trim colour, Interior trim colour, Sash colour, Opening lining colour",
   ]);
+  expect(colourUses(plan, "grey")).toEqual(["Built-in default for: Plasterboard colour"]);
   expect(colourUses(plan, "green")).toEqual(["Plan defaults: Exterior wall colour"]);
   expect(colourUses(plan, "unknown")).toEqual([]);
 });

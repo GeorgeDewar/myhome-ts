@@ -1,3 +1,4 @@
+import { colourHex, WHITE } from "./builtInColours";
 import { Distance } from "./geom/Distance";
 import { resolveDefault, resolveGlazingBarProperty, resolveLiningProperty, resolveSashProperty } from "./defaults";
 import type { DefaultsOwner } from "./defaults";
@@ -385,7 +386,7 @@ export class Opening {
       const colour = scope?.door?.[side]?.colour;
       if (colour !== undefined) return colour;
     }
-    return undefined;
+    return WHITE;
   }
 
   doorThickness(door: StandardDoor | SlidingDoor) {
@@ -434,7 +435,8 @@ export class Opening {
       post.colour ??
       resolveDefault(this.levelScopes(), "post", "colour") ??
       this.lining?.colour ??
-      resolveDefault(this.levelScopes(), "openingLining", "colour")
+      resolveDefault(this.levelScopes(), "openingLining", "colour") ??
+      WHITE
     );
   }
 
@@ -458,7 +460,7 @@ export class Opening {
   }
 
   sashColour(window: Window) {
-    return window.sashColour ?? resolveSashProperty(this.levelScopes(), "colour");
+    return window.sashColour ?? resolveSashProperty(this.levelScopes(), "colour") ?? WHITE;
   }
 
   /**
@@ -502,17 +504,15 @@ export class Opening {
     return this.wall?.finishedOffset(face, this.distanceAlongWall.metres) ?? 0;
   }
 
-  // The colour's six-digit hex value (without #) if the colour id is defined in the plan
+  // The colour's six-digit hex value (without #) if the id names a plan or built-in colour
   colourValue(id: string | undefined) {
-    const value =
-      id === undefined ? undefined : this.wall?.level?.building?.plan?.colours.find((c) => c.id === id)?.value;
-    return value !== undefined && /^[0-9a-fA-F]{6}$/.test(value) ? value : undefined;
+    return colourHex(this.wall?.level?.building?.plan?.colours ?? [], id);
   }
 
   trimColour(face: WallFace) {
     const element = this.wall?.isFaceExterior(face) ? "exteriorTrim" : "interiorTrim";
     const trim = (face === "A" ? this.faceA : this.faceB)?.trim;
-    return trim?.colour ?? resolveDefault(this.wall?.faceDefaultsScopes(face) ?? [], element, "colour");
+    return trim?.colour ?? resolveDefault(this.wall?.faceDefaultsScopes(face) ?? [], element, "colour") ?? WHITE;
   }
 
   // Like doors, linings don't take room defaults, as an opening can be between two rooms
@@ -521,7 +521,7 @@ export class Opening {
   }
 
   liningColour(side: LiningSide) {
-    return this.liningOverride(side, "colour") ?? resolveLiningProperty(this.levelScopes(), side, "colour");
+    return this.liningOverride(side, "colour") ?? resolveLiningProperty(this.levelScopes(), side, "colour") ?? WHITE;
   }
 
   /** Thickness in millimetres; zero means there is no lining on that side. */

@@ -84,6 +84,7 @@ describe("upgrading plan files", () => {
     const { json, steps } = upgradePlanJson(input);
     expect(steps).toEqual([
       "Give every wall a type (timber framed), and keep wall widths under the type in the defaults",
+      "Allow colours to refer to the built-in colours (white, grey and pine)",
     ]);
     const plan = json as typeof input;
     expect(plan.defaults).toEqual({ wall: { timberFramed: { width: 90 } }, interiorWall: { colour: "white" } });
@@ -104,6 +105,7 @@ describe("upgrading plan files", () => {
       upgrades: [
         "Rename the opening lining defaults from lining to openingLining",
         "Give every wall a type (timber framed), and keep wall widths under the type in the defaults",
+        "Allow colours to refer to the built-in colours (white, grey and pine)",
       ],
       newer: false,
     });
