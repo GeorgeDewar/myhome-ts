@@ -38,6 +38,28 @@ describe("plan loading validation", () => {
     expect(plan.colours[0].id).toBe("white");
   });
 
+  it("round-trips fence colours, which only the plan's defaults can set a default for", () => {
+    const plan = Plan.fromJson({
+      colours: [{ id: "green", name: "Green", value: "2E5E4E" }],
+      defaults: { fence: { colour: "green" } },
+      fences: [
+        { id: "a", start: [0, 0], end: [1000, 0], colour: "brown" },
+        { id: "b", start: [0, 1000], end: [1000, 1000], colour: "missing" },
+      ],
+      buildings: [{ name: "House", defaults: { fence: { colour: "green" } }, levels: [] }],
+    });
+    expect(plan.loadWarnings).toEqual([
+      "fences[1].colour: unknown colour 'missing'; ignored.",
+      expect.stringContaining("unexpected property 'fence'"),
+    ]);
+    const saved = plan.toJson();
+    expect(saved.defaults).toEqual({ fence: { colour: "green" } });
+    expect(saved.fences?.map((fence) => fence.colour)).toEqual(["brown", undefined]);
+    expect(saved.buildings?.[0].defaults).toBeUndefined();
+    expectValidPlan(saved);
+    expect(Plan.fromJson(saved).toJson()).toEqual(saved);
+  });
+
   it("loads direct glazing without a sash and rejects a direct window with a sash", () => {
     const plan = Plan.fromJson({
       buildings: [

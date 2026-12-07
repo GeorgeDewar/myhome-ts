@@ -49,7 +49,7 @@
         }
       }
     },
-    "defaults": { "$ref": "#/$defs/defaults" },
+    "defaults": { "$ref": "#/$defs/planDefaults" },
     "fences": {
       "type": "array",
       "items": {
@@ -67,7 +67,11 @@
             "description": "Position of the end of the fence (right side when viewing face A) relative to the ground, in millimetres. The position is midway through the thickness of the fence."
           },
           "width": { "type": "number", "exclusiveMinimum": 0, "description": "Width of the fence in millimetres" },
-          "height": { "type": "number", "exclusiveMinimum": 0, "description": "Height of the fence in millimetres" }
+          "height": { "type": "number", "exclusiveMinimum": 0, "description": "Height of the fence in millimetres" },
+          "colour": {
+            "$ref": "#/$defs/colourRef",
+            "description": "Colour of the fence. Missing means the plan's default fence colour, or the built-in brown."
+          }
         }
       }
     },
@@ -506,9 +510,25 @@
       "description": "Thickness of the lining in millimetres"
     },
     "defaults": {
-      "type": "object",
+      "$ref": "#/$defs/defaultsProperties",
       "description": "Default properties for items within this plan, building or level. A property that is not set on an item is taken from the nearest enclosing room, level, building or plan that sets it, in that order. Interior and exterior refer to the face of a wall that the item is on.",
+      "unevaluatedProperties": false
+    },
+    "planDefaults": {
+      "$ref": "#/$defs/defaultsProperties",
+      "description": "Default properties for items within the plan, as for a building or level, and for fences, which belong to the plan.",
       "unevaluatedProperties": false,
+      "properties": {
+        "fence": {
+          "$ref": "#/$defs/colourProperties",
+          "unevaluatedProperties": false,
+          "description": "Fences, whose colour is the built-in brown when nothing sets it"
+        }
+      }
+    },
+    "defaultsProperties": {
+      "type": "object",
+      "description": "The properties that the defaults of a plan, building or level can hold.",
       "properties": {
         "interiorWall": { "$ref": "#/$defs/interiorWallProperties", "unevaluatedProperties": false },
         "exteriorWall": { "$ref": "#/$defs/colourProperties", "unevaluatedProperties": false },

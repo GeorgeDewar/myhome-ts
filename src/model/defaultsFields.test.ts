@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { defaultsFieldById, defaultsFields, readDefault, resolveDefaultField, writeDefault } from "./defaultsFields";
+import {
+  defaultsFieldById,
+  defaultsFields,
+  ownerFields,
+  readDefault,
+  resolveDefaultField,
+  writeDefault,
+} from "./defaultsFields";
 import { Plan } from "./Plan";
 import { PlanEditor } from "./PlanEditor";
 
@@ -68,6 +75,10 @@ describe("defaults fields", () => {
     expect(level.walls[0].width.toJson()).toBe(150);
     expect(editor.updateDefaults(level, { wall: { timberFramed: { width: -1 } } }).ok).toBe(false);
     expect(editor.updateDefaults(plan, { roof: { colour: "missing" } }).ok).toBe(false);
+    // Fences belong to the plan, so only its defaults hold their colour
+    expect(ownerFields(plan).some((candidate) => candidate.id === "fence.colour")).toBe(true);
+    expect(ownerFields(level).some((candidate) => candidate.id === "fence.colour")).toBe(false);
+    expect(editor.updateDefaults(level, { fence: { colour: "white" } }).ok).toBe(false);
     expect(editor.updateDefaults(level, undefined)).toEqual({ ok: true });
     expect(level.defaults).toBeUndefined();
     expect(notify).toHaveBeenCalledTimes(2);

@@ -1,10 +1,11 @@
 import { BROWN } from "./builtInColours";
+import { resolveDefault, type DefaultsScopes } from "./defaults";
 import { Distance } from "./geom/Distance";
 import { Line2D } from "./geom/Line2D";
 import { Point2D } from "./geom/Point2D";
 import type { JsonFence } from "./json/Document";
 
-/** The colour of every fence, which a plan colour with the same id replaces. Fences can't yet set their own. */
+/** A fence's colour when neither it nor the plan's defaults set one. */
 export const BUILT_IN_FENCE_COLOUR = BROWN;
 
 /** A fence's width when it doesn't set its own. */
@@ -17,8 +18,14 @@ export class Fence {
     public to: Point2D,
     public explicitWidth?: Distance,
     public height?: Distance,
+    public explicitColour?: string,
   ) {
     if (from.equals(to)) throw new Error(`Fence '${id}' must have a non-zero centerline`);
+  }
+
+  /** The fence's colour id: its own, or the plan's default (from the plan's `defaultsScopes`), or the built-in. */
+  colour(scopes: DefaultsScopes) {
+    return this.explicitColour ?? resolveDefault(scopes, "fence", "colour") ?? BUILT_IN_FENCE_COLOUR;
   }
 
   get width() {
@@ -35,6 +42,7 @@ export class Fence {
       Point2D.fromJson(json.end),
       json.width === undefined ? undefined : Distance.fromJson(json.width),
       json.height === undefined ? undefined : Distance.fromJson(json.height),
+      json.colour,
     );
   }
 
@@ -45,6 +53,7 @@ export class Fence {
       end: this.to.toJson(),
       ...(this.explicitWidth ? { width: this.explicitWidth.toJson() } : {}),
       ...(this.height ? { height: this.height.toJson() } : {}),
+      ...(this.explicitColour === undefined ? {} : { colour: this.explicitColour }),
     };
   }
 

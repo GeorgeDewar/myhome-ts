@@ -109,10 +109,12 @@ describe("property drafts", () => {
   });
 
   it("shows a separate label dialog with a read-only room name", () => {
-    const { level, editor } = setup();
+    const { level, editor, plan } = setup();
     const room = level.rooms[0];
     const target = { kind: "roomLabel" as const, item: room };
-    const markup = renderToStaticMarkup(createElement(PropertyWindow, { target, editPlan: editor, onClose: () => {} }));
+    const markup = renderToStaticMarkup(
+      createElement(PropertyWindow, { target, plan, editPlan: editor, onClose: () => {} }),
+    );
     expect(markup).toContain("Room Label Properties");
     expect(markup).toContain("Room name");
     expect(markup).toContain('readOnly=""');
@@ -121,7 +123,12 @@ describe("property drafts", () => {
     expect(markup).toContain('placeholder="Automatic"');
     expect(markup).toContain('placeholder="0"');
     const roomMarkup = renderToStaticMarkup(
-      createElement(PropertyWindow, { target: { kind: "room", item: room }, editPlan: editor, onClose: () => {} }),
+      createElement(PropertyWindow, {
+        target: { kind: "room", item: room },
+        plan,
+        editPlan: editor,
+        onClose: () => {},
+      }),
     );
     expect(roomMarkup).not.toContain("Label text (optional)");
   });
@@ -142,10 +149,15 @@ describe("property drafts", () => {
   });
 
   it("shows where an inherited wall width comes from, and clears the wall's own width to inherit it again", () => {
-    const { wall, editor } = setup();
+    const { wall, editor, plan } = setup();
     const markup = () =>
       renderToStaticMarkup(
-        createElement(PropertyWindow, { target: { kind: "wall", item: wall }, editPlan: editor, onClose: () => {} }),
+        createElement(PropertyWindow, {
+          target: { kind: "wall", item: wall },
+          plan,
+          editPlan: editor,
+          onClose: () => {},
+        }),
       );
     expect(markup()).toContain("Framing width (mm)");
     expect(markup()).toContain('placeholder="90"');
@@ -243,6 +255,32 @@ describe("property drafts", () => {
     expect(notify).toHaveBeenCalledOnce();
   });
 
+  it("sets a fence's colour or inherits it from the plan defaults, showing where it comes from", () => {
+    const plan = Plan.fromJson({
+      colours: [{ id: "green", name: "Green", value: "2E5E4E" }],
+      fences: [{ id: "f", start: [0, 0], end: [1000, 0] }],
+    });
+    const editor = new PlanEditor(plan, () => {});
+    const target = { kind: "fence" as const, item: plan.fences[0] };
+    const markup = () =>
+      renderToStaticMarkup(createElement(PropertyWindow, { target, plan, editPlan: editor, onClose: () => {} }));
+    expect(markup()).toContain("Brown (inherited)");
+    expect(markup()).toContain("Green");
+
+    const draft = createPropertyDraft(target);
+    draft.values = { ...draft.values, colour: "green" };
+    expect(applyPropertyDraft(draft, editor)).toEqual({});
+    expect(plan.fences[0].toJson().colour).toBe("green");
+    expect(markup()).toContain("set here");
+
+    expect(editor.updateFence(plan.fences[0], { colour: "missing" })).toMatchObject({ ok: false, field: "colour" });
+    expect(editor.updateFence(plan.fences[0], { colour: null }).ok).toBe(true);
+    expect(editor.updateDefaults(plan, { fence: { colour: "green" } }).ok).toBe(true);
+    expect(plan.fences[0].colour(plan.defaultsScopes())).toBe("green");
+    expect(markup()).toContain("Green (inherited)");
+    expect(markup()).toContain("Plan defaults");
+  });
+
   it("reports fence dimension errors under their fields and geometry errors at form level", () => {
     const { editor, notify } = setup();
     const added = editor.addFence([0, 0], [1000, 0]);
@@ -292,10 +330,15 @@ describe("property drafts", () => {
   });
 
   it("renders a checkbox reflecting wall virtual status", () => {
-    const { wall, editor } = setup();
+    const { wall, editor, plan } = setup();
     const render = () =>
       renderToStaticMarkup(
-        createElement(PropertyWindow, { target: { kind: "wall", item: wall }, editPlan: editor, onClose: () => {} }),
+        createElement(PropertyWindow, {
+          target: { kind: "wall", item: wall },
+          plan,
+          editPlan: editor,
+          onClose: () => {},
+        }),
       );
     expect(render()).toContain('<input type="checkbox"/>Virtual');
     wall.virtual = true;
@@ -331,10 +374,15 @@ describe("property drafts", () => {
   });
 
   it("renders a checkbox reflecting wall attic status", () => {
-    const { wall, editor } = setup();
+    const { wall, editor, plan } = setup();
     const render = () =>
       renderToStaticMarkup(
-        createElement(PropertyWindow, { target: { kind: "wall", item: wall }, editPlan: editor, onClose: () => {} }),
+        createElement(PropertyWindow, {
+          target: { kind: "wall", item: wall },
+          plan,
+          editPlan: editor,
+          onClose: () => {},
+        }),
       );
     expect(render()).toContain('<input type="checkbox"/>Attic');
     wall.attic = true;
@@ -342,10 +390,15 @@ describe("property drafts", () => {
   });
 
   it("renders room properties with a name field but no wall selection", () => {
-    const { level, editor } = setup();
+    const { level, editor, plan } = setup();
     const room = level.rooms[0];
     const markup = renderToStaticMarkup(
-      createElement(PropertyWindow, { target: { kind: "room", item: room }, editPlan: editor, onClose: () => {} }),
+      createElement(PropertyWindow, {
+        target: { kind: "room", item: room },
+        plan,
+        editPlan: editor,
+        onClose: () => {},
+      }),
     );
     expect(markup).toContain("Name<input");
     expect(markup).toContain('value="Room"');

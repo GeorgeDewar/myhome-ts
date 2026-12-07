@@ -969,6 +969,24 @@ describe("3D plan geometry", () => {
     const replacedFence = replaced.children[0].children[0] as THREE.Mesh;
     expect((replacedFence.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0x5c4033);
     disposePlanGeometry(replaced);
+    // A fence's own colour comes first, then the plan's default
+    const coloured = Plan.fromJson({
+      colours: [
+        { id: "green", name: "Green", value: "2E5E4E" },
+        { id: "grey-blue", name: "Grey blue", value: "445566" },
+      ],
+      defaults: { fence: { colour: "green" } },
+      fences: [
+        { id: "a", start: [0, 0], end: [2000, 0] },
+        { id: "b", start: [0, 1000], end: [2000, 1000], colour: "grey-blue" },
+      ],
+    });
+    const colouredGroup = createPlanGeometry(coloured);
+    const fenceColour = (fence: object) =>
+      (meshesFor(colouredGroup, fence)[0].material as THREE.MeshStandardMaterial).color.getHex();
+    expect(fenceColour(coloured.fences[0])).toBe(0x2e5e4e);
+    expect(fenceColour(coloured.fences[1])).toBe(0x445566);
+    disposePlanGeometry(colouredGroup);
     expect(levelElevations([level]).get(level)).toBe(0);
     disposePlanGeometry(group);
   });

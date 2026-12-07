@@ -1,6 +1,7 @@
 import { defaultsFieldById, resolveDefaultField } from "../model/defaultsFields";
 import { DEFAULT_FENCE_WIDTH_MM } from "../model/Fence";
 import type { SettingSource } from "../model/openingSettings";
+import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
 import type { SelectionTarget } from "./selection";
 
@@ -18,6 +19,8 @@ type PropertyValues = {
   outdoor?: boolean;
   width?: string;
   height?: string;
+  /** A fence's colour id, or blank to inherit. */
+  colour?: string;
   startX?: string;
   startY?: string;
   endX?: string;
@@ -27,7 +30,9 @@ type PropertyValues = {
 export type PropertyDraft = { target: PropertyTarget; values: PropertyValues; initialValues: PropertyValues };
 
 export type DistanceField = "width" | "height" | "startX" | "startY" | "endX" | "endY";
-export type PropertyErrors = Partial<Record<DistanceField | "id" | "name" | "fontSize" | "rotation" | "form", string>>;
+export type PropertyErrors = Partial<
+  Record<DistanceField | "id" | "name" | "fontSize" | "rotation" | "colour" | "form", string>
+>;
 
 /** The width a wall or fence has when it doesn't set its own, and where that comes from. */
 export const inheritedWidth = (
@@ -43,6 +48,18 @@ export const inheritedWidth = (
     () => undefined,
   );
   return { value: Number(resolved.value), source: resolved.source };
+};
+
+/** The colour a fence takes when it doesn't set its own, and where that comes from. */
+export const inheritedFenceColour = (plan: Plan): { value: string; source: SettingSource } => {
+  const resolved = resolveDefaultField(
+    defaultsFieldById.get("fence.colour")!,
+    plan.defaultsScopes(),
+    plan.defaultsScopeNames(),
+    plan.defaultsOwners(),
+    () => undefined,
+  );
+  return { value: String(resolved.value), source: resolved.source };
 };
 
 export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
@@ -68,7 +85,10 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
         // Blank inherits the width
         width: target.item.explicitWidth === undefined ? "" : String(target.item.explicitWidth.toJson()),
         ...(target.kind === "fence"
-          ? { height: target.item.height === undefined ? "" : String(target.item.height.toJson()) }
+          ? {
+              height: target.item.height === undefined ? "" : String(target.item.height.toJson()),
+              colour: target.item.explicitColour ?? "",
+            }
           : { virtual: target.item.virtual ?? false, attic: target.item.attic ?? false }),
         startX: String(target.item.from.x.toPositionJson()),
         startY: String(target.item.from.y.toPositionJson()),
@@ -182,8 +202,9 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       const height = optionalDistance("height");
       const start = point("startX", "startY");
       const end = point("endX", "endY");
+      const colour = values.colour === initialValues.colour ? undefined : values.colour || null;
       if (Object.keys(errors).length === 0)
-        report(editPlan.updateFence(target.item, { id, width, height, start, end }));
+        report(editPlan.updateFence(target.item, { id, width, height, start, end, colour }));
       break;
     }
   }

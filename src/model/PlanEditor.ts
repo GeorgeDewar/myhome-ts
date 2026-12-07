@@ -254,7 +254,8 @@ export class PlanEditor {
     if (!owned) return { ok: false, error: "These defaults are no longer in the plan." };
     if (defaults !== undefined) {
       const colourIds = knownColourIds(this.plan.colours);
-      const problems = defaultsProblems(defaults, isRoomOwner(owner), colourIds);
+      const scope = owner === this.plan ? "plan" : isRoomOwner(owner) ? "room" : "other";
+      const problems = defaultsProblems(defaults, scope, colourIds);
       if (problems.length > 0) return { ok: false, error: problems.join(" ") };
     }
     const next = defaults === undefined ? undefined : structuredClone(defaults);
@@ -540,9 +541,20 @@ export class PlanEditor {
 
   updateFence(
     fence: Fence,
-    update: { id?: string; width?: number | null; height?: number | null; start?: JsonPosition; end?: JsonPosition },
-  ): EditResult<"id" | "width" | "height"> {
+    update: {
+      id?: string;
+      width?: number | null;
+      height?: number | null;
+      start?: JsonPosition;
+      end?: JsonPosition;
+      /** A colour id, or null to take the plan's default. */
+      colour?: string | null;
+    },
+  ): EditResult<"id" | "width" | "height" | "colour"> {
     if (!this.plan.fences.includes(fence)) return { ok: false, error: "This fence is no longer in the plan." };
+    if (typeof update.colour === "string" && !knownColourIds(this.plan.colours).has(update.colour)) {
+      return { ok: false, field: "colour", error: COLOUR_ERROR };
+    }
     if (update.id !== undefined) {
       const others = this.plan.fences.filter((other) => other !== fence);
       const error = idError(update.id, others, "Another fence already has this ID.");
@@ -580,6 +592,10 @@ export class PlanEditor {
     ) {
       fence.height = update.height === null ? undefined : Distance.fromJson(update.height);
       fields.add("height");
+    }
+    if (update.colour !== undefined && fence.explicitColour !== (update.colour ?? undefined)) {
+      fence.explicitColour = update.colour ?? undefined;
+      fields.add("colour");
     }
     if (update.start !== undefined && !fence.from.equals(Point2D.fromJson(update.start))) {
       fence.from = Point2D.fromJson(update.start);

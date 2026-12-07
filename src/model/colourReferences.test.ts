@@ -6,7 +6,7 @@ it("lists the defaults and items that use a colour", () => {
   const plan = Plan.fromJson({
     formatVersion: 3,
     fences: [
-      { id: "f1", start: [0, 5000], end: [2000, 5000] },
+      { id: "f1", start: [0, 5000], end: [2000, 5000], colour: "brown" },
       { id: "f2", start: [2000, 5000], end: [4000, 5000] },
     ],
     colours: [
@@ -17,6 +17,7 @@ it("lists the defaults and items that use a colour", () => {
       interiorWall: { colour: "white" },
       interiorTrim: { colour: "white" },
       exteriorWall: { colour: "green" },
+      fence: { colour: "green" },
     },
     buildings: [
       {
@@ -56,7 +57,7 @@ it("lists the defaults and items that use a colour", () => {
     "Built-in default for: Ceiling colour, Exterior door face colour, Interior door face colour, Exterior trim colour, Interior trim colour, Sash colour, Opening lining colour",
   ]);
   expect(colourUses(plan, "grey")).toEqual(["Built-in default for: Plasterboard colour"]);
-  expect(colourUses(plan, "green")).toEqual(["Plan defaults: Exterior wall colour"]);
-  expect(colourUses(plan, "brown")).toEqual(["2 fences"]);
+  expect(colourUses(plan, "green")).toEqual(["Plan defaults: Exterior wall colour, Fence colour"]);
+  expect(colourUses(plan, "brown")).toEqual(["1 fence", "Built-in default for: Fence colour"]);
   expect(colourUses(plan, "unknown")).toEqual([]);
 });

@@ -63,6 +63,7 @@ const validatePlan = ajv.compile<PlanShell>({
   },
 });
 const validateDefaults = ajv.compile<JsonDefaults>({ ...schema.$defs.defaults, $defs: schema.$defs });
+const validatePlanDefaults = ajv.compile<JsonDefaults>({ ...schema.$defs.planDefaults, $defs: schema.$defs });
 const validateRoomDefaults = ajv.compile<JsonRoomDefaults>({ ...schema.$defs.roomDefaults, $defs: schema.$defs });
 const validateGeoreference = ajv.compile<JsonGeoreference>(schema.properties.georeference);
 const validateColour = ajv.compile<JsonColour>(schema.properties.colours.items);
@@ -211,9 +212,15 @@ const validDefaults = <T extends JsonDefaults>(
  * Checks defaults being saved from the editor, as when loading: returns the reasons they can't be saved, which are
  * empty when they can.
  */
-export const defaultsProblems = (input: object, room: boolean, colourIds: ReadonlySet<string>): string[] => {
+export const defaultsProblems = (
+  input: object,
+  scope: "plan" | "room" | "other",
+  colourIds: ReadonlySet<string>,
+): string[] => {
   const warnings: string[] = [];
-  const valid = validDefaults(room ? validateRoomDefaults : validateDefaults, input, "defaults", colourIds, warnings);
+  const validator =
+    scope === "plan" ? validatePlanDefaults : scope === "room" ? validateRoomDefaults : validateDefaults;
+  const valid = validDefaults(validator, input, "defaults", colourIds, warnings);
   return valid === undefined && warnings.length === 0 ? ["These defaults can't be saved."] : warnings;
 };
 
@@ -255,7 +262,7 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
     if (!validDimensions({ width: value.width, height: value.height }, path, warnings)) return;
     if (!validLine(value.start, value.end, path, warnings)) return;
     if (duplicate(fenceIds, value.id, "fence id", path, warnings)) return;
-    fences.push(value);
+    fences.push(withKnownColours(value, path, colourIds, warnings));
   });
 
   const buildings: JsonBuilding[] = [];
@@ -406,7 +413,7 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
   return {
     document: withDefaults(
       { ...input, georeference, colours, fences, buildings },
-      validDefaults(validateDefaults, input.defaults, "defaults", colourIds, warnings),
+      validDefaults(validatePlanDefaults, input.defaults, "defaults", colourIds, warnings),
     ),
     warnings,
   };

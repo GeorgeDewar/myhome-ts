@@ -1,11 +1,14 @@
 import { GripVertical, X } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { availableColours, colourChoiceName, findColour } from "../model/builtInColours";
 import { WALL_WIDTH_DESCRIPTION } from "../model/defaultsFields";
+import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
 import { SourceText, type OpenDefaults } from "./OpeningEditor";
 import {
   applyPropertyDraft,
   createPropertyDraft,
+  inheritedFenceColour,
   inheritedWidth,
   type DistanceField as DistanceFieldName,
   type PropertyDraft,
@@ -18,6 +21,8 @@ import "./PropertyWindow.css";
 
 type PropertyWindowProps = {
   target: PropertyTarget;
+  /** The plan, for its colours and defaults. */
+  plan: Plan;
   editPlan: PlanEditor;
   onClose: () => void;
   /** On a phone held upright, where this is a sheet over the bottom of the window, told where its top is. */
@@ -158,7 +163,76 @@ const WidthField = ({
   );
 };
 
-export const PropertyWindow = ({ target, editPlan, onClose, onSheetTop, onOpenDefaults }: PropertyWindowProps) => {
+/**
+ * A fence's colour, which is inherited when blank: the inherited colour is the first choice, with where it comes from,
+ * or "set here" with a reset when the fence has its own.
+ */
+const FenceColourField = ({
+  plan,
+  values,
+  errors,
+  onChange,
+  onOpenDefaults,
+}: {
+  plan: Plan;
+  values: Values;
+  errors: PropertyErrors;
+  onChange: (values: Partial<Values>) => void;
+  onOpenDefaults?: OpenDefaults;
+}) => {
+  const colours = availableColours(plan.colours);
+  const inherited = inheritedFenceColour(plan);
+  const inheritedName = findColour(plan.colours, inherited.value)?.name ?? inherited.value;
+  const value = values.colour ?? "";
+  return (
+    <div className="property-field">
+      <label htmlFor="property-colour">Colour</label>
+      <select
+        id="property-colour"
+        className={value !== "" ? "is-own" : undefined}
+        value={value}
+        aria-invalid={!!errors.colour}
+        aria-describedby={errors.colour ? "property-colour-error" : undefined}
+        onChange={(event) => onChange({ colour: event.target.value })}
+      >
+        <option value="">{inheritedName} (inherited)</option>
+        {colours.map((colour) => (
+          <option key={colour.id} value={colour.id}>
+            {colourChoiceName(colour)}
+          </option>
+        ))}
+        {value !== "" && !colours.some((colour) => colour.id === value) && <option value={value}>{value}</option>}
+      </select>
+      {errors.colour ? (
+        <span className="property-error" id="property-colour-error" role="alert">
+          {errors.colour}
+        </span>
+      ) : (
+        <span className="property-source">
+          {value !== "" ? (
+            <>
+              <span className="property-own">● set here</span>
+              <button type="button" onClick={() => onChange({ colour: "" })}>
+                Reset to {inheritedName}
+              </button>
+            </>
+          ) : (
+            <SourceText source={inherited.source} field="fence.colour" onOpenDefaults={onOpenDefaults} />
+          )}
+        </span>
+      )}
+    </div>
+  );
+};
+
+export const PropertyWindow = ({
+  target,
+  plan,
+  editPlan,
+  onClose,
+  onSheetTop,
+  onOpenDefaults,
+}: PropertyWindowProps) => {
   const [position, setPosition] = useState({
     x: Math.max(12, Math.min(288, (globalThis.innerWidth ?? 1024) - 292)),
     y: 88,
@@ -401,6 +475,13 @@ export const PropertyWindow = ({ target, editPlan, onClose, onSheetTop, onOpenDe
               values={draft.values}
               errors={errors}
               onChange={updateValues}
+            />
+            <FenceColourField
+              plan={plan}
+              values={draft.values}
+              errors={errors}
+              onChange={updateValues}
+              onOpenDefaults={onOpenDefaults}
             />
           </>
         )}

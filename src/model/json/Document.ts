@@ -56,6 +56,8 @@ export type JsonDefaults = {
   openingLining?: JsonLiningDefaults;
   window?: JsonWindowProperties;
   post?: JsonPostProperties;
+  /** Only in the plan's defaults, as fences belong to the plan. */
+  fence?: JsonColourProperties;
 };
 
 export type JsonRoomDefaults = {
@@ -66,7 +68,14 @@ export type JsonRoomDefaults = {
 
 export type JsonOpeningFace = { trim?: JsonTrimProperties };
 
-export type JsonFence = { id: string; start: JsonPosition; end: JsonPosition; width?: number; height?: number };
+export type JsonFence = {
+  id: string;
+  start: JsonPosition;
+  end: JsonPosition;
+  width?: number;
+  height?: number;
+  colour?: JsonColourRef;
+};
 
 export type JsonBuilding = { name: string; defaults?: JsonDefaults; levels: JsonLevel[] };
 

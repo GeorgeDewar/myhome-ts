@@ -903,6 +903,7 @@ function Workspace({
             <PropertyWindow
               key={`properties-${replacements}`}
               target={editingTarget}
+              plan={plan}
               editPlan={editPlan}
               onClose={() => setEditingTarget(undefined)}
               onSheetTop={setSheetTop}

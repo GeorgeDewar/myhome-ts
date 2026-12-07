@@ -10,6 +10,8 @@ import {
 } from "./Opening";
 import { inheritedSettings, type InheritedSetting, type SettingSource } from "./openingSettings";
 import { Room } from "./Room";
+import { Plan } from "./Plan";
+import { BUILT_IN_FENCE_COLOUR } from "./Fence";
 import {
   BUILT_IN_LINING_COLOUR,
   BUILT_IN_LINING_THICKNESS_MM,
@@ -71,6 +73,8 @@ export type DefaultsField = {
   minimum: "positive" | "zero";
   /** Whether a room can set it; rooms only hold what can differ from room to room. */
   room: boolean;
+  /** Whether only the plan can set it, as for fences, which belong to the plan. */
+  planOnly?: boolean;
   /** For a side of the lining, the path of the same property for all sides, which the side falls back to. */
   allSides?: readonly string[];
   /** The value when no scope sets it; `value` looks up another field's value. */
@@ -191,6 +195,7 @@ export const defaultsFields: readonly DefaultsField[] = [
   colour("interiorWall", "Interior wall", true),
   colour("ceiling", "Ceiling", true, "colours", WHITE),
   colour("roof", "Roof"),
+  { ...colour("fence", "Fence", false, "colours", BUILT_IN_FENCE_COLOUR), planOnly: true },
   { ...colour("door.exterior", "Exterior door face", false, "colours", WHITE), path: ["door", "exterior", "colour"] },
   { ...colour("door.interior", "Interior door face", false, "colours", WHITE), path: ["door", "interior", "colour"] },
   colour("exteriorTrim", "Exterior trim", false, "colours", WHITE),
@@ -262,7 +267,11 @@ export const isRoomOwner = (owner: DefaultsOwner): owner is Room => owner instan
 
 /** The fields a scope can hold: everything, or for a room only what can differ between rooms. */
 export const ownerFields = (owner: DefaultsOwner) =>
-  isRoomOwner(owner) ? defaultsFields.filter((candidate) => candidate.room) : defaultsFields;
+  isRoomOwner(owner)
+    ? defaultsFields.filter((candidate) => candidate.room)
+    : owner instanceof Plan
+      ? defaultsFields
+      : defaultsFields.filter((candidate) => !candidate.planOnly);
 
 export const readDefault = (defaults: object | undefined, path: readonly string[]): string | number | undefined => {
   let value: unknown = defaults;
