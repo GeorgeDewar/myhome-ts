@@ -1,0 +1,55 @@
+import { expect, it } from "vitest";
+import { colourUses } from "./colourReferences";
+import { Plan } from "./Plan";
+
+it("lists the defaults and items that use a colour", () => {
+  const plan = Plan.fromJson({
+    formatVersion: 3,
+    colours: [
+      { id: "white", name: "White", value: "FFFFFF" },
+      { id: "green", name: "Green", value: "2E5E4E" },
+    ],
+    defaults: {
+      interiorWall: { colour: "white" },
+      interiorTrim: { colour: "white" },
+      exteriorWall: { colour: "green" },
+    },
+    buildings: [
+      {
+        name: "House",
+        levels: [
+          {
+            number: 0,
+            name: "Ground",
+            defaults: { interiorWall: { lining: { plasterboard: { colour: "white" } } } },
+            walls: [
+              {
+                id: "wall",
+                type: "timberFramed",
+                start: [0, 0],
+                end: [4000, 0],
+                openings: [
+                  {
+                    id: "door",
+                    width: 900,
+                    distanceAlongWall: 1000,
+                    faceA: { trim: { colour: "white" } },
+                    contents: [{ type: "StandardDoor", hingeSide: "left", swingDirection: "in", colour: "white" }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  expect(colourUses(plan, "white")).toEqual([
+    "Plan defaults: Interior wall colour, Interior trim colour",
+    "House Ground defaults: Plasterboard colour",
+    "The trim or lining of 1 opening",
+    "1 door",
+  ]);
+  expect(colourUses(plan, "green")).toEqual(["Plan defaults: Exterior wall colour"]);
+  expect(colourUses(plan, "unknown")).toEqual([]);
+});

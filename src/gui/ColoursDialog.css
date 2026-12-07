@@ -347,3 +347,13 @@ button.colours-dialog-link {
   background: #f0f4f8;
   font-size: 0.78rem;
 }
+
+.colours-dialog-uses {
+  font-size: 0.8rem;
+}
+
+.colours-dialog-uses ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: #243b53;
+}

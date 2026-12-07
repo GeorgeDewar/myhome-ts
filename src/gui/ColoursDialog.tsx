@@ -1,6 +1,7 @@
 import { ArrowLeft, GripVertical } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { uniqueColourId } from "../model/colourId";
+import { colourUses } from "../model/colourReferences";
 import type { JsonColour } from "../model/json/Document";
 import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
@@ -51,6 +52,7 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
     trimmedName !== "" &&
     plan.colours.some((colour) => colour !== existing && colour.name.trim().toLowerCase() === trimmedName);
   const validHex = isHex(draft.value);
+  const uses = existing ? colourUses(plan, existing.id) : [];
 
   const confirmDiscard = () => !dirty || window.confirm("Discard unapplied colour changes?");
   const show = (next: JsonColour | "new" | undefined) => {
@@ -328,7 +330,18 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
                   onChange={(event) => change({ description: event.target.value })}
                 />
               </label>
-              <p className="colours-dialog-hint">Not used by anything in the plan yet.</p>
+              {uses.length === 0 ? (
+                <p className="colours-dialog-hint">Not used by anything in the plan.</p>
+              ) : (
+                <div className="colours-dialog-uses">
+                  <span className="colours-dialog-hint">Used by</span>
+                  <ul aria-label="Used by">
+                    {uses.map((use) => (
+                      <li key={use}>{use}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {errors.form && (
                 <p className="colours-dialog-error" role="alert">
                   {errors.form}

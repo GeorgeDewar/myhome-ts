@@ -137,7 +137,7 @@ const windowField = (setting: InheritedSetting): DefaultsField => {
 const liningFields = (side?: LiningSide): DefaultsField[] => {
   const group = side ? side[0].toUpperCase() + side.slice(1) : "All sides";
   const prefix = side ? ["openingLining", side] : ["openingLining"];
-  const sideLabel = side ? `${side} lining` : "Lining";
+  const sideLabel = side ? `${side} opening lining` : "Opening lining";
   const options = (property: string, builtIn: BuiltIn) => ({
     group,
     minimum: "zero" as const,
