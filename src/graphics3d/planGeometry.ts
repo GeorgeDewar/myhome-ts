@@ -56,23 +56,31 @@ const hexColour = (value: string | undefined, fallback: number) =>
 const planColourValue = (wall: Wall, id: string | undefined) =>
   colourHex(wall.level?.building?.plan?.colours ?? [], id);
 
-// Clear float glass passes about 90% of light. Most of the rest is reflected at its two surfaces, which the
-// physical material's reflections account for; the slight absorption is shown by a faint green tint.
-const GLASS_TINT = 0xf5faf6;
+// Clear float glass passes about 90% of light; most of the rest is reflected at its two surfaces
+const GLASS_OPACITY = 0.1;
 
 /**
- * Glass that lets the scene behind it show through, with reflections of the environment that strengthen at
- * glancing angles. It is treated as a thin surface, so it doesn't bend what is seen through it.
+ * Glass that lets the scene behind it show through, dimmed slightly, with reflections of the environment that
+ * strengthen at glancing angles. It is treated as a thin surface, so it doesn't bend what is seen through it.
+ *
+ * The glass draws only its reflections, as it is black and doesn't scatter light, and they are added at full strength
+ * while the scene behind is dimmed by the opacity. Ordinary blending would weaken the reflections by the opacity too,
+ * and transmission, which draws the whole scene again each frame for the view through the glass, made the 3D view
+ * several times slower (docs/performance.md).
  */
 export const glassMaterial = (environment?: THREE.Texture) =>
   new THREE.MeshPhysicalMaterial({
-    color: GLASS_TINT,
+    color: 0x000000,
     metalness: 0,
     roughness: 0.02,
-    transmission: 1,
-    thickness: 0,
     ior: 1.52,
     envMap: environment ?? null,
+    transparent: true,
+    opacity: GLASS_OPACITY,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
   });
 
 const box = (

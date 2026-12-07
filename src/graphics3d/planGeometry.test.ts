@@ -596,7 +596,9 @@ describe("3D plan geometry", () => {
     const [glass] = meshesFor(group, plan.buildings[0].levels[0].walls[0].openings[0].contents[0]);
     const material = glass.material as THREE.MeshPhysicalMaterial;
     expect(material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
-    expect(material.transmission).toBe(1);
+    // Drawn over the scene behind rather than drawing it again, which is slow
+    expect(material.transmission).toBe(0);
+    expect(material.transparent).toBe(true);
     expect(material.envMap).toBe(environment);
     disposePlanGeometry(group);
   });

@@ -70,6 +70,15 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 - **Orbit around a point (proposed):** a second kind of drag for looking at the outside of the house or one window, alongside the present look and move controls.
 - **Several cameras:** planned by the user; there is one for now.
 
+## 3D performance
+
+Measured and explained in performance.md; record each fix's effect there. Proposed, in order of effect:
+
+- **One material per colour,** with selected meshes given their own copy while highlighted.
+- **Merging each wall's pieces of one colour** into one mesh, still selecting the wall or opening.
+- **Keeping the 3D view mounted** once opened, so switching back is quick.
+- **Drawing only when something changes:** the camera, the plan or the selection.
+
 ## Considered and left out
 
 Don't add these without a new request.
