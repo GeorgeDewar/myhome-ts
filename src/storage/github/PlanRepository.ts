@@ -2,6 +2,7 @@ import "./bufferPolyfill";
 import LightningFS from "@isomorphic-git/lightning-fs";
 import git from "isomorphic-git";
 import http from "isomorphic-git/http/web";
+import { SignInNeededError } from "./auth";
 
 export const PLAN_FILE = "plan.json";
 
@@ -61,7 +62,7 @@ export class PlanRepository {
 
   async #remote() {
     const token = await this.options.token();
-    if (!token) throw new Error("Sign in to GitHub again to sync.");
+    if (!token) throw new SignInNeededError();
     return {
       fs: this.#fs,
       http,

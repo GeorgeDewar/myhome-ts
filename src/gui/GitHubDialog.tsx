@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { accessibleRepositories, type GitHubRepository } from "../storage/github/api";
-import { accessToken, installUrl, isSignedIn, signOut, startSignIn, type GitHubConfig } from "../storage/github/auth";
+import {
+  accessToken,
+  installUrl,
+  isSignedIn,
+  SignInNeededError,
+  signOut,
+  startSignIn,
+  type GitHubConfig,
+} from "../storage/github/auth";
 import "./AddBuildingDialog.css";
 import "./GitHubDialog.css";
 
@@ -44,7 +52,9 @@ export const GitHubDialog = ({
         const list = await accessibleRepositories(token);
         if (!cancelled) setRepositories({ state: "loaded", list });
       } catch (error) {
-        if (!cancelled) setRepositories({ state: "failed", error: String(error) });
+        if (cancelled) return;
+        if (error instanceof SignInNeededError) setSignedIn(false);
+        else setRepositories({ state: "failed", error: String(error) });
       }
     })();
     return () => {

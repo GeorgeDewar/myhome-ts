@@ -50,7 +50,16 @@ import { PlanDocument } from "./model/PlanDocument";
 import { GitHubDialog } from "./gui/GitHubDialog";
 import { SyncIndicator } from "./gui/SyncIndicator";
 import type { GitHubRepository } from "./storage/github/api";
-import { accessToken, completeSignIn, githubConfig, isSignedIn, loadAuthor, saveAuthor } from "./storage/github/auth";
+import {
+  accessToken,
+  completeSignIn,
+  githubConfig,
+  isSignedIn,
+  loadAuthor,
+  saveAuthor,
+  startSignIn,
+  type GitHubConfig,
+} from "./storage/github/auth";
 import type { GitHubSync, SyncStatus } from "./storage/github/GitHubSync";
 import { claimPlan, type PlanLock } from "./storage/planLock";
 import type { Level } from "./model/Level";
@@ -104,6 +113,8 @@ type WorkspaceProps = {
   onUseGitHubVersion?: () => void;
   /** Takes the plan over from the tab or window syncing it. */
   onTakeOver?: () => void;
+  /** Signs in to GitHub again, then reopens the plan. */
+  onSignIn?: () => void;
 };
 
 /** Everything shown for one opened plan. Opening another plan replaces the whole workspace. */
@@ -118,6 +129,7 @@ function Workspace({
   onRedo,
   onUseGitHubVersion,
   onTakeOver,
+  onSignIn,
 }: WorkspaceProps) {
   const plan = planDocument.plan;
   const editPlan = planDocument.editor;
@@ -583,6 +595,7 @@ function Workspace({
                 onDownload={() => void handleDownload()}
                 onUseGitHubVersion={onUseGitHubVersion}
                 onTakeOver={onTakeOver}
+                onSignIn={onSignIn}
                 iconSize={phone ? 22 : 20}
               />
             )
@@ -994,6 +1007,12 @@ function App() {
     lockRef.current = keep;
   };
 
+  /** Leaves to sign in to GitHub, having saved any changes on this device, and reopens the plan on returning. */
+  const signInAgain = async (config: GitHubConfig) => {
+    await sync?.stop();
+    await startSignIn(config, { resume: true });
+  };
+
   const chooseFile = () => {
     if (confirmDiscard()) fileInputRef.current?.click();
   };
@@ -1163,7 +1182,8 @@ function App() {
     startedRef.current = true;
     void (async () => {
       try {
-        if (await completeSignIn(githubConfigValue)) {
+        const signedIn = await completeSignIn(githubConfigValue);
+        if (signedIn && !signedIn.resume) {
           setChoosingRepository(true);
           return;
         }
@@ -1195,6 +1215,7 @@ function App() {
             (elsewhere && { repository: elsewhere.fullName, state: "elsewhere", message: ELSEWHERE_MESSAGE })
           }
           onTakeOver={elsewhere ? () => void openRepository(elsewhere, false, true) : undefined}
+          onSignIn={githubConfigValue ? () => void signInAgain(githubConfigValue) : undefined}
           onUndo={undo}
           onRedo={redo}
           onUseGitHubVersion={() => void switchToGitHubVersion()}

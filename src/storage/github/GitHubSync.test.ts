@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import testPlan from "../../testData/McKeefry.json";
 import { Plan } from "../../model/Plan";
 import { formatPlanJson } from "../../model/json/formatPlanJson";
+import { SignInNeededError } from "./auth";
 import { PlanDocument } from "../../model/PlanDocument";
 import { COMMIT_DELAY_MS, FETCH_INTERVAL_MS, GitHubSync, PUSH_DELAY_MS, trailers } from "./GitHubSync";
 import { DivergedError, type PlanRepository, type Relation } from "./PlanRepository";
@@ -213,6 +214,19 @@ describe("GitHubSync", () => {
     repository.pushError = undefined;
     await vi.advanceTimersByTimeAsync(10 * PUSH_DELAY_MS);
     expect(repository.pushed).toBe(0);
+  });
+
+  it("asks to sign in again when GitHub turns the sign-in down, until it is used again", async () => {
+    const { repository, sync, rename } = setUp();
+    expectLogged("warn");
+    repository.pushError = new SignInNeededError("GitHub sign-in failed: bad_refresh_token");
+    rename("First");
+    await committed();
+    await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
+    expect(sync.status).toMatchObject({ state: "signedOut", message: "GitHub sign-in failed: bad_refresh_token" });
+    repository.pushError = undefined;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sync.status.state).toBe("synced");
   });
 
   it("keeps the commits and tries again when GitHub can't be reached", async () => {

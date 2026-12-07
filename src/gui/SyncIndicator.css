@@ -23,6 +23,7 @@
 }
 
 .sync-indicator-button[data-state="offline"],
+.sync-indicator-button[data-state="signedOut"],
 .sync-indicator-button[data-state="elsewhere"] {
   color: #b7791f;
 }

@@ -24,7 +24,6 @@ The desktop layout and mouse behaviour stay as they are; this is one responsive 
 Agreed in outline; see plan-storage.md for the decisions, stages and open questions. Plans kept on GitHub are saved as they change, with undo and redo; plans opened from files are kept only in memory until downloaded, with no undo.
 
 - **Following the owner:** a tab or window that isn't syncing a plan follows the one that is, instead of showing GitHub's version as it was when opened (plan-storage.md, "Several windows").
-- **Signing in again** when GitHub's refresh token runs out, rather than only an error.
 - **The view in the URL (parked 2026-12-05):** keep the open plan, the view (2D or 3D), the floor and both cameras after `#` in the address, for example `#plan=github:owner/repo&view=3d&level=House:0&3d=x,y,z,yaw,pitch&2d=x,y,zoom`, rewritten in place (`replaceState`, a few times a second at most) as they change. A discarded tab then comes back where it was, and links and bookmarks open the plan at the same place. A plan named in the URL opens instead of the last repository; the `#` part is kept across signing in. Not the selection, layers, panels or grid. Open: whether opening another plan adds a history entry, so that Back returns to the previous one. The 2D view's pan and zoom would need to be reported and set from outside it. Until then, a discarded tab reopens the plan but not the view.
 
 ## Wall layers

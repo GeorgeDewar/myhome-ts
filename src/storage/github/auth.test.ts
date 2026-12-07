@@ -1,5 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { authorizeUrl, githubConfig, installUrl, needsRefresh, tokensFromReply } from "./auth";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  accessToken,
+  authorizeUrl,
+  githubConfig,
+  installUrl,
+  isSignedIn,
+  needsRefresh,
+  SignInNeededError,
+  tokensFromReply,
+  type Tokens,
+} from "./auth";
 
 const config = { clientId: "Iv23abc", workerUrl: "https://worker.example" };
 
@@ -55,5 +66,61 @@ describe("tokens", () => {
     expect(needsRefresh(tokens, 4 * 60_000)).toBe(false);
     expect(needsRefresh(tokens, 5 * 60_000)).toBe(true);
     expect(needsRefresh({ accessToken: "a" }, Number.MAX_VALUE)).toBe(false);
+  });
+});
+
+describe("accessToken", () => {
+  const TOKENS_KEY = "myhome.github.tokens";
+  const store = (tokens: Tokens) => localStorage.setItem(TOKENS_KEY, JSON.stringify(tokens));
+  const expired = { accessToken: "old", accessExpires: 0, refreshToken: "ghr_old" };
+  const reply = (status: number, body: object) =>
+    vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("refreshes an expiring token, keeping the new tokens where other tabs read them", async () => {
+    store(expired);
+    vi.stubGlobal("fetch", reply(200, { access_token: "new", expires_in: 28800, refresh_token: "ghr_new" }));
+    expect(await accessToken(config)).toBe("new");
+    expect(JSON.parse(localStorage.getItem(TOKENS_KEY)!).refreshToken).toBe("ghr_new");
+    // Another tab refreshing later is seen here
+    store({ accessToken: "other", accessExpires: Date.now() + 3_600_000, refreshToken: "ghr_other" });
+    expect(await accessToken(config)).toBe("other");
+  });
+
+  it("signs out and says why when GitHub turns the refresh down", async () => {
+    store(expired);
+    vi.stubGlobal(
+      "fetch",
+      reply(400, { error: "bad_refresh_token", error_description: "The refresh token is wrong." }),
+    );
+    const error = await accessToken(config).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(SignInNeededError);
+    expect((error as SignInNeededError).reason).toBe("GitHub sign-in failed: The refresh token is wrong.");
+    expect(isSignedIn()).toBe(false);
+  });
+
+  it("keeps the tokens to try again when GitHub can't be reached", async () => {
+    store(expired);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+    await expect(accessToken(config)).rejects.toThrow("Failed to fetch");
+    expect(isSignedIn()).toBe(true);
+    vi.stubGlobal("fetch", reply(502, { error: "bad_gateway" }));
+    await expect(accessToken(config)).rejects.not.toBeInstanceOf(SignInNeededError);
+    expect(isSignedIn()).toBe(true);
+  });
+
+  it("signs out when the refresh token has run out", async () => {
+    store({ ...expired, refreshExpires: 1 });
+    await expect(accessToken(config)).rejects.toBeInstanceOf(SignInNeededError);
+    expect(isSignedIn()).toBe(false);
   });
 });

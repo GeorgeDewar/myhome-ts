@@ -2,6 +2,7 @@ import { Plan, PLAN_FORMAT_VERSION } from "../../model/Plan";
 import type { PlanDocument } from "../../model/PlanDocument";
 import { change, commitMessage, type Change } from "../../model/changeDescriptions";
 import { formatPlanJsonText } from "../../model/json/formatPlanJson";
+import { SignInNeededError } from "./auth";
 import { DivergedError, type PlanRepository } from "./PlanRepository";
 
 export type SyncState =
@@ -13,6 +14,8 @@ export type SyncState =
   | "fetching"
   /** Committed on this device, but GitHub couldn't be reached. Pushing is tried again later. */
   | "offline"
+  /** Saved on this device, but GitHub needs signing in to again. Pushing is tried again later. */
+  | "signedOut"
   /** GitHub has changes this device hasn't, and this device has its own. Nothing more is pushed. */
   | "stopped"
   | "error"
@@ -24,7 +27,7 @@ export type SyncState =
 export type SyncStatus = {
   repository: string;
   state: SyncState;
-  /** What went wrong: the error when offline, or what to do when stopped or not saved. */
+  /** What went wrong: the error when offline or signed out, or what to do when stopped or not saved. */
   message?: string;
   /** The summary of the action Undo would undo, if there is one. */
   undo?: string;
@@ -130,6 +133,8 @@ export class GitHubSync {
   #unpushed = false;
   /** Why the last push failed, until one succeeds. */
   #pushError?: string;
+  /** Why GitHub needs signing in to again, until it is used successfully. */
+  #signInNeeded?: string;
   /** Why the last work on the repository failed, until it succeeds. */
   #workError?: string;
   /** Set when syncing has stopped for good, saying why. */
@@ -228,6 +233,7 @@ export class GitHubSync {
     if (this.#workError) return { state: "error", message: this.#workError };
     const committing = this.#action !== undefined || this.#queue.some((work) => work.kind !== "fastForward");
     if (committing) return { state: "saving" };
+    if (this.#signInNeeded !== undefined) return { state: "signedOut", message: this.#signInNeeded };
     if (this.#unpushed && this.#pushError) return { state: "offline", message: this.#pushError };
     if (this.#unpushed && (this.#pushing || this.#pushTimer)) return { state: "saving" };
     if (this.#checking || this.#queue.length > 0) return { state: "fetching" };
@@ -467,6 +473,7 @@ export class GitHubSync {
     try {
       const version = this.planDocument.version;
       const relation = await this.repository.fetch();
+      this.#signInNeeded = undefined;
       if (relation === "diverged") {
         this.#halted = { state: "stopped", message: new DivergedError().message };
         return;
@@ -495,7 +502,9 @@ export class GitHubSync {
       console.info("Updated from GitHub", this.repository.fullName);
       await this.#work();
     } catch (error) {
-      // Offline, most likely; pushing reports the problems that matter
+      // Offline, most likely; pushing reports the problems that matter, except signing in, which is needed
+      // even without changes to push
+      if (error instanceof SignInNeededError) this.#signInNeeded = error.reason ?? "";
       console.warn("Couldn't check GitHub for changes", error);
     } finally {
       this.#checking = false;
@@ -553,6 +562,7 @@ export class GitHubSync {
       }
       this.#unpushed = false;
       this.#pushError = undefined;
+      this.#signInNeeded = undefined;
     } catch (error) {
       // Pushing is tried again later instead
       this.#pushAgain = false;
@@ -561,6 +571,7 @@ export class GitHubSync {
         return;
       }
       console.warn("Failed to push the plan", error);
+      if (error instanceof SignInNeededError) this.#signInNeeded = error.reason ?? "";
       this.#pushError = String(error);
       this.#schedulePush(RETRY_DELAY_MS);
     }

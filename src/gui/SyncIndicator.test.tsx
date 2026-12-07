@@ -64,3 +64,26 @@ it("offers to take the plan over from another tab", () => {
   expect(takeOver).toHaveBeenCalledOnce();
   act(() => root.unmount());
 });
+
+it("opens by itself to offer signing in to GitHub again, saying why", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const signIn = vi.fn();
+  act(() =>
+    root.render(
+      <SyncIndicator
+        sync={{ repository: "owner/home-plan", state: "signedOut", message: "The sign-in has run out." }}
+        onDownload={() => {}}
+        onSignIn={signIn}
+      />,
+    ),
+  );
+  const panel = document.querySelector(".sync-panel")!;
+  expect(panel.textContent).toContain("Sign in to GitHub again");
+  expect(panel.textContent).toContain("The sign-in has run out.");
+  act(() => [...panel.querySelectorAll("button")].find((b) => b.textContent === "Sign in to GitHub")!.click());
+  expect(signIn).toHaveBeenCalledOnce();
+  act(() => root.unmount());
+});

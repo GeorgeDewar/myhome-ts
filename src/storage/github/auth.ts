@@ -17,7 +17,27 @@ export type Tokens = {
   refreshExpires?: number;
 };
 
-type Pending = { state: string; verifier?: string };
+/** `resume` reopens the last plan after signing in, rather than choosing one. */
+type Pending = { state: string; verifier?: string; resume?: boolean };
+
+/** Thrown when GitHub needs signing in to again, saying why. */
+export class SignInNeededError extends Error {
+  constructor(readonly reason?: string) {
+    super("Sign in to GitHub again to sync.");
+    this.name = "SignInNeededError";
+  }
+}
+
+/** A reply from our Worker that wasn't a success, with its status. */
+export class WorkerError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "WorkerError";
+  }
+}
 
 const TOKENS_KEY = "myhome.github.tokens";
 const PENDING_KEY = "myhome.github.signIn";
@@ -60,8 +80,11 @@ const base64Url = (bytes: Uint8Array) =>
 
 const randomString = () => base64Url(crypto.getRandomValues(new Uint8Array(32)));
 
-/** Leaves for GitHub's sign-in page, which returns to the app with a code. */
-export async function startSignIn(config: GitHubConfig) {
+/**
+ * Leaves for GitHub's sign-in page, which returns to the app with a code. With `resume`, the last plan is
+ * reopened afterwards.
+ */
+export async function startSignIn(config: GitHubConfig, { resume = false } = {}) {
   const state = randomString();
   // PKCE needs crypto.subtle, which only secure contexts have (not plain HTTP other than localhost).
   // It is optional on GitHub; the state check and the client secret still apply without it.
@@ -71,7 +94,7 @@ export async function startSignIn(config: GitHubConfig) {
     verifier = randomString();
     challenge = base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
   }
-  sessionStorage.setItem(PENDING_KEY, JSON.stringify({ state, verifier } satisfies Pending));
+  sessionStorage.setItem(PENDING_KEY, JSON.stringify({ state, verifier, ...(resume && { resume }) } satisfies Pending));
   location.assign(authorizeUrl(config, state, redirectUri(), challenge));
 }
 
@@ -90,9 +113,16 @@ export function tokensFromReply(reply: Record<string, unknown>, now = Date.now()
 export const needsRefresh = (tokens: Tokens, now = Date.now()) =>
   tokens.accessExpires !== undefined && tokens.accessExpires - REFRESH_MARGIN_MS <= now;
 
-function storedTokens(): Tokens | undefined {
+/** The tokens in local storage, or `unavailable` when it can't be read. */
+function storedTokens(): Tokens | undefined | "unavailable" {
+  let text: string | null;
   try {
-    const value = JSON.parse(localStorage.getItem(TOKENS_KEY) ?? "null") as Tokens | null;
+    text = localStorage.getItem(TOKENS_KEY);
+  } catch {
+    return "unavailable";
+  }
+  try {
+    const value = JSON.parse(text ?? "null") as Tokens | null;
     return value && typeof value.accessToken === "string" ? value : undefined;
   } catch {
     return undefined;
@@ -108,8 +138,13 @@ function storeTokens(tokens: Tokens | undefined) {
   }
 }
 
+// Only for when local storage can't be used. Otherwise tabs share the tokens there, as each refresh
+// replaces the refresh token, so a tab holding its own copy would be left with a used one.
 let memoryTokens: Tokens | undefined;
-const currentTokens = () => memoryTokens ?? storedTokens();
+const currentTokens = () => {
+  const stored = storedTokens();
+  return stored === "unavailable" ? memoryTokens : stored;
+};
 const setTokens = (tokens: Tokens | undefined) => {
   memoryTokens = tokens;
   storeTokens(tokens);
@@ -154,7 +189,7 @@ async function callWorker(config: GitHubConfig, path: string, body: unknown): Pr
   const reply = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) {
     const detail = typeof reply.error_description === "string" ? reply.error_description : reply.error;
-    throw new Error(`GitHub sign-in failed: ${String(detail ?? response.status)}`);
+    throw new WorkerError(`GitHub sign-in failed: ${String(detail ?? response.status)}`, response.status);
   }
   return reply;
 }
@@ -163,7 +198,10 @@ async function callWorker(config: GitHubConfig, path: string, body: unknown): Pr
  * Finishes signing in if GitHub has just sent the browser back with a code, and removes the code from
  * the address. Installing the GitHub App also sends a code, without our state, along with the installation.
  */
-export async function completeSignIn(config: GitHubConfig, url = new URL(location.href)): Promise<boolean> {
+export async function completeSignIn(
+  config: GitHubConfig,
+  url = new URL(location.href),
+): Promise<false | { resume: boolean }> {
   const code = url.searchParams.get("code");
   if (!code) return false;
   const state = url.searchParams.get("state");
@@ -188,28 +226,43 @@ export async function completeSignIn(config: GitHubConfig, url = new URL(locatio
   const tokens = tokensFromReply(reply);
   if (!tokens) throw new Error("GitHub sign-in failed: no token was returned.");
   setTokens(tokens);
-  return true;
+  return { resume: !!state && !!pending?.resume };
 }
 
-let refreshing: Promise<string | undefined> | undefined;
+let refreshing: Promise<string> | undefined;
 
-/** A current access token, refreshed if it is about to expire, or undefined if signed out. */
+/** Whether GitHub turned the refresh down, rather than not being reached. */
+const rejected = (error: unknown) => error instanceof WorkerError && error.status >= 400 && error.status < 500;
+
+/**
+ * A current access token, refreshed if it is about to expire, or undefined if signed out. Throws
+ * `SignInNeededError` when the sign-in has run out or GitHub turns down refreshing it, having signed out,
+ * and other errors when GitHub can't be reached to refresh it, keeping the tokens to try again.
+ */
 export async function accessToken(config: GitHubConfig): Promise<string | undefined> {
   const tokens = currentTokens();
   if (!tokens) return undefined;
   if (!needsRefresh(tokens)) return tokens.accessToken;
   if (!tokens.refreshToken || (tokens.refreshExpires !== undefined && tokens.refreshExpires <= Date.now())) {
     setTokens(undefined);
-    return undefined;
+    throw new SignInNeededError("The sign-in has run out.");
   }
-  refreshing ??= callWorker(config, "/github/refresh", { refreshToken: tokens.refreshToken })
+  const refreshToken = tokens.refreshToken;
+  refreshing ??= callWorker(config, "/github/refresh", { refreshToken })
     .then((reply) => {
       const fresh = tokensFromReply(reply);
+      if (!fresh) throw new WorkerError("GitHub sign-in failed: no token was returned.", 400);
       setTokens(fresh);
-      return fresh?.accessToken;
+      return fresh.accessToken;
     })
-    // Kept for another try, as this may only be a lost connection
-    .catch(() => undefined)
+    .catch((error: unknown) => {
+      // Another tab may have refreshed with the same token first
+      const now = currentTokens();
+      if (now && now.refreshToken !== refreshToken && !needsRefresh(now)) return now.accessToken;
+      if (!rejected(error)) throw error;
+      setTokens(undefined);
+      throw new SignInNeededError(error instanceof Error ? error.message : String(error));
+    })
     .finally(() => {
       refreshing = undefined;
     });
