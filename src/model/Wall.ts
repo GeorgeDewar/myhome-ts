@@ -126,8 +126,8 @@ export class Wall {
   }
 
   // The room against the face is the most specific scope for things on that face
-  faceDefaultsScopes(face: WallFace): DefaultsScopes {
-    return this.roomAgainst(face)?.defaultsScopes() ?? this.level?.defaultsScopes() ?? [];
+  faceDefaultsScopes(face: WallFace, along?: number): DefaultsScopes {
+    return this.roomAgainst(face, along)?.defaultsScopes() ?? this.level?.defaultsScopes() ?? [];
   }
 
   static fromJson(json: JsonWall) {

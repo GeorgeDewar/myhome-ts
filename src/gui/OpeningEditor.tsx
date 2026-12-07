@@ -1,6 +1,6 @@
 import { availableColours, colourChoiceName } from "../model/builtInColours";
 import { X } from "lucide-react";
-import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { glazingBarRectangles, type GlazingBarRectangle } from "../model/geom/glazingBars";
 import {
   arrangementWarnings,
@@ -9,9 +9,17 @@ import {
   largestEmptyRectangle,
   openingSize,
 } from "../model/geom/openingArrangement";
-import { Post, type Opening, type OpeningItem, type SashSizeField } from "../model/Opening";
+import type { JsonColour } from "../model/json/Document";
+import {
+  DEFAULT_LINING_THICKNESS_MM,
+  liningSides,
+  type Opening,
+  type OpeningItem,
+  type SashSizeField,
+} from "../model/Opening";
 import type { DefaultsOwner } from "../model/defaults";
 import {
+  inheritedSettingValue,
   settingById,
   settingSectionNames,
   type InheritedSetting,
@@ -24,9 +32,10 @@ import {
   applicableSettings,
   applyOpeningDraft,
   discardsSash,
-  effectiveSetting,
+  effectiveLength,
   effectiveWindowShape,
   fieldView,
+  previewOpening,
   selectedItems,
   selectionKindOf,
   selectItems,
@@ -41,7 +50,7 @@ import { PhoneDiagrams } from "./PhoneDiagrams";
 import { usePhoneLayout } from "./usePhoneLayout";
 import "./OpeningEditor.css";
 
-const sectionOrder: SettingSection[] = ["sash", "glazingBars", "profiles", "leaf", "post"];
+const sectionOrder: SettingSection[] = ["lining", "trim", "sash", "glazingBars", "profiles", "leaf", "post"];
 const kindNames = { window: "window", door: "door", slidingDoor: "sliding door", post: "post", opening: "opening" };
 const capitalise = (text: string) => text[0].toUpperCase() + text.slice(1);
 
@@ -81,6 +90,8 @@ export const SourceText = ({
       <>from {source.name}</>
     );
   }
+  if (source.kind === "allSides") return <>from all sides</>;
+  if (source.kind === "eachSide") return <>from the door defaults for each side</>;
   return <>{source.kind === "builtIn" ? (source.name ?? "built-in") : ""}</>;
 };
 
@@ -171,15 +182,24 @@ export const OpeningEditor = ({
     changeSelection(selectItems([item]));
   };
 
-  const setField = (field: string, value: string) => {
-    const { [field]: _previous, ...rest } = draft;
-    const base = fieldView(opening, selection, rest, field);
-    const next = value === base.value && !base.mixed ? rest : { ...rest, [field]: value };
+  // Sets several fields at once, each as setField would
+  const setFields = (changes: [string, string][]) => {
+    let next = draft;
+    for (const [field, value] of changes) {
+      const { [field]: _previous, ...rest } = next;
+      const base = fieldView(opening, selection, rest, field);
+      next = value === base.value && !base.mixed ? rest : { ...rest, [field]: value };
+    }
     setDraft(next);
-    if (errors[field] || errors.form) {
-      const { [field]: _error, form: _form, ...remaining } = errors;
+    if (changes.some(([field]) => errors[field]) || errors.form) {
+      const remaining = { ...errors };
+      delete remaining.form;
+      for (const [field] of changes) delete remaining[field];
       setErrors(remaining);
     }
+  };
+  const setField = (field: string, value: string) => {
+    setFields([[field, value]]);
   };
 
   const apply = () => {
@@ -224,27 +244,61 @@ export const OpeningEditor = ({
 
   const settings = applicableSettings(selection, draft);
   const views = new Map(settings.map((setting) => [setting.id, fieldView(opening, selection, draft, setting.id)]));
+  // An opening without a lining has none on any side: its lining is zero thick all round
+  const noLining = liningSides.every(
+    (side) => effectiveLength(opening, opening, draft, `openingLining.${side}.thickness`) === 0,
+  );
+  const setNoLining = (none: boolean) => {
+    // Without a lining, its projections have no meaning, so they are cleared, while the colour still covers the
+    // bare sides; either way, each side's thickness follows the opening's value for all sides
+    const cleared = settings
+      .filter(
+        (setting) =>
+          setting.storage.kind === "openingLining" &&
+          setting.id !== "openingLining.thickness" &&
+          (setting.storage.property === "thickness" || (none && setting.storage.property !== "colour")) &&
+          (views.get(setting.id)?.ownCount ?? 0) > 0,
+      )
+      .map((setting): [string, string] => [setting.id, ""]);
+    const allSides = settingById.get("openingLining.thickness")!;
+    const inherited = inheritedSettingValue(allSides, opening).value;
+    setFields([
+      ...cleared,
+      ["openingLining.thickness", none ? "0" : inherited === 0 ? String(DEFAULT_LINING_THICKNESS_MM) : ""],
+    ]);
+  };
+  const noLiningSwitch = (
+    <label className="opening-editor-switch">
+      <input type="checkbox" checked={noLining} onChange={(event) => setNoLining(event.target.checked)} />
+      No lining
+      <span className="opening-editor-setting-description">
+        The opening's sides are the bare wall, finished in the colours below.
+      </span>
+    </label>
+  );
   const firstWindow = items.find((item) => item.type === "Window");
   const firstPost = items.find((item) => item.type === "Post");
   const sectionPost =
     firstPost?.type === "Post"
       ? {
-          depth: effectiveSetting(opening, firstPost, draft, "post.depth") ?? 0,
-          setback: effectiveSetting(opening, firstPost, draft, "post.setback") ?? 0,
+          depth: effectiveLength(opening, firstPost, draft, "post.depth") ?? 0,
+          setback: effectiveLength(opening, firstPost, draft, "post.setback") ?? 0,
         }
       : undefined;
   const sectionWindow =
     firstWindow?.type === "Window"
       ? {
           shape: effectiveWindowShape(firstWindow, draft),
-          value: (id: string) => effectiveSetting(opening, firstWindow, draft, id),
+          value: (id: string) => effectiveLength(opening, firstWindow, draft, id),
         }
       : undefined;
   const selectionIndexes = items.map((item) => opening.contents.indexOf(item) + 1);
+  // The diagrams show pending edits to the lining and colours
+  const shown = previewOpening(opening, selection, draft);
 
   const faceView = (
     <FaceView
-      opening={opening}
+      opening={shown}
       selected={items}
       highlight={highlight}
       gap={gap}
@@ -343,7 +397,7 @@ export const OpeningEditor = ({
     </Card>
   );
   const section = (
-    <OpeningSection opening={opening} window={sectionWindow} post={sectionPost} highlight={highlight} onPick={pick} />
+    <OpeningSection opening={shown} window={sectionWindow} post={sectionPost} highlight={highlight} onPick={pick} />
   );
   const inspector = (
     <>
@@ -359,7 +413,7 @@ export const OpeningEditor = ({
       />
       {settings.length > 0 && (
         <>
-          <Overrides settings={settings} views={views} selection={selection} onPick={pick} />
+          <Overrides opening={opening} settings={settings} views={views} selection={selection} onPick={pick} />
           <div className="opening-editor-toolbar">
             <h3>Inherited settings</h3>
             <label>
@@ -372,6 +426,7 @@ export const OpeningEditor = ({
             </label>
           </div>
           <SettingSections
+            opening={opening}
             settings={settings}
             views={views}
             errors={errors}
@@ -389,6 +444,10 @@ export const OpeningEditor = ({
             setField={setField}
             onFocusField={setHighlight}
             onOpenDefaults={onOpenDefaults}
+            extras={selection.kind === "opening" ? { lining: noLiningSwitch } : {}}
+            hidden={(setting) =>
+              noLining && setting.storage.kind === "openingLining" && setting.storage.property !== "colour"
+            }
           />
         </>
       )}
@@ -522,6 +581,12 @@ export const FaceView = ({
   const outline = arched
     ? `M 0 ${height} V ${archHeight} A ${width / 2} ${archHeight} 0 0 1 ${width} ${archHeight} V ${height} Z`
     : `M 0 0 H ${width} V ${height} H 0 Z`;
+  // The lining's outer edge follows the opening's shape, so an arch's lining is curved too
+  const outerLeft = -lining.left;
+  const outerRight = width + lining.right;
+  const liningOutline = arched
+    ? `M ${outerLeft} ${height + lining.bottom} V ${archHeight} A ${(outerRight - outerLeft) / 2} ${archHeight + lining.head} 0 0 1 ${outerRight} ${archHeight} V ${height + lining.bottom} Z`
+    : `M ${outerLeft} ${-lining.head} H ${outerRight} V ${height + lining.bottom} H ${outerLeft} Z`;
   const markers = arched ? [] : emptySpaceMarkers(width, height, rectangles);
   const badgeSize = Math.min(width, height) * 0.035;
   const colourFill = (id: string | undefined, fallback: string) => {
@@ -549,7 +614,7 @@ export const FaceView = ({
       <path
         className={`face-lining${highlight.some((id) => id.startsWith("openingLining.")) ? " is-highlighted" : ""}`}
         fillRule="evenodd"
-        d={`M ${-lining.left} ${-lining.head} H ${width + lining.right} V ${height + lining.bottom} H ${-lining.left} Z ${outline}`}
+        d={`${liningOutline} ${outline}`}
       />
       <path className="face-outline" d={outline} />
       {opening.contents.map((item, index) => {
@@ -918,6 +983,44 @@ export const NumberInput = ({ field, view, error, setField, onFocusField, step =
   );
 };
 
+// A colour from the plan's and built-in colours, or blank to inherit
+const ColourSelect = ({
+  field,
+  view,
+  colours,
+  setField,
+  onFocusField,
+}: {
+  field: string;
+  view: FieldView;
+  colours: JsonColour[];
+  setField: (field: string, value: string) => void;
+  onFocusField: (fields: string[]) => void;
+}) => {
+  const prefix = useContext(FieldIdPrefix);
+  const value = view.mixed ? "" : view.value;
+  const inherited = view.mixed ? "mixed" : `${view.inherited || view.placeholder} (inherited)`;
+  return (
+    <select
+      id={fieldId(field, prefix)}
+      title={value === "" ? inherited : view.valueText}
+      className={view.ownCount > 0 ? "is-own" : undefined}
+      value={value}
+      onChange={(event) => setField(field, event.target.value)}
+      onFocus={() => onFocusField([field])}
+      onBlur={() => onFocusField([])}
+    >
+      <option value="">{inherited}</option>
+      {colours.map((colour) => (
+        <option key={colour.id} value={colour.id}>
+          {colourChoiceName(colour)}
+        </option>
+      ))}
+      {value !== "" && !colours.some((colour) => colour.id === value) && <option value={value}>{value}</option>}
+    </select>
+  );
+};
+
 export const FieldError = ({ field, error }: { field: string; error?: string }) => {
   const prefix = useContext(FieldIdPrefix);
   return error ? (
@@ -1089,7 +1192,6 @@ const Essentials = ({
           {numbers("Open angle", [["openAngle", "Degrees"]])}
         </>
       )}
-      {selection.kind === "post" && <PostColour opening={opening} items={items} choice={choice} draft={draft} />}
       {selection.kind !== "opening" &&
         numbers("Position and size", [
           ["x", "X"],
@@ -1101,42 +1203,14 @@ const Essentials = ({
   );
 };
 
-// A post's colour is chosen from the plan's and built-in colours, or left to inherit the lining colour
-const PostColour = ({
-  opening,
-  items,
-  choice,
-  draft,
-}: {
-  opening: Opening;
-  items: OpeningItem[];
-  choice: (field: string, label: string, options: [string, string][], description?: string) => ReactNode;
-  draft: OpeningDraft;
-}) => {
-  const colours = availableColours(opening.wall?.level?.building?.plan?.colours ?? []);
-  const name = (id: string | undefined) =>
-    id === undefined ? "none" : (colours.find((colour) => colour.id === id)?.name ?? id);
-  const post = items[0];
-  // What the colour would be without the post's own, as the first post shows it
-  const inherited = post?.type === "Post" ? name(opening.postColour(new Post())) : "none";
-  const own = draft.postColour ?? (post?.type === "Post" ? post.colour : undefined);
-  return choice(
-    "postColour",
-    "Colour",
-    [
-      ["", `${inherited} (inherited)`],
-      ...colours.map((colour): [string, string] => [colour.id, colourChoiceName(colour)]),
-    ],
-    own ? "Set on this post." : "From the defaults, or else the lining colour.",
-  );
-};
-
 const Overrides = ({
+  opening,
   settings,
   views,
   selection,
   onPick,
 }: {
+  opening: Opening;
   settings: InheritedSetting[];
   views: Map<string, FieldView>;
   selection: OpeningSelection;
@@ -1156,7 +1230,8 @@ const Overrides = ({
             const view = views.get(setting.id)!;
             return (
               <button key={setting.id} type="button" onClick={() => onPick(setting.id)}>
-                {setting.overrideLabel} {view.mixed ? "mixed" : view.value || view.placeholder}
+                {setting.overrideLabelFor?.(opening) ?? setting.overrideLabel}{" "}
+                {view.mixed ? "mixed" : view.valueText || view.placeholder}
               </button>
             );
           })}
@@ -1167,6 +1242,7 @@ const Overrides = ({
 };
 
 const SettingSections = ({
+  opening,
   settings,
   views,
   errors,
@@ -1177,7 +1253,10 @@ const SettingSections = ({
   setField,
   onFocusField,
   onOpenDefaults,
+  extras = {},
+  hidden = () => false,
 }: {
+  opening: Opening;
   settings: InheritedSetting[];
   views: Map<string, FieldView>;
   errors: OpeningDraftErrors;
@@ -1188,12 +1267,20 @@ const SettingSections = ({
   setField: (field: string, value: string) => void;
   onFocusField: (fields: string[]) => void;
   onOpenDefaults?: OpenDefaults;
+  /** Shown at the top of a section, such as a switch for several of its settings at once. */
+  extras?: Partial<Record<SettingSection, ReactNode>>;
+  /** Settings that don't apply as things are, such as a lining's colour when there is no lining. */
+  hidden?: (setting: InheritedSetting) => boolean;
 }) => {
+  const colours = availableColours(opening.wall?.level?.building?.plan?.colours ?? []);
+  // Focusing a setting also highlights the parts of the diagrams that show it
+  const focus = (fields: string[]) =>
+    onFocusField(fields.flatMap((id) => [id, ...(settingById.get(id)?.highlights?.(opening) ?? [])]));
   const visible = (setting: InheritedSetting) =>
-    !hideInherited || (views.get(setting.id)?.ownCount ?? 0) > 0 || !!errors[setting.id];
+    !hidden(setting) && (!hideInherited || (views.get(setting.id)?.ownCount ?? 0) > 0 || !!errors[setting.id]);
   const sections = sectionOrder
     .map((section) => ({ section, settings: settings.filter((setting) => setting.section === section) }))
-    .filter((entry) => entry.settings.some(visible));
+    .filter((entry) => entry.settings.some(visible) || (entry.settings.length > 0 && extras[entry.section]));
   if (sections.length === 0) {
     return (
       <p className="opening-editor-note">
@@ -1205,7 +1292,7 @@ const SettingSections = ({
     <>
       {sections.map(({ section, settings: sectionSettings }) => {
         const count = sectionSettings.filter((setting) => (views.get(setting.id)?.ownCount ?? 0) > 0).length;
-        const rows: ReactNode[] = [];
+        const rows: ReactNode[] = extras[section] ? [<Fragment key="extra">{extras[section]}</Fragment>] : [];
         let group: string | undefined;
         for (const setting of sectionSettings.filter(visible)) {
           if (setting.group !== group) {
@@ -1215,13 +1302,14 @@ const SettingSections = ({
           rows.push(
             <SettingRow
               key={setting.id}
-              setting={setting}
+              setting={{ ...setting, label: setting.labelFor?.(opening) ?? setting.label }}
               view={views.get(setting.id)!}
               error={errors[setting.id]}
               multiple={multiple}
               setField={setField}
-              onFocusField={onFocusField}
+              onFocusField={focus}
               onOpenDefaults={onOpenDefaults}
+              colours={colours}
             />,
           );
         }
@@ -1258,8 +1346,9 @@ export const SettingRow = ({
   onFocusField,
   onOpenDefaults,
   note,
+  colours = [],
 }: {
-  setting: { id: string; label: string; description?: string };
+  setting: { id: string; label: string; description?: string; kind?: "length" | "colour" };
   view: FieldView;
   error?: string;
   multiple: boolean;
@@ -1268,6 +1357,8 @@ export const SettingRow = ({
   onOpenDefaults?: OpenDefaults;
   /** Shown below the field's source, such as the items that set their own value. */
   note?: ReactNode;
+  /** The colours to choose from, for a colour setting. */
+  colours?: JsonColour[];
 }) => {
   const prefix = useContext(FieldIdPrefix);
   const reset = (label: string) => (
@@ -1298,15 +1389,25 @@ export const SettingRow = ({
   } else status = <SourceText source={view.source} field={setting.id} onOpenDefaults={onOpenDefaults} />;
   return (
     <div
-      className="opening-editor-setting"
+      className={`opening-editor-setting${setting.kind === "colour" ? " is-colour" : ""}`}
       onPointerEnter={(event) => event.pointerType === "mouse" && onFocusField([setting.id])}
       onPointerLeave={(event) => event.pointerType === "mouse" && onFocusField([])}
     >
       <label htmlFor={fieldId(setting.id, prefix)}>
-        {setting.label} <span className="opening-editor-unit">mm</span>
+        {setting.label} {setting.kind !== "colour" && <span className="opening-editor-unit">mm</span>}
         {setting.description && <span className="opening-editor-setting-description">{setting.description}</span>}
       </label>
-      <NumberInput field={setting.id} view={view} error={error} setField={setField} onFocusField={onFocusField} />
+      {setting.kind === "colour" ? (
+        <ColourSelect
+          field={setting.id}
+          view={view}
+          colours={colours}
+          setField={setField}
+          onFocusField={onFocusField}
+        />
+      ) : (
+        <NumberInput field={setting.id} view={view} error={error} setField={setField} onFocusField={onFocusField} />
+      )}
       <div className="opening-editor-source">{status}</div>
       {note && <div className="opening-editor-note-row">{note}</div>}
     </div>

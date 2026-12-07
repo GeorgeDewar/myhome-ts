@@ -512,7 +512,9 @@ export class Opening {
   trimColour(face: WallFace) {
     const element = this.wall?.isFaceExterior(face) ? "exteriorTrim" : "interiorTrim";
     const trim = (face === "A" ? this.faceA : this.faceB)?.trim;
-    return trim?.colour ?? resolveDefault(this.wall?.faceDefaultsScopes(face) ?? [], element, "colour") ?? WHITE;
+    // The room against the face where the opening is, as a long wall can have several
+    const scopes = this.wall?.faceDefaultsScopes(face, this.distanceAlongWall.metres) ?? [];
+    return trim?.colour ?? resolveDefault(scopes, element, "colour") ?? WHITE;
   }
 
   // Like doors, linings don't take room defaults, as an opening can be between two rooms

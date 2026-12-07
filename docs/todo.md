@@ -54,7 +54,6 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 ## Opening editor and defaults
 
 - **Move to defaults… (proposed):** on an overridden value, choose a scope to copy it to and remove it from the selected items.
-- Editing an opening's lining and trim, and the colours of individual doors, sashes and glazing bars, in the opening editor. The defaults editor covers these only as defaults.
 - Doors in the section.
 
 ## Drawing

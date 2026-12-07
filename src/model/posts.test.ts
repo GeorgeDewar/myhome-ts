@@ -71,10 +71,10 @@ describe("posts", () => {
     const editor = new PlanEditor(plan, notify);
     const selection = selectItems([post]);
     expect(applyOpeningDraft(opening, selection, { "post.depth": "-1" }, editor)).toHaveProperty("post.depth");
-    expect(applyOpeningDraft(opening, selection, { "post.depth": "80", postColour: "green" }, editor)).toEqual({});
+    expect(applyOpeningDraft(opening, selection, { "post.depth": "80", "post.colour": "green" }, editor)).toEqual({});
     expect([post.depth?.toJson(), post.colour]).toEqual([80, "green"]);
     // Clearing a value inherits it again
-    expect(applyOpeningDraft(opening, selection, { "post.depth": "", postColour: "" }, editor)).toEqual({});
+    expect(applyOpeningDraft(opening, selection, { "post.depth": "", "post.colour": "" }, editor)).toEqual({});
     expect([post.depth, post.colour]).toEqual([undefined, undefined]);
     expect(editor.updatePost(post, { colour: "missing" })).toMatchObject({ ok: false, field: "colour" });
   });

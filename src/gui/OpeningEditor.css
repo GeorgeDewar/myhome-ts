@@ -515,7 +515,8 @@
   color: #829ab1;
 }
 
-.opening-editor-inspector input.is-own {
+.opening-editor-inspector input.is-own,
+.opening-editor-inspector select.is-own {
   border-color: var(--oe-own);
 }
 
@@ -705,8 +706,27 @@
   grid-area: label;
 }
 
-.opening-editor-setting input {
+.opening-editor-setting input,
+.opening-editor-setting select {
   grid-area: input;
+}
+
+.opening-editor-setting.is-colour {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 170px);
+}
+
+.opening-editor-switch {
+  display: block;
+  padding: 5px 6px 8px;
+  font-weight: 600;
+}
+
+.opening-editor-switch input {
+  margin-right: 6px;
+}
+
+.opening-editor-switch .opening-editor-setting-description {
+  font-weight: 400;
 }
 
 .opening-editor-setting-description {

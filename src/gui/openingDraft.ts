@@ -1,4 +1,4 @@
-import type { PlanEditor } from "../model/PlanEditor";
+import type { OpeningLiningUpdate, PlanEditor } from "../model/PlanEditor";
 import {
   bevelFields,
   sashBevelFieldNames,
@@ -13,18 +13,23 @@ import {
   type Window,
 } from "../model/Opening";
 import { itemGeometry, itemRectangle, openingSize, type ItemGeometry } from "../model/geom/openingArrangement";
+import { findColour } from "../model/builtInColours";
 import {
   inheritedSettings,
   inheritedSettingValue,
-  resolveSetting,
   settingApplies,
   settingById,
+  settingTarget,
   windowShape,
   type InheritedSetting,
+  type ResolvedSetting,
   type SettingItem,
   type SettingSource,
+  type SettingTarget,
+  type SettingValue,
   type WindowShape,
 } from "../model/openingSettings";
+import type { WallFace } from "../model/Wall";
 import { isWindowType, windowTypes } from "../model/windowTypes";
 
 /** What the opening editor is editing: the opening itself, or one or more items of the same kind. */
@@ -67,7 +72,6 @@ export type EssentialField =
   | "openAngle"
   | "shape"
   | "openingId"
-  | "postColour"
   | (typeof geometryFields)[number]
   | (typeof openingFields)[number];
 
@@ -116,14 +120,14 @@ const essentialValues = (opening: Opening, item: OpeningItem | undefined, field:
       return item.type === "StandardDoor" ? { own: item[field], value: item[field] } : {};
     case "openAngle":
       return item.type === "StandardDoor" ? { own: text(item.openAngle), value: text(item.effectiveOpenAngle) } : {};
-    case "postColour":
-      return item.type === "Post" ? { own: item.colour, value: item.colour ?? "" } : {};
   }
 };
 
 export type FieldView = {
   /** The text to show in the field: a pending edit, or the stored value when every item has the same one. */
   value: string;
+  /** How to show `value` away from its field, such as a colour's name for its id. */
+  valueText: string;
   /** What the field means when it is blank: the inherited or effective value, or "mixed". */
   placeholder: string;
   mixed: boolean;
@@ -147,8 +151,33 @@ const countValues = (values: string[]) => {
   return [...counts.entries()];
 };
 
-const show = (value: number | undefined, source: SettingSource) =>
-  value === undefined ? (source.kind === "builtIn" ? (source.name ?? "") : "") : String(value);
+const planColours = (opening: Opening) => opening.wall?.level?.building?.plan?.colours ?? [];
+
+// A setting's value as text: a colour's name, or a number
+const valueText = (opening: Opening, setting: InheritedSetting, value: SettingValue) =>
+  setting.kind === "colour" ? (findColour(planColours(opening), String(value))?.name ?? String(value)) : String(value);
+
+const show = (opening: Opening, setting: InheritedSetting, resolved: ResolvedSetting) =>
+  resolved.value === undefined
+    ? (resolved.text ?? (resolved.source.kind === "builtIn" ? (resolved.source.name ?? "") : ""))
+    : valueText(opening, setting, resolved.value);
+
+/** The targets of the selection's settings: the selected items, or the opening itself. */
+export const selectionTargets = (opening: Opening, selection: OpeningSelection): SettingTarget[] =>
+  selection.kind === "opening" ? [opening] : (selection.items as SettingItem[]);
+
+const validValue = (value: string | undefined, setting: InheritedSetting): SettingValue | undefined =>
+  setting.kind === "colour" ? (value?.trim() ? value : undefined) : validNumber(value, setting);
+
+/** A setting's own value for its target once pending edits are applied, ignoring edits that aren't valid. */
+const pendingOwn = (target: SettingTarget, draft: OpeningDraft, id: string): SettingValue | undefined => {
+  const setting = settingById.get(id);
+  if (!setting) return undefined;
+  const pending = draft[id];
+  if (pending === undefined) return setting.own(target);
+  if (pending.trim() === "") return undefined;
+  return validValue(pending, setting) ?? setting.own(target);
+};
 
 /** How a field should be presented for the current selection and pending edits. */
 export const fieldView = (
@@ -160,29 +189,40 @@ export const fieldView = (
   const pending = draft[field];
   const setting = settingById.get(field);
   if (setting) {
-    const items = selectedItems(selection) as SettingItem[];
+    const items = selectionTargets(opening, selection);
     const inherited = items.map((item) =>
-      inheritedSettingValue(setting, opening, (id) => effectiveSetting(opening, item, draft, id)),
+      inheritedSettingValue(
+        setting,
+        opening,
+        (id) => effectiveSetting(opening, item, draft, id),
+        (id) => pendingOwn(opening, draft, id),
+      ),
     );
-    const resolved = items.map((item, index) =>
-      pending === undefined ? resolveSetting(setting, opening, item) : pending === "" ? inherited[index] : undefined,
-    );
+    // The inherited value follows pending edits to other settings, such as the lining's value for all sides
+    const resolved = items.map((item, index): ResolvedSetting | undefined => {
+      if (pending === "") return inherited[index];
+      if (pending !== undefined) return undefined;
+      const own = setting.own(item);
+      return own === undefined ? inherited[index] : { value: own, source: { kind: "own" } };
+    });
     const owns = items.map((item) => setting.own(item));
-    const shown = resolved.map((r, index) =>
-      r === undefined ? (pending ?? "") : show(r.value, inherited[index].source),
+    const shown = resolved.map((r) =>
+      r === undefined ? valueText(opening, setting, pending ?? "") : show(opening, setting, r),
     );
     const mixedValues = pending === undefined ? countValues(shown) : [];
     const mixed = mixedValues.length > 1;
     const ownCount =
       pending === undefined ? owns.filter((own) => own !== undefined).length : pending === "" ? 0 : items.length;
-    const inheritedTexts = countValues(inherited.map((r) => show(r.value, r.source)));
+    const inheritedTexts = countValues(inherited.map((r) => show(opening, setting, r)));
     const firstResolved = resolved[0];
     const allSameSource =
       firstResolved !== undefined &&
       resolved.every((r) => r !== undefined && sameSource(r.source, firstResolved.source));
+    const value =
+      pending ?? (owns[0] !== undefined && owns.every((own) => own === owns[0]) && !mixed ? String(owns[0]) : "");
     return {
-      value:
-        pending ?? (owns[0] !== undefined && owns.every((own) => own === owns[0]) && !mixed ? String(owns[0]) : ""),
+      value,
+      valueText: value === "" ? "" : valueText(opening, setting, value),
       placeholder: mixed ? "mixed" : ((pending === "" || ownCount === 0 ? inheritedTexts[0]?.[0] : shown[0]) ?? ""),
       mixed,
       ownCount,
@@ -198,8 +238,10 @@ export const fieldView = (
   const mixed = pending === undefined && effective.length > 1;
   const owns = values.map((v) => v.own);
   const ownCount = owns.filter((own) => own !== undefined).length;
+  const value = pending ?? (owns[0] !== undefined && owns.every((own) => own === owns[0]) ? owns[0] : "");
   return {
-    value: pending ?? (owns[0] !== undefined && owns.every((own) => own === owns[0]) ? owns[0] : ""),
+    value,
+    valueText: value,
     placeholder: mixed ? "mixed" : (effective[0]?.[0] ?? ""),
     mixed,
     ownCount,
@@ -231,28 +273,37 @@ const validNumber = (value: string | undefined, setting: InheritedSetting) => {
   return Number.isFinite(number) && (setting.minimum === "zero" ? number >= 0 : number > 0) ? number : undefined;
 };
 
-/** A setting's value for an item once pending edits are applied, ignoring edits that aren't valid. */
+/**
+ * A setting's value for an item (or the opening) once pending edits are applied, ignoring edits that aren't valid:
+ * a number of millimetres or a colour id.
+ */
 export const effectiveSetting = (
   opening: Opening,
-  item: SettingItem,
+  item: SettingTarget,
   draft: OpeningDraft,
   id: string,
-): number | undefined => {
+): SettingValue | undefined => {
   const setting = settingById.get(id);
   if (!setting) return undefined;
-  const pending = draft[id];
-  const lookup = (other: string) => effectiveSetting(opening, item, draft, other);
-  if (pending !== undefined) {
-    if (pending.trim() === "") return inheritedSettingValue(setting, opening, lookup).value;
-    return validNumber(pending, setting) ?? resolveSetting(setting, opening, item).value;
-  }
-  const own = setting.own(item);
-  return own ?? inheritedSettingValue(setting, opening, lookup).value;
+  const own = pendingOwn(settingTarget(setting, opening, item), draft, id);
+  if (own !== undefined) return own;
+  return inheritedSettingValue(
+    setting,
+    opening,
+    (other) => effectiveSetting(opening, item, draft, other),
+    (other) => pendingOwn(opening, draft, other),
+  ).value;
 };
 
-/** The inherited settings that apply to every selected item, once pending edits are applied. */
+/** A length setting's value once pending edits are applied, as for `effectiveSetting`. */
+export const effectiveLength = (opening: Opening, item: SettingTarget, draft: OpeningDraft, id: string) => {
+  const value = effectiveSetting(opening, item, draft, id);
+  return typeof value === "number" ? value : undefined;
+};
+
+/** The inherited settings that apply to every selected item (or the opening), once pending edits are applied. */
 export const applicableSettings = (selection: OpeningSelection, draft: OpeningDraft): InheritedSetting[] => {
-  if (selection.kind === "opening") return [];
+  if (selection.kind === "opening") return inheritedSettings.filter((setting) => setting.itemKind === "opening");
   const items = selection.items as SettingItem[];
   return inheritedSettings.filter((setting) =>
     items.every((item) =>
@@ -286,7 +337,12 @@ export const validateOpeningDraft = (selection: OpeningSelection, draft: Opening
     if (value === undefined) continue;
     const setting = settingById.get(field);
     if (setting) {
-      if (applicable.has(field) && value.trim() !== "" && validNumber(value, setting) === undefined) {
+      if (
+        applicable.has(field) &&
+        setting.kind === "length" &&
+        value.trim() !== "" &&
+        validNumber(value, setting) === undefined
+      ) {
         errors[field] = settingMessage(setting);
       }
       continue;
@@ -330,23 +386,27 @@ export const validateOpeningDraft = (selection: OpeningSelection, draft: Opening
 };
 
 const settingValue = (value: string) => (value.trim() === "" ? null : Number(value));
+const colourValue = (value: string) => (value.trim() === "" ? null : value);
 
 // Maps the fields that PlanEditor reports back to the editor's fields
 const editorField = (field: string | undefined, kind: SelectionKind) => {
   if (field === undefined) return "form";
   if (kind === "opening") {
     if (field === "id") return "openingId";
+    if (settingById.has(field)) return field;
     if (field === "width") return "openingWidth";
     if (field === "height") return "openingHeight";
     return field;
   }
-  if (kind === "door" || kind === "slidingDoor") return field === "thickness" ? "door.thickness" : field;
-  if (kind === "post" && field === "colour") return "postColour";
+  if (kind === "door" || kind === "slidingDoor") return `door.${field}`;
+  if (kind === "post" && field === "colour") return "post.colour";
   if (kind === "post" && (field === "depth" || field === "setback")) return `post.${field}`;
   const sashBevel = bevelFields.find((bevel) => sashBevelFieldNames[bevel] === field);
   if (sashBevel) return `sashBevel.${sashBevel}`;
   if (settingById.has(`sash.${field}`)) return `sash.${field}`;
   if (settingById.has(`glazingBar.${field}`)) return `glazingBar.${field}`;
+  if (field === "sashColour") return "window.sash.colour";
+  if (field === "glazingBarColour") return "window.glazingBars.colour";
   return field;
 };
 
@@ -373,8 +433,20 @@ export const applyOpeningDraft = (
   if (selection.kind === "opening") {
     const number = (field: string) => (has(field) ? optionalNumber(value(field)) : undefined);
     const shape = draft.shape;
+    const lining: OpeningLiningUpdate = {};
+    const trim: Partial<Record<WallFace, string | null>> = {};
+    for (const setting of applicableSettings(selection, draft).filter((setting) => has(setting.id))) {
+      const { storage } = setting;
+      const stored = setting.kind === "colour" ? colourValue(value(setting.id)) : settingValue(value(setting.id));
+      if (storage.kind === "openingLining") {
+        const side = storage.side ?? "all";
+        lining[side] = { ...lining[side], [storage.property]: stored };
+      } else if (storage.kind === "trim") trim[storage.face] = stored as string | null;
+    }
     report(
       editPlan.updateOpening(opening, {
+        lining,
+        trim,
         // Spaces around an ID are almost certainly a mistake, so drop them
         id: has("openingId") ? value("openingId").trim() : undefined,
         shape: shape === "rectangle" || shape === "halfCircleArch" ? shape : undefined,
@@ -396,10 +468,15 @@ export const applyOpeningDraft = (
       const sash: Partial<Record<SashField, number | null>> = {};
       const sashBevels: Partial<Record<BevelField, number | null>> = {};
       const glazingBars: Partial<Record<GlazingBarField, number | null>> = {};
+      let sashColour: string | null | undefined;
+      let glazingBarColour: string | null | undefined;
       for (const setting of applicable) {
         const number = settingValue(value(setting.id));
         const { storage } = setting;
-        if (storage.kind === "sash") sash[storage.field] = number;
+        if (storage.kind === "colour" && storage.part === "sash") sashColour = colourValue(value(setting.id));
+        else if (storage.kind === "colour" && storage.part === "glazingBars") {
+          glazingBarColour = colourValue(value(setting.id));
+        } else if (storage.kind === "sash") sash[storage.field] = number;
         else if (storage.kind === "sashBevel") sashBevels[storage.field] = number;
         else if (storage.kind === "glazingBar") glazingBars[storage.field] = number;
       }
@@ -410,6 +487,8 @@ export const applyOpeningDraft = (
           sash,
           sashBevels,
           glazingBars,
+          sashColour,
+          glazingBarColour,
           liteColumns: parseCount(draft.liteColumns),
           liteRows: parseCount(draft.liteRows),
         }),
@@ -417,6 +496,7 @@ export const applyOpeningDraft = (
       );
     } else if (item.type === "StandardDoor" || item.type === "SlidingDoor") {
       const thickness = has("door.thickness") ? settingValue(value("door.thickness")) : undefined;
+      const colour = has("door.colour") ? colourValue(value("door.colour")) : undefined;
       if (item.type === "StandardDoor") {
         const hingeSide = draft.hingeSide;
         const swingDirection = draft.swingDirection;
@@ -425,18 +505,19 @@ export const applyOpeningDraft = (
             hingeSide: hingeSide === "left" || hingeSide === "right" ? hingeSide : undefined,
             swingDirection: swingDirection === "in" || swingDirection === "out" ? swingDirection : undefined,
             thickness,
+            colour,
             openAngle: has("openAngle") ? optionalNumber(value("openAngle")) : undefined,
           }),
           prefix,
         );
       } else {
-        ok = report(editPlan.updateSlidingDoor(item, { thickness }), prefix);
+        ok = report(editPlan.updateSlidingDoor(item, { thickness, colour }), prefix);
       }
     } else if (item.type === "Post") {
       const number = (field: string) => (has(field) ? settingValue(value(field)) : undefined);
       ok = report(
         editPlan.updatePost(item, {
-          colour: has("postColour") ? value("postColour") || null : undefined,
+          colour: has("post.colour") ? colourValue(value("post.colour")) : undefined,
           depth: number("post.depth"),
           setback: number("post.setback"),
         }),
@@ -465,3 +546,38 @@ export const discardsSash = (selection: OpeningSelection, draft: OpeningDraft) =
       windowTypes[item.windowType].sashRequired &&
       (item.sash !== undefined || item.sashBevels !== undefined || item.sashColour !== undefined),
   );
+
+/**
+ * The opening as it would be with the pending edits to its lining and trim, and to its items' colours, for the
+ * diagrams. It shares the opening's items, so that they can still be selected in it.
+ */
+export const previewOpening = (opening: Opening, selection: OpeningSelection, draft: OpeningDraft): Opening => {
+  if (!applicableSettings(selection, draft).some((setting) => draft[setting.id] !== undefined)) return opening;
+  const preview = Object.create(opening) as Opening;
+  if (selection.kind === "opening") {
+    const lining = structuredClone(opening.lining ?? {}) as Record<string, unknown>;
+    for (const setting of applicableSettings(selection, draft)) {
+      const { storage } = setting;
+      if (storage.kind !== "openingLining" || draft[setting.id] === undefined) continue;
+      const target = (storage.side ? ((lining[storage.side] ??= {}) as Record<string, unknown>) : lining) as Record<
+        string,
+        unknown
+      >;
+      const own = pendingOwn(opening, draft, setting.id);
+      if (own === undefined) delete target[storage.property];
+      else target[storage.property] = own;
+    }
+    preview.lining = lining;
+    return preview;
+  }
+  // The registry resolves colours as the model does, so it can stand in for it with the edits applied
+  const colour = (item: SettingItem, id: string) => String(effectiveSetting(opening, item, draft, id));
+  preview.sashColour = (window) => colour(window, "window.sash.colour");
+  preview.glazingBarColour = (window) => colour(window, "window.glazingBars.colour");
+  preview.postColour = (post) => colour(post, "post.colour");
+  preview.doorColour = (door, face) => {
+    const own = pendingOwn(door, draft, "door.colour");
+    return own === undefined ? opening.doorColour({ ...door, colour: undefined } as typeof door, face) : String(own);
+  };
+  return preview;
+};

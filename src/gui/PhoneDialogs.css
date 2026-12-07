@@ -132,7 +132,8 @@
   padding: 6px 2px;
 }
 
-.is-phone .opening-editor-setting.defaults-dialog-colour {
+.is-phone .opening-editor-setting.defaults-dialog-colour,
+.is-phone .opening-editor-setting.is-colour {
   grid-template-columns: minmax(0, 1fr) minmax(0, 190px);
 }
 

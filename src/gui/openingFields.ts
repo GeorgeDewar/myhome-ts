@@ -16,8 +16,15 @@ export const sectionSummary = (section: SettingSection, views: Map<string, Field
   const value = (id: string) => {
     const view = views.get(id);
     if (!view) return undefined;
-    return view.mixed ? "mixed" : view.value || view.placeholder;
+    return view.mixed ? "mixed" : view.valueText || view.placeholder;
   };
+  if (section === "lining") {
+    const sides = ["head", "left", "right", "bottom"].map((side) => value(`openingLining.${side}.thickness`));
+    if (sides.every((thickness) => thickness === "0")) return "none";
+    const thickness = sides.every((side) => side === sides[0]) ? sides[0] : sides.join("/");
+    return `${thickness} thick · ${value("openingLining.colour")}`;
+  }
+  if (section === "trim") return `${value("faceA.trim.colour")} / ${value("faceB.trim.colour")}`;
   if (section === "sash") {
     const widths = ["widthTop", "widthRight", "widthBottom", "widthLeft"].map((field) => value(`sash.${field}`));
     return [
@@ -40,5 +47,5 @@ export const sectionSummary = (section: SettingSection, views: Map<string, Field
     return [sash && `sash ${sash}`, bars && `bars ${bars}`].filter(Boolean).join(" · ");
   }
   if (section === "post") return `${value("post.depth")} deep · setback ${value("post.setback")}`;
-  return `${value("door.thickness")} thick`;
+  return `${value("door.colour")} · ${value("door.thickness")} thick`;
 };

@@ -143,7 +143,10 @@ const windowField = (setting: InheritedSetting): DefaultsField => {
     kind: "length",
     minimum: setting.minimum,
     room: false,
-    builtIn: setting.builtIn,
+    builtIn: (value) => {
+      const builtIn = setting.builtIn(value);
+      return { ...builtIn, value: typeof builtIn.value === "number" ? builtIn.value : undefined };
+    },
   };
 };
 
@@ -178,8 +181,10 @@ const liningFields = (side?: LiningSide): DefaultsField[] => {
   ];
 };
 
-// Window and post settings; door thickness is on the General page
-const windowSettings = inheritedSettings.filter((setting) => setting.itemKind !== "door");
+// Window and post lengths; door thickness is on the General page, and colours and the lining have fields of their own
+const windowSettings = inheritedSettings.filter(
+  (setting) => setting.kind === "length" && (setting.itemKind === "window" || setting.itemKind === "post"),
+);
 
 export const defaultsFields: readonly DefaultsField[] = [
   colour("exteriorWall", "Exterior wall"),

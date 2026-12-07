@@ -73,3 +73,39 @@ export const liningPieces = (opening: Opening, bounds: LiningBounds): LiningPiec
     return piece.xMin < piece.xMax && piece.yMin < piece.yMax && piece.zMin < piece.zMax ? [piece] : [];
   });
 };
+
+// How far a bare reveal's finish stands into the opening, in metres: just enough to draw it over the wall's edge
+export const BARE_REVEAL_FINISH_METRES = 0.0005;
+
+/**
+ * Finishes for the sides of an opening that have no lining, where the bare wall forms the reveal and takes the
+ * lining's colour: thin pieces across the reveal, just inside the opening's clear size, without projections.
+ */
+export const bareRevealPieces = (opening: Opening, bounds: LiningBounds): LiningPiece[] => {
+  const { left, right, bottom, top } = openingRectangle(opening);
+  const t = BARE_REVEAL_FINISH_METRES;
+  const extents: Record<LiningSide, Pick<WallBox, "xMin" | "xMax" | "yMin" | "yMax">> = {
+    head: { xMin: left, xMax: right, yMin: top - t, yMax: top },
+    bottom: { xMin: left, xMax: right, yMin: bottom, yMax: bottom + t },
+    left: { xMin: left, xMax: left + t, yMin: bottom, yMax: top },
+    right: { xMin: right - t, xMax: right, yMin: bottom, yMax: top },
+  };
+  return (
+    liningSides
+      // The floor is the bottom of an opening that reaches it, as for a lining
+      .filter((side) => opening.liningThickness(side) === 0 && (side !== "bottom" || bottom > 0))
+      .flatMap((side) => {
+        const { xMin, xMax, yMin, yMax } = extents[side];
+        const piece: LiningPiece = {
+          side,
+          xMin: Math.max(0, xMin),
+          xMax: Math.min(bounds.wallLength, xMax),
+          yMin: Math.max(0, yMin),
+          yMax: Math.min(bounds.wallHeight, yMax),
+          zMin: bounds.revealB,
+          zMax: bounds.revealA,
+        };
+        return piece.xMin < piece.xMax && piece.yMin < piece.yMax && piece.zMin < piece.zMax ? [piece] : [];
+      })
+  );
+};

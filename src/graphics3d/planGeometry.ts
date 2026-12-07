@@ -17,7 +17,7 @@ import {
   sashMemberProfile,
   windowGlassRectangle,
 } from "../model/geom/glazingBars";
-import { liningOuterRectangle, liningPieces, openingRectangle } from "../model/geom/openingLining";
+import { bareRevealPieces, liningOuterRectangle, liningPieces, openingRectangle } from "../model/geom/openingLining";
 import type { LiningSide } from "../model/json/Document";
 import type { Level } from "../model/Level";
 import {
@@ -388,7 +388,8 @@ const wallGroup = (
     const lining = { wallLength: length, wallHeight: height, revealA: faceA, revealB: -faceB };
     const liningColour = (side: LiningSide) =>
       hexColour(opening.colourValue(opening.liningColour(side)), FALLBACK_COLOUR);
-    for (const piece of liningPieces(opening, lining)) {
+    // A side without a lining is the bare wall, finished in the lining's colour
+    for (const piece of [...liningPieces(opening, lining), ...bareRevealPieces(opening, lining)]) {
       box(
         group,
         [piece.xMax - piece.xMin, piece.yMax - piece.yMin, piece.zMax - piece.zMin],

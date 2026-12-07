@@ -312,16 +312,16 @@ export const DefaultsDialog = ({
     const own = draft[target.id] ?? storedText(target);
     const inherited = resolved(target);
     const inheritedText = show(target, inherited.value, inherited.source);
+    const ownText =
+      target.kind === "colour"
+        ? (colourName(own) ?? own)
+        : target.kind === "choice"
+          ? (optionName(target, own) ?? own)
+          : own;
     return {
       value: own,
-      placeholder:
-        own === ""
-          ? inheritedText
-          : target.kind === "colour"
-            ? (colourName(own) ?? own)
-            : target.kind === "choice"
-              ? (optionName(target, own) ?? own)
-              : own,
+      valueText: ownText,
+      placeholder: own === "" ? inheritedText : ownText,
       mixed: false,
       ownCount: own === "" ? 0 : 1,
       itemCount: 1,
@@ -387,7 +387,8 @@ export const DefaultsDialog = ({
     shape: windowShape(preview.window),
     value: (id: string) => {
       const setting = settingById.get(id);
-      return setting ? resolveSetting(setting, preview.opening, preview.window).value : undefined;
+      const value = setting ? resolveSetting(setting, preview.opening, preview.window).value : undefined;
+      return typeof value === "number" ? value : undefined;
     },
   };
 
@@ -911,7 +912,7 @@ const SectionList = ({
             ) : (
               <SettingRow
                 key={target.id}
-                setting={target}
+                setting={{ id: target.id, label: target.label, description: target.description }}
                 view={view}
                 error={errors[target.id]}
                 multiple={false}

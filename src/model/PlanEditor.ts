@@ -17,7 +17,16 @@ import {
   type LineMoveOptions,
 } from "./geom/lineMove";
 import { Fence } from "./Fence";
-import type { JsonColour, JsonDefaults, JsonGeoreference, JsonPosition, JsonRoomLabel } from "./json/Document";
+import type {
+  JsonColour,
+  JsonDefaults,
+  JsonGeoreference,
+  JsonOpeningLining,
+  JsonOpeningLiningSide,
+  JsonPosition,
+  JsonRoomLabel,
+  LiningSide,
+} from "./json/Document";
 import { Building } from "./Building";
 import { Level } from "./Level";
 import {
@@ -49,7 +58,7 @@ import {
 } from "./geom/openingArrangement";
 import type { Plan } from "./Plan";
 import type { Room } from "./Room";
-import { Wall } from "./Wall";
+import { Wall, type WallFace } from "./Wall";
 import { isWindowType, windowTypes } from "./windowTypes";
 import {
   buildingName,
@@ -83,6 +92,10 @@ type RoomUpdate = {
   outdoor?: boolean;
   label?: { [K in keyof JsonRoomLabel]?: JsonRoomLabel[K] | null };
 };
+/** Changes to an opening's lining, for all sides and each side; null removes a value so that it is inherited. */
+export type OpeningLiningUpdate = Partial<
+  Record<LiningSide | "all", Partial<Record<keyof JsonOpeningLiningSide, number | string | null>>>
+>;
 type OpeningUpdate = {
   id?: string;
   shape?: NonNullable<Opening["shape"]>;
@@ -90,6 +103,9 @@ type OpeningUpdate = {
   distanceAlongWall?: number;
   height?: number | null;
   distanceFromFloor?: number | null;
+  lining?: OpeningLiningUpdate;
+  /** The trim colour on each face; null removes it. */
+  trim?: Partial<Record<WallFace, string | null>>;
 };
 type DoorUpdate = {
   hingeSide?: StandardDoor["hingeSide"];
@@ -98,8 +114,10 @@ type DoorUpdate = {
   thickness?: number | null;
   /** Null clears the door's own open angle. */
   openAngle?: number | null;
+  /** The colour of the whole door; null clears it, so that each face takes the defaults for its side. */
+  colour?: string | null;
 };
-type SlidingDoorUpdate = { thickness?: number | null };
+type SlidingDoorUpdate = { thickness?: number | null; colour?: string | null };
 type PostUpdate = { colour?: string | null; depth?: number | null; setback?: number | null };
 type WindowUpdate = {
   windowType?: Window["windowType"];
@@ -109,6 +127,8 @@ type WindowUpdate = {
   liteColumns?: number;
   liteRows?: number;
   glazingBars?: Partial<Record<GlazingBarField, number | null>>;
+  sashColour?: string | null;
+  glazingBarColour?: string | null;
 };
 type EditResult<Field extends string = never> = { ok: true } | { ok: false; error: string; field?: Field };
 type AddResult<T> = { ok: true; item: T } | { ok: false; error: string };
@@ -116,6 +136,8 @@ type AddResult<T> = { ok: true; item: T } | { ok: false; error: string };
 // Whether a stored distance already matches an update in millimetres, where null means unset
 const sameDistance = (current: Distance | undefined, update: number | null) =>
   update === null ? current === undefined : current?.metres === update / 1000;
+
+const COLOUR_ERROR = "Choose one of the colours.";
 
 const positiveDistanceError = (value: number, label: string) => {
   if (!Number.isFinite(value) || value <= 0) return `${label} must be a positive, finite number of millimetres.`;
@@ -900,8 +922,31 @@ export class PlanEditor {
   updateOpening(
     opening: Opening,
     update: OpeningUpdate,
-  ): EditResult<"id" | "shape" | "width" | "height" | "distanceAlongWall" | "distanceFromFloor"> {
+  ): EditResult<"id" | "shape" | "width" | "height" | "distanceAlongWall" | "distanceFromFloor" | string> {
     if (!this.ownsOpening(opening)) return { ok: false, error: "This opening is no longer in the plan." };
+    const colours = knownColourIds(this.plan.colours);
+    for (const [side, values] of Object.entries(update.lining ?? {})) {
+      const prefix = side === "all" ? "openingLining" : `openingLining.${side}`;
+      for (const [property, value] of Object.entries(values ?? {})) {
+        if (value === null || value === undefined) continue;
+        if (property === "colour") {
+          if (typeof value !== "string" || !colours.has(value)) {
+            return { ok: false, field: `${prefix}.colour`, error: COLOUR_ERROR };
+          }
+        } else if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+          return {
+            ok: false,
+            field: `${prefix}.${property}`,
+            error: "Enter zero or a positive, finite number of millimetres.",
+          };
+        }
+      }
+    }
+    for (const [face, colour] of Object.entries(update.trim ?? {})) {
+      if (colour !== null && colour !== undefined && !colours.has(colour)) {
+        return { ok: false, field: `face${face}.trim.colour`, error: COLOUR_ERROR };
+      }
+    }
 
     if (update.id !== undefined) {
       const others = opening.wall?.openings.filter((other) => other !== opening) ?? [];
@@ -995,16 +1040,52 @@ export class PlanEditor {
         update.distanceFromFloor === null ? undefined : Distance.fromJson(update.distanceFromFloor);
       fields.push("height above the floor");
     }
+    if (update.lining && this.#updateOpeningLining(opening, update.lining)) fields.push("lining");
+    if (update.trim) {
+      for (const face of ["A", "B"] as const) {
+        const colour = update.trim[face];
+        if (colour === undefined) continue;
+        const key = face === "A" ? "faceA" : "faceB";
+        if ((opening[key]?.trim?.colour ?? null) === colour) continue;
+        const { trim: _trim, ...rest } = opening[key] ?? {};
+        const next = colour === null ? rest : { ...rest, trim: { ...opening[key]?.trim, colour } };
+        opening[key] = Object.keys(next).length === 0 ? undefined : next;
+        fields.push(`face ${face} trim`);
+      }
+    }
     if (rename || fields.length > 0)
       this.onChange(describeEdit("opening", opening.id, openingName(opening), fields, rename));
     return { ok: true };
   }
 
+  // Applies changes to an opening's lining, dropping empty parts; returns whether anything changed
+  #updateOpeningLining(opening: Opening, update: OpeningLiningUpdate) {
+    const before = JSON.stringify(opening.lining ?? {});
+    const lining: JsonOpeningLining = structuredClone(opening.lining ?? {});
+    for (const [side, values] of Object.entries(update) as [LiningSide | "all", Record<string, unknown>][]) {
+      const target: Record<string, unknown> = side === "all" ? lining : { ...lining[side] };
+      for (const [property, value] of Object.entries(values ?? {})) {
+        if (value === undefined) continue;
+        if (value === null) delete target[property];
+        else target[property] = value;
+      }
+      if (side !== "all") {
+        if (Object.keys(target).length === 0) delete lining[side];
+        else lining[side] = target as JsonOpeningLiningSide;
+      }
+    }
+    opening.lining = Object.keys(lining).length === 0 ? undefined : lining;
+    return JSON.stringify(opening.lining ?? {}) !== before;
+  }
+
   updateDoor(
     door: StandardDoor,
     update: DoorUpdate,
-  ): EditResult<"hingeSide" | "swingDirection" | "thickness" | "openAngle"> {
+  ): EditResult<"hingeSide" | "swingDirection" | "thickness" | "openAngle" | "colour"> {
     if (!this.ownsOpeningItem(door)) return { ok: false, error: "This door is no longer in the plan." };
+    if (update.colour != null && !knownColourIds(this.plan.colours).has(update.colour)) {
+      return { ok: false, field: "colour", error: COLOUR_ERROR };
+    }
 
     if (
       update.openAngle !== undefined &&
@@ -1041,6 +1122,10 @@ export class PlanEditor {
       door.openAngle = update.openAngle ?? undefined;
       fields.push("open angle");
     }
+    if (update.colour !== undefined && (update.colour ?? undefined) !== door.colour) {
+      door.colour = update.colour ?? undefined;
+      fields.push("colour");
+    }
     if (fields.length > 0) this.onChange(this.#itemEdit(door, fields));
     return { ok: true };
   }
@@ -1048,8 +1133,23 @@ export class PlanEditor {
   updateWindow(
     window: Window,
     update: WindowUpdate,
-  ): EditResult<"windowType" | SashField | SashBevelFieldName | "liteColumns" | "liteRows" | GlazingBarField> {
+  ): EditResult<
+    | "windowType"
+    | SashField
+    | SashBevelFieldName
+    | "liteColumns"
+    | "liteRows"
+    | GlazingBarField
+    | "sashColour"
+    | "glazingBarColour"
+  > {
     if (!this.ownsOpeningItem(window)) return { ok: false, error: "This window is no longer in the plan." };
+    for (const field of ["sashColour", "glazingBarColour"] as const) {
+      const colour = update[field];
+      if (colour != null && !knownColourIds(this.plan.colours).has(colour)) {
+        return { ok: false, field, error: COLOUR_ERROR };
+      }
+    }
     if (update.windowType !== undefined && !isWindowType(update.windowType)) {
       return { ok: false, field: "windowType", error: "Select a valid window type." };
     }
@@ -1057,7 +1157,8 @@ export class PlanEditor {
     if (
       !windowTypes[windowType].sashRequired &&
       (sashFields.some((field) => update.sash?.[field] != null) ||
-        bevelFields.some((field) => update.sashBevels?.[field] != null))
+        bevelFields.some((field) => update.sashBevels?.[field] != null) ||
+        update.sashColour != null)
     ) {
       return { ok: false, error: "Direct glazing cannot have a sash." };
     }
@@ -1165,9 +1266,26 @@ export class PlanEditor {
         fields.add("glazing bars");
       }
     }
+    if (
+      windowTypes[windowType].sashRequired &&
+      update.sashColour !== undefined &&
+      (update.sashColour ?? undefined) !== window.sashColour
+    ) {
+      window.sashColour = update.sashColour ?? undefined;
+      fields.add("sash colour");
+    }
+    if (update.glazingBarColour !== undefined && (update.glazingBarColour ?? undefined) !== window.glazingBarColour) {
+      window.glazingBarColour = update.glazingBarColour ?? undefined;
+      fields.add("glazing bar colour");
+    }
     // A single pane has no bars, so any bar settings the window had would be hidden
-    if (window.liteColumns === 1 && window.liteRows === 1 && window.glazingBars !== undefined) {
+    if (
+      window.liteColumns === 1 &&
+      window.liteRows === 1 &&
+      (window.glazingBars !== undefined || window.glazingBarColour !== undefined)
+    ) {
       window.glazingBars = undefined;
+      window.glazingBarColour = undefined;
       fields.add("glazing bars");
     }
     if (fields.size > 0) {
@@ -1176,17 +1294,26 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  updateSlidingDoor(door: SlidingDoor, update: SlidingDoorUpdate): EditResult<"thickness"> {
+  updateSlidingDoor(door: SlidingDoor, update: SlidingDoorUpdate): EditResult<"thickness" | "colour"> {
     if (!this.ownsOpeningItem(door)) return { ok: false, error: "This sliding door is no longer in the plan." };
+    if (update.colour != null && !knownColourIds(this.plan.colours).has(update.colour)) {
+      return { ok: false, field: "colour", error: COLOUR_ERROR };
+    }
 
     if (update.thickness !== undefined && update.thickness !== null) {
       const error = positiveDistanceError(update.thickness, "Door leaf thickness");
       if (error) return { ok: false, field: "thickness", error };
     }
+    const fields: string[] = [];
     if (update.thickness !== undefined && !sameDistance(door.thickness, update.thickness)) {
       door.thickness = update.thickness === null ? undefined : Distance.fromJson(update.thickness);
-      this.onChange(this.#itemEdit(door, ["thickness"]));
+      fields.push("thickness");
     }
+    if (update.colour !== undefined && (update.colour ?? undefined) !== door.colour) {
+      door.colour = update.colour ?? undefined;
+      fields.push("colour");
+    }
+    if (fields.length > 0) this.onChange(this.#itemEdit(door, fields));
     return { ok: true };
   }
 
@@ -1198,7 +1325,7 @@ export class PlanEditor {
       update.colour !== null &&
       !knownColourIds(this.plan.colours).has(update.colour)
     ) {
-      return { ok: false, field: "colour", error: "Choose one of the colours." };
+      return { ok: false, field: "colour", error: COLOUR_ERROR };
     }
     if (update.depth !== undefined && update.depth !== null) {
       const error = positiveDistanceError(update.depth, "Post depth");

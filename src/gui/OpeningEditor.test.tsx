@@ -136,4 +136,35 @@ describe("opening editor", () => {
     expect(host.querySelector('[aria-label="1. Awning window"]')!.getAttribute("aria-pressed")).toBe("false");
     await act(async () => root.unmount());
   });
+
+  it("hides and clears the opening's lining sizes when it has no lining, keeping its colours", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: () => {} });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: () => {} });
+    const { opening, editor } = setup();
+    opening.lining = { projectionA: 5, head: { thickness: 25, colour: "white" } };
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<OpeningEditor opening={opening} editPlan={editor} onClose={() => {}} />));
+    const field = (id: string) => host.querySelector(`#opening-field-${id.replaceAll(".", "-")}`);
+    expect(field("openingLining.head.projectionA")).not.toBeNull();
+
+    const noLining = [...host.querySelectorAll("label")]
+      .find((label) => label.textContent?.startsWith("No lining"))!
+      .querySelector("input")!;
+    await act(async () => noLining.click());
+    expect(noLining.checked).toBe(true);
+    expect(field("openingLining.head.projectionA")).toBeNull();
+    expect(field("openingLining.head.thickness")).toBeNull();
+    // The bare sides are still finished in a colour
+    expect(field("openingLining.colour")).not.toBeNull();
+    expect(field("openingLining.head.colour")).not.toBeNull();
+
+    const button = (text: string) =>
+      [...host.querySelectorAll("button")].find((candidate) => candidate.textContent?.includes(text))!;
+    await act(async () => button("Apply").click());
+    expect(opening.toJson().lining).toEqual({ thickness: 0, head: { colour: "white" } });
+    await act(async () => root.unmount());
+  });
 });

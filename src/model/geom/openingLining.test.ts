@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Plan } from "../Plan";
 import type { JsonOpening } from "../json/Document";
-import { liningPieces } from "./openingLining";
+import { bareRevealPieces, liningPieces } from "./openingLining";
 
 // A wall with a room against face A, so that face A is interior and face B exterior
 const openingIn = (opening: Partial<JsonOpening>, defaults = {}) => {
@@ -70,5 +70,19 @@ describe("opening lining geometry", () => {
     const atEnd = openingIn({ distanceAlongWall: 500, width: 1000, height: 1000, distanceFromFloor: 500 });
     const head = liningPieces(atEnd, bounds).find((piece) => piece.side === "head")!;
     expect(head.xMin).toBe(0);
+  });
+
+  it("finishes the bare sides of an opening without a lining, across the reveal and inside the opening", () => {
+    const opening = openingIn({ height: 2000, lining: { thickness: 0, projectionA: 10, head: { thickness: 19 } } });
+    expect(liningPieces(opening, bounds).map((piece) => piece.side)).toEqual(["head"]);
+    const bare = bareRevealPieces(opening, bounds);
+    expect(bare.map((piece) => piece.side)).toEqual(["left", "right"]);
+    const left = bare[0];
+    // Just inside the opening's left edge, spanning the reveal without the projection
+    expect(left.xMin).toBeCloseTo(1.5);
+    expect(left.xMax - left.xMin).toBeCloseTo(0.0005);
+    expect([left.zMin, left.zMax]).toEqual([-0.05, 0.05]);
+    // The bottom is at the floor, so there is nothing to finish there
+    expect(bare.some((piece) => piece.side === "bottom")).toBe(false);
   });
 });
