@@ -7,6 +7,8 @@ import {
   type SelectionTarget,
 } from "../gui/selection";
 import { roomPolygon } from "../model/geom/roomPolygon";
+import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
+import { resolveDefault } from "../model/defaults";
 import { doorSweep } from "../model/geom/doorSweep";
 import { itemRectangle } from "../model/geom/openingArrangement";
 import {
@@ -38,6 +40,13 @@ const DEFAULT_LINING_COLOUR = 0xffffff;
 
 const hexColour = (value: string | undefined, fallback: number) =>
   value === undefined ? fallback : Number.parseInt(value, 16);
+
+// The value of one of the plan's colours, for a wall's own parts
+const planColourValue = (wall: Wall, id: string | undefined) => {
+  const value =
+    id === undefined ? undefined : wall.level?.building?.plan?.colours.find((colour) => colour.id === id)?.value;
+  return value !== undefined && /^[0-9a-fA-F]{6}$/.test(value) ? value : undefined;
+};
 
 // Clear float glass passes about 90% of light. Most of the rest is reflected at its two surfaces, which the
 // physical material's reflections account for; the slight absorption is shown by a faint green tint.
@@ -273,7 +282,72 @@ const clip = ({ left, right, bottom, top }: Rectangle, length: number, height: n
   top: Math.min(height, top),
 });
 
-const wallGroup = (wall: Wall, height: number, elevation: number, environment?: THREE.Texture) => {
+/**
+ * Boxes filling a stretch of wall, `left` to `right` along it and `zMin` to `zMax` across it, from the floor to
+ * `height`, around the holes.
+ */
+const boxesAround = (
+  group: THREE.Group,
+  holes: Rectangle[],
+  {
+    left: start,
+    right: end,
+    height,
+    zMin,
+    zMax,
+  }: { left: number; right: number; height: number; zMin: number; zMax: number },
+  colour: number,
+  target: SelectionTarget,
+) => {
+  const inside = holes.filter((hole) => hole.left < end && hole.right > start);
+  const cuts = [
+    ...new Set([start, end, ...inside.flatMap(({ left, right }) => [left, right]).filter((x) => x > start && x < end)]),
+  ].sort((a, b) => a - b);
+  const depth = zMax - zMin;
+  const z = (zMin + zMax) / 2;
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const left = cuts[i];
+    const right = cuts[i + 1];
+    const intervals = inside
+      .filter((hole) => hole.left < right && hole.right > left)
+      .map(({ bottom, top }) => ({ bottom, top }))
+      .sort((a, b) => a.bottom - b.bottom);
+    let bottom = 0;
+    for (const interval of intervals) {
+      if (interval.bottom > bottom) {
+        box(
+          group,
+          [right - left, interval.bottom - bottom, depth],
+          [(left + right) / 2, (bottom + interval.bottom) / 2, z],
+          colour,
+          target,
+        );
+      }
+      bottom = Math.max(bottom, interval.top);
+    }
+    if (bottom < height) {
+      box(
+        group,
+        [right - left, height - bottom, depth],
+        [(left + right) / 2, (bottom + height) / 2, z],
+        colour,
+        target,
+      );
+    }
+  }
+};
+
+// Bare timber framing, and plasterboard where it isn't painted
+const DEFAULT_FRAMING_COLOUR = 0xe6d994;
+const DEFAULT_PLASTERBOARD_COLOUR = 0xe4e4e0;
+
+const wallGroup = (
+  wall: Wall,
+  height: number,
+  elevation: number,
+  linings: readonly WallLiningPiece[],
+  environment?: THREE.Texture,
+) => {
   const group = lineGroup(wall.from, wall.to, elevation);
   const length = Math.hypot(wall.to.x.metres - wall.from.x.metres, wall.to.y.metres - wall.from.y.metres);
   const openings: Cutout[] = [];
@@ -284,45 +358,40 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
   }
 
   const holes = openings.map(({ hole }) => hole);
-  const cuts = [...new Set([0, length, ...holes.flatMap(({ left, right }) => [left, right])])].sort((a, b) => a - b);
-  for (let i = 0; i < cuts.length - 1; i++) {
-    const left = cuts[i];
-    const right = cuts[i + 1];
-    const intervals = holes
-      .filter((hole) => hole.left < right && hole.right > left)
-      .map(({ bottom, top }) => ({ bottom, top }))
-      .sort((a, b) => a.bottom - b.bottom);
-    let bottom = 0;
-    for (const interval of intervals) {
-      if (interval.bottom > bottom) {
-        box(
-          group,
-          [right - left, interval.bottom - bottom, wall.width.metres],
-          [(left + right) / 2, (bottom + interval.bottom) / 2, 0],
-          0xe6d994,
-          { kind: "wall", item: wall },
-        );
-      }
-      bottom = Math.max(bottom, interval.top);
-    }
-    if (bottom < height) {
-      box(
-        group,
-        [right - left, height - bottom, wall.width.metres],
-        [(left + right) / 2, (bottom + height) / 2, 0],
-        0xe6d994,
-        { kind: "wall", item: wall },
-      );
-    }
+  const target: SelectionTarget = { kind: "wall", item: wall };
+  const half = wall.width.metres / 2;
+  boxesAround(
+    group,
+    holes,
+    { left: 0, right: length, height, zMin: -half, zMax: half },
+    hexColour(planColourValue(wall, wall.colour), DEFAULT_FRAMING_COLOUR),
+    target,
+  );
+  for (const piece of linings) {
+    // A painted lining shows its paint
+    const paint = resolveDefault(piece.room.defaultsScopes(), "interiorWall", "colour");
+    const colour = hexColour(planColourValue(wall, paint ?? piece.lining.colour), DEFAULT_PLASTERBOARD_COLOUR);
+    boxesAround(
+      group,
+      holes,
+      {
+        left: piece.from,
+        right: piece.to,
+        height,
+        zMin: Math.min(piece.near, piece.far),
+        zMax: Math.max(piece.near, piece.far),
+      },
+      colour,
+      target,
+    );
   }
 
-  const lining = {
-    wallLength: length,
-    wallHeight: height,
-    revealA: wall.width.metres / 2,
-    revealB: -wall.width.metres / 2,
-  };
   for (const { opening, left, right, bottom, top } of openings) {
+    // The reveal and contents span the framing and the wall linings on each side
+    const faceA = opening.faceOffset("A");
+    const faceB = opening.faceOffset("B");
+    const wallDepth = faceA + faceB;
+    const lining = { wallLength: length, wallHeight: height, revealA: faceA, revealB: -faceB };
     const liningColour = (side: LiningSide) =>
       hexColour(opening.colourValue(opening.liningColour(side)), DEFAULT_LINING_COLOUR);
     for (const piece of liningPieces(opening, lining)) {
@@ -384,7 +453,7 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
         const dz = direction * Math.sin(sweep);
         const thickness = opening.doorThickness(item).metres;
         const hinge = leftHinged ? itemLeft : itemRight;
-        const hingeDepth = ((item.swingDirection === "out" ? -1 : 1) * wall.width.metres) / 2;
+        const hingeDepth = item.swingDirection === "out" ? -faceB : faceA;
         const mesh = box(
           group,
           [width, itemHeight, thickness],
@@ -403,15 +472,15 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
         const sashDepth = sashed ? opening.sashDimension(item, "depth") / 1000 : 0;
         const glassThickness = sashed ? Math.min(GLASS_THICKNESS_MM / 1000, sashDepth) : GLASS_THICKNESS_MM / 1000;
         // The glass's offset towards the exterior from the centre of the sash, keeping it within the sash
-        const exteriorSign = opening.windowExteriorFace() === "A" ? 1 : -1;
+        const exteriorFace = opening.windowExteriorFace();
+        const exteriorSign = exteriorFace === "A" ? 1 : -1;
+        const exteriorOffset = exteriorFace === "A" ? faceA : faceB;
         // The centre of the sash, set back from the wall's exterior face and kept within the wall
-        const sashSetback = sashed
-          ? Math.max(0, Math.min(opening.sashSetback(item) / 1000, wall.width.metres - sashDepth))
-          : 0;
+        const sashSetback = sashed ? Math.max(0, Math.min(opening.sashSetback(item) / 1000, wallDepth - sashDepth)) : 0;
         const sashCentre =
-          sashed && sashDepth < wall.width.metres
-            ? exteriorSign * (wall.width.metres / 2 - sashSetback - sashDepth / 2)
-            : 0;
+          sashed && sashDepth < wallDepth
+            ? exteriorSign * (exteriorOffset - sashSetback - sashDepth / 2)
+            : (faceA - faceB) / 2;
         const inset = sashed ? opening.glassInset(item) : undefined;
         const glassOffset =
           sashCentre +
@@ -420,15 +489,15 @@ const wallGroup = (wall: Wall, height: number, elevation: number, environment?: 
             : exteriorSign * (Math.min(inset / 1000, sashDepth - glassThickness) + glassThickness / 2 - sashDepth / 2));
         if (item.type === "Post") {
           // Set back from the wall's exterior face and kept within the wall, like a sash
-          const depth = Math.min(opening.postDepth(item) / 1000, wall.width.metres);
-          const setback = Math.max(0, Math.min(opening.postSetback(item) / 1000, wall.width.metres - depth));
+          const depth = Math.min(opening.postDepth(item) / 1000, wallDepth);
+          const setback = Math.max(0, Math.min(opening.postSetback(item) / 1000, wallDepth - depth));
           box(
             group,
             [width, itemHeight, depth],
             [
               (itemLeft + itemRight) / 2,
               (itemBottom + itemTop) / 2,
-              exteriorSign * (wall.width.metres / 2 - setback - depth / 2),
+              exteriorSign * (exteriorOffset - setback - depth / 2),
             ],
             hexColour(opening.colourValue(opening.postColour(item)), DEFAULT_LINING_COLOUR),
             selectionTargetForOpeningItem(item, opening),
@@ -496,16 +565,23 @@ export const levelElevations = (levels: readonly Level[]) => {
   return positions;
 };
 
-/** The environment, if given, is reflected in glass. */
-export const createPlanGeometry = (plan: Plan, { environment }: { environment?: THREE.Texture } = {}) => {
+/** The environment, if given, is reflected in glass. Wall linings are drawn unless `showWallLinings` is false. */
+export const createPlanGeometry = (
+  plan: Plan,
+  { environment, showWallLinings = true }: { environment?: THREE.Texture; showWallLinings?: boolean } = {},
+) => {
   const group = new THREE.Group();
   for (const building of plan.buildings) {
     const elevations = levelElevations(building.levels);
     for (const level of building.levels) {
       const elevation = elevations.get(level)!;
       const height = level.ceilingHeight?.metres ?? level.totalHeight?.metres ?? DEFAULT_LEVEL_HEIGHT;
+      const linings = showWallLinings ? wallLiningPieces(level) : [];
       for (const wall of level.walls) {
-        if (!wall.virtual && !wall.attic) group.add(wallGroup(wall, height, elevation, environment));
+        if (!wall.virtual && !wall.attic) {
+          const own = linings.filter((piece) => piece.wall === wall);
+          group.add(wallGroup(wall, height, elevation, own, environment));
+        }
       }
       for (const room of level.rooms) {
         const corners = roomPolygon(room);

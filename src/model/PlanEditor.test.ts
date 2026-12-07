@@ -442,7 +442,7 @@ describe("PlanEditor.updateWall", () => {
         ok: false,
         error: "This wall is no longer in the plan.",
       });
-      expect(wall.width.metres).toBe(0.1);
+      expect(wall.width.metres).toBe(0.09);
     }
     expect(notify).not.toHaveBeenCalled();
   });

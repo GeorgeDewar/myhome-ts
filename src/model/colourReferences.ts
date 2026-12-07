@@ -20,8 +20,7 @@ export const renameColourReferences = (plan: Plan, from: string, to: string) => 
       renameInJson(level.defaults, from, to);
       for (const room of level.rooms) renameInJson(room.defaults, from, to);
       for (const wall of level.walls) {
-        renameInJson(wall.faceA, from, to);
-        renameInJson(wall.faceB, from, to);
+        wall.explicitColour = rename(wall.explicitColour);
         for (const opening of wall.openings) {
           renameInJson(opening.faceA, from, to);
           renameInJson(opening.faceB, from, to);

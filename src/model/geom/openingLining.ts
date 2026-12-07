@@ -15,8 +15,8 @@ export type LiningBounds = {
   /** Height available on the level; pieces are clipped to the floor and this height. */
   wallHeight: number;
   /**
-   * The z coordinates where the reveal meets each face, before projection. These are the wall faces for now, but
-   * could later be limited by the position of a frame within the wall.
+   * The z coordinates where the reveal meets each face, before projection: the finished faces, including any wall
+   * lining. They could later be limited by the position of a frame within the wall.
    */
   revealA: number;
   revealB: number;

@@ -22,6 +22,7 @@ const document = (post: object = {}, defaults: JsonPlan["defaults"] = {}): JsonP
           walls: [
             {
               id: "wall",
+              type: "timberFramed",
               start: [0, 0],
               end: [4000, 0],
               openings: [

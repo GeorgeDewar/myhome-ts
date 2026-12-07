@@ -11,6 +11,44 @@ const meshesFor = (group: THREE.Group, item: object) => {
   return meshes;
 };
 
+/**
+ * Reads a plan in which a wall can name a face with `interiorFace`, which puts a room against that face, bounded by
+ * virtual walls, so that the face is interior.
+ */
+const planWithInteriorFaces = (json: object) => {
+  const copy = structuredClone(json) as {
+    buildings: { levels: { walls: Record<string, unknown>[]; rooms?: object[] }[] }[];
+  };
+  for (const level of copy.buildings.flatMap((building) => building.levels)) {
+    for (const wall of [...level.walls]) {
+      const face = wall.interiorFace;
+      if (face === undefined) continue;
+      delete wall.interiorFace;
+      const [sx, sy] = wall.start as number[];
+      const [ex, ey] = wall.end as number[];
+      const length = Math.hypot(ex - sx, ey - sy);
+      const sign = face === "A" ? 1 : -1;
+      const nx = Math.round((-(ey - sy) / length) * 2000 * sign);
+      const ny = Math.round(((ex - sx) / length) * 2000 * sign);
+      const corners = [
+        [ex, ey],
+        [ex + nx, ey + ny],
+        [sx + nx, sy + ny],
+        [sx, sy],
+      ];
+      const ids = [1, 2, 3].map((index) => `${wall.id}-room-${index}`);
+      ids.forEach((id, index) =>
+        level.walls.push({ id, start: corners[index], end: corners[index + 1], virtual: true }),
+      );
+      level.rooms = [
+        ...(level.rooms ?? []),
+        { name: `${wall.id} room`, walls: [wall.id, ...ids].map((ref) => ({ ref })) },
+      ];
+    }
+  }
+  return Plan.fromJson(copy);
+};
+
 describe("3D plan geometry", () => {
   it("positions opening items from the top left and sets posts back from the exterior face", () => {
     const plan = Plan.fromJson({
@@ -271,7 +309,7 @@ describe("3D plan geometry", () => {
       width: 500,
       sash: { depth: 40, ...sash },
     });
-    const plan = Plan.fromJson({
+    const plan = planWithInteriorFaces({
       buildings: [
         {
           name: "House",
@@ -284,8 +322,9 @@ describe("3D plan geometry", () => {
                   id: "wall",
                   start: [0, 0],
                   end: [3000, 0],
-                  // Face B (local -z) is exterior and face A interior
-                  faceA: { exterior: false },
+                  width: 100,
+                  // Face B (local -z) is exterior and face A interior, with a room against it
+                  interiorFace: "A",
                   openings: [
                     {
                       id: "opening",
@@ -335,7 +374,7 @@ describe("3D plan geometry", () => {
       distanceAlongWall: 500,
       contents,
     });
-    const plan = Plan.fromJson({
+    const plan = planWithInteriorFaces({
       colours: [{ id: "red", name: "Red", value: "FF0000" }],
       buildings: [
         {
@@ -350,8 +389,8 @@ describe("3D plan geometry", () => {
                   start: [3000, 0],
                   end: [0, 0],
                   width: 100,
-                  // Face A is exterior and face B interior
-                  faceB: { exterior: false },
+                  // Face A is exterior and face B interior, with a room against it
+                  interiorFace: "B",
                   openings: [
                     opening([
                       {
@@ -407,7 +446,7 @@ describe("3D plan geometry", () => {
   });
 
   it("bevels the sash's inner edges, mitring them at the corners and with the glazing bars", () => {
-    const plan = Plan.fromJson({
+    const plan = planWithInteriorFaces({
       buildings: [
         {
           name: "House",
@@ -421,8 +460,8 @@ describe("3D plan geometry", () => {
                   start: [3000, 0],
                   end: [0, 0],
                   width: 100,
-                  // Face A is exterior and face B interior
-                  faceB: { exterior: false },
+                  // Face A is exterior and face B interior, with a room against it
+                  interiorFace: "B",
                   openings: [
                     {
                       id: "opening",
@@ -600,7 +639,7 @@ describe("3D plan geometry", () => {
   ] as const)(
     "colours each face of a closed %s-hinged %s door for its side of the wall",
     (hingeSide, swingDirection) => {
-      const plan = Plan.fromJson({
+      const plan = planWithInteriorFaces({
         colours: [
           { id: "white", name: "White", value: "FFFFFF" },
           { id: "green", name: "Green", value: "00FF00" },
@@ -618,7 +657,7 @@ describe("3D plan geometry", () => {
                     id: "wall",
                     start: [0, 0],
                     end: [4000, 0],
-                    faceA: { exterior: false },
+                    interiorFace: "A",
                     openings: [
                       {
                         id: "opening",
@@ -681,6 +720,7 @@ describe("3D plan geometry", () => {
                   id: "wall",
                   start: [0, 0],
                   end: [4000, 0],
+                  width: 100,
                   openings: [
                     {
                       id: "opening",
@@ -729,6 +769,7 @@ describe("3D plan geometry", () => {
                   id: "wall",
                   start: [1000, 2000],
                   end: [1000, 6000],
+                  width: 100,
                   openings: [
                     {
                       id: "opening",
@@ -755,6 +796,65 @@ describe("3D plan geometry", () => {
     expect(end.x).toBeCloseTo(-0.05);
     expect(end.z).toBeCloseTo(3.5);
     disposePlanGeometry(group);
+  });
+
+  it("lines interior faces in their paint colour, deepens reveals to match, and leaves linings out when asked", () => {
+    const plan = planWithInteriorFaces({
+      colours: [{ id: "white", name: "White", value: "FFFFFF" }],
+      defaults: {
+        interiorWall: { colour: "white", lining: { type: "plasterboard", plasterboard: { thickness: 10 } } },
+      },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [3000, 0],
+                  interiorFace: "A",
+                  openings: [{ id: "opening", width: 1000, distanceAlongWall: 1500 }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const wall = plan.buildings[0].levels[0].walls[0];
+    const wallMeshes = (group: THREE.Group) => {
+      const meshes: THREE.Mesh[] = [];
+      group.traverse((object) => {
+        if (object instanceof THREE.Mesh && object.userData.item === wall) meshes.push(object);
+      });
+      return meshes;
+    };
+    const depth = (mesh: THREE.Mesh) => (mesh.geometry as THREE.BoxGeometry).parameters.depth;
+
+    const lined = createPlanGeometry(plan);
+    const linings = wallMeshes(lined).filter((mesh) => Math.abs(depth(mesh) - 0.01) < 1e-9);
+    // Beside the opening, and above it
+    expect(linings).toHaveLength(3);
+    for (const mesh of linings) {
+      expect(mesh.position.z).toBeCloseTo(0.05);
+      expect((mesh.material as THREE.MeshStandardMaterial).color.getHex()).toBe(0xffffff);
+    }
+    // The reveal runs from the exterior face of the framing to the lining's face
+    const reveal: THREE.Mesh[] = [];
+    lined.traverse((object) => {
+      if (object instanceof THREE.Mesh && object.userData.item === wall.openings[0]) reveal.push(object);
+    });
+    const box = new THREE.Box3().setFromObject(reveal.find((mesh) => depth(mesh) > 0.05)!);
+    expect(box.max.z - box.min.z).toBeCloseTo(0.1);
+    disposePlanGeometry(lined);
+
+    const bare = createPlanGeometry(plan, { showWallLinings: false });
+    expect(wallMeshes(bare).filter((mesh) => Math.abs(depth(mesh) - 0.01) < 1e-9)).toHaveLength(0);
+    disposePlanGeometry(bare);
   });
 
   it("renders fences and room floors while omitting virtual and attic walls", () => {

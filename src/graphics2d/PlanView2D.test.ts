@@ -84,6 +84,7 @@ it.each([
                 id: "wall",
                 start: [0, 0],
                 end: [4000, 0],
+                width: 100,
                 openings: [
                   {
                     id: "opening",
@@ -222,6 +223,7 @@ describe("drawFences", () => {
       normalWalls: true,
       virtualWalls: false,
       atticWalls: false,
+      wallLinings: true,
       roomLabels: true,
       doors: true,
       compass: true,

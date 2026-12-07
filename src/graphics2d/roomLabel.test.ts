@@ -114,10 +114,10 @@ describe("room labels", () => {
     room.label = { position: [6000, 6000] };
     const fence = Fence.fromJson({ id: "f", start: [5000, 6000], end: [7000, 6000] });
     const walls: JsonWall[] = [
-      { id: "e", start: [5000, 5000], end: [7000, 5000] },
-      { id: "f", start: [7000, 5000], end: [7000, 7000] },
-      { id: "g", start: [7000, 7000], end: [5000, 7000] },
-      { id: "h", start: [5000, 7000], end: [5000, 5000] },
+      { id: "e", type: "timberFramed", start: [5000, 5000], end: [7000, 5000] },
+      { id: "f", type: "timberFramed", start: [7000, 5000], end: [7000, 7000] },
+      { id: "g", type: "timberFramed", start: [7000, 7000], end: [5000, 7000] },
+      { id: "h", type: "timberFramed", start: [5000, 7000], end: [5000, 5000] },
     ];
     const otherWalls = walls.map((wall) => Wall.fromJson(wall));
     const other = new Room("Other", otherWalls);

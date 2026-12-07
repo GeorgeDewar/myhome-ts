@@ -32,13 +32,22 @@ export type JsonOpeningLiningSide = {
 export type JsonOpeningLining = JsonOpeningLiningSide & Partial<Record<LiningSide, JsonOpeningLiningSide>>;
 export type JsonDoorProperties = { colour?: JsonColourRef; thickness?: number };
 export type JsonDoorDefaults = { thickness?: number; interior?: JsonColourProperties; exterior?: JsonColourProperties };
-export type JsonWallProperties = { width?: number };
+export type WallType = "timberFramed";
+export type WallLiningType = "none" | "plasterboard";
+/** Wall defaults, grouped by the wall's type. */
+export type JsonWallDefaults = { timberFramed?: { width?: number; colour?: JsonColourRef } };
+/** Wall lining defaults: the type, and the other values grouped by type. */
+export type JsonWallLiningDefaults = {
+  type?: WallLiningType;
+  plasterboard?: { thickness?: number; colour?: JsonColourRef };
+};
+export type JsonInteriorWallProperties = { colour?: JsonColourRef; lining?: JsonWallLiningDefaults };
 export type JsonWindowProperties = { sash?: JsonSash; glazingBars?: JsonGlazingBars };
 
 export type JsonDefaults = {
-  interiorWall?: JsonColourProperties;
+  interiorWall?: JsonInteriorWallProperties;
   exteriorWall?: JsonColourProperties;
-  wall?: JsonWallProperties;
+  wall?: JsonWallDefaults;
   ceiling?: JsonCeilingProperties;
   roof?: JsonColourProperties;
   door?: JsonDoorDefaults;
@@ -50,12 +59,11 @@ export type JsonDefaults = {
 };
 
 export type JsonRoomDefaults = {
-  interiorWall?: JsonColourProperties;
+  interiorWall?: JsonInteriorWallProperties;
   ceiling?: JsonColourProperties;
   interiorTrim?: JsonTrimProperties;
 };
 
-export type JsonWallFace = { exterior?: boolean; colour?: JsonColourRef };
 export type JsonOpeningFace = { trim?: JsonTrimProperties };
 
 export type JsonFence = { id: string; start: JsonPosition; end: JsonPosition; width?: number; height?: number };
@@ -75,9 +83,9 @@ export type JsonWall = {
   id: string;
   start: JsonPosition;
   end: JsonPosition;
+  type: WallType;
   width?: number;
-  faceA?: JsonWallFace;
-  faceB?: JsonWallFace;
+  colour?: JsonColourRef;
   openings?: JsonOpening[];
   virtual?: boolean;
   attic?: boolean;

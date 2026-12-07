@@ -15,6 +15,7 @@ import {
   wallLengthMillimetres,
 } from "../model/geom/openingPlacement";
 import { roomPolygon } from "../model/geom/roomPolygon";
+import type { WallLiningPiece } from "../model/geom/wallLinings";
 import { planToGeographic, referenceAt } from "./georeference";
 import { drawMultiPolygon, slidingDoorLeaves, toPoint, toPolygon } from "./renderPolygons";
 import { labelHit, labelLayout } from "./roomLabel";
@@ -169,6 +170,23 @@ export const drawGrid = (
   context.stroke();
 };
 
+// Plasterboard and other linings, beside the framing
+const LINING_FILL = "#c3ccd5";
+const LINING_STROKE = "#7b8794";
+
+export const drawWallLinings = (context: CanvasRenderingContext2D, pieces: WallLiningPiece[], scale: number) => {
+  if (pieces.length === 0) return;
+  context.fillStyle = LINING_FILL;
+  context.strokeStyle = LINING_STROKE;
+  context.lineWidth = 1 / scale;
+  drawMultiPolygon(
+    context,
+    pieces.map((piece) => piece.polygon),
+  );
+  context.fill("evenodd");
+  context.stroke();
+};
+
 export const drawWalls = (context: CanvasRenderingContext2D, walls: Wall[], scale: number, virtual = false) => {
   if (walls.length === 0) return;
   const wallGeometry = walls.map((wall) => toPolygon(wall.basicPolygon2D().map(toPoint)));
@@ -217,10 +235,10 @@ const drawWindow = (
   scale: number,
 ) => {
   const { end, normal, start } = openingPoints(wall, opening, item);
-  const halfWallWidth = wall.width.metres / 2;
   context.strokeStyle = "#1f2933";
   context.lineWidth = 1 / scale;
-  [-halfWallWidth, 0, halfWallWidth].forEach((offset) => {
+  // The finished faces, including any wall lining, and the glass between them
+  [-opening.faceOffset("B"), 0, opening.faceOffset("A")].forEach((offset) => {
     context.beginPath();
     context.moveTo(start.x + normal.x * offset, start.y + normal.y * offset);
     context.lineTo(end.x + normal.x * offset, end.y + normal.y * offset);
@@ -240,7 +258,8 @@ const drawDoor = (
   const isLeftHinged = door.hingeSide === "left";
   const hingeEdge = isLeftHinged ? start : end;
   const outward = door.swingDirection === "out";
-  const hingeOffset = ((outward ? -1 : 1) * wall.width.metres) / 2;
+  // At the finished face, including any wall lining
+  const hingeOffset = outward ? -opening.faceOffset("B") : opening.faceOffset("A");
   const hinge = { x: hingeEdge.x + normal.x * hingeOffset, y: hingeEdge.y + normal.y * hingeOffset };
   const closedDirection = isLeftHinged ? direction : { x: -direction.x, y: -direction.y };
   const sweep = doorSweep(door);
@@ -294,12 +313,14 @@ export const drawOpenings = (context: CanvasRenderingContext2D, walls: Wall[], s
         if (content.type === "Post") {
           const { start, end, normal } = openingPoints(wall, opening, content);
           // Across the wall from its exterior face, which is on face A's side (the normal's) unless only B is exterior
-          const half = wall.width.metres / 2;
-          const sign = opening.windowExteriorFace() === "A" ? 1 : -1;
-          const depth = Math.min(opening.postDepth(content) / 1000, wall.width.metres);
-          const setback = Math.max(0, Math.min(opening.postSetback(content) / 1000, wall.width.metres - depth));
-          const front = sign * (half - setback);
-          const back = sign * (half - setback - depth);
+          const exteriorFace = opening.windowExteriorFace();
+          const sign = exteriorFace === "A" ? 1 : -1;
+          const exteriorOffset = opening.faceOffset(exteriorFace);
+          const wallDepth = opening.faceOffset("A") + opening.faceOffset("B");
+          const depth = Math.min(opening.postDepth(content) / 1000, wallDepth);
+          const setback = Math.max(0, Math.min(opening.postSetback(content) / 1000, wallDepth - depth));
+          const front = sign * (exteriorOffset - setback);
+          const back = sign * (exteriorOffset - setback - depth);
           drawPolygon(context, [
             { x: start.x + normal.x * front, y: start.y + normal.y * front },
             { x: end.x + normal.x * front, y: end.y + normal.y * front },
@@ -352,6 +373,24 @@ export const targetPoints = (target: SelectionTarget): Point[] => {
   }
 };
 
+// The wall with its linings, so that clicking a lining selects its wall
+const finishedPolygon = (wall: Wall): Point[] => {
+  const from = toPoint(wall.from);
+  const to = toPoint(wall.to);
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const direction = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  // Face A is on the side of the normal
+  const normal = { x: -direction.y, y: direction.x };
+  const a = wall.finishedOffset("A");
+  const b = wall.finishedOffset("B");
+  const end = wall.width.metres / 2;
+  const at = (along: number, across: number) => ({
+    x: from.x + direction.x * along + normal.x * across,
+    y: from.y + direction.y * along + normal.y * across,
+  });
+  return [at(-end, a), at(length + end, a), at(length + end, -b), at(-end, -b)];
+};
+
 export const targetsAtPoint = (point: Point, walls: Wall[], rooms: Room[], fences: Fence[]): SelectionTarget[] => {
   const targets: SelectionTarget[] = [];
   rooms.forEach((room) => {
@@ -359,7 +398,7 @@ export const targetsAtPoint = (point: Point, walls: Wall[], rooms: Room[], fence
     if (corners.length >= 3 && isInsidePolygon(point, corners)) targets.push({ kind: "room", item: room });
   });
   walls.forEach((wall) => {
-    if (!isInsidePolygon(point, wall.basicPolygon2D().map(toPoint))) return;
+    if (!isInsidePolygon(point, finishedPolygon(wall))) return;
     targets.push({ kind: "wall", item: wall });
     wall.openings.forEach((opening) => {
       if (!isInsidePolygon(point, openingPolygon(wall, opening))) return;

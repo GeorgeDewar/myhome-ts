@@ -62,11 +62,11 @@ describe("defaults fields", () => {
     const notify = vi.fn();
     const editor = new PlanEditor(plan, notify);
     const [level] = plan.buildings[0].levels;
-    expect(editor.updateDefaults(level, { wall: { width: 150 }, interiorWall: { colour: "white" } })).toEqual({
-      ok: true,
-    });
+    expect(
+      editor.updateDefaults(level, { wall: { timberFramed: { width: 150 } }, interiorWall: { colour: "white" } }),
+    ).toEqual({ ok: true });
     expect(level.walls[0].width.toJson()).toBe(150);
-    expect(editor.updateDefaults(level, { wall: { width: -1 } }).ok).toBe(false);
+    expect(editor.updateDefaults(level, { wall: { timberFramed: { width: -1 } } }).ok).toBe(false);
     expect(editor.updateDefaults(plan, { roof: { colour: "missing" } }).ok).toBe(false);
     expect(editor.updateDefaults(level, undefined)).toEqual({ ok: true });
     expect(level.defaults).toBeUndefined();

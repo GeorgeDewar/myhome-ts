@@ -334,7 +334,8 @@ describe("GitHubSync", () => {
       await sync.start();
       const [upgrade] = repository.commits;
       expect(withoutTrailers(upgrade.message)).toBe(
-        `Upgrade to format ${PLAN_FORMAT_VERSION}\n\n- Rename the opening lining defaults from lining to openingLining`,
+        `Upgrade to format ${PLAN_FORMAT_VERSION}\n\n- Rename the opening lining defaults from lining to openingLining\n` +
+          "- Give every wall a type (timber framed), and keep wall widths under the type in the defaults",
       );
       expect(trailers(upgrade.message)).toEqual({ Upgrade: `1 to ${PLAN_FORMAT_VERSION}` });
       expect(JSON.parse(upgrade.text)).toMatchObject({

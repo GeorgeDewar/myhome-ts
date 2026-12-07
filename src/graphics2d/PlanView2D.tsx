@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { PlanContext } from "../context/PlanContext";
 import type { LayerVisibility } from "../gui/Layers";
+import { wallLiningPieces } from "../model/geom/wallLinings";
 import { isSelectionTarget, selectedTargets, type SelectionState, type SelectionTarget } from "../gui/selection";
 import type { JsonPosition } from "../model/json/Document";
 import type { PlanEditor } from "../model/PlanEditor";
@@ -14,6 +15,7 @@ import {
   type GridSpacing,
   drawOpenings,
   drawSelection,
+  drawWallLinings,
   drawWalls,
   drawOpeningPreview,
   isVisibleTarget,
@@ -195,6 +197,12 @@ export const PlanView2D = ({
     const walls = visibleWalls(allWalls, layerVisibility);
     const fences = layerVisibility.fences ? plan.fences : [];
     const rooms = plan.getRoomsOnLevel(level);
+    // Worked out once here rather than on every frame, as panning redraws often
+    const liningPieces = layerVisibility.wallLinings
+      ? wallLiningPieces({ walls: allWalls, rooms }, { cutOpenings: true }).filter((piece) =>
+          walls.includes(piece.wall),
+        )
+      : [];
     const viewport = viewportRef.current;
     const active = selection.targets[selection.activeIndex];
     selectedLabelRef.current =
@@ -365,6 +373,7 @@ export const PlanView2D = ({
       );
       drawGrid(context, canvas, viewport, gridSpacing);
       drawFences(context, fences, viewport.scale);
+      drawWallLinings(context, liningPieces, viewport.scale);
       drawWalls(
         context,
         walls.filter((wall) => !wall.virtual && !wall.attic),

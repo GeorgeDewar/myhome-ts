@@ -25,6 +25,17 @@ export const resolveDefault = <E extends keyof JsonDefaults, P extends keyof Non
   return undefined;
 };
 
+/** The value at a path in the nearest scope that sets one, for values nested more deeply than `resolveDefault` reaches. */
+export const resolveDefaultPath = (scopes: DefaultsScopes, path: readonly string[]): unknown => {
+  for (const scope of scopes) {
+    let value: unknown = scope;
+    for (const key of path)
+      value = typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined;
+    if (value !== undefined) return value;
+  }
+  return undefined;
+};
+
 // Within each scope, a value set for the particular side takes precedence over one set for all sides
 export const resolveLiningProperty = <P extends keyof JsonLiningSideDefaults>(
   scopes: DefaultsScopes,

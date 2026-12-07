@@ -113,7 +113,7 @@ describe("defaults dialog", () => {
     expect(house.defaults).toBeUndefined();
   });
 
-  it("offers a room only the colours a room can set", async () => {
+  it("offers a room only the colours and wall lining a room can set", async () => {
     const { plan, editor } = setup();
     const room = plan.buildings[0].levels[0].rooms[0];
     const { host, button, setValue } = await render(plan, editor, { owner: room });
@@ -123,6 +123,9 @@ describe("defaults dialog", () => {
       "Interior wall",
       "Ceiling",
       "Interior trim",
+      "Type",
+      "Plasterboard thickness mm",
+      "Plasterboard colourSeen where the plasterboard isn't painted.",
     ]);
     await setValue(host.querySelector<HTMLSelectElement>("#defaults-field-ceiling-colour")!, "white");
     await act(async () => button("Apply").click());

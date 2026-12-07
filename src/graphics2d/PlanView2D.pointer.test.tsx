@@ -63,6 +63,7 @@ const mount = async (
           normalWalls: true,
           virtualWalls: false,
           atticWalls: false,
+          wallLinings: true,
           roomLabels: true,
           doors: true,
           compass: true,

@@ -28,7 +28,7 @@ const setup = () => {
                 id: "wall0",
                 start: [0, 0],
                 end: [3000, 0],
-                faceA: { colour: "white" },
+                colour: "white",
                 openings: [
                   {
                     id: "opening0",

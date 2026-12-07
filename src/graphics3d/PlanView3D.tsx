@@ -33,6 +33,7 @@ export const PlanView3D = ({
   onEdit,
   onContextMenu,
   version,
+  showWallLinings = true,
 }: {
   /** The camera to show, if one has been set; otherwise the view is fitted to the plan. */
   camera?: CameraState;
@@ -45,6 +46,7 @@ export const PlanView3D = ({
   onEdit: (target: SelectionTarget) => void;
   onContextMenu: (target: SelectionTarget, x: number, y: number) => boolean;
   version: number;
+  showWallLinings?: boolean;
 }) => {
   const plan = useContext(PlanContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -443,7 +445,7 @@ export const PlanView3D = ({
   useEffect(() => {
     const group = planGroupRef.current;
     if (!plan || !group) return;
-    const geometry = createPlanGeometry(plan, { environment: environmentRef.current ?? undefined });
+    const geometry = createPlanGeometry(plan, { environment: environmentRef.current ?? undefined, showWallLinings });
     group.add(geometry);
     const camera = cameraRef.current;
     const bounds = new THREE.Box3().setFromObject(geometry);
@@ -462,7 +464,7 @@ export const PlanView3D = ({
       group.remove(geometry);
       disposePlanGeometry(geometry);
     };
-  }, [plan, version]);
+  }, [plan, version, showWallLinings]);
 
   useEffect(() => {
     selectionRef.current = selection;

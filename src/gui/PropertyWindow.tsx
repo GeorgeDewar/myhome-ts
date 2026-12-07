@@ -146,7 +146,11 @@ const WidthField = ({
               </button>
             </>
           ) : (
-            <SourceText source={inherited.source} field="wall.width" onOpenDefaults={onOpenDefaults} />
+            <SourceText
+              source={inherited.source}
+              field={target.kind === "wall" ? `wall.${target.item.type}.width` : "width"}
+              onOpenDefaults={onOpenDefaults}
+            />
           )}
         </span>
       )}

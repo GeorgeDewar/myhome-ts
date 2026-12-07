@@ -13,10 +13,10 @@ const colours = [
 
 // A clockwise 4m square room: face A of every wall is inside the room, and face B is outside.
 const squareWalls = [
-  { id: "north", start: [0, 0], end: [4000, 0] },
-  { id: "east", start: [4000, 0], end: [4000, 4000] },
-  { id: "south", start: [4000, 4000], end: [0, 4000] },
-  { id: "west", start: [0, 4000], end: [0, 0] },
+  { id: "north", type: "timberFramed", start: [0, 0], end: [4000, 0] },
+  { id: "east", type: "timberFramed", start: [4000, 0], end: [4000, 4000] },
+  { id: "south", type: "timberFramed", start: [4000, 4000], end: [0, 4000] },
+  { id: "west", type: "timberFramed", start: [0, 4000], end: [0, 0] },
 ];
 
 const buildPlan = (overrides: Partial<JsonPlan> = {}) =>
@@ -26,7 +26,7 @@ const buildPlan = (overrides: Partial<JsonPlan> = {}) =>
       interiorWall: { colour: "white" },
       exteriorWall: { colour: "brown" },
       ceiling: { colour: "white", height: 2400 },
-      wall: { width: 90 },
+      wall: { timberFramed: { width: 90 } },
       interiorTrim: { colour: "white" },
       exteriorTrim: { colour: "green" },
       door: { thickness: 45, interior: { colour: "white" }, exterior: { colour: "green" } },
@@ -48,6 +48,40 @@ const buildPlan = (overrides: Partial<JsonPlan> = {}) =>
     ],
     ...overrides,
   }) as JsonPlan;
+
+// A kitchen on face A of a shared wall, with an opening in it, and a verandah on face B
+const kitchenAndVerandah = (contents: object[]) =>
+  Plan.fromJson({
+    buildings: [
+      {
+        name: "House",
+        levels: [
+          {
+            number: 0,
+            name: "Ground",
+            walls: [
+              {
+                id: "shared",
+                start: [0, 0],
+                end: [4000, 0],
+                openings: [{ id: "opening", width: 1000, distanceAlongWall: 2000, contents }],
+              },
+              { id: "east", start: [4000, -2000], end: [4000, 3000] },
+              { id: "south", start: [4000, 3000], end: [0, 3000] },
+              { id: "west", start: [0, 3000], end: [0, -2000] },
+              { id: "north", start: [0, -2000], end: [4000, -2000] },
+            ],
+            rooms: [
+              { name: "Kitchen", walls: [{ ref: "shared" }, { ref: "east" }, { ref: "south" }, { ref: "west" }] },
+              { name: "Verandah", walls: [{ ref: "shared" }, { ref: "west" }, { ref: "north" }, { ref: "east" }] },
+            ],
+          },
+        ],
+      },
+    ],
+    defaults: { door: { interior: { colour: "white" }, exterior: { colour: "green" } } },
+    colours,
+  });
 
 describe("defaults resolution", () => {
   it("takes each property from the nearest scope that sets it", () => {
@@ -108,71 +142,24 @@ describe("wall faces", () => {
   it("resolves face colours from the room, then the level, building and plan", () => {
     const document = buildPlan();
     document.buildings![0].levels[0].rooms![0].defaults = { interiorWall: { colour: "blue" } };
-    document.buildings![0].levels[0].walls![0] = { ...squareWalls[0], faceB: { colour: "white" } } as never;
     const walls = Plan.fromJson(document).buildings[0].levels[0].walls;
 
     expect(walls[0].faceColour("A")).toBe("blue");
-    expect(walls[0].faceColour("B")).toBe("white");
     expect(walls[1].faceColour("B")).toBe("brown");
   });
 
-  it("lets a face override whether it is exterior", () => {
-    const document = buildPlan();
-    document.buildings![0].levels[0].walls![0] = { ...squareWalls[0], faceA: { exterior: true } } as never;
-    const wall = Plan.fromJson(document).buildings[0].levels[0].walls[0];
-    expect(wall.isFaceExterior("A")).toBe(true);
-    expect(wall.faceColour("A")).toBe("brown");
-  });
-
-  it("treats faces against an outdoor room as exterior, unless the face says otherwise", () => {
+  it("treats faces against an outdoor room as exterior", () => {
     const document = buildPlan();
     document.buildings![0].levels[0].rooms![0].outdoor = true;
     const plan = Plan.fromJson(document);
     const wall = plan.buildings[0].levels[0].walls[0];
     expect(wall.isFaceExterior("A")).toBe(true);
     expect(plan.toJson().buildings?.[0].levels[0].rooms?.[0].outdoor).toBe(true);
-    document.buildings![0].levels[0].walls![0] = { ...squareWalls[0], faceA: { exterior: false } } as never;
-    expect(Plan.fromJson(document).buildings[0].levels[0].walls[0].isFaceExterior("A")).toBe(false);
   });
 
   it("faces a window's exterior towards an outdoor room on the other side of its wall", () => {
     // An indoor room below the wall, on face A, and an outdoor verandah above it, on face B
-    const plan = Plan.fromJson({
-      buildings: [
-        {
-          name: "House",
-          levels: [
-            {
-              number: 0,
-              name: "Ground",
-              walls: [
-                {
-                  id: "shared",
-                  start: [0, 0],
-                  end: [4000, 0],
-                  openings: [
-                    {
-                      id: "window",
-                      width: 1000,
-                      distanceAlongWall: 2000,
-                      contents: [{ type: "Window", windowType: "awning" }],
-                    },
-                  ],
-                },
-                { id: "east", start: [4000, -2000], end: [4000, 3000] },
-                { id: "south", start: [4000, 3000], end: [0, 3000] },
-                { id: "west", start: [0, 3000], end: [0, -2000] },
-                { id: "north", start: [0, -2000], end: [4000, -2000] },
-              ],
-              rooms: [
-                { name: "Kitchen", walls: [{ ref: "shared" }, { ref: "east" }, { ref: "south" }, { ref: "west" }] },
-                { name: "Verandah", walls: [{ ref: "shared" }, { ref: "west" }, { ref: "north" }, { ref: "east" }] },
-              ],
-            },
-          ],
-        },
-      ],
-    });
+    const plan = kitchenAndVerandah([{ type: "Window", windowType: "awning" }]);
     const [level] = plan.buildings[0].levels;
     const opening = level.walls[0].openings[0];
     expect(level.walls[0].roomAgainst("A")?.name).toBe("Kitchen");
@@ -180,6 +167,46 @@ describe("wall faces", () => {
     expect(opening.windowExteriorFace()).toBe("A");
     level.rooms[1].outdoor = true;
     expect(opening.windowExteriorFace()).toBe("B");
+  });
+
+  it("lines each interior face with its room's lining, and leaves exterior faces and virtual walls unlined", () => {
+    const document = buildPlan();
+    document.buildings![0].defaults = {
+      interiorWall: { lining: { type: "plasterboard", plasterboard: { thickness: 13, colour: "white" } } },
+    };
+    const plan = Plan.fromJson(document);
+    const [north, east] = plan.buildings[0].levels[0].walls;
+    expect(north.liningAt("A")).toEqual({ type: "plasterboard", thickness: Distance.fromJson(13), colour: "white" });
+    expect(north.liningAt("B")).toBeUndefined();
+    expect(north.finishedOffset("A")).toBeCloseTo(0.045 + 0.013);
+    expect(north.finishedOffset("B")).toBeCloseTo(0.045);
+
+    // A room can turn it off, and a thickness left unset is the type's built-in one
+    const room = plan.buildings[0].levels[0].rooms[0];
+    room.defaults = { interiorWall: { lining: { type: "none" } } };
+    expect(north.liningAt("A")).toBeUndefined();
+    plan.buildings[0].defaults = { interiorWall: { lining: { type: "plasterboard" } } };
+    room.defaults = undefined;
+    expect(north.liningAt("A")?.thickness.toJson()).toBe(10);
+
+    east.virtual = true;
+    expect(east.liningAt("A")).toBeUndefined();
+    room.outdoor = true;
+    expect(north.liningAt("A")).toBeUndefined();
+  });
+
+  it("finds the lining of the room against each stretch of a face", () => {
+    const plan = kitchenAndVerandah([]);
+    const [level] = plan.buildings[0].levels;
+    level.rooms[0].defaults = { interiorWall: { lining: { type: "plasterboard" } } };
+    const shared = level.walls[0];
+    expect(shared.liningAt("A", 1)?.type).toBe("plasterboard");
+    expect(shared.liningAt("B", 1)).toBeUndefined();
+    // The west wall has the kitchen against one stretch and the verandah against the other
+    const west = level.walls[3];
+    const kitchenSide = west.roomAgainst("B", 1) === level.rooms[0] ? "B" : "A";
+    expect(west.liningAt(kitchenSide, 1)?.type).toBe("plasterboard");
+    expect(west.liningAt(kitchenSide, 4)).toBeUndefined();
   });
 
   it("does not apply room defaults to the outside of the room's walls", () => {
@@ -258,10 +285,7 @@ describe("openings", () => {
   });
 
   it("uses the interior door colour on both faces when neither side of the wall is exterior", () => {
-    const door = { type: "SlidingDoor" };
-    const opening = withOpening(0, { contents: [door] });
-    const wall = opening.wall!;
-    wall.faceB = { exterior: false };
+    const opening = kitchenAndVerandah([{ type: "SlidingDoor" }]).buildings[0].levels[0].walls[0].openings[0];
     const sliding = opening.contents[0];
     if (sliding.type !== "SlidingDoor") throw new Error("Expected a sliding door");
 
@@ -346,24 +370,19 @@ describe("openings", () => {
     expect(opening.glazingBarDimension(custom, "exteriorBevelDepth")).toBe(0);
   });
 
-  it("faces a window's exterior towards the wall's exterior face, or face A if that is ambiguous", () => {
+  it("faces a window's exterior towards the wall's exterior face", () => {
     const opening = withOpening(0, {});
     expect(opening.windowExteriorFace()).toBe("B");
-    opening.wall!.faceB = { exterior: false };
-    expect(opening.windowExteriorFace()).toBe("A");
-    opening.wall!.faceA = { exterior: true };
-    opening.wall!.faceB = { exterior: true };
-    expect(opening.windowExteriorFace()).toBe("A");
   });
 });
 
 describe("round-tripping and validation", () => {
-  it("round-trips defaults at every level, wall and opening faces, and door colours", () => {
+  it("round-trips defaults at every level, walls, opening faces, and door colours", () => {
     const document = { formatVersion: PLAN_FORMAT_VERSION, ...buildPlan() };
     const level = document.buildings![0].levels[0];
     level.defaults = { ceiling: { height: 2700, colour: "white" }, roof: { colour: "green" } };
     level.rooms![0].defaults = {
-      interiorWall: { colour: "blue" },
+      interiorWall: { colour: "blue", lining: { type: "plasterboard", plasterboard: { thickness: 13 } } },
       ceiling: { colour: "green" },
       interiorTrim: { colour: "brown" },
     };
@@ -374,7 +393,7 @@ describe("round-tripping and validation", () => {
     };
     level.walls![0] = {
       ...squareWalls[0],
-      faceA: { exterior: false, colour: "blue" },
+      colour: "blue",
       openings: [
         {
           id: "opening",
@@ -435,23 +454,23 @@ describe("round-tripping and validation", () => {
   it("ignores references to colours that are not defined, keeping the rest", () => {
     const document = buildPlan();
     document.defaults = { interiorWall: { colour: "missing" }, ceiling: { colour: "white" } };
-    document.buildings![0].levels[0].walls![0] = { ...squareWalls[0], faceA: { colour: "nope" } } as never;
+    document.buildings![0].levels[0].walls![0] = { ...squareWalls[0], colour: "nope" } as never;
     const plan = Plan.fromJson(document);
 
     expect(plan.defaults).toEqual({ ceiling: { colour: "white" } });
-    expect(plan.buildings[0].levels[0].walls[0].faceA).toEqual({});
+    expect(plan.buildings[0].levels[0].walls[0].explicitColour).toBeUndefined();
     expect(plan.loadWarnings).toHaveLength(2);
     expect(plan.loadWarnings).toEqual(
       expect.arrayContaining([
         "defaults.interiorWall.colour: unknown colour 'missing'; ignored.",
-        "buildings[0].levels[0].walls[0].faceA.colour: unknown colour 'nope'; ignored.",
+        "buildings[0].levels[0].walls[0].colour: unknown colour 'nope'; ignored.",
       ]),
     );
   });
 
   it("drops invalid defaults without discarding the parent", () => {
     const document = buildPlan();
-    document.buildings![0].levels[0].defaults = { wall: { width: 0 } };
+    document.buildings![0].levels[0].defaults = { wall: { timberFramed: { width: 0 } } };
     document.buildings![0].levels[0].rooms![0].defaults = { roof: { colour: "white" } } as never;
     const plan = Plan.fromJson(document);
     const level = plan.buildings[0].levels[0];

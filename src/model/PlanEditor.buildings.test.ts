@@ -30,7 +30,9 @@ describe("buildings", () => {
     expect(editor.addWall(level, [0, 0], [2000, 0]).ok).toBe(true);
     expect(plan.toJson().buildings?.[1]).toEqual({
       name: "Shed",
-      levels: [{ number: 0, name: "Floor", walls: [{ id: "wall1", start: [0, 0], end: [2000, 0] }] }],
+      levels: [
+        { number: 0, name: "Floor", walls: [{ id: "wall1", type: "timberFramed", start: [0, 0], end: [2000, 0] }] },
+      ],
     });
     expect(notify).toHaveBeenCalledTimes(2);
   });

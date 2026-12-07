@@ -760,6 +760,7 @@ function Workspace({
                 onEdit={setEditingTarget}
                 onContextMenu={openContextMenu}
                 version={planVersion}
+                showWallLinings={layerVisibility.wallLinings}
               />
             </Tabs.Content>
           </Tabs.Root>

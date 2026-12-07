@@ -29,9 +29,9 @@ Agreed in outline; see plan-storage.md for the decisions, stages and open questi
 
 ## Wall layers
 
-A wall's width becomes its framing, with lining and cladding outside it (decided); the rest is proposed in wall-layers.md.
+A wall's width is its framing, with lining and cladding outside it; walls and linings have types (decided, see wall-layers.md).
 
-- **Framing and build-ups:** named lining and cladding build-ups as defaults (`interiorWall.lining`, `exteriorWall.cladding`) and face overrides, drawn in 2D and 3D, with the test plan's widths worked out.
+- **Cladding:** exterior cladding types, such as weatherboards, in the same way.
 - **Surfaces:** split wall faces by the rooms against them.
 - **Paint:** on surfaces, with areas, replacing the wall face colours.
 
@@ -59,7 +59,7 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 
 ## Drawing
 
-- Draw wall face, ceiling and roof colours in 3D; they are resolved but not used.
+- Draw exterior wall colours, paint on unlined interior faces, and ceiling and roof colours in 3D; they are resolved but not used. Interior paint shows on wall linings.
 - Linings in the 2D plan.
 
 ## Buildings and levels

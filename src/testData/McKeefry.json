@@ -1,12 +1,14 @@
 {
   "$schema": "https://myhome.dewar.co.nz/myhome.schema.json",
-  "formatVersion": 2,
+  "formatVersion": 3,
   "georeference": { "latitude": -41.17785183616714, "longitude": 174.82284433053258, "bearing": 279 },
   "colours": [
     { "id": "white", "name": "White", "description": "Used for most doors and interior trim", "value": "FFFFFF" },
     { "id": "trim-green", "name": "Trim Green", "description": "Green used for some exterior trim", "value": "3E653F" }
   ],
   "defaults": {
+    "interiorWall": { "colour": "white", "lining": { "type": "plasterboard", "plasterboard": { "thickness": 10 } } },
+    "wall": { "timberFramed": { "width": 90 } },
     "interiorTrim": { "colour": "white" },
     "exteriorTrim": { "colour": "white" },
     "openingLining": { "colour": "white", "thickness": 31, "interiorProjection": 6, "exteriorProjection": 0 },
@@ -24,8 +26,7 @@
         "exterior": { "bevelDepth": 15, "bevelWidth": 7 }
       }
     },
-    "door": { "interior": { "colour": "white" }, "exterior": { "colour": "trim-green" } },
-    "interiorWall": { "colour": "white" }
+    "door": { "interior": { "colour": "white" }, "exterior": { "colour": "trim-green" } }
   },
   "fences": [
     { "id": "westFence", "start": [8760, -1137], "end": [34098, -859] },
@@ -45,6 +46,7 @@
           "walls": [
             {
               "id": "dsNorthExtWall",
+              "type": "timberFramed",
               "start": [25134, 7357],
               "end": [25134, 15867],
               "openings": [
@@ -114,6 +116,7 @@
             },
             {
               "id": "wall1",
+              "type": "timberFramed",
               "start": [25134, 15867],
               "end": [16995, 15867],
               "openings": [
@@ -195,10 +198,17 @@
                 }
               ]
             },
-            { "id": "wall2", "start": [16995, 15867], "end": [16995, 16599] },
-            { "id": "dsVirtualWall4", "start": [25129, 15867], "end": [25129, 16599], "virtual": true },
+            { "id": "wall2", "type": "timberFramed", "start": [16995, 15867], "end": [16995, 16599] },
+            {
+              "id": "dsVirtualWall4",
+              "type": "timberFramed",
+              "start": [25129, 15867],
+              "end": [25129, 16599],
+              "virtual": true
+            },
             {
               "id": "dsSouthExtWall",
+              "type": "timberFramed",
               "start": [10786, 16599],
               "end": [10786, 6250],
               "openings": [
@@ -228,9 +238,16 @@
                 }
               ]
             },
-            { "id": "dsVirtualWall1", "start": [18145, 6250], "end": [21773, 6250], "virtual": true },
+            {
+              "id": "dsVirtualWall1",
+              "type": "timberFramed",
+              "start": [18145, 6250],
+              "end": [21773, 6250],
+              "virtual": true
+            },
             {
               "id": "wall6",
+              "type": "timberFramed",
               "start": [18145, 6250],
               "end": [18145, 7357],
               "openings": [
@@ -244,10 +261,11 @@
                 }
               ]
             },
-            { "id": "wall7", "start": [18961, 12711], "end": [18961, 14843] },
-            { "id": "wall8", "start": [10786, 10497], "end": [16995, 10497] },
+            { "id": "wall7", "type": "timberFramed", "start": [18961, 12711], "end": [18961, 14843] },
+            { "id": "wall8", "type": "timberFramed", "start": [10786, 10497], "end": [16995, 10497] },
             {
               "id": "wall9",
+              "type": "timberFramed",
               "start": [16995, 10497],
               "end": [16995, 15867],
               "openings": [
@@ -263,6 +281,7 @@
             },
             {
               "id": "wall10",
+              "type": "timberFramed",
               "start": [20188, 15867],
               "end": [20188, 10500],
               "openings": [
@@ -278,6 +297,7 @@
             },
             {
               "id": "wall11",
+              "type": "timberFramed",
               "start": [20188, 10500],
               "end": [25134, 10500],
               "openings": [
@@ -296,6 +316,7 @@
             },
             {
               "id": "wall12",
+              "type": "timberFramed",
               "start": [21769, 7357],
               "end": [21769, 10500],
               "openings": [
@@ -304,6 +325,7 @@
             },
             {
               "id": "wall13",
+              "type": "timberFramed",
               "start": [15172, 6250],
               "end": [15172, 10497],
               "openings": [
@@ -319,6 +341,7 @@
             },
             {
               "id": "wall14",
+              "type": "timberFramed",
               "start": [18145, 7357],
               "end": [18145, 11453],
               "openings": [
@@ -327,6 +350,7 @@
             },
             {
               "id": "wall15",
+              "type": "timberFramed",
               "start": [18145, 11453],
               "end": [20188, 11453],
               "openings": [
@@ -342,6 +366,7 @@
             },
             {
               "id": "wall16",
+              "type": "timberFramed",
               "start": [18145, 10649],
               "end": [20188, 10649],
               "openings": [
@@ -355,9 +380,10 @@
                 }
               ]
             },
-            { "id": "wall17", "start": [19132, 10649], "end": [19132, 11453] },
+            { "id": "wall17", "type": "timberFramed", "start": [19132, 10649], "end": [19132, 11453] },
             {
               "id": "wall18",
+              "type": "timberFramed",
               "start": [15172, 9003],
               "end": [18145, 9003],
               "openings": [
@@ -371,9 +397,10 @@
                 }
               ]
             },
-            { "id": "dsToiletLaundryWall2", "start": [16224, 6250], "end": [16224, 7981] },
+            { "id": "dsToiletLaundryWall2", "type": "timberFramed", "start": [16224, 6250], "end": [16224, 7981] },
             {
               "id": "dsToiletLaundryWall1",
+              "type": "timberFramed",
               "start": [15172, 7981],
               "end": [16224, 7981],
               "openings": [
@@ -387,12 +414,19 @@
                 }
               ]
             },
-            { "id": "wall21", "start": [15190, 10497], "end": [15190, 10924] },
-            { "id": "wall22", "start": [15190, 10924], "end": [16170, 10924] },
-            { "id": "wall23", "start": [16170, 10924], "end": [16170, 10497] },
-            { "id": "dsVirtualWall3", "start": [25129, 16599], "end": [16995, 16599], "virtual": true },
+            { "id": "wall21", "type": "timberFramed", "start": [15190, 10497], "end": [15190, 10924] },
+            { "id": "wall22", "type": "timberFramed", "start": [15190, 10924], "end": [16170, 10924] },
+            { "id": "wall23", "type": "timberFramed", "start": [16170, 10924], "end": [16170, 10497] },
+            {
+              "id": "dsVirtualWall3",
+              "type": "timberFramed",
+              "start": [25129, 16599],
+              "end": [16995, 16599],
+              "virtual": true
+            },
             {
               "id": "wall25",
+              "type": "timberFramed",
               "start": [21773, 7357],
               "end": [21773, 4725],
               "openings": [
@@ -408,6 +442,7 @@
             },
             {
               "id": "wall26",
+              "type": "timberFramed",
               "start": [16995, 16599],
               "end": [10786, 16599],
               "openings": [
@@ -423,6 +458,7 @@
             },
             {
               "id": "wall27",
+              "type": "timberFramed",
               "start": [21773, 4725],
               "end": [25177, 4725],
               "openings": [
@@ -438,6 +474,7 @@
             },
             {
               "id": "wall28",
+              "type": "timberFramed",
               "start": [25177, 4725],
               "end": [25177, 7357],
               "openings": [
@@ -453,6 +490,7 @@
             },
             {
               "id": "wall29",
+              "type": "timberFramed",
               "start": [18145, 7357],
               "end": [25177, 7357],
               "openings": [
@@ -474,6 +512,7 @@
             },
             {
               "id": "wall30",
+              "type": "timberFramed",
               "start": [10786, 6250],
               "end": [18145, 6250],
               "openings": [
@@ -565,9 +604,16 @@
                 }
               ]
             },
-            { "id": "dsVirtualWall2", "start": [21773, 6250], "end": [25177, 6250], "virtual": true },
+            {
+              "id": "dsVirtualWall2",
+              "type": "timberFramed",
+              "start": [21773, 6250],
+              "end": [25177, 6250],
+              "virtual": true
+            },
             {
               "id": "wall32",
+              "type": "timberFramed",
               "start": [18113, 13861],
               "end": [16995, 13861],
               "openings": [
@@ -581,8 +627,8 @@
                 }
               ]
             },
-            { "id": "wall33", "start": [18113, 12711], "end": [18113, 13861] },
-            { "id": "wall34", "start": [18961, 14843], "end": [16995, 14843] }
+            { "id": "wall33", "type": "timberFramed", "start": [18113, 12711], "end": [18113, 13861] },
+            { "id": "wall34", "type": "timberFramed", "start": [18961, 14843], "end": [16995, 14843] }
           ],
           "rooms": [
             {
@@ -714,6 +760,7 @@
           "walls": [
             {
               "id": "wall35",
+              "type": "timberFramed",
               "start": [10786, 8027],
               "end": [22847, 8027],
               "openings": [
@@ -746,6 +793,7 @@
             },
             {
               "id": "wall36",
+              "type": "timberFramed",
               "start": [22847, 8027],
               "end": [22847, 15416],
               "openings": [
@@ -777,6 +825,7 @@
             },
             {
               "id": "wall37",
+              "type": "timberFramed",
               "start": [22847, 15416],
               "end": [10786, 15416],
               "openings": [
@@ -846,6 +895,7 @@
             },
             {
               "id": "wall38",
+              "type": "timberFramed",
               "start": [10786, 15416],
               "end": [10786, 8027],
               "openings": [
@@ -867,9 +917,10 @@
                 }
               ]
             },
-            { "id": "wall39", "start": [14317, 8027], "end": [14317, 10957] },
+            { "id": "wall39", "type": "timberFramed", "start": [14317, 8027], "end": [14317, 10957] },
             {
               "id": "wall40",
+              "type": "timberFramed",
               "start": [10786, 10957],
               "end": [18954, 10957],
               "openings": [
@@ -915,9 +966,10 @@
                 }
               ]
             },
-            { "id": "wall41", "start": [22847, 12017], "end": [19649, 12017] },
+            { "id": "wall41", "type": "timberFramed", "start": [22847, 12017], "end": [19649, 12017] },
             {
               "id": "wall42",
+              "type": "timberFramed",
               "start": [18954, 10957],
               "end": [19649, 12017],
               "openings": [
@@ -931,9 +983,10 @@
                 }
               ]
             },
-            { "id": "wall43", "start": [18165, 8027], "end": [18165, 10957] },
+            { "id": "wall43", "type": "timberFramed", "start": [18165, 8027], "end": [18165, 10957] },
             {
               "id": "wall44",
+              "type": "timberFramed",
               "start": [17099, 8027],
               "end": [17099, 10957],
               "openings": [
@@ -947,18 +1000,20 @@
                 }
               ]
             },
-            { "id": "wall45", "start": [17099, 10107], "end": [18165, 10107] },
+            { "id": "wall45", "type": "timberFramed", "start": [17099, 10107], "end": [18165, 10107] },
             {
               "id": "wall46",
+              "type": "timberFramed",
               "start": [14317, 9877],
               "end": [16034, 9877],
               "openings": [
                 { "id": "window44", "distanceAlongWall": 859, "width": 900, "height": 490, "distanceFromFloor": 1689 }
               ]
             },
-            { "id": "wall47", "start": [16034, 9877], "end": [16034, 10957] },
+            { "id": "wall47", "type": "timberFramed", "start": [16034, 9877], "end": [16034, 10957] },
             {
               "id": "wall48",
+              "type": "timberFramed",
               "start": [19649, 12017],
               "end": [19649, 15416],
               "openings": [
@@ -972,13 +1027,14 @@
                 }
               ]
             },
-            { "id": "wall49", "start": [17002, 15416], "end": [17002, 12017] },
-            { "id": "wall50", "start": [25134, 6340], "end": [25134, 15913], "attic": true },
-            { "id": "wall51", "start": [19649, 13188], "end": [18105, 13188] },
-            { "id": "wall52", "start": [13985, 12017], "end": [13985, 15416] },
-            { "id": "wall53", "start": [18105, 12017], "end": [17002, 12017], "virtual": true },
+            { "id": "wall49", "type": "timberFramed", "start": [17002, 15416], "end": [17002, 12017] },
+            { "id": "wall50", "type": "timberFramed", "start": [25134, 6340], "end": [25134, 15913], "attic": true },
+            { "id": "wall51", "type": "timberFramed", "start": [19649, 13188], "end": [18105, 13188] },
+            { "id": "wall52", "type": "timberFramed", "start": [13985, 12017], "end": [13985, 15416] },
+            { "id": "wall53", "type": "timberFramed", "start": [18105, 12017], "end": [17002, 12017], "virtual": true },
             {
               "id": "wall54",
+              "type": "timberFramed",
               "start": [10786, 12437],
               "end": [12672, 12437],
               "openings": [
@@ -992,10 +1048,11 @@
                 }
               ]
             },
-            { "id": "wall55", "start": [12672, 12437], "end": [12672, 10957] },
-            { "id": "wall56", "start": [10786, 11697], "end": [12672, 11697] },
+            { "id": "wall55", "type": "timberFramed", "start": [12672, 12437], "end": [12672, 10957] },
+            { "id": "wall56", "type": "timberFramed", "start": [10786, 11697], "end": [12672, 11697] },
             {
               "id": "wall57",
+              "type": "timberFramed",
               "start": [13985, 12717],
               "end": [15652, 12717],
               "openings": [
@@ -1007,9 +1064,10 @@
                 }
               ]
             },
-            { "id": "wall58", "start": [15652, 12017], "end": [15652, 12717] },
+            { "id": "wall58", "type": "timberFramed", "start": [15652, 12017], "end": [15652, 12717] },
             {
               "id": "wall59",
+              "type": "timberFramed",
               "start": [18915, 8027],
               "end": [18915, 10957],
               "openings": [
@@ -1033,6 +1091,7 @@
             },
             {
               "id": "wall60",
+              "type": "timberFramed",
               "start": [12672, 12017],
               "end": [17002, 12017],
               "openings": [
@@ -1054,12 +1113,12 @@
                 }
               ]
             },
-            { "id": "wall61", "start": [18105, 13188], "end": [18105, 12017] },
-            { "id": "wall62", "start": [10786, 6340], "end": [25134, 6340], "virtual": true },
-            { "id": "wall64", "start": [25129, 16497], "end": [10786, 16497], "virtual": true },
-            { "id": "wall65", "start": [25129, 15913], "end": [25129, 16497], "attic": true },
-            { "id": "wall66", "start": [10786, 8027], "end": [10786, 6340], "attic": true },
-            { "id": "wall67", "start": [10786, 16497], "end": [10786, 15416], "attic": true }
+            { "id": "wall61", "type": "timberFramed", "start": [18105, 13188], "end": [18105, 12017] },
+            { "id": "wall62", "type": "timberFramed", "start": [10786, 6340], "end": [25134, 6340], "virtual": true },
+            { "id": "wall64", "type": "timberFramed", "start": [25129, 16497], "end": [10786, 16497], "virtual": true },
+            { "id": "wall65", "type": "timberFramed", "start": [25129, 15913], "end": [25129, 16497], "attic": true },
+            { "id": "wall66", "type": "timberFramed", "start": [10786, 8027], "end": [10786, 6340], "attic": true },
+            { "id": "wall67", "type": "timberFramed", "start": [10786, 16497], "end": [10786, 15416], "attic": true }
           ],
           "rooms": [
             {
@@ -1195,15 +1254,16 @@
     },
     {
       "name": "Shed",
+      "defaults": { "interiorWall": { "lining": { "type": "none" } } },
       "levels": [
         {
           "number": 0,
           "name": "Ground",
           "walls": [
-            { "id": "wall1", "start": [8636, 10491], "end": [10021, 10491] },
-            { "id": "wall2", "start": [10021, 10491], "end": [9995, 12575] },
-            { "id": "wall3", "start": [9995, 12575], "end": [8599, 12559] },
-            { "id": "wall4", "start": [8599, 12559], "end": [8636, 10491] }
+            { "id": "wall1", "type": "timberFramed", "start": [8636, 10491], "end": [10021, 10491] },
+            { "id": "wall2", "type": "timberFramed", "start": [10021, 10491], "end": [9995, 12575] },
+            { "id": "wall3", "type": "timberFramed", "start": [9995, 12575], "end": [8599, 12559] },
+            { "id": "wall4", "type": "timberFramed", "start": [8599, 12559], "end": [8636, 10491] }
           ]
         }
       ]

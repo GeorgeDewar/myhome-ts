@@ -108,6 +108,7 @@ describe("Plan", () => {
               walls: [
                 {
                   id: "wall",
+                  type: "timberFramed",
                   start: [0, 0],
                   end: [1000, 0],
                   attic: false,
@@ -216,15 +217,21 @@ describe("Plan", () => {
       buildings: [
         {
           name: "House",
-          levels: [{ number: 0, name: "Ground", walls: [{ id: "wall-1", start: [0, 0], end: [1000, 0] }] }],
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [{ id: "wall-1", type: "timberFramed", start: [0, 0], end: [1000, 0] }],
+            },
+          ],
         },
       ],
     } satisfies JsonPlan;
 
     const wall = Plan.fromJson(document).getWallsOnLevel(0)[0];
 
-    expect(wall.width.metres).toBe(0.1);
-    expect(wall.toJson()).toEqual({ id: "wall-1", start: [0, 0], end: [1000, 0] });
+    expect(wall.width.metres).toBe(0.09);
+    expect(wall.toJson()).toEqual({ id: "wall-1", type: "timberFramed", start: [0, 0], end: [1000, 0] });
   });
 
   it("uses a 35mm leaf thickness for doors without an explicit thickness", () => {
@@ -246,6 +253,7 @@ describe("Plan", () => {
               walls: [
                 {
                   id: "wall",
+                  type: "timberFramed",
                   start: [0, 0],
                   end: [4000, 0],
                   openings: [
@@ -295,9 +303,10 @@ describe("Plan", () => {
               number: 0,
               name: "Ground",
               walls: [
-                { id: "virtual", start: [0, 0], end: [1000, 0], virtual: false, openings: [] },
+                { id: "virtual", type: "timberFramed", start: [0, 0], end: [1000, 0], virtual: false, openings: [] },
                 {
                   id: "with-opening",
+                  type: "timberFramed",
                   start: [0, 1000],
                   end: [1000, 1000],
                   openings: [{ id: "opening", width: 800, distanceAlongWall: 500, contents: [] }],
@@ -322,9 +331,10 @@ describe("Plan", () => {
               number: 0,
               name: "Ground",
               walls: [
-                { id: "virtual", start: [0, 0], end: [1000, 0], virtual: false },
+                { id: "virtual", type: "timberFramed", start: [0, 0], end: [1000, 0], virtual: false },
                 {
                   id: "with-opening",
+                  type: "timberFramed",
                   start: [0, 1000],
                   end: [1000, 1000],
                   openings: [{ id: "opening", width: 800, distanceAlongWall: 500 }],
@@ -380,7 +390,13 @@ describe("Plan", () => {
       buildings: [
         {
           name: "House",
-          levels: [{ number: 0, name: "Ground", walls: [{ id: "wall", start: [100, 200], end: [100, 200] }] }],
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [{ id: "wall", type: "timberFramed", start: [100, 200], end: [100, 200] }],
+            },
+          ],
         },
       ],
     } satisfies JsonPlan;

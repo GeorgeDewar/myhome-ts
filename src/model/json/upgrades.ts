@@ -37,6 +37,23 @@ const UPGRADES: readonly Upgrade[] = [
     description: "Rename the opening lining defaults from lining to openingLining",
     apply: (plan) => defaultsScopes(plan).forEach((defaults) => rename(defaults, "lining", "openingLining")),
   },
+  {
+    to: 3,
+    description: "Give every wall a type (timber framed), and keep wall widths under the type in the defaults",
+    apply: (plan) => {
+      for (const building of objects(plan.buildings)) {
+        for (const level of objects(building.levels)) {
+          for (const wall of objects(level.walls)) if (!("type" in wall)) wall.type = "timberFramed";
+        }
+      }
+      for (const defaults of defaultsScopes(plan)) {
+        const wall = defaults.wall;
+        if (!isObject(wall) || !("width" in wall) || "timberFramed" in wall) continue;
+        const { width, ...rest } = wall;
+        defaults.wall = { ...rest, timberFramed: { width } };
+      }
+    },
+  },
 ];
 
 /**

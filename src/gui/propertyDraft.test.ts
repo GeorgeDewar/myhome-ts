@@ -134,7 +134,7 @@ describe("property drafts", () => {
     expect(notify).not.toHaveBeenCalled();
 
     draft.values = { width: "250" };
-    expect(wall.width.toJson()).toBe(100);
+    expect(wall.width.toJson()).toBe(90);
     expect(notify).not.toHaveBeenCalled();
     expect(applyPropertyDraft(draft, editor)).toEqual({});
     expect(wall.width.toJson()).toBe(250);
@@ -148,17 +148,17 @@ describe("property drafts", () => {
         createElement(PropertyWindow, { target: { kind: "wall", item: wall }, editPlan: editor, onClose: () => {} }),
       );
     expect(markup()).toContain("Framing width (mm)");
-    expect(markup()).toContain('placeholder="100"');
+    expect(markup()).toContain('placeholder="90"');
     expect(markup()).toContain("built-in");
 
     const draft = createPropertyDraft({ kind: "wall", item: wall });
-    draft.values = { width: "90" };
+    draft.values = { width: "120" };
     applyPropertyDraft(draft, editor);
     expect(markup()).toContain("● set here");
-    expect(markup()).toContain("Reset to 100");
+    expect(markup()).toContain("Reset to 90");
 
     const reset = createPropertyDraft({ kind: "wall", item: wall });
-    expect(reset.values.width).toBe("90");
+    expect(reset.values.width).toBe("120");
     reset.values = { width: "" };
     expect(applyPropertyDraft(reset, editor)).toEqual({});
     expect(wall.explicitWidth).toBeUndefined();
@@ -174,7 +174,7 @@ describe("property drafts", () => {
     expect(applyPropertyDraft(draft, editor)).toEqual({ form: "This wall is no longer in the plan." });
     draft.values = { ...draft.initialValues, virtual: true };
     expect(applyPropertyDraft(draft, editor)).toEqual({ form: "This wall is no longer in the plan." });
-    expect(wall.width.toJson()).toBe(100);
+    expect(wall.width.toJson()).toBe(90);
     expect(notify).not.toHaveBeenCalled();
   });
 
@@ -231,7 +231,7 @@ describe("property drafts", () => {
     });
     draft.values = { ...draft.values, width: "200", endX: "0" };
     expect(applyPropertyDraft(draft, editor).form).toBeDefined();
-    expect(wall.width.toJson()).toBe(100);
+    expect(wall.width.toJson()).toBe(90);
     expect(wall.to.x.toPositionJson()).toBe(3000);
     draft.values = { ...draft.values, endX: "1500.5" };
     expect(applyPropertyDraft(draft, editor).form).toBeDefined();

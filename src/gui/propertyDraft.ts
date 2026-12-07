@@ -36,7 +36,7 @@ export const inheritedWidth = (
   if (target.kind === "fence") return { value: DEFAULT_FENCE_WIDTH_MM, source: { kind: "builtIn" } };
   const level = target.item.level;
   const resolved = resolveDefaultField(
-    defaultsFieldById.get("wall.width")!,
+    defaultsFieldById.get(`wall.${target.item.type}.width`)!,
     level?.defaultsScopes() ?? [],
     level?.defaultsScopeNames() ?? [],
     level?.defaultsOwners() ?? [],

@@ -9,6 +9,7 @@ import {
 } from "./Opening";
 import { inheritedSettings, type InheritedSetting, type SettingSource } from "./openingSettings";
 import { Room } from "./Room";
+import { BUILT_IN_LINING_THICKNESS_MM, BUILT_IN_WALL_WIDTH_MM } from "./Wall";
 
 /**
  * Every setting that a scope of defaults can hold, for the defaults editor. Each is a value at a path in the defaults
@@ -35,6 +36,12 @@ export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
   windows: ["sash", "glazingBars", "profiles", "post", "lining"],
 };
 
+/** The types of wall lining, and their names. */
+export const wallLiningTypeOptions = [
+  ["none", "None"],
+  ["plasterboard", "Plasterboard"],
+] as const;
+
 /** What a wall's width covers. */
 export const WALL_WIDTH_DESCRIPTION = "The framing only, excluding lining and cladding.";
 
@@ -50,7 +57,9 @@ export type DefaultsField = {
   description?: string;
   /** The label used away from the field's section, such as in the list of what a scope sets. */
   overrideLabel: string;
-  kind: "colour" | "length";
+  kind: "colour" | "length" | "choice";
+  /** For a choice, its values and their names. */
+  options?: readonly (readonly [string, string])[];
   /** Whether zero is allowed for a length; lengths must be finite and not negative. */
   minimum: "positive" | "zero";
   /** Whether a room can set it; rooms only hold what can differ from room to room. */
@@ -168,13 +177,43 @@ export const defaultsFields: readonly DefaultsField[] = [
   { ...colour("door.interior", "Interior door face"), path: ["door", "interior", "colour"] },
   colour("exteriorTrim", "Exterior trim"),
   colour("interiorTrim", "Interior trim", true),
-  field(["wall", "width"], "walls", "Framing width", {
-    overrideLabel: "Wall framing width",
+  field(["wall", "timberFramed", "width"], "walls", "Framing width", {
+    group: "Timber-framed walls",
+    overrideLabel: "Timber framing width",
     description: WALL_WIDTH_DESCRIPTION,
-    builtIn: () => ({ value: 100 }),
+    builtIn: () => ({ value: BUILT_IN_WALL_WIDTH_MM.timberFramed }),
   }),
+  {
+    ...colour("wall.timberFramed", "Framing", false, "walls"),
+    label: "Framing colour",
+    path: ["wall", "timberFramed", "colour"],
+    group: "Timber-framed walls",
+    overrideLabel: "Timber framing colour",
+    description: "Seen where nothing covers the framing, such as when wall linings are hidden.",
+  },
+  field(["interiorWall", "lining", "type"], "walls", "Type", {
+    group: "Interior wall lining",
+    kind: "choice",
+    options: wallLiningTypeOptions,
+    room: true,
+    overrideLabel: "Wall lining",
+    builtIn: () => ({ name: "None" }),
+  }),
+  field(["interiorWall", "lining", "plasterboard", "thickness"], "walls", "Plasterboard thickness", {
+    group: "Interior wall lining",
+    room: true,
+    builtIn: () => ({ value: BUILT_IN_LINING_THICKNESS_MM.plasterboard }),
+  }),
+  {
+    ...colour("interiorWall.lining.plasterboard", "Plasterboard", true, "walls"),
+    label: "Plasterboard colour",
+    path: ["interiorWall", "lining", "plasterboard", "colour"],
+    group: "Interior wall lining",
+    description: "Seen where the plasterboard isn't painted.",
+  },
   // Without a ceiling height, the level's total height or 2400 is used
   field(["ceiling", "height"], "walls", "Ceiling height", {
+    group: "Ceilings",
     builtIn: () => ({ value: 2400, name: "level height, or 2400" }),
   }),
   field(["door", "thickness"], "doors", "Door thickness", { builtIn: () => ({ value: DEFAULT_DOOR_THICKNESS_MM }) }),
@@ -182,6 +221,7 @@ export const defaultsFields: readonly DefaultsField[] = [
   ...windowSettings.filter((setting) => setting.section === "sash").map(windowField),
   {
     ...colour("window.glazingBars", "Glazing bar", false, "glazingBars"),
+    label: "Glazing bar colour",
     path: ["window", "glazingBars", "colour"],
     builtIn: () => ({ name: "sash colour" }),
   },

@@ -494,6 +494,14 @@ export class Opening {
     return this.wall?.isFaceExterior("B") && !this.wall.isFaceExterior("A") ? "B" : "A";
   }
 
+  /**
+   * How far a face's finished surface is from the wall's line at the opening, in metres: half the framing plus that
+   * face's wall lining, which the opening's reveal and contents span.
+   */
+  faceOffset(face: WallFace) {
+    return this.wall?.finishedOffset(face, this.distanceAlongWall.metres) ?? 0;
+  }
+
   // The colour's six-digit hex value (without #) if the colour id is defined in the plan
   colourValue(id: string | undefined) {
     const value =

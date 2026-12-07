@@ -192,7 +192,8 @@ const validDefaults = <T extends JsonDefaults>(
   if (!isValid(validator, input, path, warnings)) return undefined;
   const value = withoutUnknownProperties(input, validator.errors);
   const dimensions: Record<string, number | undefined> = {
-    "wall.width": value.wall?.width,
+    "wall.timberFramed.width": value.wall?.timberFramed?.width,
+    "interiorWall.lining.plasterboard.thickness": value.interiorWall?.lining?.plasterboard?.thickness,
     "ceiling.height": value.ceiling?.height,
     "door.thickness": value.door?.thickness,
     "post.depth": value.post?.depth,

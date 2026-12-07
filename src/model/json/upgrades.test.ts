@@ -44,7 +44,7 @@ describe("upgrading plan files", () => {
       ],
     };
     const { json, steps } = upgradePlanJson(input);
-    expect(steps).toEqual(["Rename the opening lining defaults from lining to openingLining"]);
+    expect(steps[0]).toBe("Rename the opening lining defaults from lining to openingLining");
     const plan = json as typeof input & { defaults: object };
     expect(Object.keys(plan.defaults)).toEqual(["interiorWall", "openingLining", "door"]);
     expect(plan.buildings[0].defaults).toEqual({ openingLining: { colour: "white" } });
@@ -60,12 +60,51 @@ describe("upgrading plan files", () => {
     expect(json).toMatchObject({ defaults: { lining: { thickness: 1 }, openingLining: { thickness: 2 } } });
   });
 
+  it("2 to 3: gives every wall a type, and moves wall widths in the defaults under the type", () => {
+    const input = {
+      formatVersion: 2,
+      defaults: { wall: { width: 90 }, interiorWall: { colour: "white" } },
+      buildings: [
+        {
+          name: "House",
+          defaults: { wall: { width: 100 } },
+          levels: [
+            {
+              number: 0,
+              defaults: { wall: { width: 140 } },
+              walls: [
+                { id: "a", start: [0, 0], end: [1, 0], width: 70 },
+                { id: "b", start: [0, 0], end: [0, 1] },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const { json, steps } = upgradePlanJson(input);
+    expect(steps).toEqual([
+      "Give every wall a type (timber framed), and keep wall widths under the type in the defaults",
+    ]);
+    const plan = json as typeof input;
+    expect(plan.defaults).toEqual({ wall: { timberFramed: { width: 90 } }, interiorWall: { colour: "white" } });
+    expect(plan.buildings[0].defaults).toEqual({ wall: { timberFramed: { width: 100 } } });
+    expect(plan.buildings[0].levels[0].defaults).toEqual({ wall: { timberFramed: { width: 140 } } });
+    // A wall's own width stays where it is
+    expect(plan.buildings[0].levels[0].walls).toEqual([
+      { id: "a", start: [0, 0], end: [1, 0], width: 70, type: "timberFramed" },
+      { id: "b", start: [0, 0], end: [0, 1], type: "timberFramed" },
+    ]);
+  });
+
   it("are applied when a plan is read, which records what was done", () => {
     const plan = Plan.fromJson({ defaults: { lining: { thickness: 31 } } });
     expect(plan.defaults).toEqual({ openingLining: { thickness: 31 } });
     expect(plan.format).toEqual({
       from: 1,
-      upgrades: ["Rename the opening lining defaults from lining to openingLining"],
+      upgrades: [
+        "Rename the opening lining defaults from lining to openingLining",
+        "Give every wall a type (timber framed), and keep wall widths under the type in the defaults",
+      ],
       newer: false,
     });
     expect(plan.toJson().formatVersion).toBe(PLAN_FORMAT_VERSION);

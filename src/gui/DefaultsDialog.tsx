@@ -135,9 +135,12 @@ const previewWindow = (
   return { opening, window: opening.contents[Math.max(index, 0)] as Window };
 };
 
+const optionName = (field: DefaultsField, value: string | number) =>
+  field.options?.find(([option]) => option === value)?.[1];
+
 const parse = (field: DefaultsField, text: string): { value?: string | number; error?: string } => {
   if (text.trim() === "") return {};
-  if (field.kind === "colour") return { value: text };
+  if (field.kind === "colour" || field.kind === "choice") return { value: text };
   const number = Number(text);
   if (!Number.isFinite(number) || (field.minimum === "zero" ? number < 0 : number <= 0)) {
     return {
@@ -303,7 +306,9 @@ export const DefaultsDialog = ({
         : ""
       : target.kind === "colour"
         ? (colourName(value) ?? "")
-        : String(value);
+        : target.kind === "choice"
+          ? (optionName(target, value) ?? String(value))
+          : String(value);
 
   const viewOf = (target: DefaultsField): FieldView => {
     const own = draft[target.id] ?? storedText(target);
@@ -311,7 +316,14 @@ export const DefaultsDialog = ({
     const inheritedText = show(target, inherited.value, inherited.source);
     return {
       value: own,
-      placeholder: own === "" ? inheritedText : target.kind === "colour" ? (colourName(own) ?? own) : own,
+      placeholder:
+        own === ""
+          ? inheritedText
+          : target.kind === "colour"
+            ? (colourName(own) ?? own)
+            : target.kind === "choice"
+              ? (optionName(target, own) ?? own)
+              : own,
       mixed: false,
       ownCount: own === "" ? 0 : 1,
       itemCount: 1,
@@ -886,7 +898,7 @@ const SectionList = ({
           }
           const view = views.get(target.id)!;
           rows.push(
-            target.kind === "colour" ? (
+            target.kind === "colour" || target.kind === "choice" ? (
               <ColourRow
                 key={target.id}
                 field={target}
@@ -966,7 +978,12 @@ const ColourRow = ({
   note?: ReactNode;
 }) => {
   const own = view.value;
-  const swatch = colours.find((colour) => colour.id === own || (own === "" && colour.name === view.inherited))?.value;
+  const choice = field.kind === "choice";
+  const options: readonly (readonly [string, string])[] =
+    field.options ?? colours.map((colour) => [colour.id, colour.name] as const);
+  const swatch = choice
+    ? undefined
+    : colours.find((colour) => colour.id === own || (own === "" && colour.name === view.inherited))?.value;
   let status: ReactNode;
   if (error) status = <FieldError field={field.id} error={error} />;
   else if (view.ownCount > 0) {
@@ -985,13 +1002,18 @@ const ColourRow = ({
       onPointerEnter={(event) => event.pointerType === "mouse" && onFocusField([field.id])}
       onPointerLeave={(event) => event.pointerType === "mouse" && onFocusField([])}
     >
-      <label htmlFor={fieldId(field.id, ID_PREFIX)}>{field.label}</label>
+      <label htmlFor={fieldId(field.id, ID_PREFIX)}>
+        {field.label}
+        {field.description && <span className="opening-editor-setting-description">{field.description}</span>}
+      </label>
       <span className="defaults-dialog-swatch-select">
-        <span
-          className={`defaults-dialog-swatch${swatch ? "" : " is-empty"}`}
-          style={swatch && /^[0-9a-fA-F]{6}$/.test(swatch) ? { background: `#${swatch}` } : undefined}
-          aria-hidden="true"
-        />
+        {!choice && (
+          <span
+            className={`defaults-dialog-swatch${swatch ? "" : " is-empty"}`}
+            style={swatch && /^[0-9a-fA-F]{6}$/.test(swatch) ? { background: `#${swatch}` } : undefined}
+            aria-hidden="true"
+          />
+        )}
         <select
           id={fieldId(field.id, ID_PREFIX)}
           className={own ? "is-own" : undefined}
@@ -1002,12 +1024,12 @@ const ColourRow = ({
           onBlur={() => onFocusField([])}
         >
           <option value="">{view.inherited ? `${view.inherited} (inherited)` : "none (inherited)"}</option>
-          {colours.map((colour) => (
-            <option key={colour.id} value={colour.id}>
-              {colour.name}
+          {options.map(([value, name]) => (
+            <option key={value} value={value}>
+              {name}
             </option>
           ))}
-          {own !== "" && !colours.some((colour) => colour.id === own) && <option value={own}>{own}</option>}
+          {own !== "" && !options.some(([value]) => value === own) && <option value={own}>{own}</option>}
         </select>
       </span>
       <div className="opening-editor-source">{status}</div>
