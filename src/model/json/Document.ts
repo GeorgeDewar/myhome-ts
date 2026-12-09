@@ -82,8 +82,28 @@ export type JsonDoorProperties = {
   faceB?: JsonColourProperties;
   edges?: JsonColourProperties;
   thickness?: number;
+  glazing?: JsonDoorGlazing;
 };
-export type JsonDoorDefaults = { thickness?: number; colour?: JsonColourRef; exterior?: JsonColourProperties };
+export type DoorGlazingType = "none" | "glazed";
+/** Whether a door has glass, the frame of the door around it, and its glazing bars. */
+export type JsonDoorGlazingProperties = {
+  type?: DoorGlazingType;
+  widthTop?: number;
+  widthRight?: number;
+  widthBottom?: number;
+  widthLeft?: number;
+  glassInset?: number;
+  interior?: JsonBevel;
+  exterior?: JsonBevel;
+  glazingBars?: JsonGlazingBars;
+};
+export type JsonDoorGlazing = JsonDoorGlazingProperties & { lites?: JsonLites };
+export type JsonDoorDefaults = {
+  thickness?: number;
+  glazing?: JsonDoorGlazingProperties;
+  colour?: JsonColourRef;
+  exterior?: JsonColourProperties;
+};
 export type WallType = "timberFramed";
 export type WallLiningType = "none" | "plasterboard";
 /** Wall defaults, grouped by the wall's type. */

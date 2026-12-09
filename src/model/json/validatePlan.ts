@@ -4,7 +4,7 @@ import type { ErrorObject, ValidateFunction } from "ajv";
 import schema from "../../../schema.json";
 import { isValidPositiveDistance, isValidPositionInMillimetres } from "../geom/Distance";
 import { Point2D } from "../geom/Point2D";
-import { DEFAULT_OPENING_HEIGHT_METRES, positiveSashFields } from "../Opening";
+import { DEFAULT_OPENING_HEIGHT_METRES, doorGlazingFields, positiveSashFields } from "../Opening";
 import type {
   JsonBuilding,
   JsonColour,
@@ -202,6 +202,9 @@ const validDefaults = <T extends JsonDefaults>(
     ...Object.fromEntries(positiveSashFields.map((field) => [`window.sash.${field}`, value.window?.sash?.[field]])),
     "window.glazingBars.width": value.window?.glazingBars?.width,
     "window.glazingBars.depth": value.window?.glazingBars?.depth,
+    ...Object.fromEntries(doorGlazingFields.map((field) => [`door.glazing.${field}`, value.door?.glazing?.[field]])),
+    "door.glazing.glazingBars.width": value.door?.glazing?.glazingBars?.width,
+    "door.glazing.glazingBars.depth": value.door?.glazing?.glazingBars?.depth,
   };
   return validDimensions(dimensions, path, warnings)
     ? withoutEmptyObjects(withKnownColours(value, path, colourIds, warnings))
@@ -322,7 +325,16 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
                 {
                   width: item.width,
                   height: item.height,
-                  ...(item.type === "StandardDoor" || item.type === "SlidingDoor" ? { thickness: item.thickness } : {}),
+                  ...(item.type === "StandardDoor" || item.type === "SlidingDoor"
+                    ? {
+                        thickness: item.thickness,
+                        ...Object.fromEntries(
+                          doorGlazingFields.map((field) => [`glazing.${field}`, item.glazing?.[field]]),
+                        ),
+                        "glazing.glazingBars.width": item.glazing?.glazingBars?.width,
+                        "glazing.glazingBars.depth": item.glazing?.glazingBars?.depth,
+                      }
+                    : {}),
                   ...(item.type === "Post" ? { depth: item.depth } : {}),
                 },
                 itemPath,

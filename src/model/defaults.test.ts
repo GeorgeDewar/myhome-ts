@@ -313,6 +313,48 @@ describe("openings", () => {
     expect(sliding.toJson()).toMatchObject({ colour: "brown", faceB: { colour: "blue" }, edges: { colour: "green" } });
   });
 
+  it("glazes a door from its own glazing, then the defaults, with bars as thick as the door and coloured like each face", () => {
+    const door = { type: "StandardDoor", hingeSide: "left", swingDirection: "in" };
+    const glazing = {
+      type: "glazed",
+      lites: { columns: 3, rows: 2 },
+      widthBottom: 200,
+      glassInset: 10,
+      exterior: { bevelWidth: 5 },
+      glazingBars: { width: 18 },
+    };
+    const opening = withOpening(0, { contents: [door, { ...door, glazing }] });
+    const [solid, glazed] = opening.contents;
+    if (solid.type !== "StandardDoor" || glazed.type !== "StandardDoor") throw new Error("Expected doors");
+
+    expect(opening.doorGlazed(solid)).toBe(false);
+    expect(opening.doorGlazed(glazed)).toBe(true);
+    expect(opening.doorFrameWidth(glazed, "widthBottom")).toBe(200);
+    expect(opening.doorFrameWidth(glazed, "widthTop")).toBe(120);
+    expect(opening.doorGlassInset(glazed)).toBe(10);
+    expect(opening.doorGlassInset(solid)).toBeUndefined();
+    expect(opening.doorGlazingBevel(glazed, "exteriorBevelWidth")).toBe(5);
+    expect(opening.doorGlazingBevel(glazed, "interiorBevelWidth")).toBe(0);
+    expect(opening.doorGlazingBarDimension(glazed, "barWidth")).toBe(18);
+    expect(opening.doorGlazingBarDimension(glazed, "barDepth")).toBe(45);
+    expect([opening.doorGlazingBarColour(glazed, "A"), opening.doorGlazingBarColour(glazed, "B")]).toEqual([
+      "white",
+      "green",
+    ]);
+    expect(glazed.toJson().glazing).toEqual(glazing);
+
+    opening.wall!.level!.defaults = {
+      door: { glazing: { type: "glazed", widthTop: 100, glazingBars: { colour: "blue", depth: 25 } } },
+    };
+    expect(opening.doorGlazed(solid)).toBe(true);
+    expect(opening.doorFrameWidth(solid, "widthTop")).toBe(100);
+    expect(opening.doorGlazingBarDimension(glazed, "barDepth")).toBe(25);
+    expect(opening.doorGlazingBarColour(glazed, "A")).toBe("blue");
+    solid.glazingType = "none";
+    expect(opening.doorGlazed(solid)).toBe(false);
+    expect(solid.toJson().glazing).toEqual({ type: "none" });
+  });
+
   it("uses the door colour on both faces when neither side of the wall is exterior", () => {
     const opening = kitchenAndVerandah([{ type: "SlidingDoor" }]).buildings[0].levels[0].walls[0].openings[0];
     const sliding = opening.contents[0];

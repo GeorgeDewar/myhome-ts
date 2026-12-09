@@ -15,7 +15,12 @@ import {
   BUILT_IN_DECKING_THICKNESS_MM,
   BUILT_IN_JOISTS,
 } from "./levelStructure";
-import { inheritedSettings, type InheritedSetting, type SettingSource } from "./openingSettings";
+import {
+  doorGlazingTypeOptions,
+  inheritedSettings,
+  type InheritedSetting,
+  type SettingSource,
+} from "./openingSettings";
 import { Room } from "./Room";
 import { Plan } from "./Plan";
 import { BUILT_IN_FENCE_COLOUR } from "./Fence";
@@ -166,24 +171,38 @@ const bevelPath = (field: BevelField) => {
 const glazingBarPath = (field: GlazingBarField) =>
   field === "barWidth" ? ["width"] : field === "barDepth" ? ["depth"] : bevelPath(field);
 
-// The window settings, from the opening editor's registry, at their places in the defaults
+// Where a window, post or door glazing length from the opening editor's registry is in the defaults
+const settingPath = ({ storage }: InheritedSetting): string[] => {
+  switch (storage.kind) {
+    case "sash":
+      return ["window", "sash", storage.field];
+    case "sashBevel":
+      return ["window", "sash", ...bevelPath(storage.field)];
+    case "glazingBar":
+      return ["window", "glazingBars", ...glazingBarPath(storage.field)];
+    case "post":
+      return ["post", storage.field];
+    case "doorGlazing":
+      return ["door", "glazing", storage.field];
+    case "doorGlazingBevel":
+      return ["door", "glazing", ...bevelPath(storage.field)];
+    case "doorGlazingBar":
+      return ["door", "glazing", "glazingBars", ...glazingBarPath(storage.field)];
+    default:
+      return [];
+  }
+};
+
+// The window, post and door glazing lengths, from the opening editor's registry, at their places in the defaults.
+// Door glazing goes in the doors section, with its bars in a group of their own.
 const windowField = (setting: InheritedSetting): DefaultsField => {
-  const { storage } = setting;
-  const path =
-    storage.kind === "sash"
-      ? ["window", "sash", storage.field]
-      : storage.kind === "sashBevel"
-        ? ["window", "sash", ...bevelPath(storage.field)]
-        : storage.kind === "glazingBar"
-          ? ["window", "glazingBars", ...glazingBarPath(storage.field)]
-          : storage.kind === "post"
-            ? ["post", storage.field]
-            : [];
+  const door = setting.itemKind === "door";
+  const group = setting.group ?? (door ? "Glazing bars" : undefined);
   return {
     id: setting.id,
-    path,
-    section: setting.section as DefaultsSection,
-    ...(setting.group ? { group: setting.group } : {}),
+    path: settingPath(setting),
+    section: door ? "doors" : (setting.section as DefaultsSection),
+    ...(group ? { group } : {}),
     label: setting.label,
     overrideLabel: setting.overrideLabel,
     kind: "length",
@@ -230,6 +249,10 @@ const liningFields = (side?: LiningSide): DefaultsField[] => {
 // Window and post lengths; door thickness is on the General page, and colours and the lining have fields of their own
 const windowSettings = inheritedSettings.filter(
   (setting) => setting.kind === "length" && (setting.itemKind === "window" || setting.itemKind === "post"),
+);
+// The lengths of glazed doors
+const doorGlazingSettings = inheritedSettings.filter(
+  (setting) => setting.kind === "length" && setting.itemKind === "door" && setting.storage.kind !== "doorThickness",
 );
 
 export const defaultsFields: readonly DefaultsField[] = [
@@ -429,6 +452,25 @@ export const defaultsFields: readonly DefaultsField[] = [
     ];
   }),
   field(["door", "thickness"], "doors", "Door thickness", { builtIn: () => ({ value: DEFAULT_DOOR_THICKNESS_MM }) }),
+  field(["door", "glazing", "type"], "doors", "Glass", {
+    group: "Glazing",
+    kind: "choice",
+    options: doorGlazingTypeOptions,
+    overrideLabel: "Door glazing",
+    description: "Whether doors have glass in them, framed by their stiles and rails.",
+    builtIn: () => ({ name: "None (solid)" }),
+  }),
+  ...doorGlazingSettings.filter((setting) => setting.storage.kind === "doorGlazing").map(windowField),
+  ...doorGlazingSettings.filter((setting) => setting.storage.kind === "doorGlazingBevel").map(windowField),
+  {
+    ...colour("door.glazing.glazingBars", "Glazing bar", false, "doors"),
+    label: "Colour",
+    path: ["door", "glazing", "glazingBars", "colour"],
+    group: "Glazing bars",
+    overrideLabel: "Door glazing bar colour",
+    builtIn: () => ({ name: "door face colour" }),
+  },
+  ...doorGlazingSettings.filter((setting) => setting.storage.kind === "doorGlazingBar").map(windowField),
   { ...colour("window.sash", "Sash", false, "sash", WHITE), path: ["window", "sash", "colour"], group: "Colour" },
   ...windowSettings.filter((setting) => setting.section === "sash").map(windowField),
   {

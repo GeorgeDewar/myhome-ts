@@ -910,6 +910,73 @@ describe("3D plan geometry", () => {
     },
   );
 
+  it("colours the stiles, rails and glazing bars of a glazed door like each face, with the edges their own colour", () => {
+    const plan = planWithInteriorFaces({
+      colours: [
+        { id: "white", name: "White", value: "FFFFFF" },
+        { id: "green", name: "Green", value: "00FF00" },
+        { id: "blue", name: "Blue", value: "0000FF" },
+      ],
+      defaults: { door: { colour: "white", exterior: { colour: "green" } } },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "wall",
+                  start: [0, 0],
+                  end: [4000, 0],
+                  interiorFace: "A",
+                  openings: [
+                    {
+                      id: "opening",
+                      width: 1000,
+                      distanceAlongWall: 2000,
+                      contents: [
+                        {
+                          type: "StandardDoor",
+                          hingeSide: "right",
+                          swingDirection: "in",
+                          openAngle: 0,
+                          edges: { colour: "blue" },
+                          glazing: { type: "glazed", lites: { columns: 2 }, widthLeft: 150, glassInset: 5 },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const group = createPlanGeometry(plan);
+    group.updateMatrixWorld(true);
+    const meshes = meshesFor(group, plan.buildings[0].levels[0].walls[0].openings[0].contents[0]);
+    const hit = (origin: THREE.Vector3, direction: THREE.Vector3) => {
+      const [first] = new THREE.Raycaster(origin, direction).intersectObjects(meshes);
+      const material = first.object instanceof THREE.Mesh ? first.object.material : undefined;
+      return Array.isArray(material) ? material[first.face!.materialIndex].color.getHex() : "glass";
+    };
+    // The leaf runs from 1.5 to 2.5 along the wall, with its left stile, seen from face A, 150 wide
+    const colours = (x: number) => [
+      hit(new THREE.Vector3(x, 1, 1), new THREE.Vector3(0, 0, -1)),
+      hit(new THREE.Vector3(x, 1, -1), new THREE.Vector3(0, 0, 1)),
+    ];
+    expect(colours(1.575)).toEqual([0xffffff, 0x00ff00]);
+    // The glass is 730 wide, with a 20 wide bar in the middle
+    expect(colours(1.5 + (150 + 365) / 1000)).toEqual([0xffffff, 0x00ff00]);
+    expect(colours(1.5 + (150 + 180) / 1000)).toEqual(["glass", "glass"]);
+    const leafZ = meshes[0].getWorldPosition(new THREE.Vector3()).z;
+    expect(hit(new THREE.Vector3(1, 1, leafZ), new THREE.Vector3(1, 0, 0))).toBe(0x0000ff);
+    disposePlanGeometry(group);
+  });
+
   it.each([
     ["left", "in", 0],
     ["left", "in", 45],
@@ -954,8 +1021,10 @@ describe("3D plan geometry", () => {
     group.updateMatrixWorld(true);
     const door = plan.buildings[0].levels[0].walls[0].openings[0].contents[0];
     const mesh = meshesFor(group, door)[0];
-    const start = mesh.localToWorld(new THREE.Vector3(-0.5, 0, 0.0175));
-    const end = mesh.localToWorld(new THREE.Vector3(0.5, 0, 0.0175));
+    // The leaf keeps face A towards +Z, so a right-hinged leaf's hinge is at +X, on the face B side
+    const flip = hingeSide === "left" ? 1 : -1;
+    const start = mesh.localToWorld(new THREE.Vector3(-0.5 * flip, 0, 0.0175 * flip));
+    const end = mesh.localToWorld(new THREE.Vector3(0.5 * flip, 0, 0.0175 * flip));
     const hingeX = hingeSide === "left" ? 1.5 : 2.5;
     const hingeZ = swingDirection === "out" ? -0.05 : 0.05;
     const sweep = (hingeSide === "left") === (swingDirection === "out") ? -openAngle : openAngle;

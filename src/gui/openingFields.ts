@@ -34,7 +34,17 @@ export const sectionSummary = (section: SettingSection, views: Map<string, Field
       `glass ${value("sash.glassInset")}`,
     ].join(" · ");
   }
-  if (section === "glazingBars") return `${value("glazingBar.barWidth")} × ${value("glazingBar.barDepth")}`;
+  if (section === "doorGlazing") {
+    if (!views.has("door.glazing.widthTop")) return value("door.glazing.type");
+    const widths = ["widthTop", "widthRight", "widthBottom", "widthLeft"].map((field) =>
+      value(`door.glazing.${field}`),
+    );
+    return [widths.join("/"), `glass ${value("door.glazing.glassInset")}`].join(" · ");
+  }
+  if (section === "glazingBars") {
+    const prefix = views.has("door.glazingBars.barWidth") ? "door.glazingBars" : "glazingBar";
+    return `${value(`${prefix}.barWidth`)} × ${value(`${prefix}.barDepth`)}`;
+  }
   if (section === "profiles") {
     const bevel = (prefix: string, face: string) => {
       const width = value(`${prefix}.${face}BevelWidth`);
@@ -42,9 +52,11 @@ export const sectionSummary = (section: SettingSection, views: Map<string, Field
         ? undefined
         : `${width}×${value(`${prefix}.${face}BevelDepth`)} ${face === "exterior" ? "out" : "in"}`;
     };
-    const sash = [bevel("sashBevel", "exterior"), bevel("sashBevel", "interior")].filter(Boolean).join(", ");
-    const bars = [bevel("glazingBar", "exterior"), bevel("glazingBar", "interior")].filter(Boolean).join(", ");
-    return [sash && `sash ${sash}`, bars && `bars ${bars}`].filter(Boolean).join(" · ");
+    const both = (prefix: string) => [bevel(prefix, "exterior"), bevel(prefix, "interior")].filter(Boolean).join(", ");
+    const sash = both("sashBevel");
+    const door = both("door.glazing");
+    const bars = both(views.has("door.glazingBars.barWidth") ? "door.glazingBars" : "glazingBar");
+    return [sash && `sash ${sash}`, door && `door ${door}`, bars && `bars ${bars}`].filter(Boolean).join(" · ");
   }
   if (section === "post") return `${value("post.depth")} deep · setback ${value("post.setback")}`;
   return `${value("door.colour")} · ${value("door.thickness")} thick`;

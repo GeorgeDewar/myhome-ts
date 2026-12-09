@@ -17,6 +17,8 @@ import { resolveDefault } from "../model/defaults";
 import { doorSweep } from "../model/geom/doorSweep";
 import { itemRectangle } from "../model/geom/openingArrangement";
 import {
+  doorGlassRectangle,
+  doorGlazingBarRectangles,
   glazingBarProfile,
   glazingBarRectangles,
   sashMemberProfile,
@@ -46,7 +48,7 @@ import {
 import { colourHex } from "../model/builtInColours";
 import type { Plan } from "../model/Plan";
 import type { Room } from "../model/Room";
-import type { Wall, WallFace } from "../model/Wall";
+import type { Wall } from "../model/Wall";
 import { windowTypes } from "../model/windowTypes";
 
 const DEFAULT_FENCE_HEIGHT = 1.8;
@@ -104,20 +106,12 @@ const box = (
   return mesh;
 };
 
-/**
- * Materials for a door leaf's box, in the order of a box's sides. `frontFace` is the wall face on the leaf's +Z side
- * when it is closed. The edges match the interior face.
- */
-const doorMaterials = (opening: Opening, door: StandardDoor | SlidingDoor, frontFace: WallFace) => {
-  const material = (face: WallFace) =>
-    new THREE.MeshStandardMaterial({
-      color: hexColour(opening.colourValue(opening.doorColour(door, face)), FALLBACK_COLOUR),
-    });
-  const faces = { A: material("A"), B: material("B") };
-  const edge = new THREE.MeshStandardMaterial({
-    color: hexColour(opening.colourValue(opening.doorEdgeColour(door)), FALLBACK_COLOUR),
-  });
-  return [edge, edge, edge, edge, faces[frontFace], faces[frontFace === "A" ? "B" : "A"]];
+/** Materials for a solid door leaf's box, in the order of a box's sides, with face A on its +Z side. */
+const doorMaterials = (opening: Opening, door: StandardDoor | SlidingDoor) => {
+  const material = (id: string) =>
+    new THREE.MeshStandardMaterial({ color: hexColour(opening.colourValue(id), FALLBACK_COLOUR) });
+  const edge = material(opening.doorEdgeColour(door));
+  return [edge, edge, edge, edge, material(opening.doorColour(door, "A")), material(opening.doorColour(door, "B"))];
 };
 
 // Each bar's cross-section is extruded along its length. The bases map the profile's across and depth axes and
@@ -281,6 +275,190 @@ const addGlazingBars = (
     mesh.userData.target = target;
     parent.add(mesh);
   }
+};
+
+/**
+ * A prism of the given profile, extruded along +Z from 0 to `length` as ExtrudeGeometry does, whose sides take the
+ * material group `sideGroup` gives for each segment of the profile and whose ends take `endGroup`. A segment that
+ * crosses y = `split` is divided there, so that the parts either side can take different groups.
+ */
+const groupedPrism = (
+  profile: THREE.Vector2[],
+  length: number,
+  sideGroup: (from: THREE.Vector2, to: THREE.Vector2) => number,
+  endGroup: number,
+  split: number,
+) => {
+  // Anticlockwise, so that each segment's outward normal is (dy, -dx)
+  const points = THREE.ShapeUtils.isClockWise(profile) ? [...profile].reverse() : profile;
+  const triangles: { group: number; corners: THREE.Vector3[] }[] = [];
+  const side = (a: THREE.Vector2, b: THREE.Vector2) => {
+    const group = sideGroup(a, b);
+    const [a0, b0, a1, b1] = [
+      new THREE.Vector3(a.x, a.y, 0),
+      new THREE.Vector3(b.x, b.y, 0),
+      new THREE.Vector3(a.x, a.y, length),
+      new THREE.Vector3(b.x, b.y, length),
+    ];
+    triangles.push({ group, corners: [a0, b0, b1] }, { group, corners: [a0, b1, a1] });
+  };
+  points.forEach((a, index) => {
+    const b = points[(index + 1) % points.length];
+    if ((a.y - split) * (b.y - split) < 0) {
+      const middle = a.clone().lerp(b, (split - a.y) / (b.y - a.y));
+      side(a, middle);
+      side(middle, b);
+    } else side(a, b);
+  });
+  for (const face of THREE.ShapeUtils.triangulateShape(points, [])) {
+    const [i, j, k] = THREE.ShapeUtils.isClockWise(face.map((index) => points[index])) ? [...face].reverse() : face;
+    const corner = (index: number, z: number) => new THREE.Vector3(points[index].x, points[index].y, z);
+    triangles.push(
+      { group: endGroup, corners: [corner(i, length), corner(j, length), corner(k, length)] },
+      { group: endGroup, corners: [corner(i, 0), corner(k, 0), corner(j, 0)] },
+    );
+  }
+  triangles.sort((a, b) => a.group - b.group);
+  const geometry = new THREE.BufferGeometry().setFromPoints(triangles.flatMap((triangle) => triangle.corners));
+  triangles.forEach((triangle, index) => {
+    const last = geometry.groups.at(-1);
+    if (last && last.materialIndex === triangle.group) last.count += 3;
+    else geometry.addGroup(index * 3, 3, triangle.group);
+  });
+  geometry.computeVertexNormals();
+  return geometry;
+};
+
+/**
+ * The material group of a side of a door's member or glazing bar, from the face of the wall it is towards: 0 for
+ * face A (+Y in the profile, which becomes +Z), 1 for face B, and for a side facing across, the face on its side of
+ * the glass at `split`.
+ */
+const doorSideGroup = (split: number) => (from: THREE.Vector2, to: THREE.Vector2) => {
+  const normal = from.x - to.x;
+  if (Math.abs(normal) > 1e-12) return normal > 0 ? 0 : 1;
+  return (from.y + to.y) / 2 > split ? 0 : 1;
+};
+
+/**
+ * A door leaf of the given size in metres, centred on the origin as it is when closed, with face A towards +Z and
+ * the wall's direction along +X: a box, or for a glazed door, its stiles and rails around the glass and any glazing
+ * bars. Each face is the colour of its side of the door, changing at the glass.
+ */
+const doorLeaf = (
+  opening: Opening,
+  door: StandardDoor | SlidingDoor,
+  size: { width: number; height: number; thickness: number },
+  target: SelectionTarget,
+  environment?: THREE.Texture,
+) => {
+  const group = new THREE.Group();
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[]) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.userData.item = target.item;
+    mesh.userData.target = target;
+    group.add(mesh);
+    return mesh;
+  };
+  const { width, height, thickness } = size;
+  if (!opening.doorGlazed(door)) {
+    add(new THREE.BoxGeometry(width, height, thickness), doorMaterials(opening, door));
+    return group;
+  }
+  const leafSize = { width: width * 1000, height: height * 1000 };
+  const glass = doorGlassRectangle(opening, door, leafSize);
+  const exteriorSign = opening.windowExteriorFace() === "A" ? 1 : -1;
+  const depth = thickness * 1000;
+  const glassThickness = Math.min(GLASS_THICKNESS_MM, depth);
+  const inset = opening.doorGlassInset(door);
+  // The centre of the glass, in millimetres towards face A from the centre of the door
+  const glassZ =
+    inset === undefined ? 0 : exteriorSign * (Math.min(inset, depth - glassThickness) + glassThickness / 2 - depth / 2);
+  const split = glassZ / 1000;
+  const colour = (id: string) =>
+    new THREE.MeshStandardMaterial({ color: hexColour(opening.colourValue(id), FALLBACK_COLOUR) });
+  const faces = [colour(opening.doorColour(door, "A")), colour(opening.doorColour(door, "B"))];
+  const edge = colour(opening.doorEdgeColour(door));
+  // Local coordinates in metres of a point in millimetres from the leaf's top-left corner, seen from face A
+  const x = (mm: number) => -width / 2 + mm / 1000;
+  const y = (mm: number) => height / 2 - mm / 1000;
+  const outer: Rectangle = { left: -width / 2, right: width / 2, top: height / 2, bottom: -height / 2 };
+  const inner: Rectangle = {
+    left: x(glass.x),
+    right: x(glass.x + glass.width),
+    top: y(glass.y),
+    bottom: y(glass.y + glass.height),
+  };
+  const bevel = (face: "interior" | "exterior") => ({
+    width: opening.doorGlazingBevel(door, `${face}BevelWidth`),
+    depth: opening.doorGlazingBevel(door, `${face}BevelDepth`),
+  });
+  // The stiles and rails, as a window's sash is drawn, with the door's outer edges in the edge colour
+  const members: { towardsGlass: keyof typeof sashMemberBases; area: Rectangle }[] = [
+    { towardsGlass: "down", area: { ...outer, bottom: inner.top } },
+    { towardsGlass: "up", area: { ...outer, top: inner.bottom } },
+    { towardsGlass: "right", area: { ...outer, right: inner.left } },
+    { towardsGlass: "left", area: { ...outer, left: inner.right } },
+  ];
+  for (const { towardsGlass, area } of members) {
+    if (area.right - area.left < 1e-9 || area.top - area.bottom < 1e-9) continue;
+    const horizontal = towardsGlass === "down" || towardsGlass === "up";
+    const across = horizontal ? area.top - area.bottom : area.right - area.left;
+    const profile = sashMemberProfile(across * 1000, depth, bevel("interior"), bevel("exterior")).map(
+      ([a, z]) => new THREE.Vector2(a / 1000, (z * exteriorSign) / 1000),
+    );
+    const sideGroup = doorSideGroup(split);
+    const geometry = groupedPrism(
+      profile,
+      horizontal ? area.right - area.left : area.top - area.bottom,
+      // The outer edge, away from the glass, is the edge of the door
+      (from, to) =>
+        Math.abs(from.x + across / 2) < 1e-9 && Math.abs(to.x + across / 2) < 1e-9 ? 2 : sideGroup(from, to),
+      2,
+      split,
+    ).applyMatrix4(sashMemberBases[towardsGlass]);
+    const [centreX, centreY] = [(area.left + area.right) / 2, (area.bottom + area.top) / 2];
+    const start = {
+      down: [area.right, centreY],
+      up: [area.left, centreY],
+      right: [centreX, area.top],
+      left: [centreX, area.bottom],
+    };
+    add(geometry, [...faces, edge]).position.set(start[towardsGlass][0], start[towardsGlass][1], 0);
+  }
+  if (glass.width > 0 && glass.height > 0) {
+    add(
+      new THREE.BoxGeometry(glass.width / 1000, glass.height / 1000, glassThickness / 1000),
+      glassMaterial(environment),
+    ).position.set(x(glass.x + glass.width / 2), y(glass.y + glass.height / 2), split);
+  }
+  const bars = doorGlazingBarRectangles(opening, door, leafSize);
+  if (bars.length === 0) return group;
+  const dimension = (field: Parameters<Opening["doorGlazingBarDimension"]>[1]) =>
+    opening.doorGlazingBarDimension(door, field);
+  const barProfile = glazingBarProfile(
+    dimension("barWidth"),
+    dimension("barDepth"),
+    { width: dimension("interiorBevelWidth"), depth: dimension("interiorBevelDepth") },
+    { width: dimension("exteriorBevelWidth"), depth: dimension("exteriorBevelDepth") },
+  ).map(([a, z]) => new THREE.Vector2(a / 1000, (z * exteriorSign) / 1000));
+  const barFaces = [colour(opening.doorGlazingBarColour(door, "A")), colour(opening.doorGlazingBarColour(door, "B"))];
+  // Bars run into the stiles and rails as far as their bevels reach, so that the bevels mitre together
+  const frameBevel = Math.max(bevel("interior").width, bevel("exterior").width);
+  const intoFrame = (side: "widthTop" | "widthRight" | "widthBottom" | "widthLeft") =>
+    Math.min(frameBevel, opening.doorFrameWidth(door, side));
+  for (const bar of bars) {
+    const vertical = bar.orientation === "vertical";
+    const start = vertical ? bar.y - intoFrame("widthTop") : bar.x - intoFrame("widthLeft");
+    const end = vertical ? bar.y + bar.height + intoFrame("widthBottom") : bar.x + bar.width + intoFrame("widthRight");
+    const geometry = groupedPrism(barProfile, (end - start) / 1000, doorSideGroup(split), 0, split).applyMatrix4(
+      vertical ? verticalBarBasis : horizontalBarBasis,
+    );
+    const mesh = add(geometry, barFaces);
+    if (vertical) mesh.position.set(x(bar.x + bar.width / 2), y(start), 0);
+    else mesh.position.set(x(start), y(bar.y + bar.height / 2), 0);
+  }
+  return group;
 };
 
 const lineGroup = (
@@ -523,20 +701,14 @@ const wallGroup = (
       if (item.type === "SlidingDoor") {
         const leafThickness = opening.doorThickness(item).metres;
         const leafWidth = width * 0.55;
-        box(
-          group,
-          [leafWidth, itemHeight, leafThickness],
-          [itemLeft + leafWidth / 2, (itemBottom + itemTop) / 2, -leafThickness / 2],
-          doorMaterials(opening, item, "A"),
-          selectionTargetForOpeningItem(item, opening),
-        );
-        box(
-          group,
-          [leafWidth, itemHeight, leafThickness],
-          [itemRight - leafWidth / 2, (itemBottom + itemTop) / 2, leafThickness / 2],
-          doorMaterials(opening, item, "A"),
-          selectionTargetForOpeningItem(item, opening),
-        );
+        const size = { width: leafWidth, height: itemHeight, thickness: leafThickness };
+        const target = selectionTargetForOpeningItem(item, opening);
+        const centreY = (itemBottom + itemTop) / 2;
+        const leftLeaf = doorLeaf(opening, item, size, target, environment);
+        leftLeaf.position.set(itemLeft + leafWidth / 2, centreY, -leafThickness / 2);
+        const rightLeaf = doorLeaf(opening, item, size, target, environment);
+        rightLeaf.position.set(itemRight - leafWidth / 2, centreY, leafThickness / 2);
+        group.add(leftLeaf, rightLeaf);
       } else if (item.type === "StandardDoor") {
         const leftHinged = item.hingeSide === "left";
         const sweep = doorSweep(item);
@@ -546,19 +718,22 @@ const wallGroup = (
         const thickness = opening.doorThickness(item).metres;
         const hinge = leftHinged ? itemLeft : itemRight;
         const hingeDepth = item.swingDirection === "out" ? -faceB : faceA;
-        const mesh = box(
-          group,
-          [width, itemHeight, thickness],
-          [
-            hinge + (dx * width) / 2 + (dz * thickness) / 2,
-            (itemBottom + itemTop) / 2,
-            hingeDepth + (dz * width) / 2 - (dx * thickness) / 2,
-          ],
-          // A right-hinged leaf is turned around, so its local Z axis points away from face A when closed
-          doorMaterials(opening, item, leftHinged ? "A" : "B"),
+        const leaf = doorLeaf(
+          opening,
+          item,
+          { width, height: itemHeight, thickness },
           selectionTargetForOpeningItem(item, opening),
+          environment,
         );
-        mesh.rotation.y = -Math.atan2(dz, dx);
+        leaf.position.set(
+          hinge + (dx * width) / 2 + (dz * thickness) / 2,
+          (itemBottom + itemTop) / 2,
+          hingeDepth + (dz * width) / 2 - (dx * thickness) / 2,
+        );
+        // A right-hinged leaf's direction points back along the wall, so the leaf is turned around to keep face A
+        // on face A's side
+        leaf.rotation.y = -Math.atan2(dz, dx) + (leftHinged ? 0 : Math.PI);
+        group.add(leaf);
       } else {
         const sashed = item.type === "Window" && windowTypes[item.windowType].sashRequired;
         const sashDepth = sashed ? opening.sashDimension(item, "depth") / 1000 : 0;

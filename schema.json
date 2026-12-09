@@ -610,14 +610,77 @@
           "unevaluatedProperties": false,
           "description": "All four edges of the door. By default they are the door's colour, or else the colour of its face on the interior side of the wall; in a wall where neither or both faces are exterior, face B is treated as interior."
         },
-        "thickness": { "$ref": "#/$defs/doorThickness" }
+        "thickness": { "$ref": "#/$defs/doorThickness" },
+        "glazing": {
+          "type": "object",
+          "description": "Glass in the door, filling an opening through the leaf inside the door's stiles and rails. Its settings not given here are taken from the door glazing defaults.",
+          "$ref": "#/$defs/doorGlazingProperties",
+          "unevaluatedProperties": false,
+          "properties": { "lites": { "$ref": "#/$defs/lites" } }
+        }
       }
+    },
+    "doorGlazingProperties": {
+      "type": "object",
+      "description": "Whether a door has glass, the frame of the door around it, and the glazing bars that divide it into lites",
+      "properties": {
+        "type": { "$ref": "#/$defs/doorGlazingType", "default": "none" },
+        "widthTop": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width of the top rail in millimetres, from the top of the door to the glass",
+          "default": 120
+        },
+        "widthRight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width of the right stile in millimetres, from the right edge of the door to the glass, viewed from face A",
+          "default": 120
+        },
+        "widthBottom": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width of the bottom rail in millimetres, from the bottom of the door to the glass",
+          "default": 250
+        },
+        "widthLeft": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width of the left stile in millimetres, from the left edge of the door to the glass, viewed from face A",
+          "default": 120
+        },
+        "glassInset": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Distance in millimetres from the interior face of the door to the interior surface of the glass. By default the glass is centred in the door. In a wall where neither or both faces are exterior, face B is treated as interior."
+        },
+        "interior": {
+          "$ref": "#/$defs/bevel",
+          "description": "Shape of the door's edges around the glass on the interior face. In a wall where neither or both faces are exterior, face B is treated as interior."
+        },
+        "exterior": {
+          "$ref": "#/$defs/bevel",
+          "description": "Shape of the door's edges around the glass on the exterior face, including any putty or beading that forms part of its profile. In a wall where neither or both faces are exterior, face A is treated as exterior."
+        },
+        "glazingBars": { "$ref": "#/$defs/glazingBars" }
+      }
+    },
+    "doorGlazingType": {
+      "type": "string",
+      "enum": ["none", "glazed"],
+      "description": "Whether the door has glass in it. A solid door has none."
     },
     "doorDefaults": {
       "type": "object",
       "description": "Doors of all kinds. A door's own colours take precedence over these.",
       "properties": {
         "thickness": { "$ref": "#/$defs/doorThickness" },
+        "glazing": {
+          "type": "object",
+          "$ref": "#/$defs/doorGlazingProperties",
+          "unevaluatedProperties": false,
+          "description": "Glazing of doors"
+        },
         "colour": {
           "$ref": "#/$defs/colourRef",
           "description": "Colour of doors, except their faces on an exterior wall face when the exterior colour is set. By default, white."
@@ -840,7 +903,7 @@
       "properties": {
         "colour": {
           "$ref": "#/$defs/colourRef",
-          "description": "Colour of the glazing bars. By default they are the colour of the sash."
+          "description": "Colour of the glazing bars. By default they are the colour of the sash, or in a door, the colour of the door's face on each side."
         },
         "width": {
           "type": "number",
@@ -851,7 +914,7 @@
         "depth": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "Depth of a glazing bar in millimetres (perpendicular to the glass). By default it is the depth of the sash."
+          "description": "Depth of a glazing bar in millimetres (perpendicular to the glass). By default it is the depth of the sash, or the thickness of a door."
         },
         "interior": { "$ref": "#/$defs/bevel", "description": "Shape of the bar's edges on the interior face" },
         "exterior": {
@@ -862,7 +925,7 @@
     },
     "bevel": {
       "type": "object",
-      "description": "A bevel along an edge of a face, such as the edges of a sash or glazing bar where they border the glass. The edge is square if either dimension is zero.",
+      "description": "A bevel along an edge of a face, such as the edges of a sash, door or glazing bar where they border the glass. The edge is square if either dimension is zero.",
       "unevaluatedProperties": false,
       "properties": {
         "bevelWidth": {

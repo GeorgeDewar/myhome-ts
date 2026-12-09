@@ -1,6 +1,7 @@
-import type { OpeningLiningUpdate, PlanEditor } from "../model/PlanEditor";
+import type { DoorGlazingUpdate, OpeningLiningUpdate, PlanEditor } from "../model/PlanEditor";
 import {
   bevelFields,
+  doorParts,
   sashBevelFieldNames,
   type BevelField,
   type GlazingBarField,
@@ -27,9 +28,11 @@ import {
   type SettingSource,
   type SettingTarget,
   type SettingValue,
+  type DoorShape,
+  type ItemShape,
   type WindowShape,
 } from "../model/openingSettings";
-import type { DoorPart } from "../model/json/Document";
+import type { DoorGlazingType, DoorPart } from "../model/json/Document";
 import type { WallFace } from "../model/Wall";
 import { isWindowType, windowTypes } from "../model/windowTypes";
 
@@ -113,9 +116,9 @@ const essentialValues = (opening: Opening, item: OpeningItem | undefined, field:
       return item.type === "Window" ? { own: item.windowType, value: item.windowType } : {};
     case "liteColumns":
     case "liteRows":
-      return item.type === "Window"
-        ? { own: item[field] === 1 ? undefined : text(item[field]), value: text(item[field]) }
-        : {};
+      return item.type === "Post"
+        ? {}
+        : { own: item[field] === 1 ? undefined : text(item[field]), value: text(item[field]) };
     case "hingeSide":
     case "swingDirection":
       return item.type === "StandardDoor" ? { own: item[field], value: item[field] } : {};
@@ -154,9 +157,13 @@ const countValues = (values: string[]) => {
 
 const planColours = (opening: Opening) => opening.wall?.level?.building?.plan?.colours ?? [];
 
-// A setting's value as text: a colour's name, or a number
+// A setting's value as text: a colour's or choice's name, or a number
 const valueText = (opening: Opening, setting: InheritedSetting, value: SettingValue) =>
-  setting.kind === "colour" ? (findColour(planColours(opening), String(value))?.name ?? String(value)) : String(value);
+  setting.kind === "colour"
+    ? (findColour(planColours(opening), String(value))?.name ?? String(value))
+    : setting.kind === "choice"
+      ? (setting.options?.find(([id]) => id === value)?.[1] ?? String(value))
+      : String(value);
 
 const show = (opening: Opening, setting: InheritedSetting, resolved: ResolvedSetting) =>
   resolved.value === undefined
@@ -168,7 +175,7 @@ export const selectionTargets = (opening: Opening, selection: OpeningSelection):
   selection.kind === "opening" ? [opening] : (selection.items as SettingItem[]);
 
 const validValue = (value: string | undefined, setting: InheritedSetting): SettingValue | undefined =>
-  setting.kind === "colour" ? (value?.trim() ? value : undefined) : validNumber(value, setting);
+  setting.kind === "length" ? validNumber(value, setting) : value?.trim() ? value : undefined;
 
 /** A setting's own value for its target once pending edits are applied, ignoring edits that aren't valid. */
 const pendingOwn = (target: SettingTarget, draft: OpeningDraft, id: string): SettingValue | undefined => {
@@ -274,6 +281,17 @@ export const effectiveWindowShape = (window: Window, draft: OpeningDraft): Windo
   };
 };
 
+/** Whether a door has glass, and its lites, once pending edits are applied, ignoring edits that aren't valid. */
+export const effectiveDoorShape = (
+  opening: Opening,
+  door: StandardDoor | SlidingDoor,
+  draft: OpeningDraft,
+): DoorShape => ({
+  glazed: effectiveSetting(opening, door, draft, "door.glazing.type") === "glazed",
+  liteColumns: parseCount(draft.liteColumns) ?? door.liteColumns,
+  liteRows: parseCount(draft.liteRows) ?? door.liteRows,
+});
+
 const validNumber = (value: string | undefined, setting: InheritedSetting) => {
   if (value === undefined || value.trim() === "") return undefined;
   const number = Number(value);
@@ -308,14 +326,25 @@ export const effectiveLength = (opening: Opening, item: SettingTarget, draft: Op
   return typeof value === "number" ? value : undefined;
 };
 
+// The parts of an item that decide which settings it has, once pending edits are applied
+const effectiveShape = (opening: Opening, item: SettingItem, draft: OpeningDraft): ItemShape | undefined =>
+  item.type === "Window"
+    ? effectiveWindowShape(item, draft)
+    : item.type === "Post"
+      ? undefined
+      : effectiveDoorShape(opening, item, draft);
+
 /** The inherited settings that apply to every selected item (or the opening), once pending edits are applied. */
-export const applicableSettings = (selection: OpeningSelection, draft: OpeningDraft): InheritedSetting[] => {
+export const applicableSettings = (
+  opening: Opening,
+  selection: OpeningSelection,
+  draft: OpeningDraft,
+): InheritedSetting[] => {
   if (selection.kind === "opening") return inheritedSettings.filter((setting) => setting.itemKind === "opening");
   const items = selection.items as SettingItem[];
+  const shapes = items.map((item) => effectiveShape(opening, item, draft));
   return inheritedSettings.filter((setting) =>
-    items.every((item) =>
-      settingApplies(setting, item, item.type === "Window" ? effectiveWindowShape(item, draft) : undefined),
-    ),
+    items.every((item, index) => settingApplies(setting, item, shapes[index])),
   );
 };
 
@@ -337,9 +366,13 @@ const settingMessage = (setting: InheritedSetting) =>
 const optionalNumber = (value: string) => (value.trim() === "" ? null : Number(value));
 
 /** Checks pending edits without applying them. */
-export const validateOpeningDraft = (selection: OpeningSelection, draft: OpeningDraft): OpeningDraftErrors => {
+export const validateOpeningDraft = (
+  opening: Opening,
+  selection: OpeningSelection,
+  draft: OpeningDraft,
+): OpeningDraftErrors => {
   const errors: OpeningDraftErrors = {};
-  const applicable = new Set(applicableSettings(selection, draft).map((setting) => setting.id));
+  const applicable = new Set(applicableSettings(opening, selection, draft).map((setting) => setting.id));
   for (const [field, value] of Object.entries(draft)) {
     if (value === undefined) continue;
     const setting = settingById.get(field);
@@ -405,7 +438,10 @@ const editorField = (field: string | undefined, kind: SelectionKind) => {
     if (field === "height") return "openingHeight";
     return field;
   }
-  if (kind === "door" || kind === "slidingDoor") return `door.${field}`;
+  if (kind === "door" || kind === "slidingDoor") {
+    if (field === "liteColumns" || field === "liteRows") return field;
+    return doorParts.some((part) => part === field) ? `door.${field}.colour` : `door.${field}`;
+  }
   if (kind === "post" && field === "colour") return "post.colour";
   if (kind === "post" && (field === "depth" || field === "setback")) return `post.${field}`;
   const sashBevel = bevelFields.find((bevel) => sashBevelFieldNames[bevel] === field);
@@ -427,7 +463,7 @@ export const applyOpeningDraft = (
   draft: OpeningDraft,
   editPlan: PlanEditor,
 ): OpeningDraftErrors => {
-  const errors = validateOpeningDraft(selection, draft);
+  const errors = validateOpeningDraft(opening, selection, draft);
   if (Object.keys(errors).length > 0) return errors;
   const has = (field: string) => draft[field] !== undefined;
   const value = (field: string) => draft[field] ?? "";
@@ -442,7 +478,7 @@ export const applyOpeningDraft = (
     const shape = draft.shape;
     const lining: OpeningLiningUpdate = {};
     const trim: Partial<Record<WallFace, string | null>> = {};
-    for (const setting of applicableSettings(selection, draft).filter((setting) => has(setting.id))) {
+    for (const setting of applicableSettings(opening, selection, draft).filter((setting) => has(setting.id))) {
       const { storage } = setting;
       const stored = setting.kind === "colour" ? colourValue(value(setting.id)) : settingValue(value(setting.id));
       if (storage.kind === "openingLining") {
@@ -466,7 +502,7 @@ export const applyOpeningDraft = (
     return errors;
   }
 
-  const applicable = applicableSettings(selection, draft).filter((setting) => has(setting.id));
+  const applicable = applicableSettings(opening, selection, draft).filter((setting) => has(setting.id));
   const multiple = selection.items.length > 1;
   for (const item of selection.items) {
     const prefix = multiple ? `Item ${opening.contents.indexOf(item) + 1}: ` : "";
@@ -505,9 +541,24 @@ export const applyOpeningDraft = (
       const thickness = has("door.thickness") ? settingValue(value("door.thickness")) : undefined;
       const colour = has("door.colour") ? colourValue(value("door.colour")) : undefined;
       const partColours: Partial<Record<DoorPart, string | null>> = {};
+      const glazing: DoorGlazingUpdate = {
+        dimensions: {},
+        bevels: {},
+        glazingBars: {},
+        liteColumns: parseCount(draft.liteColumns),
+        liteRows: parseCount(draft.liteRows),
+      };
       for (const setting of applicable) {
-        if (setting.storage.kind === "doorPartColour") {
-          partColours[setting.storage.part] = colourValue(value(setting.id));
+        const { storage } = setting;
+        const number = settingValue(value(setting.id));
+        if (storage.kind === "doorPartColour") partColours[storage.part] = colourValue(value(setting.id));
+        else if (storage.kind === "doorGlazingType") {
+          glazing.type = colourValue(value(setting.id)) as DoorGlazingType | null;
+        } else if (storage.kind === "doorGlazing") glazing.dimensions![storage.field] = number;
+        else if (storage.kind === "doorGlazingBevel") glazing.bevels![storage.field] = number;
+        else if (storage.kind === "doorGlazingBar") glazing.glazingBars![storage.field] = number;
+        else if (storage.kind === "colour" && storage.part === "doorGlazingBars") {
+          glazing.glazingBarColour = colourValue(value(setting.id));
         }
       }
       if (item.type === "StandardDoor") {
@@ -520,12 +571,13 @@ export const applyOpeningDraft = (
             thickness,
             colour,
             partColours,
+            glazing,
             openAngle: has("openAngle") ? optionalNumber(value("openAngle")) : undefined,
           }),
           prefix,
         );
       } else {
-        ok = report(editPlan.updateSlidingDoor(item, { thickness, colour, partColours }), prefix);
+        ok = report(editPlan.updateSlidingDoor(item, { thickness, colour, partColours, glazing }), prefix);
       }
     } else if (item.type === "Post") {
       const number = (field: string) => (has(field) ? settingValue(value(field)) : undefined);
@@ -566,11 +618,11 @@ export const discardsSash = (selection: OpeningSelection, draft: OpeningDraft) =
  * diagrams. It shares the opening's items, so that they can still be selected in it.
  */
 export const previewOpening = (opening: Opening, selection: OpeningSelection, draft: OpeningDraft): Opening => {
-  if (!applicableSettings(selection, draft).some((setting) => draft[setting.id] !== undefined)) return opening;
+  if (!applicableSettings(opening, selection, draft).some((setting) => draft[setting.id] !== undefined)) return opening;
   const preview = Object.create(opening) as Opening;
   if (selection.kind === "opening") {
     const lining = structuredClone(opening.lining ?? {}) as Record<string, unknown>;
-    for (const setting of applicableSettings(selection, draft)) {
+    for (const setting of applicableSettings(opening, selection, draft)) {
       const { storage } = setting;
       if (storage.kind !== "openingLining" || draft[setting.id] === undefined) continue;
       const target = (storage.side ? ((lining[storage.side] ??= {}) as Record<string, unknown>) : lining) as Record<
@@ -591,5 +643,10 @@ export const previewOpening = (opening: Opening, selection: OpeningSelection, dr
   preview.postColour = (post) => colour(post, "post.colour");
   preview.doorColour = (door, face) => colour(door, `door.face${face}.colour`);
   preview.doorEdgeColour = (door) => colour(door, "door.edges.colour");
+  // Without a colour of their own, a door's glazing bars take the colour of its face on each side
+  preview.doorGlazingBarColour = (door, face) => {
+    const own = effectiveSetting(opening, door, draft, "door.glazingBars.colour");
+    return own === undefined ? preview.doorColour(door, face) : String(own);
+  };
   return preview;
 };

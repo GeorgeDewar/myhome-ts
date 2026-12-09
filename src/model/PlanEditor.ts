@@ -18,6 +18,7 @@ import {
 } from "./geom/lineMove";
 import { Fence } from "./Fence";
 import type {
+  DoorGlazingType,
   DoorPart,
   JsonColour,
   JsonDefaults,
@@ -38,12 +39,14 @@ import {
   StandardDoor,
   Window,
   bevelFields,
+  doorGlazingFields,
   doorParts,
   glazingBarFields,
   positiveSashFields,
   sashBevelFieldNames,
   sashFields,
   type BevelField,
+  type DoorGlazingField,
   type GlazingBarField,
   type SashBevelFieldName,
   type OpeningItem,
@@ -121,8 +124,27 @@ type DoorUpdate = {
   colour?: string | null;
   /** The colours of the door's faces and edges; null clears one, so that it takes the door's colour. */
   partColours?: Partial<Record<DoorPart, string | null>>;
+  glazing?: DoorGlazingUpdate;
 };
-type SlidingDoorUpdate = Pick<DoorUpdate, "thickness" | "colour" | "partColours">;
+/** Changes to a door's glass and what frames it; null clears a value, so that it takes the defaults. */
+export type DoorGlazingUpdate = {
+  type?: DoorGlazingType | null;
+  /** The widths of the stiles and rails, and the glass's inset, in millimetres. */
+  dimensions?: Partial<Record<DoorGlazingField, number | null>>;
+  /** Bevels along the edges of the door around the glass, in millimetres. */
+  bevels?: Partial<Record<BevelField, number | null>>;
+  liteColumns?: number;
+  liteRows?: number;
+  glazingBars?: Partial<Record<GlazingBarField, number | null>>;
+  glazingBarColour?: string | null;
+};
+type DoorGlazingErrorField =
+  | "glazing.type"
+  | `glazing.${DoorGlazingField | BevelField}`
+  | `glazingBars.${GlazingBarField | "colour"}`
+  | "liteColumns"
+  | "liteRows";
+type SlidingDoorUpdate = Pick<DoorUpdate, "thickness" | "colour" | "partColours" | "glazing">;
 
 const doorPartNames: Record<DoorPart, string> = {
   faceA: "face A colour",
@@ -147,6 +169,24 @@ type AddResult<T> = { ok: true; item: T } | { ok: false; error: string };
 // Whether a stored distance already matches an update in millimetres, where null means unset
 const sameDistance = (current: Distance | undefined, update: number | null) =>
   update === null ? current === undefined : current?.metres === update / 1000;
+
+// Distances with an update in millimetres applied, where null removes one; undefined when none are left
+const updatedDistances = <F extends string>(
+  current: Partial<Record<F, Distance>> | undefined,
+  update: Partial<Record<F, number | null>> | undefined,
+) => {
+  const next: Partial<Record<F, Distance>> = { ...current };
+  let changed = false;
+  for (const [field, value] of Object.entries(update ?? {}) as [F, number | null | undefined][]) {
+    if (value === undefined || sameDistance(next[field], value)) continue;
+    if (value === null) delete next[field];
+    else next[field] = Distance.fromJson(value);
+    changed = true;
+  }
+  return { distances: Object.keys(next).length > 0 ? next : undefined, changed };
+};
+
+const BEVEL_ERROR = "Bevel dimensions must be zero or a positive, finite number of millimetres.";
 
 const COLOUR_ERROR = "Choose one of the colours.";
 
@@ -1145,12 +1185,87 @@ export class PlanEditor {
     }
   }
 
+  #doorGlazingError(update: DoorGlazingUpdate | undefined) {
+    if (update === undefined) return undefined;
+    const error = (field: DoorGlazingErrorField, message: string) => ({ ok: false as const, field, error: message });
+    if (update.type != null && update.type !== "none" && update.type !== "glazed") {
+      return error("glazing.type", "Select whether the door is glazed.");
+    }
+    for (const field of doorGlazingFields) {
+      const value = update.dimensions?.[field];
+      const message = value == null ? undefined : positiveDistanceError(value, "Door glazing dimension");
+      if (message) return error(`glazing.${field}`, message);
+    }
+    for (const field of bevelFields) {
+      const value = update.bevels?.[field];
+      if (value != null && (!Number.isFinite(value) || value < 0)) return error(`glazing.${field}`, BEVEL_ERROR);
+    }
+    for (const field of ["liteColumns", "liteRows"] as const) {
+      const value = update[field];
+      if (value !== undefined && (!Number.isInteger(value) || value < 1)) {
+        return error(field, "Lites must be a whole number of at least 1.");
+      }
+    }
+    for (const field of glazingBarFields) {
+      const value = update.glazingBars?.[field];
+      if (value == null) continue;
+      if (field === "barWidth" || field === "barDepth") {
+        const message = positiveDistanceError(value, "Glazing bar dimension");
+        if (message) return error(`glazingBars.${field}`, message);
+      } else if (!Number.isFinite(value) || value < 0) return error(`glazingBars.${field}`, BEVEL_ERROR);
+    }
+    if (update.glazingBarColour != null && !knownColourIds(this.plan.colours).has(update.glazingBarColour)) {
+      return error("glazingBars.colour", COLOUR_ERROR);
+    }
+    return undefined;
+  }
+
+  // Applies checked changes to a door's glass, noting what changes
+  #updateDoorGlazing(door: StandardDoor | SlidingDoor, update: DoorGlazingUpdate | undefined, fields: string[]) {
+    if (update === undefined) return;
+    if (update.type !== undefined && (update.type ?? undefined) !== door.glazingType) {
+      door.glazingType = update.type ?? undefined;
+      fields.push("glazing");
+    }
+    const dimensions = updatedDistances(door.glazing, update.dimensions);
+    const bevels = updatedDistances(door.glazingBevels, update.bevels);
+    door.glazing = dimensions.distances;
+    door.glazingBevels = bevels.distances;
+    if ((dimensions.changed || bevels.changed) && !fields.includes("glazing")) fields.push("glazing");
+    for (const field of ["liteColumns", "liteRows"] as const) {
+      const value = update[field];
+      if (value !== undefined && value !== door[field]) {
+        door[field] = value;
+        if (!fields.includes("lites")) fields.push("lites");
+      }
+    }
+    const bars = updatedDistances(door.glazingBars, update.glazingBars);
+    door.glazingBars = bars.distances;
+    if (bars.changed) fields.push("glazing bars");
+    if (update.glazingBarColour !== undefined && (update.glazingBarColour ?? undefined) !== door.glazingBarColour) {
+      door.glazingBarColour = update.glazingBarColour ?? undefined;
+      fields.push("glazing bar colour");
+    }
+    // A single pane has no bars, so any bar settings the door had would be hidden, as for a window
+    if (
+      door.liteColumns === 1 &&
+      door.liteRows === 1 &&
+      (door.glazingBars !== undefined || door.glazingBarColour !== undefined)
+    ) {
+      door.glazingBars = undefined;
+      door.glazingBarColour = undefined;
+      if (!fields.includes("glazing bars")) fields.push("glazing bars");
+    }
+  }
+
   updateDoor(
     door: StandardDoor,
     update: DoorUpdate,
-  ): EditResult<"hingeSide" | "swingDirection" | "thickness" | "openAngle" | "colour" | DoorPart> {
+  ): EditResult<
+    "hingeSide" | "swingDirection" | "thickness" | "openAngle" | "colour" | DoorPart | DoorGlazingErrorField
+  > {
     if (!this.ownsOpeningItem(door)) return { ok: false, error: "This door is no longer in the plan." };
-    const colourError = this.#doorColourError(update);
+    const colourError = this.#doorColourError(update) ?? this.#doorGlazingError(update.glazing);
     if (colourError) return colourError;
 
     if (
@@ -1193,6 +1308,7 @@ export class PlanEditor {
       fields.push("colour");
     }
     this.#updateDoorPartColours(door, update.partColours, fields);
+    this.#updateDoorGlazing(door, update.glazing, fields);
     if (fields.length > 0) this.onChange(this.#itemEdit(door, fields));
     return { ok: true };
   }
@@ -1244,7 +1360,7 @@ export class PlanEditor {
         error: "Sash setback must be zero or a positive, finite number of millimetres.",
       };
     }
-    const bevelError = "Bevel dimensions must be zero or a positive, finite number of millimetres.";
+    const bevelError = BEVEL_ERROR;
     for (const field of bevelFields) {
       const value = update.sashBevels?.[field];
       if (value !== undefined && value !== null && (!Number.isFinite(value) || value < 0)) {
@@ -1361,9 +1477,12 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  updateSlidingDoor(door: SlidingDoor, update: SlidingDoorUpdate): EditResult<"thickness" | "colour" | DoorPart> {
+  updateSlidingDoor(
+    door: SlidingDoor,
+    update: SlidingDoorUpdate,
+  ): EditResult<"thickness" | "colour" | DoorPart | DoorGlazingErrorField> {
     if (!this.ownsOpeningItem(door)) return { ok: false, error: "This sliding door is no longer in the plan." };
-    const colourError = this.#doorColourError(update);
+    const colourError = this.#doorColourError(update) ?? this.#doorGlazingError(update.glazing);
     if (colourError) return colourError;
 
     if (update.thickness !== undefined && update.thickness !== null) {
@@ -1380,6 +1499,7 @@ export class PlanEditor {
       fields.push("colour");
     }
     this.#updateDoorPartColours(door, update.partColours, fields);
+    this.#updateDoorGlazing(door, update.glazing, fields);
     if (fields.length > 0) this.onChange(this.#itemEdit(door, fields));
     return { ok: true };
   }

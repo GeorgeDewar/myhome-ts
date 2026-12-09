@@ -2,12 +2,15 @@ import { findColour, WHITE } from "./builtInColours";
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import type { DoorPart, JsonDefaults, LiningSide } from "./json/Document";
 import {
+  DEFAULT_DOOR_FRAME_MM,
   DEFAULT_DOOR_THICKNESS_MM,
   DEFAULT_GLAZING_BAR_WIDTH_MM,
   DEFAULT_SASH_DIMENSION_MM,
   readBevelField,
   readGlazingBarField,
   type BevelField,
+  type DoorFrameField,
+  type DoorGlazingField,
   type GlazingBarField,
   DEFAULT_LINING_THICKNESS_MM,
   DEFAULT_POST_DEPTH_MM,
@@ -28,17 +31,24 @@ import { windowTypes, type WindowType } from "./windowTypes";
  * so that editors can present any of them in the same way.
  */
 
-export type SettingSection = "lining" | "trim" | "sash" | "glazingBars" | "profiles" | "leaf" | "post";
+export type SettingSection = "lining" | "trim" | "sash" | "leaf" | "doorGlazing" | "glazingBars" | "profiles" | "post";
 
 export const settingSectionNames: Record<SettingSection, string> = {
   lining: "Lining",
   trim: "Trim",
   sash: "Sash",
+  leaf: "Door leaf",
+  doorGlazing: "Glazing",
   glazingBars: "Glazing bars",
   profiles: "Profiles",
-  leaf: "Door leaf",
   post: "Post",
 };
+
+/** Whether a door has glass, and its names. */
+export const doorGlazingTypeOptions = [
+  ["none", "None (solid)"],
+  ["glazed", "Glazed"],
+] as const;
 
 /** A property of an opening's lining, as stored on the opening. */
 export type OpeningLiningProperty = "colour" | "thickness" | "projectionA" | "projectionB";
@@ -49,8 +59,12 @@ export type SettingStorage =
   | { kind: "sashBevel"; field: BevelField }
   | { kind: "glazingBar"; field: GlazingBarField }
   | { kind: "doorThickness" }
+  | { kind: "doorGlazingType" }
+  | { kind: "doorGlazing"; field: DoorGlazingField }
+  | { kind: "doorGlazingBevel"; field: BevelField }
+  | { kind: "doorGlazingBar"; field: GlazingBarField }
   | { kind: "post"; field: "depth" | "setback" }
-  | { kind: "colour"; part: "sash" | "glazingBars" | "door" | "post" }
+  | { kind: "colour"; part: "sash" | "glazingBars" | "door" | "doorGlazingBars" | "post" }
   | { kind: "doorPartColour"; part: DoorPart }
   | { kind: "openingLining"; side?: LiningSide; property: OpeningLiningProperty }
   | { kind: "trim"; face: WallFace };
@@ -66,7 +80,7 @@ export type SettingSource =
   | { kind: "allSides"; name?: string }
   | { kind: "eachSide" };
 
-/** A length in millimetres or a colour id. */
+/** A length in millimetres, a colour id or a choice. */
 export type SettingValue = number | string;
 
 /**
@@ -77,6 +91,9 @@ export type ResolvedSetting = { value: SettingValue | undefined; source: Setting
 
 /** The parts of a window that decide which settings it has. */
 export type WindowShape = { windowType: WindowType; liteColumns: number; liteRows: number };
+/** The parts of a door that decide which settings it has. */
+export type DoorShape = { glazed: boolean; liteColumns: number; liteRows: number };
+export type ItemShape = WindowShape | DoorShape;
 
 export type SettingItem = Window | StandardDoor | SlidingDoor | Post;
 /** What holds a setting: an item, or for the lining and trim, the opening itself. */
@@ -92,8 +109,10 @@ type Scopes = { scopes: DefaultsScopes; names: string[]; owners: DefaultsOwner[]
 export type InheritedSetting = {
   id: string;
   itemKind: "window" | "door" | "post" | "opening";
-  /** A length in millimetres or a colour id. */
-  kind: "length" | "colour";
+  /** A length in millimetres, a colour id, or one of `options`. */
+  kind: "length" | "colour" | "choice";
+  /** For a choice, its values and their names. */
+  options?: readonly (readonly [string, string])[];
   section: SettingSection;
   /** A heading within the section that groups related settings. */
   group?: string;
@@ -107,8 +126,8 @@ export type InheritedSetting = {
   /** Whether zero is allowed for a length; all lengths must be finite and not negative. */
   minimum: "positive" | "zero";
   storage: SettingStorage;
-  /** Whether a window of the given shape has this setting. */
-  appliesTo?: (shape: WindowShape) => boolean;
+  /** Whether a window or door of the given shape has this setting. */
+  appliesTo?: (shape: ItemShape) => boolean;
   own: (target: SettingTarget) => SettingValue | undefined;
   fromDefaults: (scope: JsonDefaults, opening: Opening) => SettingValue | undefined;
   /** The scopes to look in, when not the opening's level and above, such as the room against a face. */
@@ -128,8 +147,10 @@ export type InheritedSetting = {
   highlights?: (opening: Opening) => string[];
 };
 
-const hasSash = (shape: WindowShape) => windowTypes[shape.windowType].sashRequired;
-export const hasGlazingBars = (shape: WindowShape) => shape.liteColumns * shape.liteRows > 1;
+const hasSash = (shape: ItemShape) => "windowType" in shape && windowTypes[shape.windowType].sashRequired;
+export const hasGlazingBars = (shape: ItemShape) =>
+  ("windowType" in shape || shape.glazed) && shape.liteColumns * shape.liteRows > 1;
+const isGlazedDoor = (shape: ItemShape) => "glazed" in shape && shape.glazed;
 
 const sashSetting = (
   field: SashField,
@@ -311,6 +332,67 @@ const doorFaceSetting = (face: WallFace): InheritedSetting => ({
   inherit: (opening) => defaultDoorFaceColour(opening, face),
   builtIn: () => ({ value: WHITE }),
 });
+
+const doorFrameSettings: [DoorFrameField, string, string][] = [
+  ["widthTop", "Top rail", "top rail width"],
+  ["widthRight", "Right stile", "right stile width"],
+  ["widthBottom", "Bottom rail", "bottom rail width"],
+  ["widthLeft", "Left stile", "left stile width"],
+];
+
+// A length of a glazed door's stiles, rails or glass
+const doorGlazingSetting = ([field, label, overrideLabel]: [DoorGlazingField, string, string]): InheritedSetting => ({
+  id: `door.glazing.${field}`,
+  itemKind: "door",
+  kind: "length",
+  section: "doorGlazing",
+  group: "Stiles and rails, seen from face A",
+  label,
+  overrideLabel: `Door ${overrideLabel}`,
+  minimum: "positive",
+  storage: { kind: "doorGlazing", field },
+  appliesTo: isGlazedDoor,
+  own: (item) => (isDoor(item) ? item.glazing?.[field]?.toJson() : undefined),
+  fromDefaults: (scope) => scope.door?.glazing?.[field],
+  builtIn: () => ({ value: field === "glassInset" ? undefined : DEFAULT_DOOR_FRAME_MM[field] }),
+});
+
+const doorGlazingBevelSetting = (field: BevelField): InheritedSetting => {
+  const [group, label] = bevelLabels[field];
+  return {
+    id: `door.glazing.${field}`,
+    itemKind: "door",
+    kind: "length",
+    section: "profiles",
+    group: `Stiles and rails · ${group.toLowerCase()}`,
+    label,
+    overrideLabel: `Door glazing ${group.toLowerCase()} ${label.toLowerCase()}`,
+    minimum: "zero",
+    storage: { kind: "doorGlazingBevel", field },
+    appliesTo: isGlazedDoor,
+    own: (item) => (isDoor(item) ? item.glazingBevels?.[field]?.toJson() : undefined),
+    fromDefaults: (scope) => readBevelField(scope.door?.glazing, field),
+    builtIn: () => ({ value: 0, name: "square" }),
+  };
+};
+
+// A dimension of a door's glazing bars, like a window's but defaulting to the door's thickness
+const doorGlazingBarSetting = (field: GlazingBarField): InheritedSetting => {
+  const window = glazingBarSetting(field);
+  return {
+    ...window,
+    id: `door.glazingBars.${field}`,
+    itemKind: "door",
+    overrideLabel: `Door ${window.overrideLabel.toLowerCase()}`,
+    storage: { kind: "doorGlazingBar", field },
+    own: (item) => (isDoor(item) ? item.glazingBars?.[field]?.toJson() : undefined),
+    fromDefaults: (scope) => readGlazingBarField(scope.door?.glazing?.glazingBars, field),
+    builtIn: (value, opening) =>
+      field === "barDepth"
+        ? { value: value("door.thickness") ?? DEFAULT_DOOR_THICKNESS_MM, name: "same as door thickness" }
+        : window.builtIn(value, opening),
+  };
+};
 
 // The settings of an opening's lining, for all sides and then each side
 const liningSettings = (side?: LiningSide): InheritedSetting[] => {
@@ -513,6 +595,44 @@ export const inheritedSettings: readonly InheritedSetting[] = [
     },
   },
   {
+    id: "door.glazing.type",
+    itemKind: "door",
+    kind: "choice",
+    options: doorGlazingTypeOptions,
+    section: "doorGlazing",
+    label: "Glass",
+    overrideLabel: "Door glazing",
+    minimum: "zero",
+    storage: { kind: "doorGlazingType" },
+    own: (item) => (isDoor(item) ? item.glazingType : undefined),
+    fromDefaults: (scope) => scope.door?.glazing?.type,
+    builtIn: () => ({ value: "none" }),
+  },
+  ...doorFrameSettings.map(doorGlazingSetting),
+  {
+    ...doorGlazingSetting(["glassInset", "Glass inset from interior face", "glass inset"]),
+    group: "Glass",
+    builtIn: () => ({ value: undefined, name: "centred" }),
+  },
+  {
+    id: "door.glazingBars.colour",
+    itemKind: "door",
+    kind: "colour",
+    section: "glazingBars",
+    label: "Colour",
+    overrideLabel: "Door glazing bar colour",
+    minimum: "zero",
+    storage: { kind: "colour", part: "doorGlazingBars" },
+    appliesTo: hasGlazingBars,
+    own: (item) => (isDoor(item) ? item.glazingBarColour : undefined),
+    fromDefaults: (scope) => scope.door?.glazing?.glazingBars?.colour,
+    builtIn: () => ({ value: undefined, name: "same as each face of the door" }),
+  },
+  doorGlazingBarSetting("barWidth"),
+  doorGlazingBarSetting("barDepth"),
+  ...bevelOrder.map(doorGlazingBevelSetting),
+  ...bevelOrder.map(doorGlazingBarSetting),
+  {
     id: "post.colour",
     itemKind: "post",
     kind: "colour",
@@ -558,8 +678,8 @@ export const settingById = new Map(inheritedSettings.map((setting) => [setting.i
 export const settingItemKind = (target: SettingTarget) =>
   !isItem(target) ? "opening" : target.type === "Window" ? "window" : target.type === "Post" ? "post" : "door";
 
-/** Whether an item of this shape (or the opening) has the setting; doors have all door settings. */
-export const settingApplies = (setting: InheritedSetting, target: SettingTarget, shape?: WindowShape) =>
+/** Whether an item of this shape (or the opening) has the setting. */
+export const settingApplies = (setting: InheritedSetting, target: SettingTarget, shape?: ItemShape) =>
   setting.itemKind === settingItemKind(target) &&
   (setting.appliesTo === undefined || (shape !== undefined && setting.appliesTo(shape)));
 

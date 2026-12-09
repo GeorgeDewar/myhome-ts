@@ -4,7 +4,10 @@ import { resolveDefault, resolveGlazingBarProperty, resolveLiningProperty, resol
 import type { DefaultsOwner } from "./defaults";
 import type {
   BevelFace,
+  DoorGlazingType,
   DoorPart,
+  JsonDoorGlazing,
+  JsonDoorGlazingProperties,
   JsonDoorProperties,
   JsonBevel,
   JsonGlazingBars,
@@ -55,6 +58,19 @@ export const sashBevelFieldNames = {
 export type SashBevelFieldName = (typeof sashBevelFieldNames)[BevelField];
 export const glazingBarFields = ["barWidth", "barDepth", ...bevelFields] as const;
 export type GlazingBarField = (typeof glazingBarFields)[number];
+/** The widths of a glazed door's stiles and rails, which frame its glass. */
+export const doorFrameFields = ["widthTop", "widthRight", "widthBottom", "widthLeft"] as const;
+export type DoorFrameField = (typeof doorFrameFields)[number];
+/** A glazed door's lengths, which must all be positive distances. */
+export const doorGlazingFields = [...doorFrameFields, "glassInset"] as const;
+export type DoorGlazingField = (typeof doorGlazingFields)[number];
+/** Built-in widths of a glazed door's stiles and rails, in millimetres. */
+export const DEFAULT_DOOR_FRAME_MM: Record<DoorFrameField, number> = {
+  widthTop: 120,
+  widthRight: 120,
+  widthBottom: 250,
+  widthLeft: 120,
+};
 
 // Where each bevel field is found in the nested JSON
 const bevelFieldPaths: Record<BevelField, [BevelFace, keyof JsonBevel]> = {
@@ -113,30 +129,92 @@ class ItemGeometry {
 /** The parts of a door that can each have their own colour. */
 export const doorParts = ["faceA", "faceB", "edges"] as const satisfies readonly DoorPart[];
 
-const loadDoorColours = (door: StandardDoor | SlidingDoor, json: JsonDoorProperties) => {
-  door.colour = json.colour;
-  for (const part of doorParts) {
-    const colour = json[part]?.colour;
-    if (colour !== undefined) door.partColours = { ...door.partColours, [part]: colour };
+const readDistances = <F extends string>(
+  fields: readonly F[],
+  read: (field: F) => number | undefined,
+): Partial<Record<F, Distance>> | undefined => {
+  let distances: Partial<Record<F, Distance>> | undefined;
+  for (const field of fields) {
+    const value = read(field);
+    if (value !== undefined) (distances ??= {} as Partial<Record<F, Distance>>)[field] = Distance.fromJson(value);
   }
+  return distances;
 };
 
-const doorColoursJson = (door: StandardDoor | SlidingDoor): JsonDoorProperties => ({
-  ...(door.colour === undefined ? {} : { colour: door.colour }),
-  ...Object.fromEntries(
-    doorParts.flatMap((part) => {
-      const colour = door.partColours?.[part];
-      return colour === undefined ? [] : [[part, { colour }]];
-    }),
-  ),
-});
-
-export class StandardDoor extends ItemGeometry {
-  readonly type = "StandardDoor" as const;
+/** What doors of all kinds have: their colours, and any glass. */
+abstract class Door extends ItemGeometry {
   /** The colour of the whole door, except the parts with their own. */
   colour?: string;
   /** The colours of the door's faces and edges that differ from the rest of it. */
   partColours?: Partial<Record<DoorPart, string>>;
+  /** Whether the door has glass; undefined takes it from the defaults. */
+  glazingType?: DoorGlazingType;
+  /** The widths of the stiles and rails around the glass, and the glass's inset. */
+  glazing?: Partial<Record<DoorGlazingField, Distance>>;
+  /** Bevels along the edges of the door around the glass. */
+  glazingBevels?: Partial<Record<BevelField, Distance>>;
+  /** Number of lites across and up the glass; one of each is a single pane. */
+  liteColumns = 1;
+  liteRows = 1;
+  glazingBars?: Partial<Record<GlazingBarField, Distance>>;
+  glazingBarColour?: string;
+
+  protected loadDoor(json: JsonDoorProperties) {
+    this.colour = json.colour;
+    for (const part of doorParts) {
+      const colour = json[part]?.colour;
+      if (colour !== undefined) this.partColours = { ...this.partColours, [part]: colour };
+    }
+    const glazing = json.glazing;
+    if (glazing === undefined) return;
+    this.glazingType = glazing.type;
+    this.glazing = readDistances(doorGlazingFields, (field) => glazing[field]);
+    this.glazingBevels = readDistances(bevelFields, (field) => readBevelField(glazing, field));
+    this.liteColumns = glazing.lites?.columns ?? 1;
+    this.liteRows = glazing.lites?.rows ?? 1;
+    this.glazingBars = readDistances(glazingBarFields, (field) => readGlazingBarField(glazing.glazingBars, field));
+    this.glazingBarColour = glazing.glazingBars?.colour;
+  }
+
+  protected coloursJson(): JsonDoorProperties {
+    return {
+      ...(this.colour === undefined ? {} : { colour: this.colour }),
+      ...Object.fromEntries(
+        doorParts.flatMap((part) => {
+          const colour = this.partColours?.[part];
+          return colour === undefined ? [] : [[part, { colour }]];
+        }),
+      ),
+    };
+  }
+
+  protected glazingJson(): { glazing?: JsonDoorGlazing } {
+    const glazing: JsonDoorGlazing = this.glazingType === undefined ? {} : { type: this.glazingType };
+    const lites = {
+      ...(this.liteColumns === 1 ? {} : { columns: this.liteColumns }),
+      ...(this.liteRows === 1 ? {} : { rows: this.liteRows }),
+    };
+    if (Object.keys(lites).length > 0) glazing.lites = lites;
+    for (const field of doorGlazingFields) {
+      const value = this.glazing?.[field];
+      if (value !== undefined) glazing[field] = value.toJson();
+    }
+    for (const field of bevelFields) {
+      const value = this.glazingBevels?.[field];
+      if (value !== undefined) writeBevelField(glazing, field, value.toJson());
+    }
+    const bars: JsonGlazingBars = this.glazingBarColour === undefined ? {} : { colour: this.glazingBarColour };
+    for (const field of glazingBarFields) {
+      const value = this.glazingBars?.[field];
+      if (value !== undefined) writeGlazingBarField(bars, field, value.toJson());
+    }
+    if (Object.keys(bars).length > 0) glazing.glazingBars = bars;
+    return Object.keys(glazing).length === 0 ? {} : { glazing };
+  }
+}
+
+export class StandardDoor extends Door {
+  readonly type = "StandardDoor" as const;
 
   constructor(
     public hingeSide: "left" | "right",
@@ -158,7 +236,7 @@ export class StandardDoor extends ItemGeometry {
       json.thickness === undefined ? undefined : Distance.fromJson(json.thickness),
       json.openAngle,
     );
-    loadDoorColours(item, json);
+    item.loadDoor(json);
     item.loadGeometry(json);
     return item;
   }
@@ -170,8 +248,9 @@ export class StandardDoor extends ItemGeometry {
       ...(this.openAngle === undefined ? {} : { openAngle: this.openAngle }),
       hingeSide: this.hingeSide,
       swingDirection: this.swingDirection,
-      ...doorColoursJson(this),
+      ...this.coloursJson(),
       ...(this.thickness ? { thickness: this.thickness.toJson() } : {}),
+      ...this.glazingJson(),
     };
   }
 }
@@ -276,12 +355,8 @@ export class Post extends ItemGeometry {
   }
 }
 
-export class SlidingDoor extends ItemGeometry {
+export class SlidingDoor extends Door {
   readonly type = "SlidingDoor" as const;
-  /** The colour of the whole door, except the parts with their own. */
-  colour?: string;
-  /** The colours of the door's faces and edges that differ from the rest of it. */
-  partColours?: Partial<Record<DoorPart, string>>;
 
   constructor(public thickness?: Distance) {
     super();
@@ -289,7 +364,7 @@ export class SlidingDoor extends ItemGeometry {
 
   static fromJson(json: Extract<JsonOpeningItem, { type: "SlidingDoor" }>) {
     const item = new SlidingDoor(json.thickness === undefined ? undefined : Distance.fromJson(json.thickness));
-    loadDoorColours(item, json);
+    item.loadDoor(json);
     item.loadGeometry(json);
     return item;
   }
@@ -298,8 +373,9 @@ export class SlidingDoor extends ItemGeometry {
     return {
       type: this.type,
       ...this.geometryJson(),
-      ...doorColoursJson(this),
+      ...this.coloursJson(),
       ...(this.thickness ? { thickness: this.thickness.toJson() } : {}),
+      ...this.glazingJson(),
     };
   }
 }
@@ -432,6 +508,68 @@ export class Opening {
   /** The colour of a door's edges: their own, or the door's, or else that of its face on the inside. */
   doorEdgeColour(door: StandardDoor | SlidingDoor) {
     return door.partColours?.edges ?? door.colour ?? this.doorColour(door, this.doorInteriorFace());
+  }
+
+  // The first value a scope's door glazing defaults give
+  private doorGlazingDefault<T>(read: (glazing: JsonDoorGlazingProperties) => T | undefined) {
+    for (const scope of this.levelScopes()) {
+      const glazing = scope?.door?.glazing;
+      const value = glazing === undefined ? undefined : read(glazing);
+      if (value !== undefined) return value;
+    }
+    return undefined;
+  }
+
+  /** Whether a door has glass: its own glazing type, or else the defaults'. Solid unless one says otherwise. */
+  doorGlazed(door: StandardDoor | SlidingDoor) {
+    return (door.glazingType ?? this.doorGlazingDefault((glazing) => glazing.type)) === "glazed";
+  }
+
+  /** The width of a glazed door's stile or rail in millimetres: its own, or else from the defaults. */
+  doorFrameWidth(door: StandardDoor | SlidingDoor, field: DoorFrameField) {
+    return (
+      door.glazing?.[field]?.toJson() ??
+      this.doorGlazingDefault((glazing) => glazing[field]) ??
+      DEFAULT_DOOR_FRAME_MM[field]
+    );
+  }
+
+  /**
+   * Distance from the interior face of a door to the interior surface of its glass, in millimetres, or undefined if
+   * the glass is centred in the door.
+   */
+  doorGlassInset(door: StandardDoor | SlidingDoor) {
+    return door.glazing?.glassInset?.toJson() ?? this.doorGlazingDefault((glazing) => glazing.glassInset);
+  }
+
+  /** A bevel dimension of a door's edges around its glass, in millimetres; square unless set. */
+  doorGlazingBevel(door: StandardDoor | SlidingDoor, field: BevelField) {
+    return (
+      door.glazingBevels?.[field]?.toJson() ?? this.doorGlazingDefault((glazing) => readBevelField(glazing, field)) ?? 0
+    );
+  }
+
+  /**
+   * A dimension of a door's glazing bars in millimetres: its own, or else from the door glazing defaults. Bars are
+   * as thick as the door unless set, and have square edges unless a bevel is set.
+   */
+  doorGlazingBarDimension(door: StandardDoor | SlidingDoor, field: GlazingBarField) {
+    const value =
+      door.glazingBars?.[field]?.toJson() ??
+      this.doorGlazingDefault((glazing) => readGlazingBarField(glazing.glazingBars, field));
+    if (value !== undefined) return value;
+    if (field === "barWidth") return DEFAULT_GLAZING_BAR_WIDTH_MM;
+    if (field === "barDepth") return this.doorThickness(door).toJson();
+    return 0;
+  }
+
+  /** The colour of a door's glazing bars on the given face of the wall: their own, or else the door's face's. */
+  doorGlazingBarColour(door: StandardDoor | SlidingDoor, face: WallFace) {
+    return (
+      door.glazingBarColour ??
+      this.doorGlazingDefault((glazing) => glazing.glazingBars?.colour) ??
+      this.doorColour(door, face)
+    );
   }
 
   doorThickness(door: StandardDoor | SlidingDoor) {

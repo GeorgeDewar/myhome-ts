@@ -1,7 +1,12 @@
 import { availableColours, colourChoiceName } from "../model/builtInColours";
 import { X } from "lucide-react";
 import { Fragment, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { glazingBarRectangles, type GlazingBarRectangle } from "../model/geom/glazingBars";
+import {
+  doorGlassRectangle,
+  doorGlazingBarRectangles,
+  glazingBarRectangles,
+  type GlazingBarRectangle,
+} from "../model/geom/glazingBars";
 import {
   arrangementWarnings,
   emptySpaceMarkers,
@@ -33,6 +38,7 @@ import {
   applyOpeningDraft,
   discardsSash,
   effectiveLength,
+  effectiveDoorShape,
   effectiveWindowShape,
   fieldView,
   previewOpening,
@@ -50,7 +56,16 @@ import { PhoneDiagrams } from "./PhoneDiagrams";
 import { usePhoneLayout } from "./usePhoneLayout";
 import "./OpeningEditor.css";
 
-const sectionOrder: SettingSection[] = ["lining", "trim", "sash", "glazingBars", "profiles", "leaf", "post"];
+const sectionOrder: SettingSection[] = [
+  "lining",
+  "trim",
+  "sash",
+  "leaf",
+  "doorGlazing",
+  "glazingBars",
+  "profiles",
+  "post",
+];
 const kindNames = { window: "window", door: "door", slidingDoor: "sliding door", post: "post", opening: "opening" };
 const capitalise = (text: string) => text[0].toUpperCase() + text.slice(1);
 
@@ -119,7 +134,7 @@ export const OpeningEditor = ({
   const [gapPoint, setGapPoint] = useState<{ x: number; y: number }>();
   const [hideInherited, setHideInherited] = useState(false);
   const [openSections, setOpenSections] = useState<ReadonlySet<SettingSection>>(
-    () => new Set(["sash", "leaf", "post"]),
+    () => new Set(["sash", "leaf", "doorGlazing", "post"]),
   );
   const [highlight, setHighlight] = useState<string[]>([]);
   const [openCards, setOpenCards] = useState<ReadonlySet<CardName>>(() => new Set(["face", "section"]));
@@ -242,7 +257,7 @@ export const OpeningEditor = ({
     setGapPoint(point);
   };
 
-  const settings = applicableSettings(selection, draft);
+  const settings = applicableSettings(opening, selection, draft);
   const views = new Map(settings.map((setting) => [setting.id, fieldView(opening, selection, draft, setting.id)]));
   // An opening without a lining has none on any side: its lining is zero thick all round
   const noLining = liningSides.every(
@@ -276,6 +291,38 @@ export const OpeningEditor = ({
       </span>
     </label>
   );
+  // A glazed door's lites aren't inherited, but belong with its glass
+  const glazedDoors =
+    (selection.kind === "door" || selection.kind === "slidingDoor") &&
+    selection.items.every((door) => effectiveDoorShape(opening, door, draft).glazed);
+  const doorLites = (
+    [
+      ["liteColumns", "Across"],
+      ["liteRows", "Up"],
+    ] as const
+  ).map(([field, label]) => (
+    <div key={field} className="opening-editor-setting">
+      <label htmlFor={fieldId(field)}>
+        Lites {label.toLowerCase()}
+        {field === "liteColumns" && (
+          <span className="opening-editor-setting-description">
+            Panes the glass is divided into by glazing bars; one of each is a single pane.
+          </span>
+        )}
+      </label>
+      <NumberInput
+        field={field}
+        view={fieldView(opening, selection, draft, field)}
+        error={errors[field]}
+        setField={setField}
+        onFocusField={setHighlight}
+        step="1"
+      />
+      <div className="opening-editor-source">
+        <FieldError field={field} error={errors[field]} />
+      </div>
+    </div>
+  ));
   const firstWindow = items.find((item) => item.type === "Window");
   const firstPost = items.find((item) => item.type === "Post");
   const sectionPost =
@@ -445,6 +492,7 @@ export const OpeningEditor = ({
             onFocusField={setHighlight}
             onOpenDefaults={onOpenDefaults}
             extras={selection.kind === "opening" ? { lining: noLiningSwitch } : {}}
+            after={glazedDoors ? { "door.glazing.type": doorLites } : {}}
             hidden={(setting) =>
               noLining && setting.storage.kind === "openingLining" && setting.storage.property !== "colour"
             }
@@ -698,13 +746,86 @@ export const FaceView = ({
         } else {
           const handleOnLeft = item.type === "StandardDoor" && item.hingeSide === "right";
           const handleRadius = Math.min(rectangle.width * 0.04, 25);
+          // A sliding door's leaves overlap in the middle, with the one nearer face A in front
+          const leafWidth = item.type === "SlidingDoor" ? rectangle.width * 0.55 : rectangle.width;
+          const leaves = item.type === "SlidingDoor" ? [0, rectangle.width - leafWidth] : [0];
+          const glazed = opening.doorGlazed(item);
+          leaves.forEach((offset, leafIndex) => {
+            const leaf = { ...rectangle, x: rectangle.x + offset, width: leafWidth };
+            parts.push(
+              <rect
+                key={`leaf${leafIndex}`}
+                className="face-leaf"
+                fill={colourFill(opening.doorColour(item, "A"), "#d9cbb4")}
+                {...leaf}
+              />,
+            );
+            if (!glazed) return;
+            const glass = doorGlassRectangle(opening, item, leaf);
+            const bars = doorGlazingBarRectangles(opening, item, leaf).map((bar) => ({
+              ...bar,
+              x: leaf.x + bar.x,
+              y: leaf.y + bar.y,
+            }));
+            const barFill = colourFill(opening.doorGlazingBarColour(item, "A"), "#e9e4d8");
+            bars.forEach((bar, barIndex) =>
+              parts.push(
+                <rect
+                  key={`leaf${leafIndex}bar${barIndex}`}
+                  className="face-body"
+                  x={bar.x}
+                  y={bar.y}
+                  width={bar.width}
+                  height={bar.height}
+                  fill={barFill}
+                />,
+              ),
+            );
+            const glassArea = { ...glass, x: leaf.x + glass.x, y: leaf.y + glass.y };
+            panes(glassArea, bars).forEach((pane, paneIndex) =>
+              parts.push(<rect key={`leaf${leafIndex}pane${paneIndex}`} className="face-glass" {...pane} />),
+            );
+            // Stiles, rails and bars are drawn over the top only to show which one a focused setting applies to
+            const members: [string, number, number, number, number][] = [
+              ["door.glazing.widthTop", leaf.x, leaf.y, leaf.width, glass.y],
+              [
+                "door.glazing.widthBottom",
+                leaf.x,
+                glassArea.y + glass.height,
+                leaf.width,
+                leaf.height - glass.y - glass.height,
+              ],
+              ["door.glazing.widthLeft", leaf.x, glassArea.y, glass.x, glass.height],
+              [
+                "door.glazing.widthRight",
+                glassArea.x + glass.width,
+                glassArea.y,
+                leaf.width - glass.x - glass.width,
+                glass.height,
+              ],
+              ...bars.map((bar): [string, number, number, number, number] => [
+                "door.glazingBars.barWidth",
+                bar.x,
+                bar.y,
+                bar.width,
+                bar.height,
+              ]),
+            ];
+            members.forEach(([id, mx, my, mw, mh], memberIndex) =>
+              parts.push(
+                <rect
+                  key={`leaf${leafIndex}member${memberIndex}`}
+                  className={`face-member${isSelected && lit([id]) ? " is-highlighted" : ""}`}
+                  x={mx}
+                  y={my}
+                  width={Math.max(mw, 0)}
+                  height={Math.max(mh, 0)}
+                  data-settings={id}
+                />,
+              ),
+            );
+          });
           parts.push(
-            <rect
-              key="leaf"
-              className="face-leaf"
-              fill={colourFill(opening.doorColour(item, "A"), "#d9cbb4")}
-              {...rectangle}
-            />,
             <circle
               key="handle"
               className="face-handle"
@@ -983,17 +1104,17 @@ export const NumberInput = ({ field, view, error, setField, onFocusField, step =
   );
 };
 
-// A colour from the plan's and built-in colours, or blank to inherit
-const ColourSelect = ({
+// One of the given options, such as a colour from the plan's and built-in colours, or blank to inherit
+const OptionSelect = ({
   field,
   view,
-  colours,
+  options,
   setField,
   onFocusField,
 }: {
   field: string;
   view: FieldView;
-  colours: JsonColour[];
+  options: readonly (readonly [string, string])[];
   setField: (field: string, value: string) => void;
   onFocusField: (fields: string[]) => void;
 }) => {
@@ -1011,12 +1132,12 @@ const ColourSelect = ({
       onBlur={() => onFocusField([])}
     >
       <option value="">{inherited}</option>
-      {colours.map((colour) => (
-        <option key={colour.id} value={colour.id}>
-          {colourChoiceName(colour)}
+      {options.map(([id, name]) => (
+        <option key={id} value={id}>
+          {name}
         </option>
       ))}
-      {value !== "" && !colours.some((colour) => colour.id === value) && <option value={value}>{value}</option>}
+      {value !== "" && !options.some(([id]) => id === value) && <option value={value}>{value}</option>}
     </select>
   );
 };
@@ -1254,6 +1375,7 @@ const SettingSections = ({
   onFocusField,
   onOpenDefaults,
   extras = {},
+  after = {},
   hidden = () => false,
 }: {
   opening: Opening;
@@ -1269,6 +1391,8 @@ const SettingSections = ({
   onOpenDefaults?: OpenDefaults;
   /** Shown at the top of a section, such as a switch for several of its settings at once. */
   extras?: Partial<Record<SettingSection, ReactNode>>;
+  /** Shown after a setting, whether or not it is shown, such as fields that belong with it but aren't inherited. */
+  after?: Partial<Record<string, ReactNode>>;
   /** Settings that don't apply as things are, such as a lining's colour when there is no lining. */
   hidden?: (setting: InheritedSetting) => boolean;
 }) => {
@@ -1280,7 +1404,12 @@ const SettingSections = ({
     !hidden(setting) && (!hideInherited || (views.get(setting.id)?.ownCount ?? 0) > 0 || !!errors[setting.id]);
   const sections = sectionOrder
     .map((section) => ({ section, settings: settings.filter((setting) => setting.section === section) }))
-    .filter((entry) => entry.settings.some(visible) || (entry.settings.length > 0 && extras[entry.section]));
+    .filter(
+      (entry) =>
+        entry.settings.some(visible) ||
+        (entry.settings.length > 0 && extras[entry.section]) ||
+        entry.settings.some((setting) => after[setting.id]),
+    );
   if (sections.length === 0) {
     return (
       <p className="opening-editor-note">
@@ -1294,7 +1423,11 @@ const SettingSections = ({
         const count = sectionSettings.filter((setting) => (views.get(setting.id)?.ownCount ?? 0) > 0).length;
         const rows: ReactNode[] = extras[section] ? [<Fragment key="extra">{extras[section]}</Fragment>] : [];
         let group: string | undefined;
-        for (const setting of sectionSettings.filter(visible)) {
+        for (const setting of sectionSettings) {
+          if (!visible(setting)) {
+            if (after[setting.id]) rows.push(<Fragment key={`after-${setting.id}`}>{after[setting.id]}</Fragment>);
+            continue;
+          }
           if (setting.group !== group) {
             group = setting.group;
             if (group) rows.push(<h4 key={`group-${group}`}>{group}</h4>);
@@ -1312,6 +1445,7 @@ const SettingSections = ({
               colours={colours}
             />,
           );
+          if (after[setting.id]) rows.push(<Fragment key={`after-${setting.id}`}>{after[setting.id]}</Fragment>);
         }
         return (
           <details
@@ -1348,7 +1482,13 @@ export const SettingRow = ({
   note,
   colours = [],
 }: {
-  setting: { id: string; label: string; description?: string; kind?: "length" | "angle" | "colour" };
+  setting: {
+    id: string;
+    label: string;
+    description?: string;
+    kind?: "length" | "angle" | "colour" | "choice";
+    options?: readonly (readonly [string, string])[];
+  };
   view: FieldView;
   error?: string;
   multiple: boolean;
@@ -1389,22 +1529,26 @@ export const SettingRow = ({
   } else status = <SourceText source={view.source} field={setting.id} onOpenDefaults={onOpenDefaults} />;
   return (
     <div
-      className={`opening-editor-setting${setting.kind === "colour" ? " is-colour" : ""}`}
+      className={`opening-editor-setting${setting.kind === "colour" || setting.kind === "choice" ? " is-colour" : ""}`}
       onPointerEnter={(event) => event.pointerType === "mouse" && onFocusField([setting.id])}
       onPointerLeave={(event) => event.pointerType === "mouse" && onFocusField([])}
     >
       <label htmlFor={fieldId(setting.id, prefix)}>
         {setting.label}{" "}
-        {setting.kind !== "colour" && (
+        {setting.kind !== "colour" && setting.kind !== "choice" && (
           <span className="opening-editor-unit">{setting.kind === "angle" ? "°" : "mm"}</span>
         )}
         {setting.description && <span className="opening-editor-setting-description">{setting.description}</span>}
       </label>
-      {setting.kind === "colour" ? (
-        <ColourSelect
+      {setting.kind === "colour" || setting.kind === "choice" ? (
+        <OptionSelect
           field={setting.id}
           view={view}
-          colours={colours}
+          options={
+            setting.kind === "choice"
+              ? (setting.options ?? [])
+              : colours.map((colour) => [colour.id, colourChoiceName(colour)] as const)
+          }
           setField={setField}
           onFocusField={onFocusField}
         />

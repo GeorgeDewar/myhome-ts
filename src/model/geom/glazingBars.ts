@@ -1,4 +1,4 @@
-import type { Opening, Window } from "../Opening";
+import type { DoorFrameField, Opening, SlidingDoor, StandardDoor, Window } from "../Opening";
 import { windowTypes } from "../windowTypes";
 
 type Size = { width: number; height: number };
@@ -17,34 +17,71 @@ export const barCentres = (length: number, lites: number, barWidth: number) =>
     (_, index) => ((index + 1) * (length + barWidth)) / lites - barWidth / 2,
   );
 
-/** The glass of a window of the given size, inside its sash if it has one, in millimetres from its top-left corner. */
-export const windowGlassRectangle = (opening: Opening, window: Window, size: Size): Rectangle => {
-  if (!windowTypes[window.windowType].sashRequired) return { x: 0, y: 0, ...size };
-  const left = Math.min(size.width, opening.sashDimension(window, "widthLeft"));
-  const right = Math.max(left, size.width - opening.sashDimension(window, "widthRight"));
-  const top = Math.min(size.height, opening.sashDimension(window, "widthTop"));
-  const bottom = Math.max(top, size.height - opening.sashDimension(window, "widthBottom"));
+// The space inside a frame whose sides have the given widths, kept within the frame's size
+const insideFrame = (size: Size, width: (side: DoorFrameField) => number): Rectangle => {
+  const left = Math.min(size.width, width("widthLeft"));
+  const right = Math.max(left, size.width - width("widthRight"));
+  const top = Math.min(size.height, width("widthTop"));
+  const bottom = Math.max(top, size.height - width("widthBottom"));
   return { x: left, y: top, width: right - left, height: bottom - top };
 };
+
+/** The glass of a window of the given size, inside its sash if it has one, in millimetres from its top-left corner. */
+export const windowGlassRectangle = (opening: Opening, window: Window, size: Size): Rectangle =>
+  windowTypes[window.windowType].sashRequired
+    ? insideFrame(size, (side) => opening.sashDimension(window, side))
+    : { x: 0, y: 0, ...size };
+
+/**
+ * The glass of a glazed door leaf of the given size, inside its stiles and rails, in millimetres from its top-left
+ * corner as seen from face A.
+ */
+export const doorGlassRectangle = (opening: Opening, door: StandardDoor | SlidingDoor, size: Size): Rectangle =>
+  insideFrame(size, (side) => opening.doorFrameWidth(door, side));
 
 /**
  * The glazing bars dividing a window's glass into equal lites. Vertical bars run the full height of the glass and
  * horizontal bars its full width, crossing where they meet. Bars are kept within the glass.
  */
-export const glazingBarRectangles = (opening: Opening, window: Window, size: Size): GlazingBarRectangle[] => {
-  const glass = windowGlassRectangle(opening, window, size);
+export const glazingBarRectangles = (opening: Opening, window: Window, size: Size): GlazingBarRectangle[] =>
+  liteBarRectangles(
+    windowGlassRectangle(opening, window, size),
+    window.liteColumns,
+    window.liteRows,
+    opening.glazingBarDimension(window, "barWidth"),
+  );
+
+/** The glazing bars of a glazed door leaf of the given size, as for a window's. */
+export const doorGlazingBarRectangles = (
+  opening: Opening,
+  door: StandardDoor | SlidingDoor,
+  size: Size,
+): GlazingBarRectangle[] =>
+  liteBarRectangles(
+    doorGlassRectangle(opening, door, size),
+    door.liteColumns,
+    door.liteRows,
+    opening.doorGlazingBarDimension(door, "barWidth"),
+  );
+
+/** The bars of the given width that divide glass into equal lites, as for a window's. */
+export const liteBarRectangles = (
+  glass: Rectangle,
+  columns: number,
+  rows: number,
+  barWidth: number,
+): GlazingBarRectangle[] => {
   if (glass.width <= 0 || glass.height <= 0) return [];
-  const barWidth = opening.glazingBarDimension(window, "barWidth");
   const span = (centre: number, length: number) => {
     const start = Math.max(0, centre - barWidth / 2);
     return { start, size: Math.min(length, centre + barWidth / 2) - start };
   };
   return [
-    ...barCentres(glass.width, window.liteColumns, barWidth).map((centre): GlazingBarRectangle => {
+    ...barCentres(glass.width, columns, barWidth).map((centre): GlazingBarRectangle => {
       const { start, size } = span(centre, glass.width);
       return { orientation: "vertical", x: glass.x + start, y: glass.y, width: size, height: glass.height };
     }),
-    ...barCentres(glass.height, window.liteRows, barWidth).map((centre): GlazingBarRectangle => {
+    ...barCentres(glass.height, rows, barWidth).map((centre): GlazingBarRectangle => {
       const { start, size } = span(centre, glass.height);
       return { orientation: "horizontal", x: glass.x, y: glass.y + start, width: glass.width, height: size };
     }),

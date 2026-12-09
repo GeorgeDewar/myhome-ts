@@ -52,7 +52,11 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 ## Opening editor and defaults
 
 - **Move to defaults… (proposed):** on an overridden value, choose a scope to copy it to and remove it from the selected items.
-- Doors in the section.
+- Doors in the section, including a glazed door's rails and glass.
+
+## Doors
+
+- **Custom door geometry (later):** fully custom doors, such as an imported 3D model. A door with a model would use it in place of its leaf and ignore its `glazing`, so glazing needs no reshaping for this.
 
 ## Drawing
 

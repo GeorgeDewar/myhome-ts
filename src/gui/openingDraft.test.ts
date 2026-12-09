@@ -106,7 +106,8 @@ describe("opening drafts", () => {
 
   it("only offers settings that apply to every selected item, following pending edits", () => {
     const { opening, first, third, door } = setup();
-    const ids = (selection: OpeningSelection, draft = {}) => applicableSettings(selection, draft).map((s) => s.id);
+    const ids = (selection: OpeningSelection, draft = {}) =>
+      applicableSettings(opening, selection, draft).map((s) => s.id);
     expect(ids(windows(first))).toContain("sash.depth");
     expect(ids(windows(first))).not.toContain("glazingBar.barWidth");
     expect(ids(windows(first), { liteColumns: "3" })).toContain("glazingBar.barWidth");
@@ -117,6 +118,7 @@ describe("opening drafts", () => {
       "door.faceA.colour",
       "door.faceB.colour",
       "door.edges.colour",
+      "door.glazing.type",
     ]);
     expect(ids({ kind: "opening" })).toContain("openingLining.thickness");
     expect(ids({ kind: "opening" })).toContain("faceA.trim.colour");
@@ -269,6 +271,51 @@ describe("opening drafts", () => {
 
     expect(applyOpeningDraft(opening, selectItems([slidingDoor]), { "door.thickness": "55" }, editor)).toEqual({});
     expect(opening.doorThickness(slidingDoor).toJson()).toBe(55);
+  });
+
+  it("offers a door's glazing settings once it is glazed, and edits them", () => {
+    const { opening, door, slidingDoor, editor } = setup();
+    const selection = selectItems([door]);
+    const ids = (draft = {}, items: OpeningSelection = selection) =>
+      applicableSettings(opening, items, draft).map((s) => s.id);
+    expect(ids()).not.toContain("door.glazing.widthTop");
+    expect(ids({ "door.glazing.type": "glazed" })).toContain("door.glazing.widthTop");
+    expect(ids({ "door.glazing.type": "glazed" })).not.toContain("door.glazingBars.barWidth");
+    expect(ids({ "door.glazing.type": "glazed", liteColumns: "3" })).toContain("door.glazingBars.barWidth");
+    // Bars are as thick as the door unless set
+    expect(
+      fieldView(opening, selection, { "door.glazing.type": "glazed", liteRows: "2" }, "door.glazingBars.barDepth"),
+    ).toMatchObject({ placeholder: "40", source: { kind: "builtIn", name: "same as door thickness" } });
+
+    expect(
+      applyOpeningDraft(opening, selection, { "door.glazing.type": "glazed", "door.glazing.widthTop": "0" }, editor),
+    ).toEqual({ "door.glazing.widthTop": "Enter a positive number of millimetres, or leave it blank to inherit." });
+    const draft = {
+      "door.glazing.type": "glazed",
+      liteColumns: "3",
+      liteRows: "5",
+      "door.glazing.widthBottom": "200",
+      "door.glazing.exteriorBevelWidth": "8",
+      "door.glazingBars.barWidth": "25",
+      "door.glazingBars.colour": "white",
+    };
+    expect(applyOpeningDraft(opening, selection, draft, editor)).toEqual({});
+    expect(door.toJson().glazing).toEqual({
+      type: "glazed",
+      lites: { columns: 3, rows: 5 },
+      widthBottom: 200,
+      exterior: { bevelWidth: 8 },
+      glazingBars: { colour: "white", width: 25 },
+    });
+    // A single pane has no bars, so their settings go
+    expect(applyOpeningDraft(opening, selection, { liteColumns: "1", liteRows: "1" }, editor)).toEqual({});
+    expect(door.toJson().glazing).toEqual({ type: "glazed", widthBottom: 200, exterior: { bevelWidth: 8 } });
+
+    // The defaults can glaze doors, and a door can still be solid
+    opening.wall!.level!.defaults = { door: { glazing: { type: "glazed" } } };
+    expect(ids({}, selectItems([slidingDoor]))).toContain("door.glazing.widthTop");
+    expect(applyOpeningDraft(opening, selectItems([slidingDoor]), { "door.glazing.type": "none" }, editor)).toEqual({});
+    expect(opening.doorGlazed(slidingDoor)).toBe(false);
   });
 
   it("edits item positions and sizes, reporting which item doesn't fit", () => {
