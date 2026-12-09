@@ -69,7 +69,7 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
       values = { name: target.item.name };
       break;
     case "room":
-      values = { name: target.item.name, outdoor: target.item.outdoor ?? false };
+      values = { name: target.item.name, outdoor: target.item.outdoor ?? false, attic: target.item.attic ?? false };
       break;
     case "roomLabel":
       values = {
@@ -149,6 +149,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
         editPlan.updateRoom(target.item, {
           name: values.name !== initialValues.name ? values.name : undefined,
           outdoor: values.outdoor !== initialValues.outdoor ? values.outdoor : undefined,
+          attic: values.attic !== initialValues.attic ? values.attic : undefined,
         }),
       );
       break;

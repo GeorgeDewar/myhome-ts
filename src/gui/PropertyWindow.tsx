@@ -383,6 +383,19 @@ export const PropertyWindow = ({
             <span className="property-hint" id="property-outdoor-description">
               Like a verandah or deck: the faces of walls against it count as exterior.
             </span>
+            <label className="property-checkbox">
+              <input
+                type="checkbox"
+                checked={draft.values.attic ?? false}
+                aria-describedby="property-attic-description"
+                onChange={(event) => updateValues({ attic: event.target.checked })}
+              />
+              Attic space
+            </label>
+            <span className="property-hint" id="property-attic-description">
+              Inside the roof: the faces of walls against it count as exterior, as windows in them look out above the
+              roof.
+            </span>
           </>
         )}
         {target.kind === "roomLabel" && (

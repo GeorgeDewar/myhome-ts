@@ -11,6 +11,11 @@ export class Room {
   public defaults?: JsonRoomDefaults;
   /** An outdoor room, such as a verandah, makes the faces of walls against it exterior. */
   public outdoor?: boolean;
+  /**
+   * An attic space, inside the roof. Until roofs are modelled, it makes the faces of walls against it exterior, as a
+   * window in such a wall looks out above the roof.
+   */
+  public attic?: boolean;
   constructor(
     public name: string,
     public walls: readonly Wall[],
@@ -40,6 +45,7 @@ export class Room {
     );
     if (json.defaults) room.defaults = structuredClone(json.defaults);
     if (json.outdoor) room.outdoor = true;
+    if (json.attic) room.attic = true;
     return room;
   }
 
@@ -47,6 +53,7 @@ export class Room {
     return {
       name: this.name,
       ...(this.outdoor ? { outdoor: true } : {}),
+      ...(this.attic ? { attic: true } : {}),
       ...(this.defaults === undefined ? {} : { defaults: structuredClone(this.defaults) }),
       walls: this.walls.map((wall) => ({ ref: wall.id })),
       ...(this.label !== undefined
@@ -72,6 +79,11 @@ export class Room {
   /** What holds each scope from `defaultsScopes`, in the same order. */
   defaultsOwners(): DefaultsOwner[] {
     return [this, ...(this.level?.defaultsOwners() ?? [])];
+  }
+
+  /** Whether the faces of walls against the room are exterior: it is outdoors, or an attic space. */
+  get makesFacesExterior() {
+    return this.outdoor === true || this.attic === true;
   }
 
   /** The room's ceiling height: its own, or its level's. */

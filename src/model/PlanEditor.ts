@@ -90,6 +90,7 @@ type WallUpdate = {
 type RoomUpdate = {
   name?: string;
   outdoor?: boolean;
+  attic?: boolean;
   label?: { [K in keyof JsonRoomLabel]?: JsonRoomLabel[K] | null };
 };
 /** Changes to an opening's lining, for all sides and each side; null removes a value so that it is inherited. */
@@ -905,6 +906,10 @@ export class PlanEditor {
     if (update.outdoor !== undefined && (update.outdoor || undefined) !== room.outdoor) {
       room.outdoor = update.outdoor || undefined;
       fields.push("outdoor");
+    }
+    if (update.attic !== undefined && (update.attic || undefined) !== room.attic) {
+      room.attic = update.attic || undefined;
+      fields.push("attic");
     }
     if (label) {
       const next = { ...room.label };

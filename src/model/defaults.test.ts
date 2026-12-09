@@ -169,6 +169,16 @@ describe("wall faces", () => {
     expect(opening.windowExteriorFace()).toBe("B");
   });
 
+  it("treats faces against an attic space as exterior, so windows look out into it", () => {
+    const plan = kitchenAndVerandah([{ type: "Window", windowType: "awning" }]);
+    const [level] = plan.buildings[0].levels;
+    const [wall] = level.walls;
+    level.rooms[1].attic = true;
+    expect(wall.isFaceExterior("B")).toBe(true);
+    expect(wall.openings[0].windowExteriorFace()).toBe("B");
+    expect(plan.toJson().buildings?.[0].levels[0].rooms?.[1].attic).toBe(true);
+  });
+
   it("lines each interior face with its room's lining, and leaves exterior faces and virtual walls unlined", () => {
     const document = buildPlan();
     document.buildings![0].defaults = {

@@ -66,6 +66,20 @@ describe("property drafts", () => {
     expect(room.outdoor).toBeUndefined();
   });
 
+  it("marks a room as an attic space, removing the flag when it's turned off", () => {
+    const { level, editor, plan } = setup();
+    const [room] = level.rooms;
+    const draft = createPropertyDraft({ kind: "room", item: room });
+    expect(draft.values.attic).toBe(false);
+    draft.values = { ...draft.values, attic: true };
+    expect(applyPropertyDraft(draft, editor)).toEqual({});
+    expect(plan.toJson().buildings?.[0].levels[0].rooms?.[0].attic).toBe(true);
+    const off = createPropertyDraft({ kind: "room", item: room });
+    off.values = { ...off.values, attic: false };
+    expect(applyPropertyDraft(off, editor)).toEqual({});
+    expect(room.attic).toBeUndefined();
+  });
+
   it("edits and clears multiline label text independently of the room name", () => {
     const { level, editor } = setup();
     const room = level.rooms[0];
@@ -402,9 +416,10 @@ describe("property drafts", () => {
     );
     expect(markup).toContain("Name<input");
     expect(markup).toContain('value="Room"');
-    // The wall's flags aren't shown; the room's own Outdoors flag is
+    // The wall's flags aren't shown; the room's own Outdoors and Attic space flags are
     expect(markup).not.toContain("Virtual");
-    expect(markup).not.toContain("Attic");
+    expect(markup).not.toContain("Attic<");
     expect(markup).toContain("Outdoors");
+    expect(markup).toContain("Attic space");
   });
 });

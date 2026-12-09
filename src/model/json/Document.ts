@@ -191,6 +191,7 @@ export type JsonRoomLabel = { text?: string; position?: JsonPosition; rotation?:
 export type JsonRoom = {
   name: string;
   outdoor?: boolean;
+  attic?: boolean;
   defaults?: JsonRoomDefaults;
   walls: JsonWallRef[];
   label?: JsonRoomLabel;
