@@ -849,6 +849,14 @@ const summaryOf = (section: DefaultsSection, views: Map<string, FieldView>) => {
       return value("floor.structure.type") === "Joists"
         ? `joists ${value("floor.structure.joists.depth")} × ${value("floor.structure.joists.width")} at ${value("floor.structure.joists.centreSpacing")} · ${value("floor.structure.joists.decking.type").toLowerCase()}`
         : value("floor.structure.type").toLowerCase();
+    case "trim":
+      return (["skirting", "cornice"] as const)
+        .map((element) => {
+          const type = value(`interiorTrim.${element}.type`);
+          const size = `${value(`interiorTrim.${element}.height`)} × ${value(`interiorTrim.${element}.${element === "skirting" ? "thickness" : "depth"}`)}`;
+          return type === "None" ? `no ${element}` : `${element} ${size}`;
+        })
+        .join(" · ");
     case "doors":
       return `${value("door.thickness")} thick`;
     case "colours":

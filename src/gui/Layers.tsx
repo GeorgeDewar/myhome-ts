@@ -6,6 +6,7 @@ const layers = [
   { id: "wallLinings", label: "Wall linings (2D and 3D)" },
   { id: "ceilings", label: "Ceilings (3D)" },
   { id: "floorStructures", label: "Floor structure (3D)" },
+  { id: "trim", label: "Skirting and cornices (3D)" },
   { id: "roomLabels", label: "Room labels" },
   { id: "doors", label: "Doors" },
   { id: "compass", label: "Compass" },

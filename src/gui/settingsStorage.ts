@@ -11,6 +11,7 @@ export const defaultLayerVisibility: LayerVisibility = {
   wallLinings: true,
   ceilings: true,
   floorStructures: true,
+  trim: true,
   roomLabels: true,
   doors: true,
   compass: true,
@@ -24,6 +25,7 @@ const laterLayers: ReadonlySet<string> = new Set<keyof LayerVisibility>([
   "wallLinings",
   "ceilings",
   "floorStructures",
+  "trim",
 ]);
 
 export type StoredSettings = {

@@ -211,6 +211,59 @@ describe("3D plan geometry", () => {
     disposePlanGeometry(hidden);
   });
 
+  it("sweeps a room's skirting along the foot of its walls and its cornice under its ceiling", () => {
+    const corners: [number, number][] = [
+      [0, 0],
+      [4000, 0],
+      [4000, 3000],
+      [0, 3000],
+    ];
+    const walls = corners.map((start, index) => ({
+      id: `w${index}`,
+      type: "timberFramed",
+      start,
+      end: corners[(index + 1) % 4],
+    }));
+    const plan = Plan.fromJson({
+      defaults: {
+        ceiling: { height: 2400 },
+        interiorTrim: {
+          skirting: { type: "bevelled", height: 60, thickness: 10, bevelled: { bevelWidth: 10, bevelDepth: 5 } },
+          cornice: { type: "bevelled", height: 55, depth: 55, bevelled: { bevelWidth: 55, bevelDepth: 55 } },
+        },
+      },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls,
+              rooms: [{ name: "Room", walls: walls.map(({ id }) => ({ ref: id })) }],
+            },
+          ],
+        },
+      ],
+    });
+    const room = plan.buildings[0].levels[0].rooms[0];
+    const group = createPlanGeometry(plan);
+    group.updateMatrixWorld(true);
+    const bounds = meshesFor(group, room)
+      .filter((mesh) => mesh.geometry.type === "BufferGeometry")
+      .map((mesh) => new THREE.Box3().setFromObject(mesh))
+      .map(({ min, max }) => [min.x, max.x, min.y, max.y].map((value) => +value.toFixed(4)));
+    // Inside the walls' framing, which is 90mm wide, as the walls aren't lined
+    expect(bounds).toEqual([
+      [0.045, 3.955, 0, 0.06],
+      [0.045, 3.955, 2.345, 2.4],
+    ]);
+    disposePlanGeometry(group);
+    const hidden = createPlanGeometry(plan, { showTrim: false });
+    expect(meshesFor(hidden, room).filter((mesh) => mesh.geometry.type === "BufferGeometry")).toEqual([]);
+    disposePlanGeometry(hidden);
+  });
+
   it("stacks every level using total heights and anchors level zero at ground", () => {
     const plan = Plan.fromJson({
       buildings: [

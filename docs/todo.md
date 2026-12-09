@@ -40,9 +40,8 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 
 - **Elements:** interior: architrave (around an opening), skirting, and cornice (or scotia); exterior: facing (around an opening) and corner box. Dado and picture rails, and scribers, may come later. Fascia and barge boards belong to the roof, but would take the exterior trim colour when the roof doesn't set one. Spouting and downpipes are not trim.
 - **Settings (agreed):** keep `interiorTrim.colour` and `exteriorTrim.colour` as shared defaults, with the elements nested under them (`architrave`, `skirting` and `cornice`; `facing` and `cornerBox`), each with its own optional colour and its own dimensions. Only colour is shared between elements. Entirely separate settings per element were rejected, as the elements usually go together.
-- **Order of lookup (proposed along with the above):** as for linings, within one scope the element's own value and then the general value, before the next scope up. So a room's interior trim colour beats the plan's skirting colour.
-- **Defaults editor (proposed):** a Trim section laid out like Lining, with a group for all interior trim and one for each element.
-- **Profiles (proposed):** skirtings, cornices and so on need a general profile: a cross-section that is either a built-in shape (square, chamfer, round-over, cove, ogee) or a list of points. Today's bevels are its chamfer case and could move to it later; they don't suit trim as they are. The sash's extruding and mitring already works for any cross-section.
+- **Order of lookup (done for skirting and cornices):** as for linings, within one scope the element's own value and then the general value, before the next scope up. So a room's interior trim colour beats the plan's skirting colour.
+- **Skirting and cornices (done):** see as-built.md. A section's `type` is its shape, so far `none` or `bevelled`; more shapes (round-over, cove, ogee, or a list of points) can be added as types, with their values grouped under their names. Skirting sits on the structural floor surface until floor coverings exist. Architraves will stop skirting at an opening instead of its lining.
 - **First step (proposed):** architraves and facings, as each opening's trim per face. The trim colours are resolved now but nothing draws them.
 
 ## Window frames and posts

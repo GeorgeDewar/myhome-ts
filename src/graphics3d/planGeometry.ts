@@ -10,6 +10,8 @@ import { roomPolygon } from "../model/geom/roomPolygon";
 import type { Polygon } from "polygon-clipping";
 import { ceilingPieces } from "../model/geom/ceilings";
 import { floorStructurePieces } from "../model/geom/floorStructures";
+import { trimRuns, type TrimRun } from "../model/geom/trimRuns";
+import { trimProfile } from "../model/interiorTrim";
 import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
 import { resolveDefault } from "../model/defaults";
 import { doorSweep } from "../model/geom/doorSweep";
@@ -653,6 +655,75 @@ export const levelElevations = (levels: readonly Level[]) => {
 };
 
 /**
+ * Skirting or cornice runs of one room, as one mesh: each run's section swept along it, mitred where it turns, and
+ * closed off at the ends of runs that don't go right round.
+ */
+const trimMesh = (runs: readonly TrimRun[], plan: Plan, elevation: number) => {
+  const [{ room, element, trim }] = runs;
+  const profile = trimProfile(element, trim);
+  const positions: number[] = [];
+  const vertex = (point: THREE.Vector3) => positions.push(point.x, point.y, point.z);
+  const triangle = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => [a, b, c].forEach(vertex);
+  for (const { points, closed, left, base } of runs) {
+    const count = points.length;
+    // The direction into the room from each segment
+    const normals = points.slice(0, closed ? count : count - 1).map((a, index) => {
+      const b = points[(index + 1) % count];
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const sign = left ? 1 : -1;
+      return [(-(b[1] - a[1]) / length) * sign, ((b[0] - a[0]) / length) * sign] as const;
+    });
+    // At each point, how far to move per metre out from the wall, so that the faces meet in mitres
+    const mitres = points.map((_, index) => {
+      const before = closed ? normals[(index + normals.length - 1) % normals.length] : normals[index - 1];
+      const after = closed ? normals[index % normals.length] : normals[index];
+      if (!before || !after) return before ?? after;
+      const dot = before[0] * after[0] + before[1] * after[1];
+      // A turn too sharp to mitre, beyond about 150 degrees, is left square rather than reaching far past the corner
+      if (1 + dot < 0.15) return before;
+      return [(before[0] + after[0]) / (1 + dot), (before[1] + after[1]) / (1 + dot)] as const;
+    });
+    const at = (index: number, [out, along]: [number, number]) =>
+      new THREE.Vector3(
+        points[index][0] + mitres[index][0] * out,
+        elevation + base + along,
+        points[index][1] + mitres[index][1] * out,
+      );
+    for (let index = 0; index < normals.length; index++) {
+      const next = (index + 1) % count;
+      for (let corner = 0; corner < profile.length; corner++) {
+        const p = profile[corner];
+        const q = profile[(corner + 1) % profile.length];
+        triangle(at(index, p), at(next, p), at(next, q));
+        triangle(at(index, p), at(next, q), at(index, q));
+      }
+    }
+    if (!closed) {
+      const faces = THREE.ShapeUtils.triangulateShape(
+        profile.map(([x, y]) => new THREE.Vector2(x, y)),
+        [],
+      );
+      for (const end of [0, count - 1]) {
+        for (const [a, b, c] of faces) triangle(at(end, profile[a]), at(end, profile[b]), at(end, profile[c]));
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({
+      color: hexColour(colourHex(plan.colours, trim.colour), FALLBACK_COLOUR),
+      side: THREE.DoubleSide,
+    }),
+  );
+  mesh.userData.item = room;
+  mesh.userData.target = { kind: "room", item: room } satisfies SelectionTarget;
+  return mesh;
+};
+
+/**
  * A flat slab of plan outlines, from `bottom` to `top` metres above the level's elevation, which selects its room. The
  * outlines may have holes.
  */
@@ -685,7 +756,8 @@ const slabMesh = (
 
 /**
  * The environment, if given, is reflected in glass. Wall linings, ceilings and floor structures are drawn unless
- * `showWallLinings`, `showCeilings` or `showFloorStructures` is false; without its floor structure, a room's floor is
+ * `showWallLinings`, `showCeilings` or `showFloorStructures` is false, and skirting and cornices unless `showTrim` is
+ * false; without its floor structure, a room's floor is
  * a plain surface.
  */
 export const createPlanGeometry = (
@@ -695,11 +767,13 @@ export const createPlanGeometry = (
     showWallLinings = true,
     showCeilings = true,
     showFloorStructures = true,
+    showTrim = true,
   }: {
     environment?: THREE.Texture;
     showWallLinings?: boolean;
     showCeilings?: boolean;
     showFloorStructures?: boolean;
+    showTrim?: boolean;
   } = {},
 ) => {
   const group = new THREE.Group();
@@ -722,6 +796,18 @@ export const createPlanGeometry = (
           const span = { bottom: piece.bottom, top: piece.bottom + piece.thickness };
           group.add(slabMesh(piece.polygons, span, piece.colour, piece.room, plan, elevation));
         }
+      }
+      if (showTrim) {
+        // One mesh for each room's skirting, and one for its cornice
+        const groups = new Map<string, TrimRun[]>();
+        const ids = new Map<Room, number>();
+        // Hidden linings still set where the trim is
+        for (const run of trimRuns(level, showWallLinings ? linings : undefined)) {
+          if (!ids.has(run.room)) ids.set(run.room, ids.size);
+          const key = `${ids.get(run.room)}:${run.element}`;
+          groups.set(key, [...(groups.get(key) ?? []), run]);
+        }
+        for (const runs of groups.values()) group.add(trimMesh(runs, plan, elevation));
       }
       const structures = showFloorStructures ? floorStructurePieces(level) : [];
       for (const piece of structures) {

@@ -41,6 +41,24 @@ export type JsonJoists = {
 export type JsonFloorStructure = { type?: FloorStructureType; joists?: JsonJoists };
 export type JsonFloorDefaults = { structure?: JsonFloorStructure };
 export type JsonTrimProperties = { colour?: JsonColourRef };
+/** The shape of a trim element's section; the other values of a shape are grouped under its name. */
+export type TrimProfileType = "none" | "bevelled";
+export type JsonSkirting = {
+  type?: TrimProfileType;
+  colour?: JsonColourRef;
+  height?: number;
+  thickness?: number;
+  bevelled?: JsonBevel;
+};
+export type JsonCornice = {
+  type?: TrimProfileType;
+  colour?: JsonColourRef;
+  height?: number;
+  depth?: number;
+  bevelled?: JsonBevel;
+};
+/** Interior trim: a colour shared by its elements, and the elements. */
+export type JsonInteriorTrimProperties = JsonTrimProperties & { skirting?: JsonSkirting; cornice?: JsonCornice };
 export type LiningSide = "head" | "left" | "right" | "bottom";
 export type JsonLiningSideDefaults = {
   colour?: JsonColourRef;
@@ -78,7 +96,7 @@ export type JsonDefaults = {
   floor?: JsonFloorDefaults;
   roof?: JsonColourProperties;
   door?: JsonDoorDefaults;
-  interiorTrim?: JsonTrimProperties;
+  interiorTrim?: JsonInteriorTrimProperties;
   exteriorTrim?: JsonTrimProperties;
   openingLining?: JsonLiningDefaults;
   window?: JsonWindowProperties;
@@ -91,7 +109,7 @@ export type JsonRoomDefaults = {
   interiorWall?: JsonInteriorWallProperties;
   ceiling?: JsonCeilingProperties;
   floor?: JsonFloorDefaults;
-  interiorTrim?: JsonTrimProperties;
+  interiorTrim?: JsonInteriorTrimProperties;
 };
 
 export type JsonOpeningFace = { trim?: JsonTrimProperties };
@@ -164,7 +182,7 @@ export type JsonSash = {
   exterior?: JsonBevel;
 };
 export type BevelFace = "interior" | "exterior";
-/** A bevel along the edges of a face that border the glass. */
+/** A bevel along an edge of a face, such as the edges that border the glass. */
 export type JsonBevel = { bevelWidth?: number; bevelDepth?: number };
 export type JsonGlazingBars = {
   colour?: JsonColourRef;

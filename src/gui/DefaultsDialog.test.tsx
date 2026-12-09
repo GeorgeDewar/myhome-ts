@@ -141,6 +141,18 @@ describe("defaults dialog", () => {
       "Particleboard colour",
       "Plywood thickness mm",
       "Plywood colour",
+      "TypeThe shape of its section. Bevelled is a rectangle with a bevel along its exposed edge.",
+      "Height mmUp the wall from the floor.",
+      "Thickness mmOut from the wall.",
+      "Bevel width mmDown the front face from the top.",
+      "Bevel depth mmBack across the top towards the wall.",
+      "ColourBy default, the interior trim colour.",
+      "TypeThe shape of its section. Bevelled is a rectangle with a bevel along its exposed edge.",
+      "Height mmDown the wall from the ceiling.",
+      "Depth mmOut across the ceiling.",
+      "Bevel width mmUp the front face from the bottom.",
+      "Bevel depth mmBack across the bottom towards the wall.",
+      "ColourBy default, the interior trim colour.",
     ]);
     await setValue(host.querySelector<HTMLSelectElement>("#defaults-field-ceiling-colour")!, "white");
     await act(async () => button("Apply").click());

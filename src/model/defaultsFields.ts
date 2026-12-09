@@ -19,6 +19,7 @@ import { inheritedSettings, type InheritedSetting, type SettingSource } from "./
 import { Room } from "./Room";
 import { Plan } from "./Plan";
 import { BUILT_IN_FENCE_COLOUR } from "./Fence";
+import { BUILT_IN_CORNICE_MM, BUILT_IN_SKIRTING_MM } from "./interiorTrim";
 import {
   BUILT_IN_LINING_COLOUR,
   BUILT_IN_LINING_THICKNESS_MM,
@@ -34,12 +35,13 @@ import {
 
 export type DefaultsPage = "general" | "windows";
 export type DefaultsSection =
-  "colours" | "walls" | "floor" | "doors" | "sash" | "glazingBars" | "profiles" | "post" | "lining";
+  "colours" | "walls" | "floor" | "trim" | "doors" | "sash" | "glazingBars" | "profiles" | "post" | "lining";
 
 export const defaultsSectionNames: Record<DefaultsSection, string> = {
   colours: "Colours",
   walls: "Walls and ceilings",
   floor: "Floor structure",
+  trim: "Skirting and cornices",
   doors: "Doors",
   sash: "Sash",
   glazingBars: "Glazing bars",
@@ -49,7 +51,7 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
 };
 
 export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
-  general: ["colours", "walls", "floor", "doors"],
+  general: ["colours", "walls", "floor", "trim", "doors"],
   windows: ["sash", "glazingBars", "profiles", "post", "lining"],
 };
 
@@ -78,6 +80,12 @@ export const deckingTypeOptions = [
   ["plywood", "Plywood"],
 ] as const;
 
+/** The shapes of a trim element's section, and their names. */
+export const trimProfileTypeOptions = [
+  ["none", "None"],
+  ["bevelled", "Bevelled"],
+] as const;
+
 /** What a wall's width covers. */
 export const WALL_WIDTH_DESCRIPTION = "The framing only, excluding lining and cladding.";
 
@@ -104,8 +112,13 @@ export type DefaultsField = {
   room: boolean;
   /** Whether only the plan can set it, as for fences, which belong to the plan. */
   planOnly?: boolean;
-  /** For a side of the lining, the path of the same property for all sides, which the side falls back to. */
+  /**
+   * For a side of the lining, the path of the same property for all sides, which the side falls back to within each
+   * scope; likewise for a trim element's colour, the colour of all interior trim.
+   */
   allSides?: readonly string[];
+  /** What `allSides` covers, in the name of where a value comes from; by default "all sides". */
+  allSidesName?: string;
   /** The value when no scope sets it; `value` looks up another field's value. */
   builtIn: (value: (id: string) => number | undefined) => BuiltIn;
 };
@@ -356,6 +369,62 @@ export const defaultsFields: readonly DefaultsField[] = [
       }),
     ];
   }),
+  ...(
+    [
+      ["skirting", "Skirting", "thickness", "Thickness", "Up the wall from the floor.", "Out from the wall."],
+      ["cornice", "Cornice", "depth", "Depth", "Down the wall from the ceiling.", "Out across the ceiling."],
+    ] as const
+  ).flatMap(([element, name, outKey, outLabel, heightDescription, outDescription]) => {
+    const builtIn = element === "skirting" ? BUILT_IN_SKIRTING_MM : BUILT_IN_CORNICE_MM;
+    const options = { group: name, room: true };
+    return [
+      field(["interiorTrim", element, "type"], "trim", "Type", {
+        ...options,
+        kind: "choice",
+        options: trimProfileTypeOptions,
+        overrideLabel: name,
+        description: "The shape of its section. Bevelled is a rectangle with a bevel along its exposed edge.",
+        builtIn: () => ({ name: "None" }),
+      }),
+      field(["interiorTrim", element, "height"], "trim", "Height", {
+        ...options,
+        overrideLabel: `${name} height`,
+        description: heightDescription,
+        builtIn: () => ({ value: builtIn.height }),
+      }),
+      field(["interiorTrim", element, outKey], "trim", outLabel, {
+        ...options,
+        overrideLabel: `${name} ${outLabel.toLowerCase()}`,
+        description: outDescription,
+        builtIn: () => ({ value: element === "skirting" ? BUILT_IN_SKIRTING_MM.thickness : BUILT_IN_CORNICE_MM.depth }),
+      }),
+      field(["interiorTrim", element, "bevelled", "bevelWidth"], "trim", "Bevel width", {
+        ...options,
+        minimum: "zero",
+        overrideLabel: `${name} bevel width`,
+        description:
+          element === "skirting" ? "Down the front face from the top." : "Up the front face from the bottom.",
+        builtIn: () => ({ value: 0 }),
+      }),
+      field(["interiorTrim", element, "bevelled", "bevelDepth"], "trim", "Bevel depth", {
+        ...options,
+        minimum: "zero",
+        overrideLabel: `${name} bevel depth`,
+        description:
+          element === "skirting" ? "Back across the top towards the wall." : "Back across the bottom towards the wall.",
+        builtIn: () => ({ value: 0 }),
+      }),
+      field(["interiorTrim", element, "colour"], "trim", "Colour", {
+        ...options,
+        kind: "colour",
+        overrideLabel: `${name} colour`,
+        allSides: ["interiorTrim", "colour"],
+        allSidesName: "interior trim",
+        description: "By default, the interior trim colour.",
+        builtIn: () => ({ colour: WHITE, name: "interior trim colour" }),
+      }),
+    ];
+  }),
   field(["door", "thickness"], "doors", "Door thickness", { builtIn: () => ({ value: DEFAULT_DOOR_THICKNESS_MM }) }),
   { ...colour("window.sash", "Sash", false, "sash", WHITE), path: ["window", "sash", "colour"], group: "Colour" },
   ...windowSettings.filter((setting) => setting.section === "sash").map(windowField),
@@ -454,7 +523,8 @@ export const resolveDefaultField = (
   if (ownScope && candidate.allSides) {
     const found = readDefault(ownScope.defaults, candidate.allSides);
     if (found !== undefined) {
-      return { value: found, source: { kind: "defaults", name: `${ownScope.name}, all sides`, owner: ownScope.owner } };
+      const name = `${ownScope.name}, ${candidate.allSidesName ?? "all sides"}`;
+      return { value: found, source: { kind: "defaults", name, owner: ownScope.owner } };
     }
   }
   for (const [index, scope] of scopes.entries()) {

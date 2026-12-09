@@ -776,6 +776,7 @@ function Workspace({
                 showWallLinings={layerVisibility.wallLinings}
                 showCeilings={layerVisibility.ceilings}
                 showFloorStructures={layerVisibility.floorStructures}
+                showTrim={layerVisibility.trim}
               />
             </Tabs.Content>
           </Tabs.Root>

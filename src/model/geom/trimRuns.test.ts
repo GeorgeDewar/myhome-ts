@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import type { JsonPlan } from "../json/Document";
+import { Plan } from "../Plan";
+import { resolveSkirting, trimProfile } from "../interiorTrim";
+import { cleanRing, cutRun, trimRuns } from "./trimRuns";
+
+// A room 4m by 3m inside walls 90mm wide, lined with 10mm plasterboard, with a doorway 900mm wide in the south wall
+// and, unless `virtualWest`, a framed west wall
+const plan = ({ virtualWest = false, defaults = {} } = {}) => {
+  const wall = (id: string, start: [number, number], end: [number, number], extra: object = {}) => ({
+    id,
+    type: "timberFramed",
+    start,
+    end,
+    ...extra,
+  });
+  return Plan.fromJson({
+    defaults: {
+      interiorWall: { lining: { type: "plasterboard" } },
+      ceiling: { height: 2400 },
+      interiorTrim: {
+        colour: "white",
+        skirting: { type: "bevelled", height: 60, thickness: 10 },
+        cornice: { type: "bevelled", height: 55, depth: 55 },
+      },
+      ...defaults,
+    },
+    buildings: [
+      {
+        name: "House",
+        levels: [
+          {
+            number: 0,
+            name: "Ground",
+            walls: [
+              wall("north", [0, 0], [4000, 0]),
+              wall("east", [4000, 0], [4000, 3000]),
+              wall("south", [4000, 3000], [0, 3000], {
+                openings: [{ id: "door", width: 900, height: 2000, distanceAlongWall: 2000 }],
+              }),
+              wall("west", [0, 3000], [0, 0], virtualWest ? { virtual: true } : {}),
+            ],
+            rooms: [{ name: "Room", walls: ["north", "east", "south", "west"].map((ref) => ({ ref })) }],
+          },
+        ],
+      },
+    ],
+  } as JsonPlan);
+};
+
+const extent = (points: [number, number][]) => {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((value) => +value.toFixed(4));
+};
+
+describe("skirting and cornice settings", () => {
+  it("take an element's colour before the interior trim colour in each scope, before the next scope up", () => {
+    const scopes = [
+      { interiorTrim: { colour: "green" } },
+      { interiorTrim: { colour: "white", skirting: { type: "bevelled" as const, colour: "brown" } } },
+    ];
+    expect(resolveSkirting(scopes)?.colour).toBe("green");
+    expect(resolveSkirting([scopes[1]])?.colour).toBe("brown");
+    expect(resolveSkirting([{ interiorTrim: { colour: "white" } }])).toBeUndefined();
+  });
+
+  it("cut the bevel along the exposed edge, scaled down to fit", () => {
+    const skirting = { type: "bevelled" as const, height: 0.06, out: 0.01, colour: "white" };
+    expect(trimProfile("skirting", { ...skirting, bevel: { width: 0, depth: 0 } })).toEqual([
+      [0, 0],
+      [0.01, 0],
+      [0.01, 0.06],
+      [0, 0.06],
+    ]);
+    const round = (points: [number, number][]) => points.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)]);
+    expect(round(trimProfile("skirting", { ...skirting, bevel: { width: 0.02, depth: 0.005 } }))).toEqual([
+      [0, 0],
+      [0.01, 0],
+      [0.01, 0.04],
+      [0.005, 0.06],
+      [0, 0.06],
+    ]);
+    // A cornice bevelled right across is a triangle under the ceiling; a bigger bevel is scaled down to that
+    const cornice = { type: "bevelled" as const, height: 0.055, out: 0.055, colour: "white" };
+    expect(trimProfile("cornice", { ...cornice, bevel: { width: 0.11, depth: 0.11 } })).toEqual([
+      [0, -0.055],
+      [0.055, 0],
+      [0, 0],
+    ]);
+  });
+});
+
+describe("skirting and cornice runs", () => {
+  it("follow the finished wall faces, stopping at a doorway for skirting but not for the cornice above it", () => {
+    const runs = trimRuns(plan().buildings[0].levels[0]);
+    const skirting = runs.filter((run) => run.element === "skirting");
+    const [cornice] = runs.filter((run) => run.element === "cornice");
+    // The faces are inside half the framing and the lining
+    expect(cornice.closed).toBe(true);
+    expect(extent(cornice.points)).toEqual([0.055, 3.945, 0.055, 2.945]);
+    expect(cornice.base).toBeCloseTo(2.4);
+    // The skirting goes from one side of the doorway round to the other, stopping at the outside of its 19mm lining
+    expect(skirting).toHaveLength(1);
+    const [run] = skirting;
+    expect(run.closed).toBe(false);
+    const ends = [run.points[0], run.points.at(-1)!].map(([x, y]) => [+x.toFixed(4), +y.toFixed(4)]);
+    expect(ends).toEqual([
+      [1.531, 2.945],
+      [2.469, 2.945],
+    ]);
+    expect(run.base).toBe(0);
+  });
+
+  it("leave out edges along virtual walls", () => {
+    const runs = trimRuns(plan({ virtualWest: true }).buildings[0].levels[0]);
+    const cornice = runs.find((run) => run.element === "cornice")!;
+    expect(cornice.closed).toBe(false);
+    // From the west end of the south face, round to the west end of the north face
+    expect(extent(cornice.points)).toEqual([0, 3.945, 0.055, 2.945]);
+  });
+
+  it("are left out when the type is none, as by default", () => {
+    const runs = trimRuns(plan({ defaults: { interiorTrim: {} } }).buildings[0].levels[0]);
+    expect(runs).toEqual([]);
+  });
+});
+
+describe("cutting runs", () => {
+  it("splits a closed run where cuts cross it, joining the pieces either side of its start", () => {
+    const square: [number, number][] = [
+      [0, 0],
+      [4, 0],
+      [4, 3],
+      [0, 3],
+    ];
+    const cut = (from: number, to: number): [number, number][] => [
+      [from, -1],
+      [to, -1],
+      [to, 1],
+      [from, 1],
+      [from, -1],
+    ];
+    expect(cutRun(square, true, [])).toEqual([{ points: square, closed: true }]);
+    expect(cutRun(square, true, [cut(1, 2)])).toEqual([
+      {
+        points: [
+          [2, 0],
+          [4, 0],
+          [4, 3],
+          [0, 3],
+          [0, 0],
+          [1, 0],
+        ],
+        closed: false,
+      },
+    ]);
+  });
+});
+
+describe("cleaning outlines", () => {
+  it("removes spikes that double back, and corners where the outline runs straight on", () => {
+    const ring: [number, number][] = [
+      [0, 0],
+      [2, 0],
+      [4, 0],
+      [4, 1],
+      // A spike out and back along the same line, as clipping can leave
+      [4, 1.5],
+      [4, 1.2],
+      [4, 3],
+      [0, 3],
+      [0, 0],
+    ];
+    expect(cleanRing(ring)).toEqual([
+      [0, 0],
+      [4, 0],
+      [4, 3],
+      [0, 3],
+    ]);
+  });
+});

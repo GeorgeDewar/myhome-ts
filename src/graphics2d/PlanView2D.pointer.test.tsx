@@ -70,6 +70,7 @@ const mount = async (
           camera: true,
           ceilings: true,
           floorStructures: true,
+          trim: true,
         },
         onStatusChange,
         selection,

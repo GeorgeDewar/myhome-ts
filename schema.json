@@ -453,6 +453,67 @@
       }
     },
     "trimProperties": { "type": "object", "properties": { "colour": { "$ref": "#/$defs/colourRef" } } },
+    "interiorTrimProperties": {
+      "type": "object",
+      "description": "Interior trim. Its colour is shared by all of its elements; an element's own colour takes precedence over it in the same scope, before the next scope up.",
+      "$ref": "#/$defs/trimProperties",
+      "properties": {
+        "skirting": {
+          "type": "object",
+          "description": "Skirting along the foot of interior wall faces, on the lining",
+          "unevaluatedProperties": false,
+          "properties": {
+            "type": { "$ref": "#/$defs/trimProfileType", "default": "none" },
+            "colour": { "$ref": "#/$defs/colourRef" },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Height of the skirting in millimetres, up the wall from the floor",
+              "default": 60
+            },
+            "thickness": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Thickness of the skirting in millimetres, out from the wall",
+              "default": 10
+            },
+            "bevelled": {
+              "$ref": "#/$defs/bevel",
+              "description": "The bevel along the top edge of the skirting's front face: its width reaches down the front face, and its depth back across the top towards the wall"
+            }
+          }
+        },
+        "cornice": {
+          "type": "object",
+          "description": "Cornice (or scotia) along the top of interior wall faces, where they meet the ceiling lining",
+          "unevaluatedProperties": false,
+          "properties": {
+            "type": { "$ref": "#/$defs/trimProfileType", "default": "none" },
+            "colour": { "$ref": "#/$defs/colourRef" },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Height of the cornice in millimetres, down the wall from the ceiling",
+              "default": 55
+            },
+            "depth": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Depth of the cornice in millimetres, out across the ceiling from the wall",
+              "default": 55
+            },
+            "bevelled": {
+              "$ref": "#/$defs/bevel",
+              "description": "The bevel along the bottom edge of the cornice's front face: its width reaches up the front face, and its depth back across the bottom towards the wall. A bevel as large as the cornice gives it a triangular section, like a cove."
+            }
+          }
+        }
+      }
+    },
+    "trimProfileType": {
+      "enum": ["none", "bevelled"],
+      "description": "The shape of a trim element's section, which decides its other properties; none leaves it out, and bevelled is a rectangle with a bevel along its exposed edge, square if the bevel is zero"
+    },
     "liningThickness": {
       "type": "number",
       "minimum": 0,
@@ -653,7 +714,7 @@
         "floor": { "$ref": "#/$defs/floorDefaults" },
         "roof": { "$ref": "#/$defs/colourProperties", "unevaluatedProperties": false },
         "door": { "$ref": "#/$defs/doorDefaults", "unevaluatedProperties": false },
-        "interiorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
+        "interiorTrim": { "$ref": "#/$defs/interiorTrimProperties", "unevaluatedProperties": false },
         "exteriorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
         "openingLining": { "$ref": "#/$defs/liningDefaults", "unevaluatedProperties": false },
         "window": { "$ref": "#/$defs/windowProperties", "unevaluatedProperties": false },
@@ -668,7 +729,7 @@
         "interiorWall": { "$ref": "#/$defs/interiorWallProperties", "unevaluatedProperties": false },
         "ceiling": { "$ref": "#/$defs/ceilingProperties", "unevaluatedProperties": false },
         "floor": { "$ref": "#/$defs/floorDefaults" },
-        "interiorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false }
+        "interiorTrim": { "$ref": "#/$defs/interiorTrimProperties", "unevaluatedProperties": false }
       }
     },
     "openingFace": {
@@ -781,7 +842,7 @@
     },
     "bevel": {
       "type": "object",
-      "description": "A bevel along the edges of one face of a sash or glazing bar where they border the glass. The edge is square if either dimension is zero.",
+      "description": "A bevel along an edge of a face, such as the edges of a sash or glazing bar where they border the glass. The edge is square if either dimension is zero.",
       "unevaluatedProperties": false,
       "properties": {
         "bevelWidth": {
@@ -793,7 +854,7 @@
         "bevelDepth": {
           "type": "number",
           "minimum": 0,
-          "description": "How far the bevel drops from the face towards the glass, in millimetres",
+          "description": "How far the bevel drops from the face, such as towards the glass, in millimetres",
           "default": 0
         }
       }
