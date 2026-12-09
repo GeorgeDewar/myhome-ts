@@ -4,6 +4,7 @@ const layers = [
   { id: "virtualWalls", label: "Walls, virtual" },
   { id: "atticWalls", label: "Walls, attic" },
   { id: "wallLinings", label: "Wall linings (2D and 3D)" },
+  { id: "ceilings", label: "Ceilings (3D)" },
   { id: "roomLabels", label: "Room labels" },
   { id: "doors", label: "Doors" },
   { id: "compass", label: "Compass" },

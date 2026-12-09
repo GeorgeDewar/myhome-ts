@@ -7,6 +7,7 @@ import {
   type SelectionTarget,
 } from "../gui/selection";
 import { roomPolygon } from "../model/geom/roomPolygon";
+import { ceilingPieces, type CeilingPiece } from "../model/geom/ceilings";
 import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
 import { resolveDefault } from "../model/defaults";
 import { doorSweep } from "../model/geom/doorSweep";
@@ -407,11 +408,16 @@ const boxesAround = (
   }
 };
 
+/**
+ * A wall: its framing from the floor to `height`, the given stretches of lining, each up to the ceiling of its room
+ * (`liningHeight`), and its openings.
+ */
 const wallGroup = (
   wall: Wall,
   height: number,
   elevation: number,
   linings: readonly WallLiningPiece[],
+  liningHeight: (piece: WallLiningPiece) => number,
   environment?: THREE.Texture,
 ) => {
   const group = lineGroup(wall.from, wall.to, elevation);
@@ -438,15 +444,20 @@ const wallGroup = (
     // A painted lining shows its paint
     const paint = resolveDefault(piece.room.defaultsScopes(), "interiorWall", "colour");
     const colour = hexColour(planColourValue(wall, paint ?? piece.lining.colour), FALLBACK_COLOUR);
+    const top = Math.min(height, liningHeight(piece));
     const slab = {
       left: piece.from,
       right: piece.to,
-      height,
+      height: top,
       zMin: Math.min(piece.near, piece.far),
       zMax: Math.max(piece.near, piece.far),
     };
-    boxesAround(group, holes, slab, colour, target);
-    archSpandrels(group, holes, slab, colour, target);
+    // A lining below the framing's top stops at the ceiling, so holes are cut only up to there
+    const liningHoles = holes
+      .filter((hole) => hole.bottom < top)
+      .map((hole) => ({ ...hole, top: Math.min(hole.top, top) }));
+    boxesAround(group, liningHoles, slab, colour, target);
+    archSpandrels(group, liningHoles, slab, colour, target);
   }
 
   for (const { opening, left, right, bottom, top } of openings) {
@@ -638,24 +649,55 @@ export const levelElevations = (levels: readonly Level[]) => {
   return positions;
 };
 
-/** The environment, if given, is reflected in glass. Wall linings are drawn unless `showWallLinings` is false. */
+/** A room's ceiling lining, as a slab of its outline. */
+const ceilingMesh = (piece: CeilingPiece, elevation: number, plan: Plan) => {
+  const shapes = piece.polygons.map(([outer, ...holes]) => {
+    const shape = new THREE.Shape(outer.map(([x, y]) => new THREE.Vector2(x, y)));
+    shape.holes = holes.map((ring) => new THREE.Path(ring.map(([x, y]) => new THREE.Vector2(x, y))));
+    return shape;
+  });
+  const geometry = new THREE.ExtrudeGeometry(shapes, { depth: piece.thickness, bevelEnabled: false });
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({ color: hexColour(colourHex(plan.colours, piece.colour), FALLBACK_COLOUR) }),
+  );
+  // The outline is in plan x and y, which become x and z once turned to lie flat; it extrudes downwards, so it is
+  // raised by its thickness to sit on the ceiling height
+  mesh.rotation.x = Math.PI / 2;
+  mesh.position.y = elevation + piece.bottom + piece.thickness;
+  mesh.userData.item = piece.room;
+  mesh.userData.target = { kind: "room", item: piece.room } satisfies SelectionTarget;
+  return mesh;
+};
+
+/**
+ * The environment, if given, is reflected in glass. Wall linings and ceilings are drawn unless `showWallLinings` or
+ * `showCeilings` is false.
+ */
 export const createPlanGeometry = (
   plan: Plan,
-  { environment, showWallLinings = true }: { environment?: THREE.Texture; showWallLinings?: boolean } = {},
+  {
+    environment,
+    showWallLinings = true,
+    showCeilings = true,
+  }: { environment?: THREE.Texture; showWallLinings?: boolean; showCeilings?: boolean } = {},
 ) => {
   const group = new THREE.Group();
   for (const building of plan.buildings) {
     const elevations = levelElevations(building.levels);
     for (const level of building.levels) {
       const elevation = elevations.get(level)!;
-      const height = level.drawnCeilingHeight.metres;
+      const height = level.framingHeight.metres;
       const linings = showWallLinings ? wallLiningPieces(level) : [];
+      const ceilings = new Map(level.rooms.map((room) => [room, level.drawnRoomCeilingHeight(room).metres]));
+      const liningHeight = (piece: WallLiningPiece) => ceilings.get(piece.room) ?? height;
       for (const wall of level.walls) {
         if (!wall.virtual && !wall.attic) {
           const own = linings.filter((piece) => piece.wall === wall);
-          group.add(wallGroup(wall, height, elevation, own, environment));
+          group.add(wallGroup(wall, height, elevation, own, liningHeight, environment));
         }
       }
+      if (showCeilings) for (const piece of ceilingPieces(level)) group.add(ceilingMesh(piece, elevation, plan));
       for (const room of level.rooms) {
         const corners = roomPolygon(room);
         if (corners.length < 3 || corners.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) continue;

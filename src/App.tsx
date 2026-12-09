@@ -774,6 +774,7 @@ function Workspace({
                 onContextMenu={openContextMenu}
                 version={planVersion}
                 showWallLinings={layerVisibility.wallLinings}
+                showCeilings={layerVisibility.ceilings}
               />
             </Tabs.Content>
           </Tabs.Root>

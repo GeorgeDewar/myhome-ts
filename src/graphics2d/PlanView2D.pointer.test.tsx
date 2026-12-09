@@ -68,6 +68,7 @@ const mount = async (
           doors: true,
           compass: true,
           camera: true,
+          ceilings: true,
         },
         onStatusChange,
         selection,

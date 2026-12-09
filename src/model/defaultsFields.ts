@@ -222,7 +222,7 @@ const windowSettings = inheritedSettings.filter(
 export const defaultsFields: readonly DefaultsField[] = [
   colour("exteriorWall", "Exterior wall"),
   colour("interiorWall", "Interior wall", true),
-  colour("ceiling", "Ceiling", true, "colours", WHITE),
+  colour("ceiling", "Ceiling", true),
   colour("roof", "Roof"),
   { ...colour("fence", "Fence", false, "colours", BUILT_IN_FENCE_COLOUR), planOnly: true },
   { ...colour("door.exterior", "Exterior door face", false, "colours", WHITE), path: ["door", "exterior", "colour"] },

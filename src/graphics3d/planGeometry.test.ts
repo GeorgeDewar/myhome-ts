@@ -110,6 +110,63 @@ describe("3D plan geometry", () => {
     disposePlanGeometry(group);
   });
 
+  it("draws room ceilings, stopping wall linings at them, and framing up to the floor structure above", () => {
+    const corners: [number, number][] = [
+      [0, 0],
+      [4000, 0],
+      [4000, 3000],
+      [0, 3000],
+    ];
+    const walls = corners.map((start, index) => ({
+      id: `w${index}`,
+      type: "timberFramed",
+      start,
+      end: corners[(index + 1) % 4],
+    }));
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              defaults: {
+                ceiling: { height: 2400, lining: { type: "plasterboard" } },
+                interiorWall: { lining: { type: "plasterboard" } },
+              },
+              walls,
+              rooms: [
+                { name: "Hall", defaults: { ceiling: { height: 2100 } }, walls: walls.map(({ id }) => ({ ref: id })) },
+              ],
+            },
+            { number: 1, name: "First", defaults: { floor: { structure: { type: "joists" } } } },
+          ],
+        },
+      ],
+    });
+    const [ground] = plan.buildings[0].levels;
+    const group = createPlanGeometry(plan);
+    group.updateMatrixWorld(true);
+    const [ceiling] = meshesFor(group, ground.rooms[0]).filter((mesh) => mesh.geometry.type === "ExtrudeGeometry");
+    const bounds = new THREE.Box3().setFromObject(ceiling);
+    expect(bounds.min.y).toBeCloseTo(2.1);
+    expect(bounds.max.y).toBeCloseTo(2.11);
+    // Inside the wall framing, which is 90mm wide on the walls' centrelines
+    expect([bounds.min.x, bounds.max.x, bounds.min.z, bounds.max.z]).toEqual(
+      [0.045, 3.955, 0.045, 2.955].map((value) => expect.closeTo(value)),
+    );
+    // The framing reaches the underside of the joists and decking above; the linings stop at the ceiling
+    const tops = meshesFor(group, ground.walls[0]).map((mesh) => new THREE.Box3().setFromObject(mesh).max.y);
+    expect(Math.max(...tops)).toBeCloseTo(2.4 + 0.01);
+    expect(tops.some((top) => Math.abs(top - 2.1) < 1e-6)).toBe(true);
+    disposePlanGeometry(group);
+
+    const hidden = createPlanGeometry(plan, { showCeilings: false });
+    expect(meshesFor(hidden, ground.rooms[0]).some((mesh) => mesh.geometry.type === "ExtrudeGeometry")).toBe(false);
+    disposePlanGeometry(hidden);
+  });
+
   it("stacks every level using total heights and anchors level zero at ground", () => {
     const plan = Plan.fromJson({
       buildings: [
@@ -141,7 +198,8 @@ describe("3D plan geometry", () => {
     group.updateMatrixWorld(true);
     for (const [level, min, max] of [
       [basement, -3, 0],
-      [ground, 0, 2.5],
+      // Framing reaches the level above, past the ceiling
+      [ground, 0, 3.2],
       [upper, 3.2, 5.6],
     ] as const) {
       const bounds = new THREE.Box3().setFromObject(meshesFor(group, level.walls[0])[0]);

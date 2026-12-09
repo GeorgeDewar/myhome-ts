@@ -9,6 +9,7 @@ export const defaultLayerVisibility: LayerVisibility = {
   virtualWalls: false,
   atticWalls: false,
   wallLinings: true,
+  ceilings: true,
   roomLabels: true,
   doors: true,
   compass: true,
@@ -16,7 +17,12 @@ export const defaultLayerVisibility: LayerVisibility = {
 };
 
 // Layers added after settings were first saved, which take their default when missing from saved settings
-const laterLayers: ReadonlySet<string> = new Set<keyof LayerVisibility>(["compass", "camera", "wallLinings"]);
+const laterLayers: ReadonlySet<string> = new Set<keyof LayerVisibility>([
+  "compass",
+  "camera",
+  "wallLinings",
+  "ceilings",
+]);
 
 export type StoredSettings = {
   apiKey: string;

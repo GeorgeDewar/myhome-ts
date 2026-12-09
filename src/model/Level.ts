@@ -136,6 +136,18 @@ export class Level {
     return ceiling.metres > highest.metres ? highest : ceiling;
   }
 
+  /** A room's ceiling height as drawn: no higher than fits below its lining and the floor structure over it. */
+  drawnRoomCeilingHeight(room: Room): Distance {
+    const highest = this.highestCeiling(room.ceilingLining, this.floorStructureOver(room));
+    const ceiling = room.ceilingHeight;
+    return ceiling.metres > highest.metres ? highest : ceiling;
+  }
+
+  /** How high the wall framing reaches: up to the underside of the floor structure the level above sets for itself. */
+  get framingHeight(): Distance {
+    return this.height.minus(floorStructureDepth(this.floorStructureAbove));
+  }
+
   /**
    * The floor structure over a room: the deepest of those of the rooms above that overlap it, or where none do, the
    * one the level above sets for itself.

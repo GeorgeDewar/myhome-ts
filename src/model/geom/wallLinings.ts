@@ -55,29 +55,38 @@ const MIN_AREA = 1e-7;
  * the level, so that linings meet at corners and stop at other walls, and a face against several rooms takes each
  * room's lining where that room is. With `cutOpenings`, the openings are cut out of the outlines, as in plan.
  */
-export const wallLiningPieces = (
-  level: { walls: readonly Wall[]; rooms: readonly Room[] },
-  { cutOpenings = false } = {},
-): WallLiningPiece[] => {
-  const framed = level.walls.filter((wall) => !wall.virtual);
-  if (framed.length === 0) return [];
-  const framing = union(
+/** The plan area covered by the framing of a level's walls, other than virtual walls, or undefined if there are none. */
+export const framingOutline = (walls: readonly Wall[]) => {
+  const framed = walls.filter((wall) => !wall.virtual);
+  if (framed.length === 0) return undefined;
+  return union(
     [strip(framed[0], -framed[0].width.metres / 2, framed[0].width.metres / 2, framed[0].width.metres / 2)],
     ...framed
       .slice(1)
       .map((wall): Polygon => [strip(wall, -wall.width.metres / 2, wall.width.metres / 2, wall.width.metres / 2)]),
   );
+};
+
+/** The part of a room's area inside the faces of its wall framing, in plan metres. */
+export const roomInterior = (room: Room, framing: ReturnType<typeof framingOutline>) => {
+  const corners = roomPolygon(room);
+  if (corners.length < 3) return [];
+  const outline: Polygon = [[...corners.map(({ x, y }): [number, number] => [x, y]), [corners[0].x, corners[0].y]]];
+  return framing ? difference(outline, framing) : [outline];
+};
+
+export const wallLiningPieces = (
+  level: { walls: readonly Wall[]; rooms: readonly Room[] },
+  { cutOpenings = false } = {},
+): WallLiningPiece[] => {
+  const framing = framingOutline(level.walls);
+  if (!framing) return [];
   const pieces: WallLiningPiece[] = [];
   for (const room of level.rooms) {
     if (room.outdoor) continue;
     const lining = resolveWallLining(room.defaultsScopes());
     if (!lining) continue;
-    const corners = roomPolygon(room);
-    if (corners.length < 3) continue;
-    const inside = difference(
-      [[...corners.map(({ x, y }): [number, number] => [x, y]), [corners[0].x, corners[0].y]]],
-      framing,
-    );
+    const inside = roomInterior(room, framing);
     if (inside.length === 0) continue;
     const thickness = lining.thickness.metres;
     const walls = room.walls.filter((wall) => !wall.virtual);
