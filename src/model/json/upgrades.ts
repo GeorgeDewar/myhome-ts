@@ -60,6 +60,23 @@ const UPGRADES: readonly Upgrade[] = [
     description: "Allow colours to refer to the built-in colours (white, grey and pine)",
     apply: () => {},
   },
+  {
+    to: 5,
+    description: "Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
+    apply: (plan) => {
+      for (const defaults of defaultsScopes(plan)) {
+        const door = defaults.door;
+        if (!isObject(door) || !isObject(door.interior) || "colour" in door) continue;
+        const { colour, ...rest } = door.interior;
+        if (Object.keys(rest).length > 0) continue;
+        const entries = Object.entries(door).flatMap(([key, value]): [string, unknown][] =>
+          key === "interior" ? (colour === undefined ? [] : [["colour", colour]]) : [[key, value]],
+        );
+        for (const key of Object.keys(door)) delete door[key];
+        Object.assign(door, Object.fromEntries(entries));
+      }
+    },
+  },
 ];
 
 /**

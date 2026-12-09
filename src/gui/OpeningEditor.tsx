@@ -90,7 +90,7 @@ export const SourceText = ({
       <>from {source.name}</>
     );
   }
-  if (source.kind === "allSides") return <>from all sides</>;
+  if (source.kind === "allSides") return <>from {source.name ?? "all sides"}</>;
   if (source.kind === "eachSide") return <>from the door defaults for each side</>;
   return <>{source.kind === "builtIn" ? (source.name ?? "built-in") : ""}</>;
 };

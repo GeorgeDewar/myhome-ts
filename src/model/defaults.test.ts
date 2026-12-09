@@ -29,7 +29,7 @@ const buildPlan = (overrides: Partial<JsonPlan> = {}) =>
       wall: { timberFramed: { width: 90 } },
       interiorTrim: { colour: "white" },
       exteriorTrim: { colour: "green" },
-      door: { thickness: 45, interior: { colour: "white" }, exterior: { colour: "green" } },
+      door: { thickness: 45, colour: "white", exterior: { colour: "green" } },
       window: { sash: { depth: 40, colour: "white" } },
     },
     buildings: [
@@ -79,7 +79,7 @@ const kitchenAndVerandah = (contents: object[]) =>
         ],
       },
     ],
-    defaults: { door: { interior: { colour: "white" }, exterior: { colour: "green" } } },
+    defaults: { door: { colour: "white", exterior: { colour: "green" } } },
     colours,
   });
 
@@ -280,7 +280,7 @@ describe("openings", () => {
     expect(opening.liningThickness("head")).toBe(19);
   });
 
-  it("colours each face of a door from the defaults for its side of the wall, unless the door has its own colour", () => {
+  it("colours each face of a door from the defaults, with the exterior colour outside, unless the door has its own colour", () => {
     const door = { type: "StandardDoor", hingeSide: "left", swingDirection: "in" };
     const opening = withOpening(0, { contents: [door, { ...door, colour: "blue", thickness: 50 }] });
     const [defaultDoor, customDoor] = opening.contents;
@@ -294,7 +294,26 @@ describe("openings", () => {
     expect(opening.doorThickness(customDoor).metres).toBe(0.05);
   });
 
-  it("uses the interior door colour on both faces when neither side of the wall is exterior", () => {
+  it("colours a door's edges like its face on the inside, unless the door or its edges have their own colour", () => {
+    // The kitchen is on face A and the verandah, outdoors, on face B
+    const plan = kitchenAndVerandah([{ type: "SlidingDoor", faceB: { colour: "blue" } }]);
+    const opening = plan.buildings[0].levels[0].walls[0].openings[0];
+    plan.buildings[0].levels[0].rooms[1].outdoor = true;
+    const sliding = opening.contents[0];
+    if (sliding.type !== "SlidingDoor") throw new Error("Expected a sliding door");
+
+    expect(opening.doorInteriorFace()).toBe("A");
+    expect([opening.doorColour(sliding, "A"), opening.doorColour(sliding, "B")]).toEqual(["white", "blue"]);
+    expect(opening.doorEdgeColour(sliding)).toBe("white");
+    sliding.colour = "brown";
+    expect([opening.doorColour(sliding, "A"), opening.doorColour(sliding, "B")]).toEqual(["brown", "blue"]);
+    expect(opening.doorEdgeColour(sliding)).toBe("brown");
+    sliding.partColours = { ...sliding.partColours, edges: "green" };
+    expect(opening.doorEdgeColour(sliding)).toBe("green");
+    expect(sliding.toJson()).toMatchObject({ colour: "brown", faceB: { colour: "blue" }, edges: { colour: "green" } });
+  });
+
+  it("uses the door colour on both faces when neither side of the wall is exterior", () => {
     const opening = kitchenAndVerandah([{ type: "SlidingDoor" }]).buildings[0].levels[0].walls[0].openings[0];
     const sliding = opening.contents[0];
     if (sliding.type !== "SlidingDoor") throw new Error("Expected a sliding door");

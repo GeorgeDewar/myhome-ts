@@ -18,6 +18,7 @@ import {
 } from "./geom/lineMove";
 import { Fence } from "./Fence";
 import type {
+  DoorPart,
   JsonColour,
   JsonDefaults,
   JsonGeoreference,
@@ -37,6 +38,7 @@ import {
   StandardDoor,
   Window,
   bevelFields,
+  doorParts,
   glazingBarFields,
   positiveSashFields,
   sashBevelFieldNames,
@@ -117,8 +119,16 @@ type DoorUpdate = {
   openAngle?: number | null;
   /** The colour of the whole door; null clears it, so that each face takes the defaults for its side. */
   colour?: string | null;
+  /** The colours of the door's faces and edges; null clears one, so that it takes the door's colour. */
+  partColours?: Partial<Record<DoorPart, string | null>>;
 };
-type SlidingDoorUpdate = { thickness?: number | null; colour?: string | null };
+type SlidingDoorUpdate = Pick<DoorUpdate, "thickness" | "colour" | "partColours">;
+
+const doorPartNames: Record<DoorPart, string> = {
+  faceA: "face A colour",
+  faceB: "face B colour",
+  edges: "edge colour",
+};
 type PostUpdate = { colour?: string | null; depth?: number | null; setback?: number | null };
 type WindowUpdate = {
   windowType?: Window["windowType"];
@@ -1107,14 +1117,41 @@ export class PlanEditor {
     return JSON.stringify(opening.lining ?? {}) !== before;
   }
 
+  #doorColourError(update: Pick<DoorUpdate, "colour" | "partColours">) {
+    const known = knownColourIds(this.plan.colours);
+    if (update.colour != null && !known.has(update.colour)) {
+      return { ok: false as const, field: "colour" as const, error: COLOUR_ERROR };
+    }
+    for (const part of doorParts) {
+      const colour = update.partColours?.[part];
+      if (colour != null && !known.has(colour)) return { ok: false as const, field: part, error: COLOUR_ERROR };
+    }
+    return undefined;
+  }
+
+  // Sets or clears the colours of a door's faces and edges, noting each that changes
+  #updateDoorPartColours(
+    door: StandardDoor | SlidingDoor,
+    update: Partial<Record<DoorPart, string | null>> | undefined,
+    fields: string[],
+  ) {
+    for (const part of doorParts) {
+      const colour = update?.[part];
+      if (colour === undefined || (colour ?? undefined) === door.partColours?.[part]) continue;
+      const { [part]: _previous, ...rest } = door.partColours ?? {};
+      const next = colour === null ? rest : { ...rest, [part]: colour };
+      door.partColours = Object.keys(next).length > 0 ? next : undefined;
+      fields.push(doorPartNames[part]);
+    }
+  }
+
   updateDoor(
     door: StandardDoor,
     update: DoorUpdate,
-  ): EditResult<"hingeSide" | "swingDirection" | "thickness" | "openAngle" | "colour"> {
+  ): EditResult<"hingeSide" | "swingDirection" | "thickness" | "openAngle" | "colour" | DoorPart> {
     if (!this.ownsOpeningItem(door)) return { ok: false, error: "This door is no longer in the plan." };
-    if (update.colour != null && !knownColourIds(this.plan.colours).has(update.colour)) {
-      return { ok: false, field: "colour", error: COLOUR_ERROR };
-    }
+    const colourError = this.#doorColourError(update);
+    if (colourError) return colourError;
 
     if (
       update.openAngle !== undefined &&
@@ -1155,6 +1192,7 @@ export class PlanEditor {
       door.colour = update.colour ?? undefined;
       fields.push("colour");
     }
+    this.#updateDoorPartColours(door, update.partColours, fields);
     if (fields.length > 0) this.onChange(this.#itemEdit(door, fields));
     return { ok: true };
   }
@@ -1323,11 +1361,10 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  updateSlidingDoor(door: SlidingDoor, update: SlidingDoorUpdate): EditResult<"thickness" | "colour"> {
+  updateSlidingDoor(door: SlidingDoor, update: SlidingDoorUpdate): EditResult<"thickness" | "colour" | DoorPart> {
     if (!this.ownsOpeningItem(door)) return { ok: false, error: "This sliding door is no longer in the plan." };
-    if (update.colour != null && !knownColourIds(this.plan.colours).has(update.colour)) {
-      return { ok: false, field: "colour", error: COLOUR_ERROR };
-    }
+    const colourError = this.#doorColourError(update);
+    if (colourError) return colourError;
 
     if (update.thickness !== undefined && update.thickness !== null) {
       const error = positiveDistanceError(update.thickness, "Door leaf thickness");
@@ -1342,6 +1379,7 @@ export class PlanEditor {
       door.colour = update.colour ?? undefined;
       fields.push("colour");
     }
+    this.#updateDoorPartColours(door, update.partColours, fields);
     if (fields.length > 0) this.onChange(this.#itemEdit(door, fields));
     return { ok: true };
   }

@@ -1,6 +1,6 @@
 import { findColour, WHITE } from "./builtInColours";
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
-import type { JsonDefaults, LiningSide } from "./json/Document";
+import type { DoorPart, JsonDefaults, LiningSide } from "./json/Document";
 import {
   DEFAULT_DOOR_THICKNESS_MM,
   DEFAULT_GLAZING_BAR_WIDTH_MM,
@@ -51,6 +51,7 @@ export type SettingStorage =
   | { kind: "doorThickness" }
   | { kind: "post"; field: "depth" | "setback" }
   | { kind: "colour"; part: "sash" | "glazingBars" | "door" | "post" }
+  | { kind: "doorPartColour"; part: DoorPart }
   | { kind: "openingLining"; side?: LiningSide; property: OpeningLiningProperty }
   | { kind: "trim"; face: WallFace };
 
@@ -62,7 +63,7 @@ export type SettingSource =
   | { kind: "own" }
   | { kind: "defaults"; name: string; owner?: DefaultsOwner }
   | { kind: "builtIn"; name?: string }
-  | { kind: "allSides" }
+  | { kind: "allSides"; name?: string }
   | { kind: "eachSide" };
 
 /** A length in millimetres or a colour id. */
@@ -112,12 +113,17 @@ export type InheritedSetting = {
   fromDefaults: (scope: JsonDefaults, opening: Opening) => SettingValue | undefined;
   /** The scopes to look in, when not the opening's level and above, such as the room against a face. */
   scopesFor?: (opening: Opening) => Scopes;
-  /** For a side of the lining, the id of the opening's setting for all sides, which it inherits first. */
+  /**
+   * For a side of the lining, the id of the opening's setting for all sides, which it inherits first; likewise for a
+   * part of a door, the door's colour.
+   */
   allSides?: string;
+  /** What `allSides` is called where a value comes from; by default "all sides". */
+  allSidesName?: string;
   /** Replaces the usual lookup in the defaults, for a value that depends on more than one scope at a time. */
   inherit?: (opening: Opening) => ResolvedSetting | undefined;
   /** The value when neither the target nor any defaults set it; `value` looks up another setting's value. */
-  builtIn: (value: (id: string) => SettingValue | undefined) => BuiltIn;
+  builtIn: (value: (id: string) => SettingValue | undefined, opening?: Opening) => BuiltIn;
   /** Ids of other settings whose parts of the diagrams show this one, such as a projection's face. */
   highlights?: (opening: Opening) => string[];
 };
@@ -252,17 +258,23 @@ const sameResolved = (a: ResolvedSetting, b: ResolvedSetting) =>
   (a.source.kind !== "defaults" || (b.source.kind === "defaults" && a.source.name === b.source.name));
 
 /**
- * A door's colour without its own: each face takes the interior or exterior door colour for its side of the wall,
- * so an exterior door can differ inside and out.
+ * The colour a face of a door takes from the defaults: on an exterior face, the exterior door colour if any scope sets
+ * it, and otherwise the door colour.
+ */
+const defaultDoorFaceColour = (opening: Opening, face: WallFace): ResolvedSetting =>
+  (opening.wall?.isFaceExterior(face)
+    ? lookUp(levelScopes(opening), (scope) => scope.door?.exterior?.colour)
+    : undefined) ??
+  lookUp(levelScopes(opening), (scope) => scope.door?.colour) ?? { value: WHITE, source: { kind: "builtIn" } };
+
+/**
+ * A door's colour without its own: each face takes the door colour from the defaults, or the exterior door colour on
+ * an exterior face, so an exterior door can differ inside and out.
  */
 const inheritedDoorColour = (opening: Opening): ResolvedSetting => {
   const [a, b] = (["A", "B"] as const).map((face) => {
     const side = opening.wall?.isFaceExterior(face) ? "exterior" : "interior";
-    const resolved = lookUp(levelScopes(opening), (scope) => scope.door?.[side]?.colour) ?? {
-      value: WHITE,
-      source: { kind: "builtIn" as const },
-    };
-    return { side, resolved };
+    return { side, resolved: defaultDoorFaceColour(opening, face) };
   });
   if (sameResolved(a.resolved, b.resolved)) return a.resolved;
   if (a.resolved.value === b.resolved.value) return { value: a.resolved.value, source: { kind: "eachSide" } };
@@ -275,6 +287,30 @@ const inheritedDoorColour = (opening: Opening): ResolvedSetting => {
 };
 
 const capitalised = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+const isDoor = (target: SettingTarget): target is StandardDoor | SlidingDoor =>
+  isItem(target) && (target.type === "StandardDoor" || target.type === "SlidingDoor");
+
+// The colour of one face of a door, which it takes from the door's own colour before the defaults
+const doorFaceSetting = (face: WallFace): InheritedSetting => ({
+  id: `door.face${face}.colour`,
+  itemKind: "door",
+  kind: "colour",
+  section: "leaf",
+  group: "Colour of each part",
+  label: `Face ${face}`,
+  labelFor: (opening) => capitalised(sideName(opening, face)),
+  overrideLabel: `Door colour, face ${face}`,
+  overrideLabelFor: (opening) => `Door colour, ${sideName(opening, face)}`,
+  minimum: "zero",
+  storage: { kind: "doorPartColour", part: face === "A" ? "faceA" : "faceB" },
+  own: (item) => (isDoor(item) ? item.partColours?.[face === "A" ? "faceA" : "faceB"] : undefined),
+  allSides: "door.colour",
+  allSidesName: "the door's colour",
+  fromDefaults: () => undefined,
+  inherit: (opening) => defaultDoorFaceColour(opening, face),
+  builtIn: () => ({ value: WHITE }),
+});
 
 // The settings of an opening's lining, for all sides and then each side
 const liningSettings = (side?: LiningSide): InheritedSetting[] => {
@@ -453,6 +489,29 @@ export const inheritedSettings: readonly InheritedSetting[] = [
     fromDefaults: (scope) => scope.door?.thickness,
     builtIn: () => ({ value: DEFAULT_DOOR_THICKNESS_MM }),
   },
+  doorFaceSetting("A"),
+  doorFaceSetting("B"),
+  {
+    id: "door.edges.colour",
+    itemKind: "door",
+    kind: "colour",
+    section: "leaf",
+    group: "Colour of each part",
+    label: "Edges",
+    overrideLabel: "Door edge colour",
+    minimum: "zero",
+    storage: { kind: "doorPartColour", part: "edges" },
+    own: (item) => (isDoor(item) ? item.partColours?.edges : undefined),
+    allSides: "door.colour",
+    allSidesName: "the door's colour",
+    fromDefaults: () => undefined,
+    // The face on the inside, as it would be with any pending edits
+    builtIn: (value, opening) => {
+      const face = opening?.doorInteriorFace() ?? "B";
+      const name = opening ? sideName(opening, face) : `face ${face}`;
+      return { value: value(`door.face${face}.colour`) ?? WHITE, name: `same as ${name}` };
+    },
+  },
   {
     id: "post.colour",
     itemKind: "post",
@@ -524,7 +583,12 @@ export const inheritedSettingValue = (
 ): ResolvedSetting => {
   if (setting.allSides) {
     const all = ownOf(setting.allSides);
-    if (all !== undefined) return { value: all, source: { kind: "allSides" } };
+    if (all !== undefined) {
+      return {
+        value: all,
+        source: { kind: "allSides", ...(setting.allSidesName ? { name: setting.allSidesName } : {}) },
+      };
+    }
   }
   const inherited = setting.inherit?.(opening);
   if (inherited) return inherited;
@@ -532,7 +596,7 @@ export const inheritedSettingValue = (
     setting.fromDefaults(scope, opening),
   );
   if (found) return found;
-  const builtIn = setting.builtIn(value);
+  const builtIn = setting.builtIn(value, opening);
   return { value: builtIn.value, source: { kind: "builtIn", ...(builtIn.name ? { name: builtIn.name } : {}) } };
 };
 
@@ -540,10 +604,18 @@ export const inheritedSettingValue = (
 export const resolveSetting = (setting: InheritedSetting, opening: Opening, item: SettingTarget): ResolvedSetting => {
   const own = setting.own(settingTarget(setting, opening, item));
   if (own !== undefined) return { value: own, source: { kind: "own" } };
-  return inheritedSettingValue(setting, opening, (id) => {
-    const other = settingById.get(id);
-    return other === undefined ? undefined : resolveSetting(other, opening, item).value;
-  });
+  return inheritedSettingValue(
+    setting,
+    opening,
+    (id) => {
+      const other = settingById.get(id);
+      return other === undefined ? undefined : resolveSetting(other, opening, item).value;
+    },
+    (id) => {
+      const other = settingById.get(id);
+      return other === undefined ? undefined : other.own(settingTarget(other, opening, item));
+    },
+  );
 };
 
 export const windowShape = (window: Window): WindowShape => ({

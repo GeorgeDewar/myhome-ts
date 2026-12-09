@@ -85,6 +85,7 @@ describe("upgrading plan files", () => {
     expect(steps).toEqual([
       "Give every wall a type (timber framed), and keep wall widths under the type in the defaults",
       "Allow colours to refer to the built-in colours (white, grey and pine)",
+      "Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
     ]);
     const plan = json as typeof input;
     expect(plan.defaults).toEqual({ wall: { timberFramed: { width: 90 } }, interiorWall: { colour: "white" } });
@@ -97,6 +98,29 @@ describe("upgrading plan files", () => {
     ]);
   });
 
+  it("4 to 5: makes the interior door colour the colour of all doors, keeping the order of the door defaults", () => {
+    const input = {
+      formatVersion: 4,
+      defaults: { door: { thickness: 40, interior: { colour: "white" }, exterior: { colour: "green" } } },
+      buildings: [
+        {
+          defaults: { door: { interior: {} } },
+          levels: [{ defaults: { door: { colour: "red", interior: { colour: "blue" } } } }],
+        },
+      ],
+    };
+    const { json, steps } = upgradePlanJson(input);
+    expect(steps).toEqual([
+      "Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
+    ]);
+    const plan = json as typeof input;
+    expect(plan.defaults.door).toEqual({ thickness: 40, colour: "white", exterior: { colour: "green" } });
+    expect(Object.keys(plan.defaults.door)).toEqual(["thickness", "colour", "exterior"]);
+    // An empty interior is dropped; a scope that somehow has both is left for validation to report
+    expect(plan.buildings[0].defaults.door).toEqual({});
+    expect(plan.buildings[0].levels[0].defaults.door).toEqual({ colour: "red", interior: { colour: "blue" } });
+  });
+
   it("are applied when a plan is read, which records what was done", () => {
     const plan = Plan.fromJson({ defaults: { lining: { thickness: 31 } } });
     expect(plan.defaults).toEqual({ openingLining: { thickness: 31 } });
@@ -106,6 +130,7 @@ describe("upgrading plan files", () => {
         "Rename the opening lining defaults from lining to openingLining",
         "Give every wall a type (timber framed), and keep wall widths under the type in the defaults",
         "Allow colours to refer to the built-in colours (white, grey and pine)",
+        "Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
       ],
       newer: false,
     });

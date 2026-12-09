@@ -30,6 +30,11 @@ export const renameColourReferences = (plan: Plan, from: string, to: string) => 
           for (const item of opening.contents) {
             if (item.type === "StandardDoor" || item.type === "SlidingDoor" || item.type === "Post") {
               item.colour = rename(item.colour);
+              if (item.type !== "Post" && item.partColours) {
+                item.partColours = Object.fromEntries(
+                  Object.entries(item.partColours).map(([part, colour]) => [part, rename(colour)]),
+                );
+              }
             } else if (item.type === "Window") {
               item.sashColour = rename(item.sashColour);
               item.glazingBarColour = rename(item.glazingBarColour);
@@ -79,7 +84,7 @@ export const colourUses = (plan: Plan, id: string): string[] => {
           }
           for (const item of opening.contents) {
             if (item.type === "StandardDoor" || item.type === "SlidingDoor") {
-              if (item.colour === id) counts.doors++;
+              if (item.colour === id || Object.values(item.partColours ?? {}).includes(id)) counts.doors++;
             } else if (item.type === "Post") {
               if (item.colour === id) counts.posts++;
             } else if (item.type === "Window") {

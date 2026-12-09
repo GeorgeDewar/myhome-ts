@@ -111,7 +111,13 @@ describe("opening drafts", () => {
     expect(ids(windows(first))).not.toContain("glazingBar.barWidth");
     expect(ids(windows(first), { liteColumns: "3" })).toContain("glazingBar.barWidth");
     expect(ids(windows(first, third), { windowType: "direct" })).not.toContain("sash.depth");
-    expect(ids(selectItems([door]))).toEqual(["door.colour", "door.thickness"]);
+    expect(ids(selectItems([door]))).toEqual([
+      "door.colour",
+      "door.thickness",
+      "door.faceA.colour",
+      "door.faceB.colour",
+      "door.edges.colour",
+    ]);
     expect(ids({ kind: "opening" })).toContain("openingLining.thickness");
     expect(ids({ kind: "opening" })).toContain("faceA.trim.colour");
     expect(ids({ kind: "opening" })).not.toContain("door.colour");
@@ -316,7 +322,7 @@ describe("opening settings", () => {
   const bedroom = () => {
     const plan = Plan.fromJson({
       colours: [{ id: "green", name: "Green", value: "2E5E4E" }],
-      defaults: { door: { interior: { colour: "white" }, exterior: { colour: "green" } } },
+      defaults: { door: { colour: "white", exterior: { colour: "green" } } },
       buildings: [
         {
           name: "House",
@@ -415,6 +421,42 @@ describe("opening settings", () => {
       "green",
       "green",
     ]);
+  });
+
+  it("colours each face and the edges of a door, which take the door's own colour until they have theirs", () => {
+    const { opening, door, editor } = bedroom();
+    if (door.type !== "StandardDoor") throw new Error("Expected a door");
+    const doors = selectItems([door]);
+    const inside = opening.doorInteriorFace();
+    const outside = inside === "A" ? "B" : "A";
+    // The edges follow the face on the inside, and each face the defaults for its side
+    expect(fieldView(opening, doors, {}, "door.edges.colour")).toMatchObject({
+      placeholder: "White",
+      source: { kind: "builtIn", name: "same as Bedroom side" },
+    });
+    expect(fieldView(opening, doors, {}, `door.face${outside}.colour`)).toMatchObject({ placeholder: "Green" });
+    // A pending colour for the whole door is what the faces and edges inherit
+    expect(fieldView(opening, doors, { "door.colour": "pine" }, `door.face${outside}.colour`)).toMatchObject({
+      placeholder: "Pine",
+      source: { kind: "allSides", name: "the door's colour" },
+    });
+
+    const draft = { [`door.face${outside}.colour`]: "green", "door.edges.colour": "pine", "door.colour": "white" };
+    expect(applyOpeningDraft(opening, doors, draft, editor)).toEqual({});
+    expect(opening.doorColour(door, outside)).toBe("green");
+    expect(opening.doorColour(door, inside)).toBe("white");
+    expect(opening.doorEdgeColour(door)).toBe("pine");
+    expect(door.toJson()).toMatchObject({
+      colour: "white",
+      [`face${outside}`]: { colour: "green" },
+      edges: { colour: "pine" },
+    });
+
+    const cleared = Object.fromEntries(Object.keys(draft).map((id) => [id, ""]));
+    expect(applyOpeningDraft(opening, doors, cleared, editor)).toEqual({});
+    expect(door.partColours).toBeUndefined();
+    expect(opening.doorEdgeColour(door)).toBe("white");
+    expect(editor.updateDoor(door, { partColours: { edges: "missing" } })).toMatchObject({ ok: false, field: "edges" });
   });
 
   it("sets window colours, with glazing bars following a pending sash colour", () => {

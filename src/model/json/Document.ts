@@ -74,8 +74,16 @@ export type JsonOpeningLiningSide = {
   projectionB?: number;
 };
 export type JsonOpeningLining = JsonOpeningLiningSide & Partial<Record<LiningSide, JsonOpeningLiningSide>>;
-export type JsonDoorProperties = { colour?: JsonColourRef; thickness?: number };
-export type JsonDoorDefaults = { thickness?: number; interior?: JsonColourProperties; exterior?: JsonColourProperties };
+/** The parts of a door that can each have their own colour. */
+export type DoorPart = "faceA" | "faceB" | "edges";
+export type JsonDoorProperties = {
+  colour?: JsonColourRef;
+  faceA?: JsonColourProperties;
+  faceB?: JsonColourProperties;
+  edges?: JsonColourProperties;
+  thickness?: number;
+};
+export type JsonDoorDefaults = { thickness?: number; colour?: JsonColourRef; exterior?: JsonColourProperties };
 export type WallType = "timberFramed";
 export type WallLiningType = "none" | "plasterboard";
 /** Wall defaults, grouped by the wall's type. */

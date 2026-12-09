@@ -588,24 +588,44 @@
     "doorProperties": {
       "type": "object",
       "properties": {
-        "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the whole door, including both faces" },
+        "colour": {
+          "$ref": "#/$defs/colourRef",
+          "description": "Colour of the whole door: both faces and the edges, except a part that sets its own"
+        },
+        "faceA": {
+          "type": "object",
+          "$ref": "#/$defs/colourProperties",
+          "unevaluatedProperties": false,
+          "description": "The face of the door on face A of the wall when the door is closed"
+        },
+        "faceB": {
+          "type": "object",
+          "$ref": "#/$defs/colourProperties",
+          "unevaluatedProperties": false,
+          "description": "The face of the door on face B of the wall when the door is closed"
+        },
+        "edges": {
+          "type": "object",
+          "$ref": "#/$defs/colourProperties",
+          "unevaluatedProperties": false,
+          "description": "All four edges of the door. By default they are the door's colour, or else the colour of its face on the interior side of the wall; in a wall where neither or both faces are exterior, face B is treated as interior."
+        },
         "thickness": { "$ref": "#/$defs/doorThickness" }
       }
     },
     "doorDefaults": {
       "type": "object",
-      "description": "Doors of all kinds. Each face of a door takes the interior or exterior colour according to the wall face on its side.",
+      "description": "Doors of all kinds. A door's own colours take precedence over these.",
       "properties": {
         "thickness": { "$ref": "#/$defs/doorThickness" },
-        "interior": {
-          "$ref": "#/$defs/colourProperties",
-          "unevaluatedProperties": false,
-          "description": "Faces of doors on an interior wall face: both faces of an interior door, and the inside of an exterior door"
+        "colour": {
+          "$ref": "#/$defs/colourRef",
+          "description": "Colour of doors, except their faces on an exterior wall face when the exterior colour is set. By default, white."
         },
         "exterior": {
           "$ref": "#/$defs/colourProperties",
           "unevaluatedProperties": false,
-          "description": "Faces of doors on an exterior wall face"
+          "description": "Faces of doors on an exterior wall face, such as the outside of a front door"
         }
       }
     },

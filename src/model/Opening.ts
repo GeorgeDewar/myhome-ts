@@ -4,6 +4,8 @@ import { resolveDefault, resolveGlazingBarProperty, resolveLiningProperty, resol
 import type { DefaultsOwner } from "./defaults";
 import type {
   BevelFace,
+  DoorPart,
+  JsonDoorProperties,
   JsonBevel,
   JsonGlazingBars,
   JsonItemGeometry,
@@ -108,9 +110,33 @@ class ItemGeometry {
   }
 }
 
+/** The parts of a door that can each have their own colour. */
+export const doorParts = ["faceA", "faceB", "edges"] as const satisfies readonly DoorPart[];
+
+const loadDoorColours = (door: StandardDoor | SlidingDoor, json: JsonDoorProperties) => {
+  door.colour = json.colour;
+  for (const part of doorParts) {
+    const colour = json[part]?.colour;
+    if (colour !== undefined) door.partColours = { ...door.partColours, [part]: colour };
+  }
+};
+
+const doorColoursJson = (door: StandardDoor | SlidingDoor): JsonDoorProperties => ({
+  ...(door.colour === undefined ? {} : { colour: door.colour }),
+  ...Object.fromEntries(
+    doorParts.flatMap((part) => {
+      const colour = door.partColours?.[part];
+      return colour === undefined ? [] : [[part, { colour }]];
+    }),
+  ),
+});
+
 export class StandardDoor extends ItemGeometry {
   readonly type = "StandardDoor" as const;
+  /** The colour of the whole door, except the parts with their own. */
   colour?: string;
+  /** The colours of the door's faces and edges that differ from the rest of it. */
+  partColours?: Partial<Record<DoorPart, string>>;
 
   constructor(
     public hingeSide: "left" | "right",
@@ -132,7 +158,7 @@ export class StandardDoor extends ItemGeometry {
       json.thickness === undefined ? undefined : Distance.fromJson(json.thickness),
       json.openAngle,
     );
-    item.colour = json.colour;
+    loadDoorColours(item, json);
     item.loadGeometry(json);
     return item;
   }
@@ -144,7 +170,7 @@ export class StandardDoor extends ItemGeometry {
       ...(this.openAngle === undefined ? {} : { openAngle: this.openAngle }),
       hingeSide: this.hingeSide,
       swingDirection: this.swingDirection,
-      ...(this.colour === undefined ? {} : { colour: this.colour }),
+      ...doorColoursJson(this),
       ...(this.thickness ? { thickness: this.thickness.toJson() } : {}),
     };
   }
@@ -252,7 +278,10 @@ export class Post extends ItemGeometry {
 
 export class SlidingDoor extends ItemGeometry {
   readonly type = "SlidingDoor" as const;
+  /** The colour of the whole door, except the parts with their own. */
   colour?: string;
+  /** The colours of the door's faces and edges that differ from the rest of it. */
+  partColours?: Partial<Record<DoorPart, string>>;
 
   constructor(public thickness?: Distance) {
     super();
@@ -260,7 +289,7 @@ export class SlidingDoor extends ItemGeometry {
 
   static fromJson(json: Extract<JsonOpeningItem, { type: "SlidingDoor" }>) {
     const item = new SlidingDoor(json.thickness === undefined ? undefined : Distance.fromJson(json.thickness));
-    item.colour = json.colour;
+    loadDoorColours(item, json);
     item.loadGeometry(json);
     return item;
   }
@@ -269,7 +298,7 @@ export class SlidingDoor extends ItemGeometry {
     return {
       type: this.type,
       ...this.geometryJson(),
-      ...(this.colour === undefined ? {} : { colour: this.colour }),
+      ...doorColoursJson(this),
       ...(this.thickness ? { thickness: this.thickness.toJson() } : {}),
     };
   }
@@ -376,17 +405,33 @@ export class Opening {
   }
 
   /**
-   * The colour of the face of a door that is on the given face of the wall when the door is closed: the door's own
-   * colour, or else the default for interior or exterior faces. Room defaults don't apply.
+   * The colour of the face of a door that is on the given face of the wall when the door is closed: the face's own
+   * colour, or the door's; or else, on an exterior face, the exterior door colour from the defaults, and then the door
+   * colour from the defaults. Room defaults don't apply.
    */
   doorColour(door: StandardDoor | SlidingDoor, face: WallFace) {
-    if (door.colour !== undefined) return door.colour;
-    const side = this.wall?.isFaceExterior(face) ? "exterior" : "interior";
-    for (const scope of this.levelScopes()) {
-      const colour = scope?.door?.[side]?.colour;
-      if (colour !== undefined) return colour;
-    }
-    return WHITE;
+    const own = door.partColours?.[face === "A" ? "faceA" : "faceB"] ?? door.colour;
+    if (own !== undefined) return own;
+    const scopes = this.levelScopes();
+    const find = (read: (scope: NonNullable<(typeof scopes)[number]>) => string | undefined) => {
+      for (const scope of scopes) {
+        const colour = scope ? read(scope) : undefined;
+        if (colour !== undefined) return colour;
+      }
+      return undefined;
+    };
+    const exterior = this.wall?.isFaceExterior(face) ? find((scope) => scope.door?.exterior?.colour) : undefined;
+    return exterior ?? find((scope) => scope.door?.colour) ?? WHITE;
+  }
+
+  /** The face of the wall taken as the inside for a door's edges: B, unless only B is exterior. */
+  doorInteriorFace(): WallFace {
+    return this.wall?.isFaceExterior("B") && !this.wall.isFaceExterior("A") ? "A" : "B";
+  }
+
+  /** The colour of a door's edges: their own, or the door's, or else that of its face on the inside. */
+  doorEdgeColour(door: StandardDoor | SlidingDoor) {
+    return door.partColours?.edges ?? door.colour ?? this.doorColour(door, this.doorInteriorFace());
   }
 
   doorThickness(door: StandardDoor | SlidingDoor) {

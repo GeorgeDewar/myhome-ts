@@ -29,6 +29,7 @@ import {
   type SettingValue,
   type WindowShape,
 } from "../model/openingSettings";
+import type { DoorPart } from "../model/json/Document";
 import type { WallFace } from "../model/Wall";
 import { isWindowType, windowTypes } from "../model/windowTypes";
 
@@ -179,6 +180,12 @@ const pendingOwn = (target: SettingTarget, draft: OpeningDraft, id: string): Set
   return validValue(pending, setting) ?? setting.own(target);
 };
 
+/** Another setting's own value once pending edits are applied, from what holds it: the item, or the opening. */
+const pendingOwnFor = (opening: Opening, item: SettingTarget, draft: OpeningDraft, id: string) => {
+  const setting = settingById.get(id);
+  return setting === undefined ? undefined : pendingOwn(settingTarget(setting, opening, item), draft, id);
+};
+
 /** How a field should be presented for the current selection and pending edits. */
 export const fieldView = (
   opening: Opening,
@@ -195,7 +202,7 @@ export const fieldView = (
         setting,
         opening,
         (id) => effectiveSetting(opening, item, draft, id),
-        (id) => pendingOwn(opening, draft, id),
+        (id) => pendingOwnFor(opening, item, draft, id),
       ),
     );
     // The inherited value follows pending edits to other settings, such as the lining's value for all sides
@@ -291,7 +298,7 @@ export const effectiveSetting = (
     setting,
     opening,
     (other) => effectiveSetting(opening, item, draft, other),
-    (other) => pendingOwn(opening, draft, other),
+    (other) => pendingOwnFor(opening, item, draft, other),
   ).value;
 };
 
@@ -497,6 +504,12 @@ export const applyOpeningDraft = (
     } else if (item.type === "StandardDoor" || item.type === "SlidingDoor") {
       const thickness = has("door.thickness") ? settingValue(value("door.thickness")) : undefined;
       const colour = has("door.colour") ? colourValue(value("door.colour")) : undefined;
+      const partColours: Partial<Record<DoorPart, string | null>> = {};
+      for (const setting of applicable) {
+        if (setting.storage.kind === "doorPartColour") {
+          partColours[setting.storage.part] = colourValue(value(setting.id));
+        }
+      }
       if (item.type === "StandardDoor") {
         const hingeSide = draft.hingeSide;
         const swingDirection = draft.swingDirection;
@@ -506,12 +519,13 @@ export const applyOpeningDraft = (
             swingDirection: swingDirection === "in" || swingDirection === "out" ? swingDirection : undefined,
             thickness,
             colour,
+            partColours,
             openAngle: has("openAngle") ? optionalNumber(value("openAngle")) : undefined,
           }),
           prefix,
         );
       } else {
-        ok = report(editPlan.updateSlidingDoor(item, { thickness, colour }), prefix);
+        ok = report(editPlan.updateSlidingDoor(item, { thickness, colour, partColours }), prefix);
       }
     } else if (item.type === "Post") {
       const number = (field: string) => (has(field) ? settingValue(value(field)) : undefined);
@@ -575,9 +589,7 @@ export const previewOpening = (opening: Opening, selection: OpeningSelection, dr
   preview.sashColour = (window) => colour(window, "window.sash.colour");
   preview.glazingBarColour = (window) => colour(window, "window.glazingBars.colour");
   preview.postColour = (post) => colour(post, "post.colour");
-  preview.doorColour = (door, face) => {
-    const own = pendingOwn(door, draft, "door.colour");
-    return own === undefined ? opening.doorColour({ ...door, colour: undefined } as typeof door, face) : String(own);
-  };
+  preview.doorColour = (door, face) => colour(door, `door.face${face}.colour`);
+  preview.doorEdgeColour = (door) => colour(door, "door.edges.colour");
   return preview;
 };

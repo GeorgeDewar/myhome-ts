@@ -114,7 +114,9 @@ const doorMaterials = (opening: Opening, door: StandardDoor | SlidingDoor, front
       color: hexColour(opening.colourValue(opening.doorColour(door, face)), FALLBACK_COLOUR),
     });
   const faces = { A: material("A"), B: material("B") };
-  const edge = faces[opening.windowExteriorFace() === "A" ? "B" : "A"];
+  const edge = new THREE.MeshStandardMaterial({
+    color: hexColour(opening.colourValue(opening.doorEdgeColour(door)), FALLBACK_COLOUR),
+  });
   return [edge, edge, edge, edge, faces[frontFace], faces[frontFace === "A" ? "B" : "A"]];
 };
 

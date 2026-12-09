@@ -239,7 +239,10 @@ export const defaultsFields: readonly DefaultsField[] = [
   colour("roof", "Roof"),
   { ...colour("fence", "Fence", false, "colours", BUILT_IN_FENCE_COLOUR), planOnly: true },
   { ...colour("door.exterior", "Exterior door face", false, "colours", WHITE), path: ["door", "exterior", "colour"] },
-  { ...colour("door.interior", "Interior door face", false, "colours", WHITE), path: ["door", "interior", "colour"] },
+  {
+    ...colour("door", "Door", false, "colours", WHITE),
+    description: "Both faces and the edges, except exterior faces when the exterior door face colour is set.",
+  },
   colour("exteriorTrim", "Exterior trim", false, "colours", WHITE),
   colour("interiorTrim", "Interior trim", true, "colours", WHITE),
   field(["wall", "timberFramed", "width"], "walls", "Framing width", {
