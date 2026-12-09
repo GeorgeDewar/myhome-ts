@@ -355,6 +355,72 @@ describe("openings", () => {
     expect(solid.toJson().glazing).toEqual({ type: "none" });
   });
 
+  it("decides which faces of an opening are exterior where it is, as a long wall can pass several rooms", () => {
+    const door = { type: "StandardDoor", hingeSide: "left", swingDirection: "out" };
+    // A kitchen on face A of a long wall, and on face B a verandah, outdoors, then a conservatory
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "long",
+                  start: [0, 0],
+                  end: [8000, 0],
+                  openings: [
+                    { id: "verandahDoor", width: 1000, distanceAlongWall: 2000, contents: [door] },
+                    { id: "conservatoryDoor", width: 1000, distanceAlongWall: 6500, contents: [door] },
+                  ],
+                },
+                { id: "east", start: [8000, 0], end: [8000, 3000] },
+                { id: "south", start: [8000, 3000], end: [0, 3000] },
+                { id: "west", start: [0, 3000], end: [0, 0] },
+                { id: "verandahWest", start: [0, 0], end: [0, -2000] },
+                { id: "verandahNorth", start: [0, -2000], end: [5000, -2000] },
+                { id: "between", start: [5000, -2000], end: [5000, 0] },
+                { id: "conservatoryNorth", start: [5000, -2000], end: [8000, -2000] },
+                { id: "conservatoryEast", start: [8000, -2000], end: [8000, 0] },
+              ],
+              rooms: [
+                { name: "Kitchen", walls: ["long", "east", "south", "west"].map((ref) => ({ ref })) },
+                {
+                  name: "Verandah",
+                  outdoor: true,
+                  walls: ["long", "between", "verandahNorth", "verandahWest"].map((ref) => ({ ref })),
+                },
+                {
+                  name: "Conservatory",
+                  walls: ["long", "conservatoryEast", "conservatoryNorth", "between"].map((ref) => ({ ref })),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      defaults: { door: { colour: "white", exterior: { colour: "green" } } },
+      colours,
+    });
+    const wall = plan.buildings[0].levels[0].walls[0];
+    const [verandahDoor, conservatoryDoor] = wall.openings;
+    // The middle of the wall is against the verandah
+    expect(wall.isFaceExterior("B")).toBe(true);
+    expect(verandahDoor.isFaceExterior("B")).toBe(true);
+    expect(conservatoryDoor.isFaceExterior("B")).toBe(false);
+    const doorColours = (opening: (typeof wall.openings)[number]) => {
+      const item = opening.contents[0];
+      if (item.type !== "StandardDoor") throw new Error("Expected a door");
+      return [opening.doorColour(item, "A"), opening.doorColour(item, "B")];
+    };
+    expect(doorColours(verandahDoor)).toEqual(["white", "green"]);
+    expect(doorColours(conservatoryDoor)).toEqual(["white", "white"]);
+    expect(verandahDoor.windowExteriorFace()).toBe("B");
+    expect(conservatoryDoor.windowExteriorFace()).toBe("A");
+  });
+
   it("uses the door colour on both faces when neither side of the wall is exterior", () => {
     const opening = kitchenAndVerandah([{ type: "SlidingDoor" }]).buildings[0].levels[0].walls[0].openings[0];
     const sliding = opening.contents[0];

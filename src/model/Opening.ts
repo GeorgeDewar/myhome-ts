@@ -475,6 +475,11 @@ export class Opening {
     return this.wall?.level?.defaultsScopeNames() ?? [];
   }
 
+  /** Whether a face of the wall is exterior where the opening is, as a long wall can pass several rooms. */
+  isFaceExterior(face: WallFace) {
+    return this.wall?.isFaceExterior(face, this.distanceAlongWall.metres) ?? false;
+  }
+
   /** What holds each scope from `levelScopes`, in the same order. */
   levelScopeOwners(): DefaultsOwner[] {
     return this.wall?.level?.defaultsOwners() ?? [];
@@ -496,13 +501,13 @@ export class Opening {
       }
       return undefined;
     };
-    const exterior = this.wall?.isFaceExterior(face) ? find((scope) => scope.door?.exterior?.colour) : undefined;
+    const exterior = this.isFaceExterior(face) ? find((scope) => scope.door?.exterior?.colour) : undefined;
     return exterior ?? find((scope) => scope.door?.colour) ?? WHITE;
   }
 
   /** The face of the wall taken as the inside for a door's edges: B, unless only B is exterior. */
   doorInteriorFace(): WallFace {
-    return this.wall?.isFaceExterior("B") && !this.wall.isFaceExterior("A") ? "A" : "B";
+    return this.isFaceExterior("B") && !this.isFaceExterior("A") ? "A" : "B";
   }
 
   /** The colour of a door's edges: their own, or the door's, or else that of its face on the inside. */
@@ -676,7 +681,7 @@ export class Opening {
    * faces are exterior.
    */
   windowExteriorFace(): WallFace {
-    return this.wall?.isFaceExterior("B") && !this.wall.isFaceExterior("A") ? "B" : "A";
+    return this.isFaceExterior("B") && !this.isFaceExterior("A") ? "B" : "A";
   }
 
   /**
@@ -693,7 +698,7 @@ export class Opening {
   }
 
   trimColour(face: WallFace) {
-    const element = this.wall?.isFaceExterior(face) ? "exteriorTrim" : "interiorTrim";
+    const element = this.isFaceExterior(face) ? "exteriorTrim" : "interiorTrim";
     const trim = (face === "A" ? this.faceA : this.faceB)?.trim;
     // The room against the face where the opening is, as a long wall can have several
     const scopes = this.wall?.faceDefaultsScopes(face, this.distanceAlongWall.metres) ?? [];
@@ -725,7 +730,7 @@ export class Opening {
       resolveLiningProperty(
         this.levelScopes(),
         side,
-        this.wall?.isFaceExterior(face) ? "exteriorProjection" : "interiorProjection",
+        this.isFaceExterior(face) ? "exteriorProjection" : "interiorProjection",
       ) ??
       0
     );

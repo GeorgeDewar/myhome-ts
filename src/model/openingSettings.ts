@@ -283,9 +283,7 @@ const sameResolved = (a: ResolvedSetting, b: ResolvedSetting) =>
  * it, and otherwise the door colour.
  */
 const defaultDoorFaceColour = (opening: Opening, face: WallFace): ResolvedSetting =>
-  (opening.wall?.isFaceExterior(face)
-    ? lookUp(levelScopes(opening), (scope) => scope.door?.exterior?.colour)
-    : undefined) ??
+  (opening.isFaceExterior(face) ? lookUp(levelScopes(opening), (scope) => scope.door?.exterior?.colour) : undefined) ??
   lookUp(levelScopes(opening), (scope) => scope.door?.colour) ?? { value: WHITE, source: { kind: "builtIn" } };
 
 /**
@@ -294,7 +292,7 @@ const defaultDoorFaceColour = (opening: Opening, face: WallFace): ResolvedSettin
  */
 const inheritedDoorColour = (opening: Opening): ResolvedSetting => {
   const [a, b] = (["A", "B"] as const).map((face) => {
-    const side = opening.wall?.isFaceExterior(face) ? "exterior" : "interior";
+    const side = opening.isFaceExterior(face) ? "exterior" : "interior";
     return { side, resolved: defaultDoorFaceColour(opening, face) };
   });
   if (sameResolved(a.resolved, b.resolved)) return a.resolved;
@@ -405,7 +403,7 @@ const liningSettings = (side?: LiningSide): InheritedSetting[] => {
   const projection = (face: WallFace): InheritedSetting => {
     const property = face === "A" ? "projectionA" : "projectionB";
     const defaultsKey = (opening: Opening) =>
-      opening.wall?.isFaceExterior(face) ? "exteriorProjection" : "interiorProjection";
+      opening.isFaceExterior(face) ? "exteriorProjection" : "interiorProjection";
     return {
       ...base,
       id: `${prefix}.${property}`,
@@ -474,7 +472,7 @@ const trimSetting = (face: WallFace): InheritedSetting => ({
   minimum: "zero",
   storage: { kind: "trim", face },
   own: (target) => (isItem(target) ? undefined : (face === "A" ? target.faceA : target.faceB)?.trim?.colour),
-  fromDefaults: (scope, opening) => scope[opening.wall?.isFaceExterior(face) ? "exteriorTrim" : "interiorTrim"]?.colour,
+  fromDefaults: (scope, opening) => scope[opening.isFaceExterior(face) ? "exteriorTrim" : "interiorTrim"]?.colour,
   // The room against the face is the most specific scope for its trim
   scopesFor: (opening) => {
     const room = opening.wall?.roomAgainst(face, opening.distanceAlongWall.metres);
