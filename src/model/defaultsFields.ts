@@ -8,6 +8,13 @@ import {
   type BevelField,
   type GlazingBarField,
 } from "./Opening";
+import {
+  BUILT_IN_CEILING_LINING_COLOUR,
+  BUILT_IN_CEILING_LINING_THICKNESS_MM,
+  BUILT_IN_DECKING_COLOUR,
+  BUILT_IN_DECKING_THICKNESS_MM,
+  BUILT_IN_JOISTS,
+} from "./levelStructure";
 import { inheritedSettings, type InheritedSetting, type SettingSource } from "./openingSettings";
 import { Room } from "./Room";
 import { Plan } from "./Plan";
@@ -26,11 +33,13 @@ import {
  */
 
 export type DefaultsPage = "general" | "windows";
-export type DefaultsSection = "colours" | "walls" | "doors" | "sash" | "glazingBars" | "profiles" | "post" | "lining";
+export type DefaultsSection =
+  "colours" | "walls" | "floor" | "doors" | "sash" | "glazingBars" | "profiles" | "post" | "lining";
 
 export const defaultsSectionNames: Record<DefaultsSection, string> = {
   colours: "Colours",
   walls: "Walls and ceilings",
+  floor: "Floor structure",
   doors: "Doors",
   sash: "Sash",
   glazingBars: "Glazing bars",
@@ -40,7 +49,7 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
 };
 
 export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
-  general: ["colours", "walls", "doors"],
+  general: ["colours", "walls", "floor", "doors"],
   windows: ["sash", "glazingBars", "profiles", "post", "lining"],
 };
 
@@ -48,6 +57,25 @@ export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
 export const wallLiningTypeOptions = [
   ["none", "None"],
   ["plasterboard", "Plasterboard"],
+] as const;
+
+/** The types of ceiling lining, and their names. */
+export const ceilingLiningTypeOptions = [
+  ["none", "None"],
+  ["plasterboard", "Plasterboard"],
+] as const;
+
+/** The types of floor structure, and their names. */
+export const floorStructureTypeOptions = [
+  ["none", "None"],
+  ["joists", "Joists"],
+] as const;
+
+/** The types of decking on joists, and their names. */
+export const deckingTypeOptions = [
+  ["none", "None"],
+  ["particleboard", "Particleboard"],
+  ["plywood", "Plywood"],
 ] as const;
 
 /** What a wall's width covers. */
@@ -66,7 +94,8 @@ export type DefaultsField = {
   description?: string;
   /** The label used away from the field's section, such as in the list of what a scope sets. */
   overrideLabel: string;
-  kind: "colour" | "length" | "choice";
+  /** A length is in millimetres; an angle is in degrees, from 0 up to 180. */
+  kind: "colour" | "length" | "angle" | "choice";
   /** For a choice, its values and their names. */
   options?: readonly (readonly [string, string])[];
   /** Whether zero is allowed for a length; lengths must be finite and not negative. */
@@ -234,10 +263,98 @@ export const defaultsFields: readonly DefaultsField[] = [
     group: "Interior wall lining",
     description: "Seen where the plasterboard isn't painted.",
   },
-  // Without a ceiling height, the level's total height or 2400 is used
+  // Without a ceiling height, what fits within the level's total height, or 2400, is used
   field(["ceiling", "height"], "walls", "Ceiling height", {
     group: "Ceilings",
-    builtIn: () => ({ value: 2400, name: "level height, or 2400" }),
+    room: true,
+    description: "From the structural floor surface, before any floor covering, to the ceiling surface.",
+    builtIn: () => ({ value: 2400, name: "what fits in the total height, or 2400" }),
+  }),
+  field(["ceiling", "lining", "type"], "walls", "Lining", {
+    group: "Ceilings",
+    kind: "choice",
+    options: ceilingLiningTypeOptions,
+    room: true,
+    overrideLabel: "Ceiling lining",
+    builtIn: () => ({ name: "None" }),
+  }),
+  field(["ceiling", "lining", "plasterboard", "thickness"], "walls", "Plasterboard thickness", {
+    group: "Ceilings",
+    room: true,
+    overrideLabel: "Ceiling plasterboard thickness",
+    builtIn: () => ({ value: BUILT_IN_CEILING_LINING_THICKNESS_MM.plasterboard }),
+  }),
+  field(["ceiling", "lining", "plasterboard", "colour"], "walls", "Plasterboard colour", {
+    group: "Ceilings",
+    kind: "colour",
+    room: true,
+    overrideLabel: "Ceiling plasterboard colour",
+    description: "Seen where the plasterboard isn't painted.",
+    builtIn: () => ({ colour: BUILT_IN_CEILING_LINING_COLOUR.plasterboard }),
+  }),
+  field(["floor", "structure", "type"], "floor", "Type", {
+    kind: "choice",
+    options: floorStructureTypeOptions,
+    room: true,
+    overrideLabel: "Floor structure",
+    description: "What holds up the floor, below its surface, down to the ceiling of the level below.",
+    builtIn: () => ({ name: "None" }),
+  }),
+  ...(
+    [
+      ["depth", "Depth", "Joist depth", undefined],
+      ["width", "Width", "Joist width", undefined],
+      ["centreSpacing", "Centre spacing", "Joist centre spacing", "From one joist's centre to the next."],
+    ] as const
+  ).map(([key, label, overrideLabel, description]) =>
+    field(["floor", "structure", "joists", key], "floor", label, {
+      group: "Joists",
+      room: true,
+      overrideLabel,
+      ...(description ? { description } : {}),
+      builtIn: () => ({ value: BUILT_IN_JOISTS[key] }),
+    }),
+  ),
+  field(["floor", "structure", "joists", "direction"], "floor", "Direction", {
+    group: "Joists",
+    kind: "angle",
+    minimum: "zero",
+    room: true,
+    overrideLabel: "Joist direction",
+    description: "Degrees anticlockwise from the plan's x axis, which points right.",
+    builtIn: () => ({ value: BUILT_IN_JOISTS.direction }),
+  }),
+  field(["floor", "structure", "joists", "colour"], "floor", "Colour", {
+    group: "Joists",
+    kind: "colour",
+    room: true,
+    overrideLabel: "Joist colour",
+    builtIn: () => ({ colour: BUILT_IN_JOISTS.colour }),
+  }),
+  field(["floor", "structure", "joists", "decking", "type"], "floor", "Type", {
+    group: "Decking",
+    kind: "choice",
+    options: deckingTypeOptions,
+    room: true,
+    overrideLabel: "Decking",
+    description: "On the joists; its top is the floor surface. None leaves the joists bare, as in an attic.",
+    builtIn: () => ({ name: "Particleboard" }),
+  }),
+  ...(["particleboard", "plywood"] as const).flatMap((type) => {
+    const name = type === "particleboard" ? "Particleboard" : "Plywood";
+    return [
+      field(["floor", "structure", "joists", "decking", type, "thickness"], "floor", `${name} thickness`, {
+        group: "Decking",
+        room: true,
+        builtIn: () => ({ value: BUILT_IN_DECKING_THICKNESS_MM[type] }),
+      }),
+      field(["floor", "structure", "joists", "decking", type, "colour"], "floor", `${name} colour`, {
+        group: "Decking",
+        kind: "colour" as const,
+        room: true,
+        builtIn: () => ({ colour: BUILT_IN_DECKING_COLOUR[type] }),
+      }),
+    ];
   }),
   field(["door", "thickness"], "doors", "Door thickness", { builtIn: () => ({ value: DEFAULT_DOOR_THICKNESS_MM }) }),
   { ...colour("window.sash", "Sash", false, "sash", WHITE), path: ["window", "sash", "colour"], group: "Colour" },

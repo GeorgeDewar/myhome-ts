@@ -140,6 +140,11 @@ const parse = (field: DefaultsField, text: string): { value?: string | number; e
   if (text.trim() === "") return {};
   if (field.kind === "colour" || field.kind === "choice") return { value: text };
   const number = Number(text);
+  if (field.kind === "angle") {
+    return Number.isFinite(number) && number >= 0 && number < 180
+      ? { value: number }
+      : { error: "Enter an angle from 0 up to, but not including, 180 degrees, or leave it blank to inherit." };
+  }
   if (!Number.isFinite(number) || (field.minimum === "zero" ? number < 0 : number <= 0)) {
     return {
       error:
@@ -840,6 +845,10 @@ const summaryOf = (section: DefaultsSection, views: Map<string, FieldView>) => {
       return `${value("openingLining.thickness")} thick · projection ${value("openingLining.interiorProjection")} in, ${value("openingLining.exteriorProjection")} out`;
     case "walls":
       return views.has("wall.width") ? `wall ${value("wall.width")} · ceiling ${value("ceiling.height")}` : "";
+    case "floor":
+      return value("floor.structure.type") === "Joists"
+        ? `joists ${value("floor.structure.joists.depth")} × ${value("floor.structure.joists.width")} at ${value("floor.structure.joists.centreSpacing")} · ${value("floor.structure.joists.decking.type").toLowerCase()}`
+        : value("floor.structure.type").toLowerCase();
     case "doors":
       return `${value("door.thickness")} thick`;
     case "colours":
@@ -912,7 +921,12 @@ const SectionList = ({
             ) : (
               <SettingRow
                 key={target.id}
-                setting={{ id: target.id, label: target.label, description: target.description }}
+                setting={{
+                  id: target.id,
+                  label: target.label,
+                  description: target.description,
+                  ...(target.kind === "angle" ? { kind: "angle" as const } : {}),
+                }}
                 view={view}
                 error={errors[target.id]}
                 multiple={false}

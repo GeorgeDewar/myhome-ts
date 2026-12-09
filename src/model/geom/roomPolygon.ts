@@ -37,3 +37,34 @@ export const roomPolygon = (room: Room): Point[] =>
   room.walls
     .map((wall, index) => intersection(wall, room.walls[(index + 1) % room.walls.length]))
     .filter((corner): corner is Point => corner !== undefined);
+
+const SAMPLE_SPACING_METRES = 0.1;
+
+/**
+ * Whether two polygons share some area, found by sampling points inside the first on a grid; polygons that only touch
+ * along an edge don't overlap. Overlaps narrower than the grid spacing (100mm) may be missed.
+ */
+export const polygonsOverlap = (first: readonly Point[], second: readonly Point[]) => {
+  if (first.length < 3 || second.length < 3) return false;
+  const bounds = (polygon: readonly Point[]) => ({
+    minX: Math.min(...polygon.map((point) => point.x)),
+    maxX: Math.max(...polygon.map((point) => point.x)),
+    minY: Math.min(...polygon.map((point) => point.y)),
+    maxY: Math.max(...polygon.map((point) => point.y)),
+  });
+  const a = bounds(first);
+  const b = bounds(second);
+  const minX = Math.max(a.minX, b.minX);
+  const maxX = Math.min(a.maxX, b.maxX);
+  const minY = Math.max(a.minY, b.minY);
+  const maxY = Math.min(a.maxY, b.maxY);
+  if (!(minX < maxX && minY < maxY)) return false;
+  // Offset by half a step, so that points don't land on edges that lie on the grid
+  for (let x = minX + SAMPLE_SPACING_METRES / 2; x < maxX; x += SAMPLE_SPACING_METRES) {
+    for (let y = minY + SAMPLE_SPACING_METRES / 2; y < maxY; y += SAMPLE_SPACING_METRES) {
+      const point = { x, y };
+      if (pointInPolygon(point, first) && pointInPolygon(point, second)) return true;
+    }
+  }
+  return false;
+};

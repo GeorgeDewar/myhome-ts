@@ -97,7 +97,7 @@
                 "totalHeight": {
                   "type": "number",
                   "exclusiveMinimum": 0,
-                  "description": "Height of the floor in millimetres, from the unfinished floor surface to the unfinished floor surface above"
+                  "description": "Height of the level in millimetres, from its structural floor surface (the top of the decking or slab, before any floor covering) to the structural floor surface of the level above. When it is not set, it is this level's ceiling height plus the thickness of its ceiling lining and the depth of the floor structure that the level above sets for itself, not for its rooms. A larger value leaves a cavity between the ceiling and the floor structure above."
                 },
                 "walls": { "type": "array", "items": { "$ref": "#/$defs/wall" } },
                 "rooms": { "type": "array", "items": { "$ref": "#/$defs/room" } }
@@ -328,12 +328,123 @@
     "ceilingProperties": {
       "type": "object",
       "properties": {
-        "colour": { "$ref": "#/$defs/colourRef" },
+        "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the finish (paint) on the ceiling" },
         "height": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "Height of the ceiling in millimetres, from the unfinished floor surface to the ceiling surface above"
+          "description": "Height of the ceiling in millimetres, from the structural floor surface to the ceiling surface. A room can have a lower ceiling than its level, which leaves a cavity below the floor structure of the level above. A ceiling too high to fit below the floor structure above is reported, and drawn as high as it fits."
+        },
+        "lining": { "$ref": "#/$defs/ceilingLiningDefaults" }
+      }
+    },
+    "ceilingLiningDefaults": {
+      "type": "object",
+      "description": "Defaults for the lining of the ceiling. Its type is inherited like any other value; the other values are grouped by the lining's type, as one scope can hold values for linings of different types.",
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "$ref": "#/$defs/ceilingLiningType", "default": "none" },
+        "plasterboard": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "properties": {
+            "thickness": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Thickness of the lining in millimetres",
+              "default": 10
+            },
+            "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the bare plasterboard" }
+          }
         }
+      }
+    },
+    "ceilingLiningType": {
+      "enum": ["none", "plasterboard"],
+      "description": "What lines the ceiling, which decides its other properties; none leaves the floor structure above exposed"
+    },
+    "floorDefaults": {
+      "type": "object",
+      "description": "Defaults for the floor of a level or room",
+      "unevaluatedProperties": false,
+      "properties": { "structure": { "$ref": "#/$defs/floorStructure" } }
+    },
+    "floorStructure": {
+      "type": "object",
+      "description": "Defaults for the structure of a floor, which hangs below the level's structural floor surface: joists, with decking on them whose top is that surface. Its type is inherited like any other value; the other values are grouped by the type.",
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "$ref": "#/$defs/floorStructureType", "default": "none" },
+        "joists": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "properties": {
+            "depth": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Vertical depth of each joist in millimetres",
+              "default": 240
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Horizontal width of each joist in millimetres",
+              "default": 45
+            },
+            "centreSpacing": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Distance in millimetres from the centre of one joist to the centre of the next, not the gap between them",
+              "default": 400
+            },
+            "direction": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 180,
+              "description": "Direction in which the joists run, in degrees anticlockwise from the plan's x axis",
+              "default": 0
+            },
+            "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the joists" },
+            "decking": { "$ref": "#/$defs/deckingDefaults" }
+          }
+        }
+      }
+    },
+    "floorStructureType": {
+      "enum": ["none", "joists"],
+      "description": "What the floor is built of, which decides its other properties; none means nothing is drawn below the floor surface and it adds no height"
+    },
+    "deckingDefaults": {
+      "type": "object",
+      "description": "Defaults for the decking on top of the joists, whose top is the level's structural floor surface. Its type is inherited like any other value; the other values are grouped by the decking's type.",
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "$ref": "#/$defs/deckingType", "default": "particleboard" },
+        "particleboard": {
+          "type": "object",
+          "$ref": "#/$defs/deckingProperties",
+          "properties": { "thickness": { "default": 20 } }
+        },
+        "plywood": {
+          "type": "object",
+          "$ref": "#/$defs/deckingProperties",
+          "properties": { "thickness": { "default": 19 } }
+        }
+      }
+    },
+    "deckingType": {
+      "enum": ["none", "particleboard", "plywood"],
+      "description": "What the decking is made of, which decides its other properties; none leaves the tops of the joists exposed, as in an attic, and they are then the structural floor surface"
+    },
+    "deckingProperties": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "properties": {
+        "thickness": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Thickness of the decking in millimetres"
+        },
+        "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the decking" }
       }
     },
     "trimProperties": { "type": "object", "properties": { "colour": { "$ref": "#/$defs/colourRef" } } },
@@ -494,7 +605,12 @@
           "type": "object",
           "unevaluatedProperties": false,
           "properties": {
-            "thickness": { "$ref": "#/$defs/wallLiningThickness", "default": 10 },
+            "thickness": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Thickness of the lining in millimetres",
+              "default": 10
+            },
             "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the bare plasterboard" }
           }
         }
@@ -503,11 +619,6 @@
     "wallLiningType": {
       "enum": ["none", "plasterboard"],
       "description": "What lines an interior wall face, which decides its other properties; none leaves the core exposed"
-    },
-    "wallLiningThickness": {
-      "type": "number",
-      "exclusiveMinimum": 0,
-      "description": "Thickness of the lining in millimetres"
     },
     "defaults": {
       "$ref": "#/$defs/defaultsProperties",
@@ -534,6 +645,7 @@
         "exteriorWall": { "$ref": "#/$defs/colourProperties", "unevaluatedProperties": false },
         "wall": { "$ref": "#/$defs/wallDefaults", "unevaluatedProperties": false },
         "ceiling": { "$ref": "#/$defs/ceilingProperties", "unevaluatedProperties": false },
+        "floor": { "$ref": "#/$defs/floorDefaults" },
         "roof": { "$ref": "#/$defs/colourProperties", "unevaluatedProperties": false },
         "door": { "$ref": "#/$defs/doorDefaults", "unevaluatedProperties": false },
         "interiorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
@@ -545,11 +657,12 @@
     },
     "roomDefaults": {
       "type": "object",
-      "description": "Default properties for items within a room. Only properties that can differ from room to room are available. As the ceiling height is set by the level, only its colour can be set here.",
+      "description": "Default properties for items within a room. Only properties that can differ from room to room are available.",
       "unevaluatedProperties": false,
       "properties": {
         "interiorWall": { "$ref": "#/$defs/interiorWallProperties", "unevaluatedProperties": false },
-        "ceiling": { "$ref": "#/$defs/colourProperties", "unevaluatedProperties": false },
+        "ceiling": { "$ref": "#/$defs/ceilingProperties", "unevaluatedProperties": false },
+        "floor": { "$ref": "#/$defs/floorDefaults" },
         "interiorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false }
       }
     },

@@ -55,7 +55,15 @@ export class Plan {
     plan.colours = (document.colours ?? []).map((colour) => ({ ...colour }));
     if (document.defaults) plan.defaults = structuredClone(document.defaults);
     plan.buildings.forEach((building) => (building.plan = plan));
+    warnings.push(...plan.structureProblems().map((problem) => `${problem} The ceiling is drawn as high as fits.`));
     return plan;
+  }
+
+  /** Ceilings that don't fit below the floor structure above within their level's height (`Level.structureProblems`). */
+  structureProblems(): string[] {
+    return this.buildings.flatMap((building) =>
+      building.levels.flatMap((level) => level.structureProblems(`${building.name}, ${level.name}`)),
+    );
   }
 
   toJson(): JsonPlan {
