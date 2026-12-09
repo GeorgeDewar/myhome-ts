@@ -167,6 +167,50 @@ describe("3D plan geometry", () => {
     disposePlanGeometry(hidden);
   });
 
+  it("draws a room's decking and joists below its floor, or a plain floor when they are hidden", () => {
+    const corners: [number, number][] = [
+      [0, 0],
+      [4000, 0],
+      [4000, 3000],
+      [0, 3000],
+    ];
+    const walls = corners.map((start, index) => ({
+      id: `w${index}`,
+      type: "timberFramed",
+      start,
+      end: corners[(index + 1) % 4],
+    }));
+    const rooms = [{ name: "Bedroom", walls: walls.map(({ id }) => ({ ref: id })) }];
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            { number: 0, name: "Ground", defaults: { ceiling: { height: 2400 } } },
+            { number: 1, name: "First", defaults: { floor: { structure: { type: "joists" } } }, walls, rooms },
+          ],
+        },
+      ],
+    });
+    const room = plan.buildings[0].levels[1].rooms[0];
+    // The first floor's 0 is above the ground floor's ceiling and the joists and decking
+    const elevation = 2.4 + 0.24 + 0.02;
+    const group = createPlanGeometry(plan);
+    group.updateMatrixWorld(true);
+    const spans = meshesFor(group, room)
+      .map((mesh) => new THREE.Box3().setFromObject(mesh))
+      .map((bounds) => [bounds.min.y - elevation, bounds.max.y - elevation]);
+    expect(spans).toEqual([
+      [expect.closeTo(-0.02), expect.closeTo(0)],
+      [expect.closeTo(-0.26), expect.closeTo(-0.02)],
+    ]);
+    disposePlanGeometry(group);
+
+    const hidden = createPlanGeometry(plan, { showFloorStructures: false });
+    expect(meshesFor(hidden, room).map((mesh) => mesh.geometry.type)).toEqual(["ShapeGeometry"]);
+    disposePlanGeometry(hidden);
+  });
+
   it("stacks every level using total heights and anchors level zero at ground", () => {
     const plan = Plan.fromJson({
       buildings: [

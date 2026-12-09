@@ -69,7 +69,6 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 
 See `docs/floors.md`.
 
-- **Drawing floor structures (stage 2):** decking as a slab per room from 0 down by its thickness, in its colour, replacing the plain floor plane; joists as boxes of their width and depth in the room's direction, cut to the room's outline with `polygon-clipping`, on a grid from the plan's origin so neighbouring rooms line up, merged into one mesh per room; selecting the room; a Floor structure layer. Ceilings were stage 1 (done).
 - **Floors to the outer wall faces (stage 3):** room outlines meet at wall centrelines, so floors stop at the middle of exterior walls; they should reach the outer face, which needs the building's outline.
 - Ceilings face down, away from the light, so they look dark grey; the lighting may need to light them from below too.
 - Floor coverings by room, and the room floor offset (garage); correct the user's opening heights, which were measured from the finished floor.

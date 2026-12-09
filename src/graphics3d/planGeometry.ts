@@ -7,7 +7,9 @@ import {
   type SelectionTarget,
 } from "../gui/selection";
 import { roomPolygon } from "../model/geom/roomPolygon";
-import { ceilingPieces, type CeilingPiece } from "../model/geom/ceilings";
+import type { Polygon } from "polygon-clipping";
+import { ceilingPieces } from "../model/geom/ceilings";
+import { floorStructurePieces } from "../model/geom/floorStructures";
 import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
 import { resolveDefault } from "../model/defaults";
 import { doorSweep } from "../model/geom/doorSweep";
@@ -41,6 +43,7 @@ import {
 } from "../model/Opening";
 import { colourHex } from "../model/builtInColours";
 import type { Plan } from "../model/Plan";
+import type { Room } from "../model/Room";
 import type { Wall, WallFace } from "../model/Wall";
 import { windowTypes } from "../model/windowTypes";
 
@@ -649,30 +652,41 @@ export const levelElevations = (levels: readonly Level[]) => {
   return positions;
 };
 
-/** A room's ceiling lining, as a slab of its outline. */
-const ceilingMesh = (piece: CeilingPiece, elevation: number, plan: Plan) => {
-  const shapes = piece.polygons.map(([outer, ...holes]) => {
+/**
+ * A flat slab of plan outlines, from `bottom` to `top` metres above the level's elevation, which selects its room. The
+ * outlines may have holes.
+ */
+const slabMesh = (
+  polygons: readonly Polygon[],
+  { bottom, top }: { bottom: number; top: number },
+  colour: string,
+  room: Room,
+  plan: Plan,
+  elevation: number,
+) => {
+  const shapes = polygons.map(([outer, ...holes]) => {
     const shape = new THREE.Shape(outer.map(([x, y]) => new THREE.Vector2(x, y)));
     shape.holes = holes.map((ring) => new THREE.Path(ring.map(([x, y]) => new THREE.Vector2(x, y))));
     return shape;
   });
-  const geometry = new THREE.ExtrudeGeometry(shapes, { depth: piece.thickness, bevelEnabled: false });
+  const geometry = new THREE.ExtrudeGeometry(shapes, { depth: top - bottom, bevelEnabled: false });
   const mesh = new THREE.Mesh(
     geometry,
-    new THREE.MeshStandardMaterial({ color: hexColour(colourHex(plan.colours, piece.colour), FALLBACK_COLOUR) }),
+    new THREE.MeshStandardMaterial({ color: hexColour(colourHex(plan.colours, colour), FALLBACK_COLOUR) }),
   );
-  // The outline is in plan x and y, which become x and z once turned to lie flat; it extrudes downwards, so it is
-  // raised by its thickness to sit on the ceiling height
+  // The outlines are in plan x and y, which become x and z once turned to lie flat; they extrude downwards, so the
+  // slab is placed at its top
   mesh.rotation.x = Math.PI / 2;
-  mesh.position.y = elevation + piece.bottom + piece.thickness;
-  mesh.userData.item = piece.room;
-  mesh.userData.target = { kind: "room", item: piece.room } satisfies SelectionTarget;
+  mesh.position.y = elevation + top;
+  mesh.userData.item = room;
+  mesh.userData.target = { kind: "room", item: room } satisfies SelectionTarget;
   return mesh;
 };
 
 /**
- * The environment, if given, is reflected in glass. Wall linings and ceilings are drawn unless `showWallLinings` or
- * `showCeilings` is false.
+ * The environment, if given, is reflected in glass. Wall linings, ceilings and floor structures are drawn unless
+ * `showWallLinings`, `showCeilings` or `showFloorStructures` is false; without its floor structure, a room's floor is
+ * a plain surface.
  */
 export const createPlanGeometry = (
   plan: Plan,
@@ -680,7 +694,13 @@ export const createPlanGeometry = (
     environment,
     showWallLinings = true,
     showCeilings = true,
-  }: { environment?: THREE.Texture; showWallLinings?: boolean; showCeilings?: boolean } = {},
+    showFloorStructures = true,
+  }: {
+    environment?: THREE.Texture;
+    showWallLinings?: boolean;
+    showCeilings?: boolean;
+    showFloorStructures?: boolean;
+  } = {},
 ) => {
   const group = new THREE.Group();
   for (const building of plan.buildings) {
@@ -697,8 +717,25 @@ export const createPlanGeometry = (
           group.add(wallGroup(wall, height, elevation, own, liningHeight, environment));
         }
       }
-      if (showCeilings) for (const piece of ceilingPieces(level)) group.add(ceilingMesh(piece, elevation, plan));
+      if (showCeilings) {
+        for (const piece of ceilingPieces(level)) {
+          const span = { bottom: piece.bottom, top: piece.bottom + piece.thickness };
+          group.add(slabMesh(piece.polygons, span, piece.colour, piece.room, plan, elevation));
+        }
+      }
+      const structures = showFloorStructures ? floorStructurePieces(level) : [];
+      for (const piece of structures) {
+        if (piece.decking) {
+          const span = { bottom: piece.decking.bottom, top: 0 };
+          group.add(slabMesh(piece.outline, span, piece.decking.colour, piece.room, plan, elevation));
+        }
+        const { polygons, top, bottom, colour } = piece.joists;
+        // All of a room's joists are one mesh
+        if (polygons.length > 0) group.add(slabMesh(polygons, { bottom, top }, colour, piece.room, plan, elevation));
+      }
+      const structured = new Set(structures.map((piece) => piece.room));
       for (const room of level.rooms) {
+        if (structured.has(room)) continue;
         const corners = roomPolygon(room);
         if (corners.length < 3 || corners.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) continue;
         const shape = new THREE.Shape();

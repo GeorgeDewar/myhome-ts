@@ -35,6 +35,7 @@ export const PlanView3D = ({
   version,
   showWallLinings = true,
   showCeilings = true,
+  showFloorStructures = true,
 }: {
   /** The camera to show, if one has been set; otherwise the view is fitted to the plan. */
   camera?: CameraState;
@@ -49,6 +50,7 @@ export const PlanView3D = ({
   version: number;
   showWallLinings?: boolean;
   showCeilings?: boolean;
+  showFloorStructures?: boolean;
 }) => {
   const plan = useContext(PlanContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -451,6 +453,7 @@ export const PlanView3D = ({
       environment: environmentRef.current ?? undefined,
       showWallLinings,
       showCeilings,
+      showFloorStructures,
     });
     group.add(geometry);
     const camera = cameraRef.current;
@@ -470,7 +473,7 @@ export const PlanView3D = ({
       group.remove(geometry);
       disposePlanGeometry(geometry);
     };
-  }, [plan, version, showWallLinings, showCeilings]);
+  }, [plan, version, showWallLinings, showCeilings, showFloorStructures]);
 
   useEffect(() => {
     selectionRef.current = selection;
