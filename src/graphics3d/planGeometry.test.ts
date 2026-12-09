@@ -226,7 +226,8 @@ describe("3D plan geometry", () => {
     }));
     const plan = Plan.fromJson({
       defaults: {
-        ceiling: { height: 2400 },
+        interiorWall: { lining: { type: "plasterboard" } },
+        ceiling: { height: 2400, lining: { type: "plasterboard" } },
         interiorTrim: {
           skirting: { type: "bevelled", height: 60, thickness: 10, bevelled: { bevelWidth: 10, bevelDepth: 5 } },
           cornice: { type: "bevelled", height: 55, depth: 55, bevelled: { bevelWidth: 55, bevelDepth: 55 } },
@@ -253,10 +254,10 @@ describe("3D plan geometry", () => {
       .filter((mesh) => mesh.geometry.type === "BufferGeometry")
       .map((mesh) => new THREE.Box3().setFromObject(mesh))
       .map(({ min, max }) => [min.x, max.x, min.y, max.y].map((value) => +value.toFixed(4)));
-    // Inside the walls' framing, which is 90mm wide, as the walls aren't lined
+    // Inside the walls' framing, which is 90mm wide, and their 10mm lining
     expect(bounds).toEqual([
-      [0.045, 3.955, 0, 0.06],
-      [0.045, 3.955, 2.345, 2.4],
+      [0.055, 3.945, 0, 0.06],
+      [0.055, 3.945, 2.345, 2.4],
     ]);
     disposePlanGeometry(group);
     const hidden = createPlanGeometry(plan, { showTrim: false });

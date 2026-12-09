@@ -409,7 +409,7 @@ export const defaultsFields: readonly DefaultsField[] = [
         kind: "choice",
         options: trimProfileTypeOptions,
         overrideLabel: name,
-        description: "The shape of its section. Bevelled is a rectangle with a bevel along its exposed edge.",
+        description: `The shape of its section. Bevelled is a rectangle with a bevel along its exposed edge. Only in rooms with ${element === "skirting" ? "a wall lining" : "wall and ceiling linings"}.`,
         builtIn: () => ({ name: "None" }),
       }),
       field(["interiorTrim", element, "height"], "trim", "Height", {

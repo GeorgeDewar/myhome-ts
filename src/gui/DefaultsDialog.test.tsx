@@ -141,21 +141,40 @@ describe("defaults dialog", () => {
       "Particleboard colour",
       "Plywood thickness mm",
       "Plywood colour",
-      "TypeThe shape of its section. Bevelled is a rectangle with a bevel along its exposed edge.",
-      "Height mmUp the wall from the floor.",
-      "Thickness mmOut from the wall.",
-      "Bevel width mmDown the front face from the top.",
-      "Bevel depth mmBack across the top towards the wall.",
-      "ColourBy default, the interior trim colour.",
-      "TypeThe shape of its section. Bevelled is a rectangle with a bevel along its exposed edge.",
-      "Height mmDown the wall from the ceiling.",
-      "Depth mmOut across the ceiling.",
-      "Bevel width mmUp the front face from the bottom.",
-      "Bevel depth mmBack across the bottom towards the wall.",
-      "ColourBy default, the interior trim colour.",
     ]);
+    // Without linings, the room has no skirting or cornice
+    expect(host.textContent).toContain("This room has no wall lining, so it has no skirting or cornice.");
     await setValue(host.querySelector<HTMLSelectElement>("#defaults-field-ceiling-colour")!, "white");
     await act(async () => button("Apply").click());
     expect(room.defaults).toEqual({ ceiling: { colour: "white" } });
+  });
+
+  it("hides a room's skirting and cornice without the linings they need, removing what it sets for them", async () => {
+    const { plan, editor } = setup();
+    const room = plan.buildings[0].levels[0].rooms[0];
+    room.defaults = {
+      interiorWall: { lining: { type: "plasterboard" } },
+      interiorTrim: { skirting: { type: "bevelled" }, cornice: { type: "bevelled", height: 70 } },
+    };
+    const { host, button, setValue } = await render(plan, editor, { owner: room });
+    // With a wall lining but no ceiling lining, there is skirting but no cornice, and applying removes the cornice
+    expect(host.querySelector("#defaults-field-interiorTrim-skirting-type")).not.toBeNull();
+    expect(host.querySelector("#defaults-field-interiorTrim-cornice-type")).toBeNull();
+    expect(host.textContent).toContain(
+      "This room has no ceiling lining, so it has no cornice. Applying removes the settings it has for them.",
+    );
+    expect(button("Apply").disabled).toBe(false);
+
+    // A ceiling lining brings the cornice back, as it was
+    const ceiling = host.querySelector<HTMLSelectElement>("#defaults-field-ceiling-lining-type")!;
+    await setValue(ceiling, "plasterboard");
+    expect(host.querySelector<HTMLInputElement>("#defaults-field-interiorTrim-cornice-height")!.value).toBe("70");
+    await setValue(ceiling, "");
+    await act(async () => button("Apply").click());
+    expect(room.defaults).toEqual({
+      interiorWall: { lining: { type: "plasterboard" } },
+      interiorTrim: { skirting: { type: "bevelled" } },
+    });
+    expect(button("Apply").disabled).toBe(true);
   });
 });

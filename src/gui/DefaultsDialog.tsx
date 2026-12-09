@@ -1,6 +1,6 @@
 import { availableColours, colourChoiceName, colourHex, findColour } from "../model/builtInColours";
 import { X } from "lucide-react";
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { Fragment, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Building } from "../model/Building";
 import type { DefaultsOwner } from "../model/defaults";
 import {
@@ -21,6 +21,7 @@ import {
 import { Point2D } from "../model/geom/Point2D";
 import type { JsonDefaults } from "../model/json/Document";
 import { Level } from "../model/Level";
+import { trimHasLinings, type TrimElementName } from "../model/interiorTrim";
 import { Opening, type Post, type Window } from "../model/Opening";
 import { resolveSetting, settingById, windowShape, type SettingSource } from "../model/openingSettings";
 import { Plan } from "../model/Plan";
@@ -186,7 +187,8 @@ export const DefaultsDialog = ({
   const [owner, setOwner] = useState<DefaultsOwner>(request.owner);
   const requestedField = request.field === undefined ? undefined : defaultsFieldById.get(request.field);
   const [page, setPage] = useState<DefaultsPage>(requestedField ? defaultsPage(requestedField) : "general");
-  const [draft, setDraft] = useState<Draft>({});
+  // The edits made here; `draft` adds what applying will also do
+  const [edits, setDraft] = useState<Draft>({});
   const [errors, setErrors] = useState<Errors>({});
   const [hideInherited, setHideInherited] = useState(false);
   const [openSections, setOpenSections] = useState<ReadonlySet<DefaultsSection>>(
@@ -211,7 +213,6 @@ export const DefaultsDialog = ({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const dirty = Object.keys(draft).length > 0;
   const confirmDiscard = () => !dirty || window.confirm("Discard unapplied changes to these defaults?");
   const close = () => {
     if (confirmDiscard()) onClose();
@@ -273,14 +274,37 @@ export const DefaultsDialog = ({
   const parentNames = owner.defaultsScopeNames().slice(1);
   const parentOwners = owner.defaultsOwners().slice(1);
 
-  // The scope's defaults with the valid pending edits applied
-  let pending: JsonDefaults | undefined = structuredClone(owner.defaults) as JsonDefaults | undefined;
-  for (const [id, text] of Object.entries(draft)) {
-    const target = defaultsFieldById.get(id);
-    if (!target || text === undefined) continue;
-    const parsed = parse(target, text);
-    if (!parsed.error) pending = writeDefault(pending, target.path, parsed.value);
-  }
+  // The scope's defaults with the valid edits of a draft applied
+  const pendingWith = (changes: Draft) => {
+    let result: JsonDefaults | undefined = structuredClone(owner.defaults) as JsonDefaults | undefined;
+    for (const [id, text] of Object.entries(changes)) {
+      const target = defaultsFieldById.get(id);
+      if (!target || text === undefined) continue;
+      const parsed = parse(target, text);
+      if (!parsed.error) result = writeDefault(result, target.path, parsed.value);
+    }
+    return result;
+  };
+  // In a room, skirting needs a wall lining and a cornice a ceiling lining too, as the edits leave them. Without
+  // them, their fields are hidden, and applying removes any the room sets.
+  const missingTrim = isRoomOwner(owner)
+    ? (["skirting", "cornice"] as const).filter(
+        (element) => !trimHasLinings([pendingWith(edits), ...owner.defaultsScopes().slice(1)], element),
+      )
+    : [];
+  const trimHidden = (target: DefaultsField) =>
+    target.path[0] === "interiorTrim" && missingTrim.includes(target.path[1] as TrimElementName);
+  const draft: Draft = Object.fromEntries([
+    ...Object.entries(edits).filter(([id]) => {
+      const target = defaultsFieldById.get(id);
+      return !target || !trimHidden(target);
+    }),
+    ...ownerFields(owner)
+      .filter((target) => trimHidden(target) && readDefault(owner.defaults, target.path) !== undefined)
+      .map((target) => [target.id, ""]),
+  ]);
+  const dirty = Object.keys(draft).length > 0;
+  const pending = pendingWith(draft);
 
   const storedText = (target: DefaultsField) => {
     const value = readDefault(owner.defaults, target.path);
@@ -335,12 +359,18 @@ export const DefaultsDialog = ({
       inherited: inheritedText,
     };
   };
-  const views = new Map(fields.map((target) => [target.id, viewOf(target)]));
+  // Hidden skirting and cornices are none, whatever they inherit
+  const views = new Map(
+    fields.map((target) => {
+      const view = viewOf(target);
+      return [target.id, trimHidden(target) && target.path.at(-1) === "type" ? { ...view, placeholder: "None" } : view];
+    }),
+  );
 
   const setField = (id: string, value: string) => {
     const target = defaultsFieldById.get(id);
     if (!target) return;
-    const { [id]: _previous, ...rest } = draft;
+    const { [id]: _previous, ...rest } = edits;
     setDraft(value === storedText(target) ? rest : { ...rest, [id]: value });
     if (errors[id] || errors.form) {
       const { [id]: _error, form: _form, ...remaining } = errors;
@@ -450,10 +480,25 @@ export const DefaultsDialog = ({
         ? `Room on ${owner.level?.building?.name ?? ""} › ${owner.level?.name ?? ""} · colours only, as rooms differ`
         : `${ownerKind(owner)}${owner instanceof Level ? ` of ${owner.building?.name ?? ""}` : ""} · applies to ${windowCount} ${windowCount === 1 ? "window" : "windows"}`;
 
+  const removedTrim = Object.keys(draft).some((id) => {
+    const target = defaultsFieldById.get(id);
+    return target !== undefined && trimHidden(target);
+  });
+  const trimNote =
+    missingTrim.length === 0 ? undefined : (
+      <p className="opening-editor-note">
+        {missingTrim.length === 2
+          ? "This room has no wall lining, so it has no skirting or cornice."
+          : "This room has no ceiling lining, so it has no cornice."}
+        {removedTrim && " Applying removes the settings it has for them."}
+      </p>
+    );
+
   const sections = (
     <SectionList
       sections={pageSections}
-      fields={fields}
+      fields={fields.filter((target) => !trimHidden(target))}
+      notes={{ trim: trimNote }}
       views={views}
       errors={errors}
       hideInherited={hideInherited}
@@ -876,6 +921,7 @@ const SectionList = ({
   onFocusField,
   onOpenDefaults,
   noteFor,
+  notes = {},
   colours,
   onManageColours,
 }: {
@@ -890,6 +936,8 @@ const SectionList = ({
   onFocusField: (fields: string[]) => void;
   onOpenDefaults: (owner: DefaultsOwner, field?: string) => void;
   noteFor: (field: DefaultsField) => ReactNode;
+  /** Shown at the top of a section, even when none of its fields are. */
+  notes?: Partial<Record<DefaultsSection, ReactNode>>;
   colours: Plan["colours"];
   onManageColours: () => void;
 }) => {
@@ -897,7 +945,7 @@ const SectionList = ({
     !hideInherited || (views.get(target.id)?.ownCount ?? 0) > 0 || !!errors[target.id];
   const shown = sections
     .map((section) => ({ section, fields: fields.filter((target) => target.section === section) }))
-    .filter((entry) => entry.fields.length > 0 && entry.fields.some(visible));
+    .filter((entry) => notes[entry.section] || (entry.fields.length > 0 && entry.fields.some(visible)));
   if (shown.length === 0) {
     return <p className="opening-editor-note">Nothing on this page is set here. Everything is inherited.</p>;
   }
@@ -905,7 +953,7 @@ const SectionList = ({
     <>
       {shown.map(({ section, fields: sectionFields }) => {
         const count = sectionFields.filter((target) => (views.get(target.id)?.ownCount ?? 0) > 0).length;
-        const rows: ReactNode[] = [];
+        const rows: ReactNode[] = notes[section] ? [<Fragment key="note">{notes[section]}</Fragment>] : [];
         let group: string | undefined;
         for (const target of sectionFields.filter(visible)) {
           if (target.group !== group) {

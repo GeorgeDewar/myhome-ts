@@ -1,6 +1,8 @@
 import { WHITE } from "./builtInColours";
 import type { DefaultsScopes } from "./defaults";
 import type { JsonColourRef, TrimProfileType } from "./json/Document";
+import { resolveCeilingLining } from "./levelStructure";
+import { resolveWallLining } from "./Wall";
 
 /*
  * Skirting and cornices: interior trim along the foot and the top of interior wall faces. Their sizes are in metres.
@@ -27,7 +29,8 @@ export type TrimElement = {
   colour: JsonColourRef;
 };
 
-type Element = "skirting" | "cornice";
+export type TrimElementName = "skirting" | "cornice";
+type Element = TrimElementName;
 
 // Within each scope, the element's own value, or for its colour, then the colour for all interior trim
 const read = (scopes: DefaultsScopes, element: Element, path: readonly string[]) => {
@@ -59,11 +62,20 @@ const resolve = (scopes: DefaultsScopes, element: Element): TrimElement | undefi
   };
 };
 
-/** The skirting that scopes of defaults give, nearest first, or undefined for none. */
-export const resolveSkirting = (scopes: DefaultsScopes) => resolve(scopes, "skirting");
+/** Whether scopes of defaults give the linings an element needs: a wall lining, and for a cornice, a ceiling lining. */
+export const trimHasLinings = (scopes: DefaultsScopes, element: Element) =>
+  resolveWallLining(scopes) !== undefined && (element === "skirting" || resolveCeilingLining(scopes) !== undefined);
 
-/** The cornice that scopes of defaults give, nearest first, or undefined for none. */
-export const resolveCornice = (scopes: DefaultsScopes) => resolve(scopes, "cornice");
+/** The skirting that scopes of defaults give, nearest first, or undefined for none, as without a wall lining. */
+export const resolveSkirting = (scopes: DefaultsScopes) =>
+  trimHasLinings(scopes, "skirting") ? resolve(scopes, "skirting") : undefined;
+
+/**
+ * The cornice that scopes of defaults give, nearest first, or undefined for none, as without both a wall lining and a
+ * ceiling lining.
+ */
+export const resolveCornice = (scopes: DefaultsScopes) =>
+  trimHasLinings(scopes, "cornice") ? resolve(scopes, "cornice") : undefined;
 
 /**
  * A trim element's section as [out, along] points in metres, anticlockwise, with the wall at out = 0. For skirting,

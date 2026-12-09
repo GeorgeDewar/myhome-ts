@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { JsonPlan } from "../json/Document";
 import { Plan } from "../Plan";
-import { resolveSkirting, trimProfile } from "../interiorTrim";
+import { resolveCornice, resolveSkirting, trimProfile } from "../interiorTrim";
 import { cleanRing, cutRun, trimRuns } from "./trimRuns";
 
 // A room 4m by 3m inside walls 90mm wide, lined with 10mm plasterboard, with a doorway 900mm wide in the south wall
@@ -17,7 +17,7 @@ const plan = ({ virtualWest = false, defaults = {} } = {}) => {
   return Plan.fromJson({
     defaults: {
       interiorWall: { lining: { type: "plasterboard" } },
-      ceiling: { height: 2400 },
+      ceiling: { height: 2400, lining: { type: "plasterboard" } },
       interiorTrim: {
         colour: "white",
         skirting: { type: "bevelled", height: 60, thickness: 10 },
@@ -58,11 +58,32 @@ describe("skirting and cornice settings", () => {
   it("take an element's colour before the interior trim colour in each scope, before the next scope up", () => {
     const scopes = [
       { interiorTrim: { colour: "green" } },
-      { interiorTrim: { colour: "white", skirting: { type: "bevelled" as const, colour: "brown" } } },
+      {
+        interiorWall: { lining: { type: "plasterboard" as const } },
+        interiorTrim: { colour: "white", skirting: { type: "bevelled" as const, colour: "brown" } },
+      },
     ];
     expect(resolveSkirting(scopes)?.colour).toBe("green");
     expect(resolveSkirting([scopes[1]])?.colour).toBe("brown");
     expect(resolveSkirting([{ interiorTrim: { colour: "white" } }])).toBeUndefined();
+  });
+
+  it("need a wall lining, and for a cornice, a ceiling lining too", () => {
+    const trim = { skirting: { type: "bevelled" as const }, cornice: { type: "bevelled" as const } };
+    const walls = { lining: { type: "plasterboard" as const } };
+    const ceiling = { lining: { type: "plasterboard" as const } };
+    expect(resolveSkirting([{ interiorTrim: trim, ceiling }])).toBeUndefined();
+    expect(resolveCornice([{ interiorTrim: trim, ceiling }])).toBeUndefined();
+    expect(resolveSkirting([{ interiorTrim: trim, interiorWall: walls }])).toBeDefined();
+    expect(resolveCornice([{ interiorTrim: trim, interiorWall: walls }])).toBeUndefined();
+    // A nearer scope can take away a lining that a further one gives
+    const unlined = [
+      { interiorWall: { lining: { type: "none" as const } } },
+      { interiorTrim: trim, interiorWall: walls, ceiling },
+    ];
+    expect(resolveSkirting(unlined)).toBeUndefined();
+    expect(resolveCornice(unlined)).toBeUndefined();
+    expect(resolveCornice(unlined.slice(1))).toBeDefined();
   });
 
   it("cut the bevel along the exposed edge, scaled down to fit", () => {
