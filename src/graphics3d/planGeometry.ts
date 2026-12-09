@@ -727,7 +727,7 @@ export const createPlanGeometry = (
       for (const piece of structures) {
         if (piece.decking) {
           const span = { bottom: piece.decking.bottom, top: 0 };
-          group.add(slabMesh(piece.outline, span, piece.decking.colour, piece.room, plan, elevation));
+          group.add(slabMesh(piece.decking.outline, span, piece.decking.colour, piece.room, plan, elevation));
         }
         const { polygons, top, bottom, colour } = piece.joists;
         // All of a room's joists are one mesh

@@ -69,7 +69,6 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 
 See `docs/floors.md`.
 
-- **Floors to the outer wall faces (stage 3):** room outlines meet at wall centrelines, so floors stop at the middle of exterior walls; they should reach the outer face, which needs the building's outline.
 - Ceilings face down, away from the light, so they look dark grey; the lighting may need to light them from below too.
 - Floor coverings by room, and the room floor offset (garage); correct the user's opening heights, which were measured from the finished floor.
 - **Partial decking above 0 (later):** decking laid on part of a level's floor, owned by the level it is on, such as boards added to part of an attic that had none. It sits above that level's 0 and doesn't move anything else up, whereas the decking of a floor structure is below 0.
