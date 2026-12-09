@@ -113,7 +113,7 @@ describe("defaults dialog", () => {
     expect(house.defaults).toBeUndefined();
   });
 
-  it("offers a room only the colours and wall lining a room can set", async () => {
+  it("offers a room only the settings a room can set", async () => {
     const { plan, editor } = setup();
     const room = plan.buildings[0].levels[0].rooms[0];
     const { host, button, setValue } = await render(plan, editor, { owner: room });
@@ -126,6 +126,21 @@ describe("defaults dialog", () => {
       "Type",
       "Plasterboard thickness mm",
       "Plasterboard colourSeen where the plasterboard isn't painted.",
+      "Ceiling height mmFrom the structural floor surface, before any floor covering, to the ceiling surface.",
+      "Lining",
+      "Plasterboard thickness mm",
+      "Plasterboard colourSeen where the plasterboard isn't painted.",
+      "TypeBetween the ceiling and the next level's floor surface, which it holds up.",
+      "Depth mm",
+      "Width mm",
+      "Centre spacing mmFrom one joist's centre to the next.",
+      "Direction °Degrees anticlockwise from the plan's x axis, which points right.",
+      "Colour",
+      "TypeThe floor of the level above, on the joists. None leaves the joists bare, as below an attic.",
+      "Particleboard thickness mm",
+      "Particleboard colour",
+      "Plywood thickness mm",
+      "Plywood colour",
     ]);
     await setValue(host.querySelector<HTMLSelectElement>("#defaults-field-ceiling-colour")!, "white");
     await act(async () => button("Apply").click());

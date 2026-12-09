@@ -1348,7 +1348,7 @@ export const SettingRow = ({
   note,
   colours = [],
 }: {
-  setting: { id: string; label: string; description?: string; kind?: "length" | "colour" };
+  setting: { id: string; label: string; description?: string; kind?: "length" | "angle" | "colour" };
   view: FieldView;
   error?: string;
   multiple: boolean;
@@ -1394,7 +1394,10 @@ export const SettingRow = ({
       onPointerLeave={(event) => event.pointerType === "mouse" && onFocusField([])}
     >
       <label htmlFor={fieldId(setting.id, prefix)}>
-        {setting.label} {setting.kind !== "colour" && <span className="opening-editor-unit">mm</span>}
+        {setting.label}{" "}
+        {setting.kind !== "colour" && (
+          <span className="opening-editor-unit">{setting.kind === "angle" ? "°" : "mm"}</span>
+        )}
         {setting.description && <span className="opening-editor-setting-description">{setting.description}</span>}
       </label>
       {setting.kind === "colour" ? (

@@ -65,6 +65,15 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 - Delete a building; add levels to a building.
 - A base height for a building, e.g. a shed on lower ground.
 
+## Floors and ceilings
+
+See `docs/floors.md`.
+
+- Draw ceilings (by room, at their own heights), ceiling linings, joists and decking in 3D. Ceiling linings and the structure above (`structureAbove`) are in the format and the defaults editor, and totalHeight is worked out from them.
+- Floor coverings by room, and the room floor offset (garage); correct the user's opening heights, which were measured from the finished floor.
+- **Partial decking above 0 (later):** decking laid on part of a level's floor, owned by the level it is on, such as boards added to part of an attic that had none. It sits above that level's 0 and doesn't move anything else up, unlike the decking of the structure above, which is part of the level below.
+- A foundation level or a slab for the ground floor; voids for stairwells.
+
 ## 3D navigation
 
 - **Orbit around a point (proposed):** a second kind of drag for looking at the outside of the house or one window, alongside the present look and move controls.

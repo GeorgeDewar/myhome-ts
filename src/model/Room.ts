@@ -1,4 +1,7 @@
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
+import { resolveDefault } from "./defaults";
+import { Distance } from "./geom/Distance";
+import { BUILT_IN_CEILING_HEIGHT_MM, resolveCeilingLining, resolveStructureAbove } from "./levelStructure";
 import type { JsonRoom, JsonRoomDefaults, JsonRoomLabel } from "./json/Document";
 import type { Level } from "./Level";
 import type { Wall } from "./Wall";
@@ -69,5 +72,20 @@ export class Room {
   /** What holds each scope from `defaultsScopes`, in the same order. */
   defaultsOwners(): DefaultsOwner[] {
     return [this, ...(this.level?.defaultsOwners() ?? [])];
+  }
+
+  /** The room's ceiling height: its own, or its level's. */
+  get ceilingHeight(): Distance {
+    const own = resolveDefault([this.defaults], "ceiling", "height");
+    if (own !== undefined) return Distance.fromJson(own);
+    return this.level?.effectiveCeilingHeight ?? Distance.fromJson(BUILT_IN_CEILING_HEIGHT_MM);
+  }
+
+  get ceilingLining() {
+    return resolveCeilingLining(this.defaultsScopes());
+  }
+
+  get structureAbove() {
+    return resolveStructureAbove(this.defaultsScopes());
   }
 }

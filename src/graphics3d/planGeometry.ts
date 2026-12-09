@@ -43,7 +43,6 @@ import type { Plan } from "../model/Plan";
 import type { Wall, WallFace } from "../model/Wall";
 import { windowTypes } from "../model/windowTypes";
 
-const DEFAULT_LEVEL_HEIGHT = 2.4;
 const DEFAULT_FENCE_HEIGHT = 1.8;
 
 // Every part resolves to a colour, built in if nothing else; this is only for a colour with an invalid value
@@ -623,8 +622,7 @@ const wallGroup = (
 };
 
 /** The height used to stack a level on the one below it. */
-export const levelHeight = (level: Level) =>
-  level.totalHeight?.metres ?? level.ceilingHeight?.metres ?? DEFAULT_LEVEL_HEIGHT;
+export const levelHeight = (level: Level) => level.height.metres;
 
 export const levelElevations = (levels: readonly Level[]) => {
   const sorted = [...levels].sort((a, b) => a.number - b.number);
@@ -650,7 +648,7 @@ export const createPlanGeometry = (
     const elevations = levelElevations(building.levels);
     for (const level of building.levels) {
       const elevation = elevations.get(level)!;
-      const height = level.ceilingHeight?.metres ?? level.totalHeight?.metres ?? DEFAULT_LEVEL_HEIGHT;
+      const height = level.drawnCeilingHeight.metres;
       const linings = showWallLinings ? wallLiningPieces(level) : [];
       for (const wall of level.walls) {
         if (!wall.virtual && !wall.attic) {

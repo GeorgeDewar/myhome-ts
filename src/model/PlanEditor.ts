@@ -261,7 +261,15 @@ export class PlanEditor {
     const next = defaults === undefined ? undefined : structuredClone(defaults);
     if (JSON.stringify(next) === JSON.stringify(owner.defaults)) return { ok: true };
     const verb = next === undefined ? "Remove" : owner.defaults === undefined ? "Set" : "Edit";
+    // Refuse defaults that would leave a ceiling that doesn't fit, unless it already didn't
+    const before = new Set(this.plan.structureProblems());
+    const previous = owner.defaults;
     owner.defaults = next;
+    const added = this.plan.structureProblems().filter((problem) => !before.has(problem));
+    if (added.length > 0) {
+      owner.defaults = previous;
+      return { ok: false, error: added.join(" ") };
+    }
     this.onChange(
       change(
         `${verb} defaults for ${defaultsOwnerShortName(owner, this.plan)}`,

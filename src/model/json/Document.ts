@@ -13,7 +13,32 @@ export type JsonPlan = {
 
 export type JsonColourRef = string;
 export type JsonColourProperties = { colour?: JsonColourRef };
-export type JsonCeilingProperties = { colour?: JsonColourRef; height?: number };
+export type CeilingLiningType = "none" | "plasterboard";
+/** Ceiling lining defaults: the type, and the other values grouped by type. */
+export type JsonCeilingLiningDefaults = {
+  type?: CeilingLiningType;
+  plasterboard?: { thickness?: number; colour?: JsonColourRef };
+};
+export type JsonCeilingProperties = { colour?: JsonColourRef; height?: number; lining?: JsonCeilingLiningDefaults };
+export type StructureAboveType = "none" | "joists";
+export type DeckingType = "none" | "particleboard" | "plywood";
+export type JsonDeckingProperties = { thickness?: number; colour?: JsonColourRef };
+/** Decking defaults: the type, and the other values grouped by type. */
+export type JsonDeckingDefaults = {
+  type?: DeckingType;
+  particleboard?: JsonDeckingProperties;
+  plywood?: JsonDeckingProperties;
+};
+export type JsonJoists = {
+  depth?: number;
+  width?: number;
+  centreSpacing?: number;
+  direction?: number;
+  colour?: JsonColourRef;
+  decking?: JsonDeckingDefaults;
+};
+/** Defaults for the structure above a level's ceiling: the type, and the other values grouped by type. */
+export type JsonStructureAbove = { type?: StructureAboveType; joists?: JsonJoists };
 export type JsonTrimProperties = { colour?: JsonColourRef };
 export type LiningSide = "head" | "left" | "right" | "bottom";
 export type JsonLiningSideDefaults = {
@@ -49,6 +74,7 @@ export type JsonDefaults = {
   exteriorWall?: JsonColourProperties;
   wall?: JsonWallDefaults;
   ceiling?: JsonCeilingProperties;
+  structureAbove?: JsonStructureAbove;
   roof?: JsonColourProperties;
   door?: JsonDoorDefaults;
   interiorTrim?: JsonTrimProperties;
@@ -62,7 +88,8 @@ export type JsonDefaults = {
 
 export type JsonRoomDefaults = {
   interiorWall?: JsonInteriorWallProperties;
-  ceiling?: JsonColourProperties;
+  ceiling?: JsonCeilingProperties;
+  structureAbove?: JsonStructureAbove;
   interiorTrim?: JsonTrimProperties;
 };
 
