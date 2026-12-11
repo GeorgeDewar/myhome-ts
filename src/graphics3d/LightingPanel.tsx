@@ -129,6 +129,18 @@ export const LightingPanel = ({
                 {label}
               </label>
             ))}
+            <label>
+              Bounce strength {Math.round(settings.bounceStrength * 100)}%
+              <input
+                type="range"
+                min={0}
+                max={1.5}
+                step={0.05}
+                value={settings.bounceStrength}
+                disabled={!settings.bounce}
+                onChange={(event) => onChange({ ...settings, bounceStrength: Number(event.target.value) })}
+              />
+            </label>
           </fieldset>
           <label>
             Sky light from

@@ -30,6 +30,8 @@ export type LightingSettings = {
   sun: boolean;
   sky: boolean;
   bounce: boolean;
+  /** How strong bounce light is, as a fraction of the estimate, which assumes nothing in rooms absorbs light. */
+  bounceStrength: number;
 };
 
 // The plan's georeference stands in for one that is missing, near the middle of New Zealand
@@ -50,6 +52,8 @@ const SUN_SHADOW_SIZE = 4096;
 const SKY_SHADOW_SIZE = 2048;
 // Time each frame for working out the sky light
 const SKY_BUDGET_MILLISECONDS = 6;
+/** How much of the difference in light between a darker room and where the eye has adapted is made up, from 0 to 1. */
+const LOCAL_ADAPTATION = 0.5;
 
 type RoomLight = {
   room: Room;
@@ -182,6 +186,7 @@ export const createLighting = (
     sun: true,
     sky: true,
     bounce: true,
+    bounceStrength: 0.3,
   };
   let plan: Plan | undefined;
   let lights: RoomLight[] = [];
@@ -192,7 +197,7 @@ export const createLighting = (
   let geometry: THREE.Object3D | undefined;
   let skyWorkedOutFor: THREE.Object3D | undefined;
   roomBounce.apply(ground.material);
-  // Each room's bounce light in lux with all daylight, for adapting the exposure
+  // Each room's light in lux on average with all daylight, for adapting the exposure
   let roomLux: number[] = [];
   let exposure: number | undefined;
 
@@ -290,18 +295,23 @@ export const createLighting = (
     for (const { light } of sky.slice(1))
       light.intensity = (shownSky * ringShare) / SKY_RING / Math.sin(SKY_RING_ELEVATION);
     const measured = roomBounce.measure(direction, sunLux, skyLux);
+    const strength = settings.bounceStrength;
     const lamps = (index: number) => (settings.lightsOn ? measured.lamps[index] : 0);
-    roomLux = measured.sun.map((sunPart, index) => sunPart + measured.sky[index] + lamps(index));
+    roomLux = measured.sun.map(
+      (sunPart, index) => measured.direct[index] + (sunPart + measured.sky[index] + lamps(index)) * strength,
+    );
     roomBounce.show(
       settings.bounce
         ? measured.sun.map(
-            (sunPart, index) => (settings.sun ? sunPart : 0) + (settings.sky ? measured.sky[index] : 0) + lamps(index),
+            (sunPart, index) =>
+              ((settings.sun ? sunPart : 0) + (settings.sky ? measured.sky[index] : 0) + lamps(index)) * strength,
           )
         : [],
     );
     for (const { light } of sky) light.color.setRGB(0.78, 0.86, 1);
     skyBake.light.uniforms.skyLight.value.setRGB(0.78, 0.86, 1).multiplyScalar(precomputed ? shownSky : 0);
-    bounce.intensity = skyLux * BOUNCE_FRACTION + (settings.lightsOn ? 2 : 0.2);
+    // Worked out room by room instead with the whole sky, so only a little to keep shadows from being black
+    bounce.intensity = (precomputed ? 0 : skyLux * BOUNCE_FRACTION) + (settings.lightsOn ? 2 : 0.2);
     ground.material.color.setHex(0x9aa58a);
   };
 
@@ -347,6 +357,7 @@ export const createLighting = (
     beforeRender(camera: THREE.Camera, seconds: number) {
       if (settings.mode !== "daylight") {
         renderer.toneMappingExposure = 1;
+        roomBounce.lift([]);
         return;
       }
       if (settings.skyMethod === "precomputed") {
@@ -372,11 +383,11 @@ export const createLighting = (
       const { sunLux, skyLux } = daylight();
       const room = roomBounce.roomAt(position);
       const inside = room >= 0;
-      // What the eye adapts to: daylight outdoors, or indoors the light bounced around the room, the daylight that
-      // comes in, and the room lights. It doesn't change with which parts of the light are shown, for comparing them.
-      const adapted = inside
-        ? roomLux[room] + skyLux * 0.02 + (settings.lightsOn ? 100 : 5)
-        : sunLux * 0.5 + skyLux + (settings.lightsOn ? 40 : 2);
+      // What the eye adapts to: daylight outdoors, or indoors the room's light on average, from the daylight that comes
+      // in, the light bounced around the room, and the room lights. It doesn't change with which parts of the light are
+      // shown, for comparing them.
+      const inRoom = (index: number) => roomLux[index] + (settings.lightsOn ? 100 : 5);
+      const adapted = inside ? inRoom(room) : sunLux * 0.5 + skyLux + (settings.lightsOn ? 40 : 2);
       const target = (0.5 * Math.PI) / adapted;
       // Adapts over about a second, like an eye
       exposure =
@@ -384,6 +395,11 @@ export const createLighting = (
           ? target
           : Math.exp(THREE.MathUtils.lerp(Math.log(exposure), Math.log(target), Math.min(1, seconds * 3)));
       renderer.toneMappingExposure = exposure * Math.pow(2, settings.exposureStops);
+      // An eye also adapts to the part of the view it looks at, so a darker room, such as one seen from outside,
+      // doesn't look as dark as the difference in light. Rooms are shown part of the way to how bright they'd look
+      // adapted to them.
+      const current = (0.5 * Math.PI) / exposure;
+      roomBounce.lift(roomLux.map((_, index) => Math.max(1, (current / inRoom(index)) ** LOCAL_ADAPTATION)));
     },
     /** The colour of the sky, for the background. */
     background() {

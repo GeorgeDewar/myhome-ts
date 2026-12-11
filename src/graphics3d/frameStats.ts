@@ -43,5 +43,6 @@ export const initialLightingSettings = (): LightingSettings => {
     sun: true,
     sky: true,
     bounce: true,
+    bounceStrength: 0.3,
   };
 };

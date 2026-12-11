@@ -112,7 +112,8 @@ export const createBounce = (extra?: ExtraLight) => {
     // Minimum x and z of the map, and one over its size, in metres
     bounceGrid: { value: new THREE.Vector4() },
     bounceFloors: { value: new Float32Array(MAX_LEVELS).fill(1e6) },
-    // Each room's bounce light in lux, and its floor and ceiling heights, by its index from 1
+    // Each room's bounce light in lux, its floor and ceiling heights, and how much brighter it is shown, by its index
+    // from 1
     bounceInfo: {
       value: (() => {
         const texture = new THREE.DataTexture(
@@ -164,6 +165,7 @@ int bounceRoomAt(vec3 point) {
   // Above the room's ceiling is outside it
   return room > 0 && point.y > texelFetch(bounceInfo, ivec2(room, 0), 0).b ? 0 : room;
 }
+float bounceLift = 1.0;
 ${extra?.declarations ?? ""}`,
       )
       .replace(
@@ -172,11 +174,14 @@ ${extra?.declarations ?? ""}`,
   vec3 bounceNormal = inverseTransformDirection(normal, viewMatrix);
   vec3 bounceProbe = vBounceWorld + bounceNormal * ${PROBE_METRES.toFixed(2)};
   int bounceRoom = bounceRoomAt(bounceProbe);
-  irradiance += vec3(texelFetch(bounceInfo, ivec2(bounceRoom, 0), 0).r);
+  vec4 bounceRoomInfo = texelFetch(bounceInfo, ivec2(bounceRoom, 0), 0);
+  irradiance += vec3(bounceRoomInfo.r);
+  bounceLift = max(1.0, bounceRoomInfo.a);
   ${extra?.irradiance ?? ""}
 }
 #include <lights_fragment_end>`,
-      );
+      )
+      .replace("#include <opaque_fragment>", "outgoingLight *= bounceLift;\n#include <opaque_fragment>");
   };
 
   /** Has a material add its room's bounce light, if it is lit. */
@@ -252,8 +257,8 @@ ${extra?.declarations ?? ""}`,
       uniforms.bounceGrid.value.set(min.x, min.y, 1 / (width * cell), 1 / (height * cell));
     },
     /**
-     * Each room's bounce light in lux from the sun, from the sky and from its room light, given the daylight in lux.
-     * `sunDirection` points towards the sun.
+     * Each room's bounce light in lux from the sun, from the sky and from its room light, given the daylight in lux,
+     * and the daylight that falls straight on its surfaces, on average. `sunDirection` points towards the sun.
      */
     measure(sunDirection: THREE.Vector3, sunLux: number, skyLux: number) {
       const sun = rooms.map(() => 0);
@@ -289,11 +294,20 @@ ${extra?.declarations ?? ""}`,
         sun: sun.map(spread(FLOOR_REFLECTANCE)),
         sky: sky.map(spread(FLOOR_REFLECTANCE)),
         lamps: rooms.map(({ lumens }, index) => spread(ROOM_REFLECTANCE)(lumens, index)),
+        direct: sun.map((flux, index) => (flux + sky[index]) / areas[index]),
       };
     },
     /** Sets each room's bounce light in lux, in the order of the rooms. */
     show(lux: number[]) {
       for (let index = 0; index < rooms.length; index++) info[(index + 1) * 4] = lux[index] ?? 0;
+      uniforms.bounceInfo.value.needsUpdate = true;
+    },
+    /**
+     * Sets how much brighter to show each room than its light, in the order of the rooms, like an eye adapting to the
+     * part of the view it looks at.
+     */
+    lift(factors: number[]) {
+      for (let index = 0; index < rooms.length; index++) info[(index + 1) * 4 + 3] = factors[index] ?? 1;
       uniforms.bounceInfo.value.needsUpdate = true;
     },
     /** The room at a point, by its index, or -1. */
