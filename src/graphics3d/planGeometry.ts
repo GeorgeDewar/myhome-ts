@@ -75,8 +75,8 @@ const GLASS_OPACITY = 0.1;
  * and transmission, which draws the whole scene again each frame for the view through the glass, made the 3D view
  * several times slower (docs/performance.md).
  */
-export const glassMaterial = (environment?: THREE.Texture) =>
-  new THREE.MeshPhysicalMaterial({
+export const glassMaterial = (environment?: THREE.Texture) => {
+  const material = new THREE.MeshPhysicalMaterial({
     color: 0x000000,
     metalness: 0,
     roughness: 0.02,
@@ -89,6 +89,10 @@ export const glassMaterial = (environment?: THREE.Texture) =>
     blendSrc: THREE.OneFactor,
     blendDst: THREE.OneMinusSrcAlphaFactor,
   });
+  // Lighting finds windows by their glass
+  material.userData.glass = true;
+  return material;
+};
 
 const box = (
   parent: THREE.Group,
@@ -1001,15 +1005,17 @@ export const createPlanGeometry = (
         if (structured.has(room)) continue;
         const corners = roomPolygon(room);
         if (corners.length < 3 || corners.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) continue;
+        // Drawn with plan y negated, then turned so that it faces up, with plan y along z; facing down, it would
+        // shadow itself where light falls on it
         const shape = new THREE.Shape();
-        shape.moveTo(corners[0].x, corners[0].y);
-        corners.slice(1).forEach(({ x, y }) => shape.lineTo(x, y));
+        shape.moveTo(corners[0].x, -corners[0].y);
+        corners.slice(1).forEach(({ x, y }) => shape.lineTo(x, -y));
         shape.closePath();
         const floor = new THREE.Mesh(
           new THREE.ShapeGeometry(shape),
           new THREE.MeshStandardMaterial({ color: 0xdfe7ed, side: THREE.DoubleSide }),
         );
-        floor.rotation.x = Math.PI / 2;
+        floor.rotation.x = -Math.PI / 2;
         floor.position.y = elevation + 0.001;
         floor.userData.item = room;
         floor.userData.target = { kind: "room", item: room } satisfies SelectionTarget;

@@ -14,6 +14,9 @@ import {
   type CameraState,
 } from "./camera";
 import { createPlanGeometry, disposePlanGeometry, highlightSelection } from "./planGeometry";
+import { createLighting, type Lighting, type LightingSettings } from "./lighting";
+import { FrameStats, initialLightingSettings } from "./frameStats";
+import { LightingPanel } from "./LightingPanel";
 import { TouchControls } from "./TouchControls";
 import type { TouchMovement } from "./touchMovement";
 
@@ -73,6 +76,15 @@ export const PlanView3D = ({
   // applying that older state would pull the camera back, so only states that came from elsewhere are applied.
   const reportedCamerasRef = useRef(new WeakSet<CameraState>());
   const reportStatusRef = useRef<() => void>(() => undefined);
+  const lightingRef = useRef<Lighting | null>(null);
+  const [lightingSettings, setLightingSettings] = useState<LightingSettings>(initialLightingSettings);
+  const lightingSettingsRef = useRef(lightingSettings);
+  const [frameStats] = useState(() => new FrameStats());
+
+  useEffect(() => {
+    lightingSettingsRef.current = lightingSettings;
+    lightingRef.current?.update(lightingSettings);
+  }, [lightingSettings]);
 
   useEffect(() => {
     contextMenuRef.current = onContextMenu;
@@ -351,9 +363,6 @@ export const PlanView3D = ({
     const grid = new THREE.GridHelper(100, 100, "#d9e2ec", "#d9e2ec");
     scene.add(grid);
 
-    const light = new THREE.HemisphereLight(0xffffff, 0x999999, 2);
-    scene.add(light);
-
     camera.position.y = 15;
     camera.position.z = 45;
     camera.lookAt(0, 0, 0);
@@ -366,6 +375,12 @@ export const PlanView3D = ({
     reportStatusRef.current = reportStatus;
 
     const renderer = new THREE.WebGLRenderer({ canvas });
+    const lighting = createLighting(scene, renderer, [grid], (done, milliseconds) => {
+      frameStats.skyDone = done;
+      frameStats.skyMs = milliseconds;
+    });
+    lighting.update(lightingSettingsRef.current);
+    lightingRef.current = lighting;
     const environmentGenerator = new THREE.PMREMGenerator(renderer);
     const environmentScene = new RoomEnvironment();
     environmentRef.current = environmentGenerator.fromScene(environmentScene, 0.04).texture;
@@ -384,6 +399,7 @@ export const PlanView3D = ({
     resizeRenderer();
 
     let previousTime = 0;
+    let previousFrame = 0;
     function animate(time: number) {
       const distance = previousTime === 0 ? 0 : movementSpeed * Math.min((time - previousTime) / 1000, 0.1);
       previousTime = time;
@@ -402,7 +418,13 @@ export const PlanView3D = ({
         reportStatus();
       }
 
+      const seconds = previousFrame === 0 ? 0 : (time - previousFrame) / 1000;
+      previousFrame = time;
+      lighting.beforeRender(camera, seconds);
+      scene.background = lighting.background();
+      const started = performance.now();
       renderer.render(scene, camera);
+      frameStats.record(seconds, performance.now() - started, renderer.info.render.calls);
     }
     renderer.setAnimationLoop(animate);
 
@@ -426,6 +448,8 @@ export const PlanView3D = ({
       if (captured()) document.exitPointerLock();
       resizeObserver.disconnect();
       renderer.setAnimationLoop(null);
+      lighting.dispose();
+      lightingRef.current = null;
       grid.geometry.dispose();
       if (Array.isArray(grid.material)) grid.material.forEach((item) => item.dispose());
       else grid.material.dispose();
@@ -437,7 +461,7 @@ export const PlanView3D = ({
       hasFittedRef.current = false;
       renderer.dispose();
     };
-  }, [onCameraChange, onEdit, onSelectionChange, onStatusChange, onToggleRoom, onToggleOpening]);
+  }, [frameStats, onCameraChange, onEdit, onSelectionChange, onStatusChange, onToggleRoom, onToggleOpening]);
 
   useEffect(() => {
     cameraPropRef.current = cameraProp;
@@ -459,6 +483,7 @@ export const PlanView3D = ({
       showTrim,
     });
     group.add(geometry);
+    lightingRef.current?.setPlan(plan, geometry);
     const camera = cameraRef.current;
     const bounds = new THREE.Box3().setFromObject(geometry);
     if (camera && !bounds.isEmpty()) {
@@ -487,6 +512,7 @@ export const PlanView3D = ({
     <div className="plan-view-3d-host">
       <canvas className="plan-view-3d" ref={canvasRef} />
       {touchControls && <TouchControls onMove={moveByTouch} />}
+      <LightingPanel settings={lightingSettings} onChange={setLightingSettings} stats={frameStats} />
     </div>
   );
 };

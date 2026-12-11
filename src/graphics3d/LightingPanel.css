@@ -1,0 +1,63 @@
+.lighting-panel {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  font-size: 13px;
+}
+.lighting-panel-toggle {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid #102a4340;
+  border-radius: 6px;
+  background: #ffffffe0;
+  color: #243b53;
+  cursor: pointer;
+}
+.lighting-panel-toggle.is-on {
+  background: #fff3c4;
+  color: #8d2b0b;
+}
+.lighting-panel-body {
+  display: flex;
+  width: 240px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #102a4340;
+  border-radius: 6px;
+  background: #ffffffec;
+}
+.lighting-panel-body label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lighting-panel-body label.lighting-panel-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.lighting-panel-stats {
+  margin: 0;
+  color: #627d98;
+  font-size: 11px;
+}
+.lighting-panel-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.lighting-panel-parts legend {
+  width: 100%;
+  margin-bottom: 3px;
+  padding: 0;
+}
