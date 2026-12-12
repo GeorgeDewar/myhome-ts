@@ -169,6 +169,10 @@ export const LightingPanel = ({
               (summary.skyDone < 1
                 ? ` · sky ${Math.round(summary.skyDone * 100)}% worked out`
                 : ` · sky worked out in ${(summary.skyMs / 1000).toFixed(1)} s`)}
+            {summary.skyDone >= 1 &&
+              (summary.bounceDone < 1
+                ? ` · bounce ${Math.round(summary.bounceDone * 100)}% worked out`
+                : summary.bounceMs > 0 && ` · bounce worked out in ${(summary.bounceMs / 1000).toFixed(1)} s`)}
             <br />
             {gpuName}
           </p>

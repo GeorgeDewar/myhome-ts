@@ -375,9 +375,11 @@ export const PlanView3D = ({
     reportStatusRef.current = reportStatus;
 
     const renderer = new THREE.WebGLRenderer({ canvas });
-    const lighting = createLighting(scene, renderer, [grid], (done, milliseconds) => {
-      frameStats.skyDone = done;
-      frameStats.skyMs = milliseconds;
+    const lighting = createLighting(scene, renderer, [grid], (progress) => {
+      frameStats.skyDone = progress.done;
+      frameStats.skyMs = progress.milliseconds;
+      frameStats.bounceDone = progress.bounce;
+      frameStats.bounceMs = progress.bounceMilliseconds;
     });
     lighting.update(lightingSettingsRef.current);
     lightingRef.current = lighting;

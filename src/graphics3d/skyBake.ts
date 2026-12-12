@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { ExtraLight } from "./bounce";
+import { createGridBounce, type Grid } from "./gridBounce";
 
 /**
  * Proof of concept: light straight from the sky, worked out once for a plan rather than each frame.
@@ -11,6 +12,8 @@ import type { ExtraLight } from "./bounce";
  * by its normal.
  *
  * Values are a fraction of the sky's illuminance on open level ground, so the time of day only scales them.
+ *
+ * Once the sky light is in, the same grid works out light bounced off the plan's surfaces (see gridBounce).
  */
 
 // The number of directions over the whole sphere, about half of them over the sky and half over the ground
@@ -84,7 +87,17 @@ void main() {
 };
 
 export const createSkyBake = () => {
+  const gridBounce = createGridBounce();
+  // The bounce light's colour times its illuminance, before making up for directions not yet worked out
+  const bounceSky = new THREE.Color(0, 0, 0);
+  const bounceSun = new THREE.Color(0, 0, 0);
+  const showBounce = () => {
+    const scales = gridBounce.scales();
+    gridBounce.uniforms.bounceSkyLight.value.copy(bounceSky).multiplyScalar(scales.sky);
+    gridBounce.uniforms.bounceSunLight.value.copy(bounceSun).multiplyScalar(scales.sun);
+  };
   const uniforms = {
+    ...gridBounce.uniforms,
     skyA: { value: null as THREE.Data3DTexture | null },
     skyB: { value: null as THREE.Data3DTexture | null },
     skyGridMin: { value: new THREE.Vector3() },
@@ -92,7 +105,8 @@ export const createSkyBake = () => {
     skyGridScale: { value: new THREE.Vector3() },
     // The number of points across x, up y and across z, and the distance between them, in metres
     skySize: { value: new THREE.Vector3(1, 1, 1) },
-    skyCell: { value: 1 },
+    // Zero until there is a grid
+    skyCell: { value: 0 },
     // The ambient cube of a point that sees all the sky and ground, outside the grid
     skyOpen: { value: new Float32Array(6) },
     // The sky's colour times its illuminance, or zero to leave it out
@@ -118,38 +132,58 @@ uniform vec3 skySize;
 uniform float skyCell;
 uniform float skyOpen[6];
 uniform vec3 skyLight;
-uniform float skyScale;`,
+uniform float skyScale;
+uniform highp sampler3D bounceSkyGrid;
+uniform highp sampler3D bounceSunGrid;
+uniform vec3 bounceSkyLight;
+uniform vec3 bounceSunLight;`,
     irradiance: `
-  if (skyLight != vec3(0.0) && skyScale > 0.0) {
+  if ((skyLight != vec3(0.0) && skyScale > 0.0) || bounceSkyLight != vec3(0.0) || bounceSunLight != vec3(0.0) ||
+      bounceRoomLight > 0.0) {
     // The textures go across x and z, and up through y
     vec3 skyUv = ((bounceProbe - skyGridMin) * skyGridScale).xzy;
     vec3 skyPositive = vec3(skyOpen[0], skyOpen[2], skyOpen[4]);
     vec3 skyNegative = vec3(skyOpen[1], skyOpen[3], skyOpen[5]);
-    if (all(greaterThanEqual(skyUv, vec3(0.0))) && all(lessThanEqual(skyUv, vec3(1.0)))) {
+    // Bounce light in spherical harmonics: from all directions, and which way more comes from
+    vec4 bounceFromSky = vec4(0.0);
+    vec4 bounceFromSun = vec4(0.0);
+    if (skyCell > 0.0 && all(greaterThanEqual(skyUv, vec3(0.0))) && all(lessThanEqual(skyUv, vec3(1.0)))) {
       // Blends the nearest points, like the texture's own filtering, but only those in the same room as the surface,
-      // so that light from past a nearby wall, floor or ceiling doesn't leak in
+      // so that light from past a nearby wall, floor or ceiling doesn't leak in. Those in the next room count as much
+      // as the way to it is open, so that the light changes smoothly through an opening.
       vec3 skyAt = (bounceProbe - skyGridMin) / skyCell - 0.5;
       ivec3 skyBase = ivec3(floor(skyAt));
       vec3 skyFraction = skyAt - vec3(skyBase);
+      float skyOpenWay = bounceOpenAt(bounceProbe);
       vec4 a = vec4(0.0);
       vec4 b = vec4(0.0);
+      float roomLight = 0.0;
       float skyWeight = 0.0;
       for (int corner = 0; corner < 8; corner++) {
         ivec3 offset = ivec3(corner & 1, (corner >> 1) & 1, (corner >> 2) & 1);
         ivec3 point = clamp(skyBase + offset, ivec3(0), ivec3(skySize) - 1);
         vec3 share = mix(1.0 - skyFraction, skyFraction, vec3(offset));
-        float weight = share.x * share.y * share.z;
-        if (weight <= 0.0 || bounceRoomAt(skyGridMin + (vec3(point) + 0.5) * skyCell) != bounceRoom) continue;
+        int pointRoom = bounceRoomAt(skyGridMin + (vec3(point) + 0.5) * skyCell);
+        float weight = share.x * share.y * share.z * (pointRoom == bounceRoom ? 1.0 : skyOpenWay);
+        if (weight <= 0.0) continue;
         a += texelFetch(skyA, point.xzy, 0) * weight;
         b += texelFetch(skyB, point.xzy, 0) * weight;
+        bounceFromSky += texelFetch(bounceSkyGrid, point.xzy, 0) * weight;
+        bounceFromSun += texelFetch(bounceSunGrid, point.xzy, 0) * weight;
+        roomLight += texelFetch(bounceInfo, ivec2(pointRoom, 0), 0).r * weight;
         skyWeight += weight;
       }
       if (skyWeight > 0.001) {
         a *= skyScale / skyWeight;
         b *= skyScale / skyWeight;
+        bounceFromSky /= skyWeight;
+        bounceFromSun /= skyWeight;
+        bounceRoomLight = roomLight / skyWeight;
       } else {
         a = texture(skyA, skyUv) * skyScale;
         b = texture(skyB, skyUv) * skyScale;
+        bounceFromSky = texture(bounceSkyGrid, skyUv);
+        bounceFromSun = texture(bounceSunGrid, skyUv);
       }
       skyPositive = vec3(a.r, a.b, b.g);
       skyNegative = vec3(a.g, b.r, b.b);
@@ -157,6 +191,8 @@ uniform float skyScale;`,
     vec3 skyShare = bounceNormal * bounceNormal;
     vec3 skyFacing = mix(skyNegative, skyPositive, step(0.0, bounceNormal));
     irradiance += skyLight * dot(skyShare, skyFacing);
+    irradiance += bounceSkyLight * max(0.0, bounceFromSky.a / 4.0 + dot(bounceFromSky.rgb, bounceNormal) / 2.0);
+    irradiance += bounceSunLight * max(0.0, bounceFromSun.a / 4.0 + dot(bounceFromSun.rgb, bounceNormal) / 2.0);
   }`,
   };
 
@@ -173,6 +209,9 @@ uniform float skyScale;`,
     radius: number;
     done: number;
     started: number;
+    grid: Grid;
+    rooms: Record<string, THREE.IUniform>;
+    groundY: number;
   };
   let job: Job | undefined;
   const quadCamera = new THREE.OrthographicCamera();
@@ -190,8 +229,17 @@ uniform float skyScale;`,
     job = undefined;
   };
 
+  // How long the sky took, once it is worked out, while its bounce is
+  let skyMilliseconds = 0;
+  let bounceStarted = 0;
+  // How long the first bounce light took in all, once it is in
+  let bounceMilliseconds = 0;
+  let bouncing = false;
+
   const dispose = () => {
     endJob();
+    gridBounce.dispose();
+    bouncing = false;
     targets.forEach((target) => target.dispose());
     targets = [];
     uniforms.skyA.value = null;
@@ -222,8 +270,16 @@ uniform float skyScale;`,
 
   return {
     light,
-    /** Starts working out the sky light for the plan's geometry, which is in the scene. */
-    start(renderer: THREE.WebGLRenderer, geometry: THREE.Object3D) {
+    /**
+     * Starts working out the sky light for the plan's geometry, which is in the scene, and then its bounce light.
+     * `rooms` are the uniforms for finding the room at a point, and `groundY` the ground's height.
+     */
+    start(
+      renderer: THREE.WebGLRenderer,
+      geometry: THREE.Object3D,
+      rooms: Record<string, THREE.IUniform>,
+      groundY: number,
+    ) {
       dispose();
       const box = new THREE.Box3().setFromObject(geometry);
       if (box.isEmpty()) return;
@@ -301,14 +357,35 @@ uniform float skyScale;`,
         radius: box.getBoundingSphere(new THREE.Sphere()).radius,
         done: 0,
         started: performance.now(),
+        grid: { min: box.min.clone(), size: size.clone(), cell },
+        rooms,
+        groundY,
       };
     },
+    /** Sets where the sun is, which points towards it, or undefined below the horizon. */
+    setSun: (direction: THREE.Vector3 | undefined) => gridBounce.setSun(direction),
+    /** Sets the bounce light's colours times their illuminance in lux, from the sky and the sun. */
+    setBounceLight(sky: THREE.Color, sun: THREE.Color) {
+      bounceSky.copy(sky);
+      bounceSun.copy(sun);
+      showBounce();
+    },
     /**
-     * Works out more of the sky light, for about `budget` milliseconds. Returns how much of it is done, from 0 to 1,
-     * and once it is, how long it took in all, in milliseconds, or undefined if there is nothing to do.
+     * Works out more of the sky light and then its bounce, for about `budget` milliseconds. Returns how much of each is
+     * done, from 0 to 1, and once each is, how long it took in all, in milliseconds, or undefined if there is nothing
+     * to do.
      */
     step(renderer: THREE.WebGLRenderer, budget: number) {
-      if (!job) return undefined;
+      if (!job) {
+        if (!bouncing) return undefined;
+        const until = performance.now() + budget;
+        let bounce: number | undefined;
+        drawing(renderer, () => (bounce = gridBounce.step(renderer, until)));
+        showBounce();
+        if (bounce === undefined) return undefined;
+        if (bounce === 1 && bounceMilliseconds === 0) bounceMilliseconds = performance.now() - bounceStarted;
+        return { done: 1, milliseconds: skyMilliseconds, bounce, bounceMilliseconds };
+      }
       const current = job;
       const { geometry, size, depthScene, depthTarget, material, quad, camera, corners, centre, radius } = current;
       const until = performance.now() + budget;
@@ -361,10 +438,26 @@ uniform float skyScale;`,
       hidden.forEach((object) => (object.visible = true));
       // Until all directions are in, the light so far stands for the whole sphere
       uniforms.skyScale.value = DIRECTIONS / current.done;
-      if (current.done < DIRECTIONS) return { done: current.done / DIRECTIONS, milliseconds: 0 };
-      const milliseconds = performance.now() - current.started;
+      if (current.done < DIRECTIONS)
+        return { done: current.done / DIRECTIONS, milliseconds: 0, bounce: 0, bounceMilliseconds: 0 };
+      skyMilliseconds = performance.now() - current.started;
+      const { grid, rooms, groundY } = current;
       endJob();
-      return { done: 1, milliseconds };
+      // Its light is in the grid's textures, which the bounce reads
+      drawing(renderer, () =>
+        gridBounce.start(
+          renderer,
+          geometry,
+          grid,
+          { skyA: targets[0].texture, skyB: targets[1].texture },
+          rooms,
+          groundY,
+        ),
+      );
+      bouncing = true;
+      bounceStarted = performance.now();
+      bounceMilliseconds = 0;
+      return { done: 1, milliseconds: skyMilliseconds, bounce: 0, bounceMilliseconds: 0 };
     },
     dispose,
   };

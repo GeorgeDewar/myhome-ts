@@ -13,6 +13,19 @@ import { pointInPolygon } from "../model/geom/roomPolygon";
 /** A room for bounce light: its outline in plan, and its floor and ceiling heights, in metres. */
 export type BounceRoom = { polygon: { x: number; y: number }[]; floor: number; ceiling: number; lumens: number };
 
+/**
+ * A doorway or other opening down to the floor between rooms, or between a room and outside: where its wall's centre
+ * line crosses it, from one side to the other, its wall's thickness, and the heights of its floor and its top, in
+ * metres.
+ */
+export type BounceOpening = {
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  thickness: number;
+  floor: number;
+  top: number;
+};
+
 /** A pane of glass between a room and outside. Its normal points outwards. */
 export type Pane = {
   room: number;
@@ -34,6 +47,47 @@ const CELL_METRES = 0.05;
 const MAX_CELLS = 1024;
 const MAX_ROOMS = 255;
 const MAX_LEVELS = 8;
+// Light is blended across an opening this far either side of its wall, and fades out over this far past its sides and
+// top; the light past a wall is only ever looked up within a cell of the sky's grid of it, which is less than this
+const OPEN_METRES = 0.3;
+const OPEN_FADE_METRES = 0.15;
+// The most height above its floor that the top of an opening is kept to
+const OPEN_MAX_TOP = 4;
+
+/**
+ * GLSL for `bounceRoomAt(point)`, the room at a point in world space by its index from 1, or 0 outside any room, and
+ * `bounceOpenAt(point)`, how open the way is from a point to the rooms either side of it, from 0 to 1, which is 1 in
+ * an opening and 0 away from openings, with the uniforms they need, which are those of `createBounce`.
+ */
+export const ROOM_AT_GLSL = `uniform highp sampler2DArray bounceRooms;
+uniform highp sampler2DArray bounceOpen;
+uniform vec4 bounceGrid;
+uniform float bounceFloors[${MAX_LEVELS}];
+uniform highp sampler2D bounceInfo;
+int bounceLevelAt(vec3 point) {
+  int level = -1;
+  for (int i = 0; i < ${MAX_LEVELS}; i++) if (point.y > bounceFloors[i]) level = i;
+  return level;
+}
+int bounceRoomAt(vec3 point) {
+  int level = bounceLevelAt(point);
+  if (level < 0) return 0;
+  vec2 uv = (point.xz - bounceGrid.xy) * bounceGrid.zw;
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) return 0;
+  int room = int(texture(bounceRooms, vec3(uv, float(level))).r * 255.0 + 0.5);
+  // Above the room's ceiling is outside it
+  return room > 0 && point.y > texelFetch(bounceInfo, ivec2(room, 0), 0).b ? 0 : room;
+}
+float bounceOpenAt(vec3 point) {
+  int level = bounceLevelAt(point);
+  if (level < 0) return 0.0;
+  vec2 uv = (point.xz - bounceGrid.xy) * bounceGrid.zw;
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) return 0.0;
+  // How open, and the opening's top above the floor
+  vec2 open = texture(bounceOpen, vec3(uv, float(level))).rg;
+  float height = point.y - bounceFloors[level] - 0.05;
+  return open.r * smoothstep(${OPEN_FADE_METRES.toFixed(2)}, 0.0, height - open.g * ${OPEN_MAX_TOP.toFixed(1)});
+}`;
 
 const roomArea = ({ polygon, floor, ceiling }: BounceRoom) => {
   let area = 0;
@@ -97,8 +151,9 @@ export const findPanes = (geometry: THREE.Object3D, rooms: BounceRoom[]): Pane[]
 /**
  * More light that shaders add to each surface from where it is: uniforms, their GLSL declarations, and GLSL that adds
  * to `irradiance` given `bounceNormal`, the surface's normal in world space, `bounceProbe`, a point in front of it, and
- * `bounceRoom`, the room that point is in. Declarations can use `bounceRoomAt(point)`, the room at a point: an index
- * from 1, or 0 for none.
+ * `bounceRoom`, the room that point is in. It can change `bounceRoomLight`, the room's bounce light in lux, which is
+ * added after it. Declarations can use `bounceRoomAt(point)`, the room at a point: an index from 1, or 0 for none, and
+ * `bounceOpenAt(point)`, how open the way is from a point to the rooms either side of it.
  */
 export type ExtraLight = { uniforms: Record<string, THREE.IUniform>; declarations: string; irradiance: string };
 
@@ -109,6 +164,7 @@ export type ExtraLight = { uniforms: Record<string, THREE.IUniform>; declaration
 export const createBounce = (extra?: ExtraLight) => {
   const uniforms = {
     bounceRooms: { value: null as THREE.DataArrayTexture | null },
+    bounceOpen: { value: null as THREE.DataArrayTexture | null },
     // Minimum x and z of the map, and one over its size, in metres
     bounceGrid: { value: new THREE.Vector4() },
     bounceFloors: { value: new Float32Array(MAX_LEVELS).fill(1e6) },
@@ -151,20 +207,7 @@ export const createBounce = (extra?: ExtraLight) => {
         "#include <common>",
         `#include <common>
 varying vec3 vBounceWorld;
-uniform highp sampler2DArray bounceRooms;
-uniform vec4 bounceGrid;
-uniform float bounceFloors[${MAX_LEVELS}];
-uniform highp sampler2D bounceInfo;
-int bounceRoomAt(vec3 point) {
-  int level = -1;
-  for (int i = 0; i < ${MAX_LEVELS}; i++) if (point.y > bounceFloors[i]) level = i;
-  if (level < 0) return 0;
-  vec2 uv = (point.xz - bounceGrid.xy) * bounceGrid.zw;
-  if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) return 0;
-  int room = int(texture(bounceRooms, vec3(uv, float(level))).r * 255.0 + 0.5);
-  // Above the room's ceiling is outside it
-  return room > 0 && point.y > texelFetch(bounceInfo, ivec2(room, 0), 0).b ? 0 : room;
-}
+${ROOM_AT_GLSL}
 float bounceLift = 1.0;
 ${extra?.declarations ?? ""}`,
       )
@@ -175,9 +218,11 @@ ${extra?.declarations ?? ""}`,
   vec3 bounceProbe = vBounceWorld + bounceNormal * ${PROBE_METRES.toFixed(2)};
   int bounceRoom = bounceRoomAt(bounceProbe);
   vec4 bounceRoomInfo = texelFetch(bounceInfo, ivec2(bounceRoom, 0), 0);
-  irradiance += vec3(bounceRoomInfo.r);
+  // The room's own bounce light, which the extra light can blend with the next room's across an opening
+  float bounceRoomLight = bounceRoomInfo.r;
   bounceLift = max(1.0, bounceRoomInfo.a);
   ${extra?.irradiance ?? ""}
+  irradiance += vec3(bounceRoomLight);
 }
 #include <lights_fragment_end>`,
       )
@@ -196,8 +241,8 @@ ${extra?.declarations ?? ""}`,
   return {
     uniforms,
     apply,
-    /** Sets the rooms and the plan's geometry, which is in the scene. */
-    setPlan(nextRooms: BounceRoom[], geometry: THREE.Object3D) {
+    /** Sets the rooms, the openings down to their floors, and the plan's geometry, which is in the scene. */
+    setPlan(nextRooms: BounceRoom[], geometry: THREE.Object3D, openings: BounceOpening[] = []) {
       rooms = nextRooms.slice(0, MAX_ROOMS);
       areas = rooms.map(roomArea);
       panes = findPanes(geometry, rooms);
@@ -254,6 +299,43 @@ ${extra?.declarations ?? ""}`,
       texture.magFilter = THREE.NearestFilter;
       texture.needsUpdate = true;
       uniforms.bounceRooms.value = texture;
+      // How open each cell is, and the top of its opening, for blending light across openings
+      const open = new Uint8Array(width * height * Math.max(1, floors.length) * 2);
+      for (const { from, to, thickness, floor, top } of openings) {
+        const layer = floors.indexOf(floor);
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        if (layer < 0 || length <= 0) continue;
+        const along = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+        const across = thickness / 2 + OPEN_METRES;
+        const reach = across + OPEN_FADE_METRES;
+        const xs = [from.x, to.x];
+        const ys = [from.y, to.y];
+        const fromI = Math.max(0, Math.floor((Math.min(...xs) - reach - min.x) / cell));
+        const toI = Math.min(width - 1, Math.ceil((Math.max(...xs) + reach - min.x) / cell));
+        const fromJ = Math.max(0, Math.floor((Math.min(...ys) - reach - min.y) / cell));
+        const toJ = Math.min(height - 1, Math.ceil((Math.max(...ys) + reach - min.y) / cell));
+        const topValue = Math.round(THREE.MathUtils.clamp((top - floor) / OPEN_MAX_TOP, 0, 1) * 255);
+        for (let j = fromJ; j <= toJ; j++)
+          for (let i = fromI; i <= toI; i++) {
+            const x = min.x + (i + 0.5) * cell - from.x;
+            const y = min.y + (j + 0.5) * cell - from.y;
+            const u = x * along.x + y * along.y;
+            const v = Math.abs(x * along.y - y * along.x);
+            const past = Math.max(0, -u, u - length, v - across);
+            if (past >= OPEN_FADE_METRES) continue;
+            const index = (layer * width * height + j * width + i) * 2;
+            open[index] = Math.max(open[index], Math.round((1 - past / OPEN_FADE_METRES) * 255));
+            open[index + 1] = Math.max(open[index + 1], topValue);
+          }
+      }
+      uniforms.bounceOpen.value?.dispose();
+      const openTexture = new THREE.DataArrayTexture(open, width, height, Math.max(1, floors.length));
+      openTexture.format = THREE.RGFormat;
+      openTexture.type = THREE.UnsignedByteType;
+      openTexture.minFilter = THREE.LinearFilter;
+      openTexture.magFilter = THREE.LinearFilter;
+      openTexture.needsUpdate = true;
+      uniforms.bounceOpen.value = openTexture;
       uniforms.bounceGrid.value.set(min.x, min.y, 1 / (width * cell), 1 / (height * cell));
     },
     /**
@@ -314,6 +396,7 @@ ${extra?.declarations ?? ""}`,
     roomAt: (point: THREE.Vector3) => roomAt(rooms, point),
     dispose() {
       uniforms.bounceRooms.value?.dispose();
+      uniforms.bounceOpen.value?.dispose();
       uniforms.bounceInfo.value.dispose();
     },
   };

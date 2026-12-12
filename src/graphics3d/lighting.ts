@@ -4,7 +4,8 @@ import type { Room } from "../model/Room";
 import { pointInPolygon, roomPolygon } from "../model/geom/roomPolygon";
 import { levelElevations } from "./planGeometry";
 import { sunDirection } from "./sun";
-import { createBounce } from "./bounce";
+import { DEFAULT_OPENING_HEIGHT_METRES } from "../model/Opening";
+import { createBounce, type BounceOpening } from "./bounce";
 import { createSkyBake } from "./skyBake";
 
 /**
@@ -117,6 +118,52 @@ export const roomLights = (plan: Plan): RoomLight[] => {
   return lights;
 };
 
+// Openings that start this close to the floor are ways through
+const OPENING_FLOOR_METRES = 0.1;
+// The height of a virtual wall, which is open all the way up
+const VIRTUAL_WALL_METRES = 4;
+// Linings either side of a wall, which aren't in its width
+const LINING_METRES = 0.03;
+
+/** The doorways and other openings down to the floor, and the virtual walls, that light passes through. */
+export const planOpenings = (plan: Plan): BounceOpening[] => {
+  const openings: BounceOpening[] = [];
+  for (const building of plan.buildings) {
+    const elevations = levelElevations(building.levels);
+    for (const level of building.levels) {
+      const floor = elevations.get(level) ?? 0;
+      for (const wall of level.walls) {
+        if (wall.attic) continue;
+        const from = { x: wall.from.x.metres, y: wall.from.y.metres };
+        const to = { x: wall.to.x.metres, y: wall.to.y.metres };
+        const thickness = wall.width.metres + LINING_METRES;
+        if (wall.virtual) {
+          openings.push({ from, to, thickness, floor, top: floor + VIRTUAL_WALL_METRES });
+          continue;
+        }
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        for (const opening of wall.openings) {
+          const bottom = opening.distanceFromFloor?.metres ?? 0;
+          if (bottom > OPENING_FLOOR_METRES) continue;
+          const at = (distance: number) => ({
+            x: from.x + ((to.x - from.x) * distance) / length,
+            y: from.y + ((to.y - from.y) * distance) / length,
+          });
+          const start = opening.distanceAlongWall.metres;
+          openings.push({
+            from: at(start),
+            to: at(start + opening.width.metres),
+            thickness,
+            floor,
+            top: floor + bottom + (opening.height?.metres ?? DEFAULT_OPENING_HEIGHT_METRES),
+          });
+        }
+      }
+    }
+  }
+  return openings;
+};
+
 const skyDirections = () => [
   new THREE.Vector3(0, 1, 0),
   ...Array.from({ length: SKY_RING }, (_, index) => {
@@ -145,8 +192,16 @@ export const createLighting = (
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
   simpleOnly: THREE.Object3D[] = [],
-  /** Called as the sky is worked out for a plan, with how much is done, and once it is, how long it took in ms. */
-  onSkyProgress?: (done: number, milliseconds: number) => void,
+  /**
+   * Called as the sky and its bounce are worked out for a plan, with how much of each is done, and once each is, how
+   * long it took in ms.
+   */
+  onSkyProgress?: (progress: {
+    done: number;
+    milliseconds: number;
+    bounce: number;
+    bounceMilliseconds: number;
+  }) => void,
 ) => {
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -282,7 +337,7 @@ export const createLighting = (
     }
     if (precomputed && geometry && skyWorkedOutFor !== geometry) {
       skyWorkedOutFor = geometry;
-      skyBake.start(renderer, geometry);
+      skyBake.start(renderer, geometry, roomBounce.uniforms, ground.position.y);
     }
     const { direction, sunLux, skyLux, redness } = daylight();
     sun.intensity = settings.sun ? sunLux : 0;
@@ -300,13 +355,22 @@ export const createLighting = (
     roomLux = measured.sun.map(
       (sunPart, index) => measured.direct[index] + (sunPart + measured.sky[index] + lamps(index)) * strength,
     );
+    // With the whole sky, daylight's bounce is worked out on its grid, and only room lights' is estimated room by room
     roomBounce.show(
       settings.bounce
         ? measured.sun.map(
             (sunPart, index) =>
-              ((settings.sun ? sunPart : 0) + (settings.sky ? measured.sky[index] : 0) + lamps(index)) * strength,
+              ((precomputed ? 0 : (settings.sun ? sunPart : 0) + (settings.sky ? measured.sky[index] : 0)) +
+                lamps(index)) *
+              strength,
           )
         : [],
+    );
+    skyBake.setSun(sunLux > 0 && direction.y > 0 ? direction : undefined);
+    const gridBounce = precomputed && settings.bounce ? strength : 0;
+    skyBake.setBounceLight(
+      new THREE.Color(0.78, 0.86, 1).multiplyScalar(settings.sky ? skyLux * gridBounce : 0),
+      sun.color.clone().multiplyScalar(settings.sun ? sunLux * gridBounce : 0),
     );
     for (const { light } of sky) light.color.setRGB(0.78, 0.86, 1);
     skyBake.light.uniforms.skyLight.value.setRGB(0.78, 0.86, 1).multiplyScalar(precomputed ? shownSky : 0);
@@ -337,7 +401,7 @@ export const createLighting = (
       if (!box.isEmpty()) box.getBoundingSphere(bounds);
       bounds.radius = Math.max(bounds.radius, 5);
       lights = roomLights(next);
-      roomBounce.setPlan(lights, nextGeometry);
+      roomBounce.setPlan(lights, nextGeometry, planOpenings(next));
       for (const { light, direction } of sky) aim(light, direction, true);
       apply();
     },
@@ -363,7 +427,7 @@ export const createLighting = (
       if (settings.skyMethod === "precomputed") {
         // A little more each frame, so that the view doesn't stop while it is worked out
         const progress = skyBake.step(renderer, SKY_BUDGET_MILLISECONDS);
-        if (progress) onSkyProgress?.(progress.done, progress.milliseconds);
+        if (progress) onSkyProgress?.(progress);
       }
       const position = camera.position;
       const nearest = [...lights]
@@ -395,11 +459,14 @@ export const createLighting = (
           ? target
           : Math.exp(THREE.MathUtils.lerp(Math.log(exposure), Math.log(target), Math.min(1, seconds * 3)));
       renderer.toneMappingExposure = exposure * Math.pow(2, settings.exposureStops);
-      // An eye also adapts to the part of the view it looks at, so a darker room, such as one seen from outside,
-      // doesn't look as dark as the difference in light. Rooms are shown part of the way to how bright they'd look
-      // adapted to them.
+      // An eye also adapts to the part of the view it looks at, so the inside of the house, seen from outside, doesn't
+      // look as dark as the difference in light. It is shown part of the way to how bright it would look adapted to
+      // its rooms on average. It is lifted all alike, as lifting rooms by different amounts makes a step in the light
+      // where they meet, and not at all from inside, where the eye has adapted to the house.
       const current = (0.5 * Math.PI) / exposure;
-      roomBounce.lift(roomLux.map((_, index) => Math.max(1, (current / inRoom(index)) ** LOCAL_ADAPTATION)));
+      const average = roomLux.reduce((sum, _, index) => sum + inRoom(index), 0) / Math.max(1, roomLux.length);
+      const lift = inside || roomLux.length === 0 ? 1 : Math.max(1, (current / average) ** LOCAL_ADAPTATION);
+      roomBounce.lift(roomLux.map(() => lift));
     },
     /** The colour of the sky, for the background. */
     background() {
