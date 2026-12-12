@@ -249,7 +249,7 @@ export const createLighting = (
   let plan: Plan | undefined;
   let lights: RoomLight[] = [];
   const bounds = new THREE.Sphere(new THREE.Vector3(), 20);
-  const skyBake = createSkyBake();
+  const skyBake = createSkyBake(() => roomBounce.uniforms);
   const roomBounce = createBounce(skyBake.light);
   // The plan's geometry, and that which the sky was last worked out for
   let geometry: THREE.Object3D | undefined;

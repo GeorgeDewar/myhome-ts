@@ -65,7 +65,7 @@ const SPREAD_METRES = 1.5;
  * `createBounce`. It is 1 in the same room, and otherwise depends on whether the line between them goes through an
  * opening. At an opening's wall that doesn't depend on which side the point is, so light there has no step.
  */
-const ROOM_AT_GLSL = `uniform highp sampler2DArray bounceRooms;
+export const ROOM_AT_GLSL = `uniform highp sampler2DArray bounceRooms;
 uniform highp sampler2DArray bounceOpen;
 uniform highp sampler2D bounceOpenings;
 uniform vec4 bounceGrid;
@@ -85,12 +85,12 @@ int bounceRoomAt(vec3 point) {
   // Above the room's ceiling is outside it
   return room > 0 && point.y > texelFetch(bounceInfo, ivec2(room, 0), 0).b ? 0 : room;
 }
-// The nearest opening: the ends of its line through its wall, and its top, how near its line rooms are mapped to, and
-// whether there is one
+// The nearest opening: the ends of its line through its wall, and its top, how near its line rooms are mapped to,
+// whether there is one, and its floor
 vec4 bounceOpeningLine = vec4(0.0);
-vec3 bounceOpeningInfo = vec3(0.0);
+vec4 bounceOpeningInfo = vec4(0.0);
 void bounceFindOpening(vec3 point) {
-  bounceOpeningInfo = vec3(0.0);
+  bounceOpeningInfo = vec4(0.0);
   int level = bounceLevelAt(point);
   if (level < 0) return;
   vec2 uv = (point.xz - bounceGrid.xy) * bounceGrid.zw;
@@ -99,11 +99,12 @@ void bounceFindOpening(vec3 point) {
   int opening = int(index.r + 0.5) + int(index.g + 0.5) * 256;
   if (opening == 0) return;
   bounceOpeningLine = texelFetch(bounceOpenings, ivec2(0, opening), 0);
-  bounceOpeningInfo = texelFetch(bounceOpenings, ivec2(1, opening), 0).rgb;
+  bounceOpeningInfo = texelFetch(bounceOpenings, ivec2(1, opening), 0);
 }
 float bounceWay(vec3 point, int room, vec3 other, int otherRoom) {
   if (room == otherRoom) return 1.0;
-  if (bounceOpeningInfo.b == 0.0) return 0.0;
+  // An opening is no way to what is under the floor
+  if (bounceOpeningInfo.b == 0.0 || other.y < bounceOpeningInfo.a) return 0.0;
   vec2 along = bounceOpeningLine.zw - bounceOpeningLine.xy;
   float size = length(along);
   along /= size;
@@ -382,7 +383,7 @@ ${extra?.declarations ?? ""}`,
         const layer = floors.indexOf(floor);
         const length = Math.hypot(to.x - from.x, to.y - from.y);
         if (layer < 0 || length <= 0) return;
-        lines.set([from.x, from.y, to.x, to.y, top, cell, 1, 0], (openingIndex + 1) * 8);
+        lines.set([from.x, from.y, to.x, to.y, top, cell, 1, floor], (openingIndex + 1) * 8);
         const along = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
         const fromI = Math.max(0, Math.floor((Math.min(from.x, to.x) - OPEN_REACH_METRES - min.x) / cell));
         const toI = Math.min(width - 1, Math.ceil((Math.max(from.x, to.x) + OPEN_REACH_METRES - min.x) / cell));

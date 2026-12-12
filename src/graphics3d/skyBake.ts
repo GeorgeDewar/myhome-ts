@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { ExtraLight } from "./bounce";
+import { ROOM_AT_GLSL, type ExtraLight } from "./bounce";
 
 /**
  * Proof of concept: light straight from the sky, worked out once for a plan rather than each frame.
@@ -9,6 +9,9 @@ import type { ExtraLight } from "./bounce";
  * as depth pictures like shadow maps, and each point adds up the directions it can see. It does so for each of the six
  * directions a surface can face (an "ambient cube"), and a surface blends those of the point just in front of it,
  * by its normal.
+ *
+ * A small window takes up few of those directions, so points far from it see one or two more or fewer than the next,
+ * which looks blotchy. Once they are all in, each point is averaged with those around it that it has a way to.
  *
  * Values are a fraction of the sky's illuminance on open level ground, so the time of day only scales them.
  */
@@ -26,6 +29,8 @@ const MARGIN_METRES = 1;
 // Depth bias, in metres, so that a point isn't hidden by a surface it is just in front of
 const BIAS_METRES = 0.03;
 const GROUND_REFLECTANCE = 0.2;
+// How many times each point is averaged with those next to it
+const SMOOTH_PASSES = 2;
 
 // The six directions of an ambient cube, in the order stored: +x, -x, +y in one texture, and -y, +z, -z in the other
 const AXES = [
@@ -83,7 +88,52 @@ void main() {
 }`,
 };
 
-export const createSkyBake = () => {
+const smoothShader = {
+  vertexShader: accumulateShader.vertexShader,
+  fragmentShader: `
+${ROOM_AT_GLSL}
+uniform highp sampler3D sourceA;
+uniform highp sampler3D sourceB;
+uniform bool second;
+uniform vec3 gridMin;
+uniform float cell;
+uniform int layer;
+vec3 pointAt(ivec3 texel) {
+  return gridMin + (vec3(texel.xzy) + 0.5) * cell;
+}
+void main() {
+  ivec3 texel = ivec3(ivec2(gl_FragCoord.xy), layer);
+  ivec3 last = textureSize(sourceA, 0) - 1;
+  vec3 point = pointAt(texel);
+  int room = bounceRoomAt(point);
+  vec4 own = second ? texelFetch(sourceB, texel, 0) : texelFetch(sourceA, texel, 0);
+  gl_FragColor = own;
+  // Points outdoors see plenty of directions
+  if (room == 0) return;
+  bounceFindOpening(point);
+  vec4 sum = vec4(0.0);
+  float total = 0.0;
+  for (int i = 0; i < 27; i++) {
+    ivec3 offset = ivec3(i % 3, (i / 3) % 3, i / 9) - 1;
+    ivec3 other = texel + offset;
+    if (any(lessThan(other, ivec3(0))) || any(greaterThan(other, last))) continue;
+    vec4 a = texelFetch(sourceA, other, 0);
+    vec4 b = texelFetch(sourceB, other, 0);
+    // Points that see nothing at all are inside walls, and would darken those beside them
+    if (dot(a + b, vec4(1.0)) <= 0.0) continue;
+    vec3 otherPoint = pointAt(other);
+    // Half as much for each step away
+    float weight = exp2(-float(abs(offset.x) + abs(offset.y) + abs(offset.z)));
+    weight *= bounceWay(point, room, otherPoint, bounceRoomAt(otherPoint));
+    sum += (second ? b : a) * weight;
+    total += weight;
+  }
+  if (total > 0.0) gl_FragColor = sum / total;
+}`,
+};
+
+/** `rooms` are the uniforms of `createBounce`, for which points light gets between. */
+export const createSkyBake = (rooms: () => Record<string, THREE.IUniform>) => {
   const uniforms = {
     skyA: { value: null as THREE.Data3DTexture | null },
     skyB: { value: null as THREE.Data3DTexture | null },
@@ -224,6 +274,65 @@ uniform float skyScale;`,
     }
   };
 
+  const gridTargets = (size: THREE.Vector3) =>
+    [0, 1].map(() => {
+      const target = new THREE.WebGL3DRenderTarget(size.x, size.z, size.y, {
+        type: THREE.HalfFloatType,
+        format: THREE.RGBAFormat,
+        depthBuffer: false,
+      });
+      target.texture.minFilter = THREE.LinearFilter;
+      target.texture.magFilter = THREE.LinearFilter;
+      return target;
+    });
+
+  const showTargets = () => {
+    uniforms.skyA.value = targets[0].texture as THREE.Data3DTexture;
+    uniforms.skyB.value = targets[1].texture as THREE.Data3DTexture;
+  };
+
+  /** Averages each point of the finished grid with those around it. */
+  const smooth = (renderer: THREE.WebGLRenderer, size: THREE.Vector3) => {
+    const material = new THREE.ShaderMaterial({
+      ...smoothShader,
+      uniforms: {
+        ...rooms(),
+        sourceA: { value: null },
+        sourceB: { value: null },
+        second: { value: false },
+        gridMin: { value: uniforms.skyGridMin.value },
+        cell: { value: uniforms.skyCell.value },
+        layer: { value: 0 },
+      },
+      blending: THREE.NoBlending,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+    quad.frustumCulled = false;
+    drawing(renderer, () => {
+      for (let pass = 0; pass < SMOOTH_PASSES; pass++) {
+        const from = targets;
+        const to = gridTargets(size);
+        material.uniforms.sourceA.value = from[0].texture;
+        material.uniforms.sourceB.value = from[1].texture;
+        to.forEach((target, index) => {
+          material.uniforms.second.value = index === 1;
+          for (let layer = 0; layer < size.y; layer++) {
+            material.uniforms.layer.value = layer;
+            renderer.setRenderTarget(target, layer);
+            renderer.render(quad, quadCamera);
+          }
+        });
+        targets = to;
+        from.forEach((target) => target.dispose());
+      }
+    });
+    material.dispose();
+    quad.geometry.dispose();
+    showTargets();
+  };
+
   return {
     light,
     /** Starts working out the sky light for the plan's geometry, which is in the scene. */
@@ -240,16 +349,7 @@ uniform float skyScale;`,
         Math.ceil(extent.z / cell),
       );
       // The grid is drawn a layer at a time across x and z, with layers up through y
-      targets = [0, 1].map(() => {
-        const target = new THREE.WebGL3DRenderTarget(size.x, size.z, size.y, {
-          type: THREE.HalfFloatType,
-          format: THREE.RGBAFormat,
-          depthBuffer: false,
-        });
-        target.texture.minFilter = THREE.LinearFilter;
-        target.texture.magFilter = THREE.LinearFilter;
-        return target;
-      });
+      targets = gridTargets(size);
       drawing(renderer, () => {
         for (const target of targets)
           for (let layer = 0; layer < size.y; layer++) {
@@ -257,8 +357,7 @@ uniform float skyScale;`,
             renderer.clear(true, false, false);
           }
       });
-      uniforms.skyA.value = targets[0].texture as THREE.Data3DTexture;
-      uniforms.skyB.value = targets[1].texture as THREE.Data3DTexture;
+      showTargets();
       uniforms.skyGridMin.value.copy(box.min);
       uniforms.skyGridScale.value.set(1 / (size.x * cell), 1 / (size.y * cell), 1 / (size.z * cell));
       uniforms.skySize.value.copy(size);
@@ -366,6 +465,7 @@ uniform float skyScale;`,
       // Until all directions are in, the light so far stands for the whole sphere
       uniforms.skyScale.value = DIRECTIONS / current.done;
       if (current.done < DIRECTIONS) return { done: current.done / DIRECTIONS, milliseconds: 0 };
+      smooth(renderer, size);
       const milliseconds = performance.now() - current.started;
       endJob();
       return { done: 1, milliseconds };
