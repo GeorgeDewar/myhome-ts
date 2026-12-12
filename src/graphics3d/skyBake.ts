@@ -17,7 +17,7 @@ import { ROOM_AT_GLSL, type ExtraLight } from "./bounce";
  */
 
 // The number of directions over the whole sphere, about half of them over the sky and half over the ground
-const DIRECTIONS = 2048;
+const DIRECTIONS = 512;
 // Steps through the directions in an order that is spread over the sphere, and has no factor in common with their number
 const ORDER_STRIDE = 1229;
 const CELL_METRES = 0.2;

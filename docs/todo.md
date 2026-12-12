@@ -91,6 +91,14 @@ Measured and explained in performance.md; record each fix's effect there. Propos
 - **Keeping the 3D view mounted** once opened, so switching back is quick.
 - **Drawing only when something changes:** the camera, the plan or the selection.
 
+## Lighting
+
+Explained in lighting.md, with its known limits. Possible improvements, not yet agreed:
+
+- **Closed doors** holding back bounce light.
+- **Keeping the sky light** where a change to the plan doesn't affect it, rather than working it all out again.
+- **Tidying the panel:** removing what was only for comparing, such as the sky from 7 lights.
+
 ## Considered and left out
 
 Don't add these without a new request.
