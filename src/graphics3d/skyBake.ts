@@ -92,7 +92,8 @@ export const createSkyBake = () => {
     skyGridScale: { value: new THREE.Vector3() },
     // The number of points across x, up y and across z, and the distance between them, in metres
     skySize: { value: new THREE.Vector3(1, 1, 1) },
-    skyCell: { value: 1 },
+    // Zero until there is a grid
+    skyCell: { value: 0 },
     // The ambient cube of a point that sees all the sky and ground, outside the grid
     skyOpen: { value: new Float32Array(6) },
     // The sky's colour times its illuminance, or zero to leave it out
@@ -125,9 +126,10 @@ uniform float skyScale;`,
     vec3 skyUv = ((bounceProbe - skyGridMin) * skyGridScale).xzy;
     vec3 skyPositive = vec3(skyOpen[0], skyOpen[2], skyOpen[4]);
     vec3 skyNegative = vec3(skyOpen[1], skyOpen[3], skyOpen[5]);
-    if (all(greaterThanEqual(skyUv, vec3(0.0))) && all(lessThanEqual(skyUv, vec3(1.0)))) {
+    if (skyCell > 0.0 && all(greaterThanEqual(skyUv, vec3(0.0))) && all(lessThanEqual(skyUv, vec3(1.0)))) {
       // Blends the nearest points, like the texture's own filtering, but only those in the same room as the surface,
-      // so that light from past a nearby wall, floor or ceiling doesn't leak in
+      // so that light from past a nearby wall, floor or ceiling doesn't leak in. Those in the next room count as much
+      // as the way to them is open, so that the light changes smoothly through an opening.
       vec3 skyAt = (bounceProbe - skyGridMin) / skyCell - 0.5;
       ivec3 skyBase = ivec3(floor(skyAt));
       vec3 skyFraction = skyAt - vec3(skyBase);
@@ -138,8 +140,10 @@ uniform float skyScale;`,
         ivec3 offset = ivec3(corner & 1, (corner >> 1) & 1, (corner >> 2) & 1);
         ivec3 point = clamp(skyBase + offset, ivec3(0), ivec3(skySize) - 1);
         vec3 share = mix(1.0 - skyFraction, skyFraction, vec3(offset));
+        vec3 pointAt = skyGridMin + (vec3(point) + 0.5) * skyCell;
         float weight = share.x * share.y * share.z;
-        if (weight <= 0.0 || bounceRoomAt(skyGridMin + (vec3(point) + 0.5) * skyCell) != bounceRoom) continue;
+        if (weight > 0.0) weight *= bounceWay(bounceProbe, bounceRoom, pointAt, bounceRoomAt(pointAt));
+        if (weight <= 0.0) continue;
         a += texelFetch(skyA, point.xzy, 0) * weight;
         b += texelFetch(skyB, point.xzy, 0) * weight;
         skyWeight += weight;

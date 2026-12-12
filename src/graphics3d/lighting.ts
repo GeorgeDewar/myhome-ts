@@ -4,7 +4,8 @@ import type { Room } from "../model/Room";
 import { pointInPolygon, roomPolygon } from "../model/geom/roomPolygon";
 import { levelElevations } from "./planGeometry";
 import { sunDirection } from "./sun";
-import { createBounce } from "./bounce";
+import { DEFAULT_OPENING_HEIGHT_METRES } from "../model/Opening";
+import { createBounce, type BounceOpening } from "./bounce";
 import { createSkyBake } from "./skyBake";
 
 /**
@@ -115,6 +116,63 @@ export const roomLights = (plan: Plan): RoomLight[] => {
     }
   }
   return lights;
+};
+
+// Openings that start this close to the floor are ways through
+const OPENING_FLOOR_METRES = 0.1;
+// The height of a virtual wall, which is open all the way up
+const VIRTUAL_WALL_METRES = 4;
+// Linings either side of a wall, which aren't in its width
+const LINING_METRES = 0.03;
+// A virtual wall's ends are kept this far from the middle of the walls they meet, which is within those walls, so that
+// light isn't blended through them
+const VIRTUAL_WALL_END_METRES = 0.05;
+
+/** The doorways and other openings down to the floor, and the virtual walls, that light passes through. */
+export const planOpenings = (plan: Plan): BounceOpening[] => {
+  const openings: BounceOpening[] = [];
+  for (const building of plan.buildings) {
+    const elevations = levelElevations(building.levels);
+    for (const level of building.levels) {
+      const floor = elevations.get(level) ?? 0;
+      for (const wall of level.walls) {
+        if (wall.attic) continue;
+        const from = { x: wall.from.x.metres, y: wall.from.y.metres };
+        const to = { x: wall.to.x.metres, y: wall.to.y.metres };
+        const thickness = wall.width.metres + LINING_METRES;
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        const at = (distance: number) => ({
+          x: from.x + ((to.x - from.x) * distance) / length,
+          y: from.y + ((to.y - from.y) * distance) / length,
+        });
+        if (wall.virtual) {
+          if (length > VIRTUAL_WALL_END_METRES * 2)
+            openings.push({
+              from: at(VIRTUAL_WALL_END_METRES),
+              to: at(length - VIRTUAL_WALL_END_METRES),
+              thickness,
+              floor,
+              top: floor + VIRTUAL_WALL_METRES,
+            });
+          continue;
+        }
+        for (const opening of wall.openings) {
+          const bottom = opening.distanceFromFloor?.metres ?? 0;
+          if (bottom > OPENING_FLOOR_METRES) continue;
+          // From its middle
+          const middle = opening.distanceAlongWall.metres;
+          openings.push({
+            from: at(middle - opening.width.metres / 2),
+            to: at(middle + opening.width.metres / 2),
+            thickness,
+            floor,
+            top: floor + bottom + (opening.height?.metres ?? DEFAULT_OPENING_HEIGHT_METRES),
+          });
+        }
+      }
+    }
+  }
+  return openings;
 };
 
 const skyDirections = () => [
@@ -337,7 +395,7 @@ export const createLighting = (
       if (!box.isEmpty()) box.getBoundingSphere(bounds);
       bounds.radius = Math.max(bounds.radius, 5);
       lights = roomLights(next);
-      roomBounce.setPlan(lights, nextGeometry);
+      roomBounce.setPlan(lights, nextGeometry, planOpenings(next));
       for (const { light, direction } of sky) aim(light, direction, true);
       apply();
     },
@@ -395,11 +453,14 @@ export const createLighting = (
           ? target
           : Math.exp(THREE.MathUtils.lerp(Math.log(exposure), Math.log(target), Math.min(1, seconds * 3)));
       renderer.toneMappingExposure = exposure * Math.pow(2, settings.exposureStops);
-      // An eye also adapts to the part of the view it looks at, so a darker room, such as one seen from outside,
-      // doesn't look as dark as the difference in light. Rooms are shown part of the way to how bright they'd look
-      // adapted to them.
+      // An eye also adapts to the part of the view it looks at, so the inside of the house, seen from outside, doesn't
+      // look as dark as the difference in light. It is shown part of the way to how bright it would look adapted to
+      // its rooms on average. It is lifted all alike, as lifting rooms by different amounts makes a step in the light
+      // where they meet, and not at all from inside, where the eye has adapted to the house.
       const current = (0.5 * Math.PI) / exposure;
-      roomBounce.lift(roomLux.map((_, index) => Math.max(1, (current / inRoom(index)) ** LOCAL_ADAPTATION)));
+      const average = roomLux.reduce((sum, _, index) => sum + inRoom(index), 0) / Math.max(1, roomLux.length);
+      const lift = inside || roomLux.length === 0 ? 1 : Math.max(1, (current / average) ** LOCAL_ADAPTATION);
+      roomBounce.lift(roomLux.map(() => lift));
     },
     /** The colour of the sky, for the background. */
     background() {
