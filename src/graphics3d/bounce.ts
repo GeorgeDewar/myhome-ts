@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { pointInPolygon } from "../model/geom/roomPolygon";
+import { patchHighlight } from "./highlight";
 import type { LampShadowLookup } from "./lampShadows";
 import { spreadGrid, spreadLight, type SpreadGrid } from "./spread";
 
@@ -346,6 +347,7 @@ float lampSeen(int lamp, vec3 from, vec3 normal, float ceiling, float reach) { r
 #include <lights_fragment_end>`,
       )
       .replace("#include <opaque_fragment>", "outgoingLight *= bounceLift;\n#include <opaque_fragment>");
+    patchHighlight(shader);
   };
 
   /** Has a material add its room's bounce light, if it is lit. */

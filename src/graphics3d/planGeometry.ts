@@ -685,6 +685,8 @@ const wallGroup = (
         transparent: true,
         opacity: 0,
         depthWrite: false,
+        // The same colour whatever the exposure
+        toneMapped: false,
       }),
     );
     openingSurface.position.set((left + right) / 2, (bottom + top) / 2, 0);

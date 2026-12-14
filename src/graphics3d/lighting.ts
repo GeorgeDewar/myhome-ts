@@ -7,6 +7,7 @@ import { sunDirection } from "./sun";
 import { DEFAULT_OPENING_HEIGHT_METRES } from "../model/Opening";
 import { MAX_ROOMS, createBounce, type BounceOpening } from "./bounce";
 import { LIVING_ROOM_EXPOSURE, createAdaptation, createMeter } from "./exposure";
+import { applyHighlight } from "./highlight";
 import { createLampShadows } from "./lampShadows";
 import { createSkyBake } from "./skyBake";
 
@@ -261,7 +262,36 @@ const shadowed = (size: number) => {
   return light;
 };
 
-/** `simpleOnly` are shown only with simple lighting, such as the grid, which the ground covers in daylight. */
+/**
+ * Draws a 1m grid on the ground, over the same area as the grid shown with simple lighting. It is part of the ground's
+ * shader, as lines just above the ground flicker. The lines are about a pixel wide, with soft edges. They are a little
+ * brighter than the ground is drawn, so that they show by day without glaring at night, and fade out where they are too
+ * close together to tell apart.
+ */
+const drawGroundGrid = (material: THREE.Material) => {
+  const patch = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    patch.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <colorspace_fragment>",
+      `{
+  vec2 gridAcross = dFdx(vBounceWorld.xz);
+  vec2 gridDown = dFdy(vBounceWorld.xz);
+  // How far it is across a pixel, in metres
+  vec2 gridPixel = max(sqrt(gridAcross * gridAcross + gridDown * gridDown), vec2(1e-5));
+  vec2 gridAway = abs(fract(vBounceWorld.xz - 0.5) - 0.5) / gridPixel;
+  vec2 gridLines = (1.0 - min(gridAway, 1.0)) * (1.0 - smoothstep(0.15, 0.5, gridPixel));
+  vec2 gridInside = step(abs(vBounceWorld.xz), vec2(50.0) + gridPixel);
+  float gridLine = max(gridLines.x, gridLines.y) * gridInside.x * gridInside.y;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 1.5 + 0.02, gridLine);
+}
+#include <colorspace_fragment>`,
+    );
+  };
+  material.customProgramCacheKey = () => "ground";
+};
+
+/** `simpleOnly` are shown only with simple lighting, such as the grid, as the ground has its own. */
 export const createLighting = (
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
@@ -319,6 +349,7 @@ export const createLighting = (
   let skyWorkedOutFor: THREE.Object3D | undefined;
   let lampsWorkedOutFor: THREE.Object3D | undefined;
   roomBounce.apply(ground.material);
+  drawGroundGrid(ground.material);
   // Each room's light in lux on average with all daylight, for adapting the exposure
   let roomLux: number[] = [];
   const meter = createMeter();
@@ -487,6 +518,7 @@ export const createLighting = (
           // Both sides, as walls are open at the top without a roof, and light would otherwise pass down through them
           material.shadowSide = THREE.DoubleSide;
           if (!material.transparent) roomBounce.apply(material);
+          else if (material instanceof THREE.MeshStandardMaterial) applyHighlight(material);
         }
       });
       box.setFromObject(nextGeometry);

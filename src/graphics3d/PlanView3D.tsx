@@ -508,7 +508,7 @@ export const PlanView3D = ({
   useEffect(() => {
     selectionRef.current = selection;
     if (planGroupRef.current) highlightSelection(planGroupRef.current, selection);
-  }, [selection, version]);
+  }, [selection, plan, version, showWallLinings, showCeilings, showFloorStructures, showTrim]);
 
   return (
     <div className="plan-view-3d-host">
