@@ -5,8 +5,9 @@ import { pointInPolygon, roomPolygon } from "../model/geom/roomPolygon";
 import { levelElevations } from "./planGeometry";
 import { sunDirection } from "./sun";
 import { DEFAULT_OPENING_HEIGHT_METRES } from "../model/Opening";
-import { createBounce, type BounceOpening } from "./bounce";
+import { MAX_ROOMS, createBounce, type BounceOpening } from "./bounce";
 import { LIVING_ROOM_EXPOSURE, createAdaptation, createMeter } from "./exposure";
+import { createLampShadows } from "./lampShadows";
 import { createSkyBake } from "./skyBake";
 
 /**
@@ -67,6 +68,8 @@ const SKY_RING_ELEVATION = 30 * (Math.PI / 180);
 const BOUNCE_FRACTION = 0.01;
 // Room lights give about this much per square metre of floor, which lights a room to roughly 150 lux
 const LUMENS_PER_SQUARE_METRE = 200;
+// Room lights aren't drawn where they would give less than this
+const FAINTEST_LAMP_LUX = 2.5;
 const SUN_SHADOW_SIZE = 4096;
 const SKY_SHADOW_SIZE = 2048;
 // Surfaces are kept from shading themselves by looking for shadows this far towards the light, in metres, which has to be
@@ -74,7 +77,7 @@ const SKY_SHADOW_SIZE = 2048;
 // front of them
 const SHADOW_BIAS_METRES = 0.002;
 const SHADOW_NORMAL_BIAS_PIXELS = 1.5;
-// Time each frame for working out the sky light
+// Time each frame for working out the sky light, or the room lights' shadows
 const SKY_BUDGET_MILLISECONDS = 6;
 // How much of the difference in light between indoors and outdoors is made up when the house is brightened, from 0 to 1
 const INDOOR_BOOST = 0.5;
@@ -117,6 +120,40 @@ const polygonCentroid = (points: { x: number; y: number }[]) => {
     : { area: Math.abs(area), x: x / (6 * area), y: y / (6 * area) };
 };
 
+const distanceToEdges = (point: { x: number; y: number }, polygon: { x: number; y: number }[]) =>
+  Math.min(
+    ...polygon.map((from, index) => {
+      const to = polygon[(index + 1) % polygon.length];
+      const along = { x: to.x - from.x, y: to.y - from.y };
+      const squared = along.x ** 2 + along.y ** 2;
+      const share = squared && ((point.x - from.x) * along.x + (point.y - from.y) * along.y) / squared;
+      const nearest = Math.min(1, Math.max(0, share));
+      return Math.hypot(point.x - from.x - along.x * nearest, point.y - from.y - along.y * nearest);
+    }),
+  );
+
+// A light nearer than this to the middle of a wall might be in the wall, or light the room poorly
+const LIGHT_CLEARANCE_METRES = 0.4;
+
+/** Where a room's light goes: its centre, or where there is most space if that is outside it or near a wall. */
+export const lightPosition = (polygon: { x: number; y: number }[], centre: { x: number; y: number }) => {
+  const space = (point: { x: number; y: number }) =>
+    pointInPolygon(point, polygon) ? distanceToEdges(point, polygon) : -1;
+  let best = { point: centre, space: space(centre) };
+  if (best.space >= LIGHT_CLEARANCE_METRES) return centre;
+  const xs = polygon.map(({ x }) => x);
+  const ys = polygon.map(({ y }) => y);
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const steps = 24;
+  for (let i = 1; i < steps; i++)
+    for (let j = 1; j < steps; j++) {
+      const point = { x: left + ((right - left) * i) / steps, y: top + ((bottom - top) * j) / steps };
+      const around = space(point);
+      if (around > best.space) best = { point, space: around };
+    }
+  return best.point;
+};
+
 /** A light for each indoor room with a ceiling, just below the middle of its ceiling. */
 export const roomLights = (plan: Plan): RoomLight[] => {
   const lights: RoomLight[] = [];
@@ -129,13 +166,7 @@ export const roomLights = (plan: Plan): RoomLight[] => {
         const polygon = roomPolygon(room);
         if (polygon.length < 3 || polygon.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) continue;
         const centre = polygonCentroid(polygon);
-        // In an L-shaped room the centroid can be outside it; any corner's neighbourhood will do then
-        const inside = pointInPolygon(centre, polygon)
-          ? centre
-          : (() => {
-              const [a, b, c] = polygon;
-              return { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3 };
-            })();
+        const inside = lightPosition(polygon, centre);
         const ceiling = floor + level.drawnRoomCeilingHeight(room).metres;
         lights.push({
           room,
@@ -281,10 +312,12 @@ export const createLighting = (
   let lights: RoomLight[] = [];
   const bounds = new THREE.Sphere(new THREE.Vector3(), 20);
   const skyBake = createSkyBake(() => roomBounce.uniforms);
-  const roomBounce = createBounce(skyBake.light);
+  const lampShadows = createLampShadows();
+  const roomBounce = createBounce(skyBake.light, lampShadows.lookup);
   // The plan's geometry, and that which the sky was last worked out for
   let geometry: THREE.Object3D | undefined;
   let skyWorkedOutFor: THREE.Object3D | undefined;
+  let lampsWorkedOutFor: THREE.Object3D | undefined;
   roomBounce.apply(ground.material);
   // Each room's light in lux on average with all daylight, for adapting the exposure
   let roomLux: number[] = [];
@@ -381,16 +414,21 @@ export const createLighting = (
     daylightObjects.forEach((object) => (object.visible = isDaylight));
     const precomputed = settings.skyMethod === "precomputed";
     for (const { light } of sky) light.visible = isDaylight && !precomputed;
-    roomBounce.setLamps(
+    const roomLamps =
       isDaylight && settings.lightsOn
-        ? lights.map(({ position, lumens, radius }) => ({
-            position,
-            candela: lumens / (4 * Math.PI),
-            // Past this, its light would reach well into other rooms, as it has no shadows
-            reach: radius * 1.6 + 1,
-          }))
-        : [],
-    );
+        ? lights.slice(0, MAX_ROOMS).map(({ position, lumens, radius }) => {
+            const candela = lumens / (4 * Math.PI);
+            const shadowlessReach = radius * 1.6 + 1;
+            // Through doorways and windows, for as far as it makes much difference
+            const reach = Math.max(shadowlessReach, Math.sqrt(candela / FAINTEST_LAMP_LUX));
+            return { position, candela, reach, shadowlessReach };
+          })
+        : [];
+    roomBounce.setLamps(roomLamps);
+    if (roomLamps.length > 0 && geometry && lampsWorkedOutFor !== geometry) {
+      lampsWorkedOutFor = geometry;
+      lampShadows.start(renderer, geometry, roomLamps);
+    }
     if (!isDaylight) {
       roomBounce.show([]);
       skyBake.light.uniforms.skyLight.value.setRGB(0, 0, 0);
@@ -486,7 +524,7 @@ export const createLighting = (
         adaptation = undefined;
         return;
       }
-      if (settings.skyMethod === "precomputed") {
+      if (!lampShadows.step(renderer, SKY_BUDGET_MILLISECONDS) && settings.skyMethod === "precomputed") {
         // A little more each frame, so that the view doesn't stop while it is worked out
         const progress = skyBake.step(renderer, SKY_BUDGET_MILLISECONDS);
         if (progress) onSkyProgress?.(progress.done, progress.milliseconds);
@@ -572,6 +610,7 @@ export const createLighting = (
       ground.material.dispose();
       roomBounce.dispose();
       meter.dispose();
+      lampShadows.dispose();
       skyBake.dispose();
     },
   };

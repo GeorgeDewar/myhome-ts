@@ -12,7 +12,7 @@ Light is in physical units: lux for the sun and sky, and lumens for room lights.
 - **Sky:** worked out once for a plan, as the time of day only scales it (`skyBake.ts`). The plan is drawn from 512 directions over the sky and the ground, as depth pictures, and points on a 20cm grid add up the directions they can see, separately for each of the six ways a surface can face. Each surface blends the points around a spot 15cm in front of it. This takes a few milliseconds of each frame until it is done, and the light so far is shown meanwhile.
 - **Bounce:** light reflected around the rooms. Each room's amount is estimated as a whole, from its windows and its light (`bounce.ts`), and then spread over a 20cm grid on each level, through openings but not walls (`spread.ts`). It is spread again whenever the light changes.
 
-"Room lights on" adds a light below the middle of each ceiling, without shadows. Every room's is on at once: shaders go through them all and skip those out of reach or behind a surface (`bounce.ts`), as three's own lights each add work to every pixel, which had limited them to the eight rooms nearest the camera.
+"Room lights on" adds a light below the middle of each ceiling, or where there is most space if the middle is outside the room or near a wall. Every room's is on at once: shaders go through them all and skip those out of reach or behind a surface (`bounce.ts`), as three's own lights each add work to every pixel, which had limited them to the eight rooms nearest the camera. Their shadows are worked out once for a plan, like the sky: the plan is drawn from each light in five directions, as depth pictures side by side in one texture (`lampShadows.ts`). Until that is done, a second or so after the lights are first turned on, they have no shadows and don't reach as far.
 
 The exposure adapts to what is in view, like an eye or a camera (`exposure.ts`). Five times a second, the drawn picture is shrunk on the GPU and its brightness read back, leaving out the sky, whose colour is fixed, and counting the middle most. Undoing the tone mapping and the exposure it was drawn with gives how bright the view really is.
 
@@ -32,6 +32,7 @@ The panel has controls for finding the right settings by eye. Exposure can be au
   - It starts out right for the view when the 3D view opens or the camera is put somewhere else. It is set so that the lounge by day looks as the user liked it.
 - **The house is brightened all alike,** part of the way to how it would look from inside when seen from outside. It is always on by default, which the user preferred (2026-12-14); when only on outside, it comes and goes over four seconds as the camera goes out and in. Brightening each room by its own amount also made lines between rooms. How much depends on the light outdoors and in the rooms, not on the exposure, which would otherwise partly undo itself indoors when set by hand. It is the same wherever the camera looks.
 - **Ceilings cast shadows as if 50mm thicker upwards.** The sun's shadow pixels are about 13mm across on the user's plan, more than a 10mm ceiling lining, so without a roof, sunlight showed along the tops of the walls. For the same reason the tolerance that keeps surfaces from shading themselves is a fixed 2mm towards the light; surfaces instead look for shadows slightly in front of themselves.
+- **Room lights' shadows don't slow drawing much, as most lights are wholly hidden from a surface,** which is found with five lookups, and the rest of the work is then skipped. Lights reach to where they would give 2.5 lux.
 - **Bounce strength starts at 30%** of the estimate, which assumes that nothing in the rooms absorbs light.
 
 ## Known limits
@@ -39,7 +40,7 @@ The panel has controls for finding the right settings by eye. Exposure can be au
 - Bounce light is the same at every height in a room, and has no shadows. The wall above a door doesn't hold back its spread.
 - Bounce light passes a closed door as if it were open. Sky light doesn't, as the door is in the depth pictures.
 - The exposure also adapts when parts of the light are turned off to compare them, if that changes the view's brightness by more than 2 stops.
-- Room lights have no shadows, so their direct light can reach into the next room, and onto the ground around the house. They don't glint in glass.
+- Room lights don't glint in glass. Their shadows are equally soft however far away what casts them is, and are left out when the sky is 7 lights, which already takes most of the textures a shader can have.
 - The sky is worked out again from the start after each change to the plan.
 - Smoothing softens shading near windows and corners a little, and runs in one go, which may make a brief hitch.
 - A faint pale patch can show low on an open door, near its hinges.

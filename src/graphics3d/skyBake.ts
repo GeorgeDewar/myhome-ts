@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { ROOM_AT_GLSL, type ExtraLight } from "./bounce";
+import { createDepthScene, drawing, type DepthScene } from "./depthDrawing";
 
 /**
  * Proof of concept: light straight from the sky, worked out once for a plan rather than each frame.
@@ -218,7 +219,7 @@ uniform float skyScale;`,
     geometry: THREE.Object3D;
     size: THREE.Vector3;
     depthTarget: THREE.WebGLRenderTarget;
-    depthScene: THREE.Scene;
+    depthScene: DepthScene;
     material: THREE.ShaderMaterial;
     quad: THREE.Mesh;
     camera: THREE.OrthographicCamera;
@@ -238,7 +239,7 @@ uniform float skyScale;`,
     if (!job) return;
     job.depthTarget.depthTexture?.dispose();
     job.depthTarget.dispose();
-    (job.depthScene.overrideMaterial as THREE.Material).dispose();
+    job.depthScene.dispose();
     job.material.dispose();
     job.quad.geometry.dispose();
     job = undefined;
@@ -251,27 +252,6 @@ uniform float skyScale;`,
     uniforms.skyA.value = null;
     uniforms.skyB.value = null;
     uniforms.skyScale.value = 0;
-  };
-
-  /** Draws the scene a few times with the renderer's state put back afterwards. */
-  const drawing = (renderer: THREE.WebGLRenderer, draw: () => void) => {
-    const previousTarget = renderer.getRenderTarget();
-    const previousClear = renderer.getClearColor(new THREE.Color());
-    const previousAlpha = renderer.getClearAlpha();
-    const previousShadows = renderer.shadowMap.enabled;
-    const previousAutoClear = renderer.autoClear;
-    renderer.shadowMap.enabled = false;
-    // The grid adds up each direction's light
-    renderer.autoClear = false;
-    renderer.setClearColor(0x000000, 0);
-    try {
-      draw();
-    } finally {
-      renderer.setRenderTarget(previousTarget);
-      renderer.setClearColor(previousClear, previousAlpha);
-      renderer.shadowMap.enabled = previousShadows;
-      renderer.autoClear = previousAutoClear;
-    }
   };
 
   const gridTargets = (size: THREE.Vector3) =>
@@ -368,8 +348,7 @@ uniform float skyScale;`,
         depthTexture: new THREE.DepthTexture(DEPTH_SIZE, DEPTH_SIZE),
       });
       depthTarget.depthTexture!.type = THREE.UnsignedIntType;
-      const depthScene = new THREE.Scene();
-      depthScene.overrideMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
+      const depthScene = createDepthScene();
       const material = new THREE.ShaderMaterial({
         ...accumulateShader,
         uniforms: {
@@ -415,16 +394,7 @@ uniform float skyScale;`,
       const current = job;
       const { geometry, size, depthScene, depthTarget, material, quad, camera, corners, centre, radius } = current;
       const until = performance.now() + budget;
-      const parent = geometry.parent;
-      const hidden: THREE.Object3D[] = [];
-      geometry.traverse((object) => {
-        if (object instanceof THREE.Mesh && object.visible && !object.castShadow) {
-          object.visible = false;
-          hidden.push(object);
-        }
-      });
-      depthScene.add(geometry);
-      drawing(renderer, () => {
+      depthScene.draw(renderer, geometry, () => {
         do {
           const direction = order[current.done];
           camera.position.copy(centre).addScaledVector(direction, radius * 2);
@@ -444,7 +414,7 @@ uniform float skyScale;`,
           camera.updateProjectionMatrix();
           renderer.setRenderTarget(depthTarget);
           renderer.clear(true, true, false);
-          renderer.render(depthScene, camera);
+          renderer.render(depthScene.scene, camera);
 
           material.uniforms.lightMatrix.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
           material.uniforms.bias.value = BIAS_METRES / (camera.far - camera.near);
@@ -460,8 +430,6 @@ uniform float skyScale;`,
           current.done++;
         } while (current.done < DIRECTIONS && performance.now() < until);
       });
-      parent?.add(geometry);
-      hidden.forEach((object) => (object.visible = true));
       // Until all directions are in, the light so far stands for the whole sphere
       uniforms.skyScale.value = DIRECTIONS / current.done;
       if (current.done < DIRECTIONS) return { done: current.done / DIRECTIONS, milliseconds: 0 };

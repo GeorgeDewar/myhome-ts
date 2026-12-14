@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { pointInPolygon } from "../model/geom/roomPolygon";
+import type { LampShadowLookup } from "./lampShadows";
 import { spreadGrid, spreadLight, type SpreadGrid } from "./spread";
 
 /**
@@ -15,8 +16,11 @@ import { spreadGrid, spreadLight, type SpreadGrid } from "./spread";
 /** A room for bounce light: its outline in plan, and its floor and ceiling heights, in metres. */
 export type BounceRoom = { polygon: { x: number; y: number }[]; floor: number; ceiling: number; lumens: number };
 
-/** A room light: where it is, how far it reaches, in metres, and its intensity in candela. */
-export type BounceLamp = { position: THREE.Vector3; reach: number; candela: number };
+/**
+ * A room light: where it is, how far it reaches, and how far until its shadows are worked out, when it would go through
+ * walls, in metres, and its intensity in candela.
+ */
+export type BounceLamp = { position: THREE.Vector3; reach: number; shadowlessReach: number; candela: number };
 
 /**
  * A doorway or other opening down to the floor between rooms, or between a room and outside: where its wall's centre
@@ -50,7 +54,7 @@ const GLASS_TRANSMISSION = 0.8;
 const PROBE_METRES = 0.15;
 const CELL_METRES = 0.05;
 const MAX_CELLS = 1024;
-const MAX_ROOMS = 255;
+export const MAX_ROOMS = 255;
 const MAX_LEVELS = 8;
 const LAMP_COLOUR = new THREE.Color(0xffe2b8);
 // Light is blended through an opening from points up to a cell of the sky's grid, or of the grid bounce light is spread
@@ -231,7 +235,7 @@ export type ExtraLight = { uniforms: Record<string, THREE.IUniform>; declaration
  * A map of which room is where on each level, which shaders look up to light each surface with its room's bounce
  * light, and the uniforms that hold each room's.
  */
-export const createBounce = (extra?: ExtraLight) => {
+export const createBounce = (extra?: ExtraLight, lampShadows?: LampShadowLookup) => {
   const uniforms = {
     bounceRooms: { value: null as THREE.DataArrayTexture | null },
     // Which opening is nearby, by its index from 1, in two bytes, and each opening by its index
@@ -245,7 +249,7 @@ export const createBounce = (extra?: ExtraLight) => {
     bounceGrid: { value: new THREE.Vector4() },
     bounceFloors: { value: new Float32Array(MAX_LEVELS).fill(1e6) },
     // Each room's bounce light in lux, its floor and ceiling heights, and how much brighter it is shown, by its index
-    // from 1. The rows after that are the room lights: where each is and how far it reaches, and its intensity. They
+    // from 1. The rows after that are the room lights: where each is and how far it reaches, and its intensity and reach without shadows. They
     // share a texture as some devices only allow 16 in a shader
     bounceInfo: {
       value: (() => {
@@ -275,7 +279,7 @@ export const createBounce = (extra?: ExtraLight) => {
   const sunlit = new Map<string, number[]>();
 
   const patch = (shader: THREE.WebGLProgramParametersWithUniforms) => {
-    Object.assign(shader.uniforms, uniforms, extra?.uniforms);
+    Object.assign(shader.uniforms, uniforms, extra?.uniforms, lampShadows?.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vBounceWorld;")
       .replace(
@@ -291,7 +295,12 @@ ${ROOM_AT_GLSL}
 ${SPREAD_AT_GLSL}
 uniform int bounceLampCount;
 float bounceLift = 1.0;
-${extra?.declarations ?? ""}`,
+${extra?.declarations ?? ""}
+${
+  lampShadows?.declarations ??
+  `const int lampShadowCount = 0;
+float lampSeen(int lamp, vec3 from, vec3 normal, float ceiling, float reach) { return 1.0; }`
+}`,
       )
       .replace(
         "#include <lights_fragment_end>",
@@ -311,12 +320,24 @@ ${extra?.declarations ?? ""}`,
     vec4 lamp = texelFetch(bounceInfo, ivec2(i, 1), 0);
     vec3 toLamp = lamp.xyz - vBounceWorld;
     float lampSquared = dot(toLamp, toLamp);
-    if (lampSquared >= lamp.w * lamp.w || dot(toLamp, bounceNormal) <= 0.0) continue;
-    float lampFade = 1.0 - pow2(lampSquared / (lamp.w * lamp.w));
+    vec2 lampInfo = texelFetch(bounceInfo, ivec2(i, 2), 0).rg;
+    bool lampShadowed = false;
+#ifdef LAMP_SHADOWS
+    lampShadowed = i <= lampShadowCount;
+#endif
+    float lampReach = lampShadowed ? lamp.w : lampInfo.g;
+    if (lampSquared >= lampReach * lampReach || dot(toLamp, bounceNormal) <= 0.0) continue;
+    float lampShare = 1.0;
+    if (lampShadowed) {
+      float lampCeiling = texelFetch(bounceInfo, ivec2(i, 0), 0).b - lamp.y;
+      lampShare = lampSeen(i, -toLamp, bounceNormal, lampCeiling, lamp.w);
+      if (lampShare <= 0.0) continue;
+    }
+    float lampFade = 1.0 - pow2(lampSquared / (lampReach * lampReach));
     IncidentLight lampLight;
     lampLight.color = vec3(${LAMP_COLOUR.toArray()
       .map((value) => value.toFixed(4))
-      .join(", ")}) * texelFetch(bounceInfo, ivec2(i, 2), 0).r * lampFade * lampFade / max(lampSquared, 0.01);
+      .join(", ")}) * lampInfo.r * lampShare * lampFade * lampFade / max(lampSquared, 0.01);
     lampLight.direction = normalize((viewMatrix * vec4(toLamp, 0.0)).xyz);
     lampLight.visible = true;
     RE_Direct(lampLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
@@ -545,9 +566,9 @@ ${extra?.declarations ?? ""}`,
     /** Sets the room lights that are on. */
     setLamps(lamps: BounceLamp[]) {
       const shown = lamps.slice(0, MAX_ROOMS);
-      shown.forEach(({ position, reach, candela }, index) => {
+      shown.forEach(({ position, reach, shadowlessReach, candela }, index) => {
         info.set([position.x, position.y, position.z, reach], (MAX_ROOMS + 1 + index + 1) * 4);
-        info[((MAX_ROOMS + 1) * 2 + index + 1) * 4] = candela;
+        info.set([candela, shadowlessReach], ((MAX_ROOMS + 1) * 2 + index + 1) * 4);
       });
       uniforms.bounceLampCount.value = shown.length;
       uniforms.bounceInfo.value.needsUpdate = true;
