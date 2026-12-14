@@ -1,12 +1,19 @@
 import { Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FrameStats } from "./frameStats";
-import type { LightingSettings, SkyMethod } from "./lighting";
+import type { IndoorBoost, LightingSettings, SkyMethod } from "./lighting";
 import "./LightingPanel.css";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const dateText = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const minutesOf = (date: Date) => date.getHours() * 60 + date.getMinutes();
+
+const stopsText = (stops: number) => `${stops > 0 ? "+" : ""}${Number(stops.toFixed(1))}`;
+
+// The range of manual exposure, from a sunny garden to a room at night
+const MANUAL_STOPS = { min: -7, max: 8, step: 0.1 };
+// The choices of how many seconds exposure takes to adapt, from slow to fast
+const ADAPT_SECONDS = [30, 20, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1];
 
 /** Proof of concept: chooses daylight lighting, the date and time, and whether the room lights are on. */
 export const LightingPanel = ({
@@ -98,18 +105,77 @@ export const LightingPanel = ({
             />
             Room lights on
           </label>
-          <label>
-            Exposure {settings.exposureStops > 0 ? "+" : ""}
-            {settings.exposureStops}
+          <label className="lighting-panel-check">
             <input
-              type="range"
-              min={-3}
-              max={3}
-              step={0.5}
-              value={settings.exposureStops}
+              type="checkbox"
+              checked={settings.autoExposure}
               disabled={!daylight}
-              onChange={(event) => onChange({ ...settings, exposureStops: Number(event.target.value) })}
+              onChange={(event) => {
+                // By hand, it starts from what it is now, so that the view doesn't change
+                const { min, max } = MANUAL_STOPS;
+                const manualStops = Math.min(max, Math.max(min, Math.round(stats.exposure * 10) / 10));
+                onChange(
+                  event.target.checked
+                    ? { ...settings, autoExposure: true }
+                    : { ...settings, autoExposure: false, manualStops },
+                );
+              }}
             />
+            Automatic exposure{daylight && settings.autoExposure && ` (now ${stopsText(summary.exposure)})`}
+          </label>
+          {settings.autoExposure ? (
+            <>
+              <label>
+                Adjust by {stopsText(settings.exposureStops)}
+                <input
+                  type="range"
+                  min={-3}
+                  max={3}
+                  step={0.5}
+                  value={settings.exposureStops}
+                  disabled={!daylight}
+                  onChange={(event) => onChange({ ...settings, exposureStops: Number(event.target.value) })}
+                />
+              </label>
+              <label>
+                Adapting speed: about {settings.adaptSeconds} s
+                <input
+                  type="range"
+                  min={0}
+                  max={ADAPT_SECONDS.length - 1}
+                  step={1}
+                  value={ADAPT_SECONDS.indexOf(settings.adaptSeconds)}
+                  aria-valuetext={`${settings.adaptSeconds} seconds`}
+                  disabled={!daylight}
+                  onChange={(event) =>
+                    onChange({ ...settings, adaptSeconds: ADAPT_SECONDS[Number(event.target.value)] })
+                  }
+                />
+              </label>
+            </>
+          ) : (
+            <label>
+              Exposure {stopsText(settings.manualStops)}
+              <input
+                type="range"
+                {...MANUAL_STOPS}
+                value={settings.manualStops}
+                disabled={!daylight}
+                onChange={(event) => onChange({ ...settings, manualStops: Number(event.target.value) })}
+              />
+            </label>
+          )}
+          <label>
+            Brighten indoors
+            <select
+              value={settings.indoorBoost}
+              disabled={!daylight}
+              onChange={(event) => onChange({ ...settings, indoorBoost: event.target.value as IndoorBoost })}
+            >
+              <option value="off">Off</option>
+              <option value="outside">Only when outside</option>
+              <option value="always">Always</option>
+            </select>
           </label>
           <fieldset className="lighting-panel-parts" disabled={!daylight}>
             <legend>Show light</legend>

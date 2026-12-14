@@ -425,6 +425,8 @@ export const PlanView3D = ({
       const started = performance.now();
       renderer.render(scene, camera);
       frameStats.record(seconds, performance.now() - started, renderer.info.render.calls);
+      lighting.afterRender(seconds);
+      frameStats.exposure = lighting.exposure;
     }
     renderer.setAnimationLoop(animate);
 

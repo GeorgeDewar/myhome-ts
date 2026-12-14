@@ -936,6 +936,19 @@ const slabMesh = (
 };
 
 /**
+ * Draws a `slabMesh` into shadow maps as if it reached further up. A ceiling lining is thinner than a pixel of the sun's
+ * shadow, so without a roof, sunlight from above would otherwise show along the tops of the walls under it.
+ */
+const thickSlabDepth = new THREE.MeshDepthMaterial();
+thickSlabDepth.onBeforeCompile = (shader) => {
+  // The slab's top is at its own z = 0, and it extends down along z
+  shader.vertexShader = shader.vertexShader.replace(
+    "#include <begin_vertex>",
+    "#include <begin_vertex>\nif (transformed.z < 0.0001) transformed.z -= 0.05;",
+  );
+};
+
+/**
  * The environment, if given, is reflected in glass. Wall linings, ceilings and floor structures are drawn unless
  * `showWallLinings`, `showCeilings` or `showFloorStructures` is false, and skirting and cornices unless `showTrim` is
  * false; without its floor structure, a room's floor is
@@ -975,7 +988,9 @@ export const createPlanGeometry = (
       if (showCeilings) {
         for (const piece of ceilingPieces(level)) {
           const span = { bottom: piece.bottom, top: piece.bottom + piece.thickness };
-          group.add(slabMesh(piece.polygons, span, piece.colour, piece.room, plan, elevation));
+          const ceiling = slabMesh(piece.polygons, span, piece.colour, piece.room, plan, elevation);
+          ceiling.customDepthMaterial = thickSlabDepth;
+          group.add(ceiling);
         }
       }
       if (showTrim) {

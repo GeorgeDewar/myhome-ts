@@ -15,6 +15,9 @@ import { spreadGrid, spreadLight, type SpreadGrid } from "./spread";
 /** A room for bounce light: its outline in plan, and its floor and ceiling heights, in metres. */
 export type BounceRoom = { polygon: { x: number; y: number }[]; floor: number; ceiling: number; lumens: number };
 
+/** A room light: where it is, how far it reaches, in metres, and its intensity in candela. */
+export type BounceLamp = { position: THREE.Vector3; reach: number; candela: number };
+
 /**
  * A doorway or other opening down to the floor between rooms, or between a room and outside: where its wall's centre
  * line crosses it, from one side to the other, its wall's thickness, and the heights of its floor and its top, in
@@ -49,6 +52,7 @@ const CELL_METRES = 0.05;
 const MAX_CELLS = 1024;
 const MAX_ROOMS = 255;
 const MAX_LEVELS = 8;
+const LAMP_COLOUR = new THREE.Color(0xffe2b8);
 // Light is blended through an opening from points up to a cell of the sky's grid, or of the grid bounce light is spread
 // over, past its wall, so openings are looked up this far around them, which is more
 const OPEN_REACH_METRES = 0.3;
@@ -241,13 +245,14 @@ export const createBounce = (extra?: ExtraLight) => {
     bounceGrid: { value: new THREE.Vector4() },
     bounceFloors: { value: new Float32Array(MAX_LEVELS).fill(1e6) },
     // Each room's bounce light in lux, its floor and ceiling heights, and how much brighter it is shown, by its index
-    // from 1
+    // from 1. The rows after that are the room lights: where each is and how far it reaches, and its intensity. They
+    // share a texture as some devices only allow 16 in a shader
     bounceInfo: {
       value: (() => {
         const texture = new THREE.DataTexture(
-          new Float32Array((MAX_ROOMS + 1) * 4),
+          new Float32Array((MAX_ROOMS + 1) * 4 * 3),
           MAX_ROOMS + 1,
-          1,
+          3,
           THREE.RGBAFormat,
           THREE.FloatType,
         );
@@ -255,6 +260,7 @@ export const createBounce = (extra?: ExtraLight) => {
         return texture;
       })(),
     },
+    bounceLampCount: { value: 0 },
   };
   const info = uniforms.bounceInfo.value.image.data as Float32Array;
   let rooms: BounceRoom[] = [];
@@ -283,6 +289,7 @@ export const createBounce = (extra?: ExtraLight) => {
 varying vec3 vBounceWorld;
 ${ROOM_AT_GLSL}
 ${SPREAD_AT_GLSL}
+uniform int bounceLampCount;
 float bounceLift = 1.0;
 ${extra?.declarations ?? ""}`,
       )
@@ -299,6 +306,21 @@ ${extra?.declarations ?? ""}`,
   irradiance += vec3(bounceSpreadAt(bounceProbe, bounceRoom, bounceRoomInfo.r));
   bounceLift = max(1.0, bounceRoomInfo.a);
   ${extra?.irradiance ?? ""}
+  // Every room light, rather than three's own lights, which each add work to every pixel however far away they are
+  for (int i = 1; i <= bounceLampCount; i++) {
+    vec4 lamp = texelFetch(bounceInfo, ivec2(i, 1), 0);
+    vec3 toLamp = lamp.xyz - vBounceWorld;
+    float lampSquared = dot(toLamp, toLamp);
+    if (lampSquared >= lamp.w * lamp.w || dot(toLamp, bounceNormal) <= 0.0) continue;
+    float lampFade = 1.0 - pow2(lampSquared / (lamp.w * lamp.w));
+    IncidentLight lampLight;
+    lampLight.color = vec3(${LAMP_COLOUR.toArray()
+      .map((value) => value.toFixed(4))
+      .join(", ")}) * texelFetch(bounceInfo, ivec2(i, 2), 0).r * lampFade * lampFade / max(lampSquared, 0.01);
+    lampLight.direction = normalize((viewMatrix * vec4(toLamp, 0.0)).xyz);
+    lampLight.visible = true;
+    RE_Direct(lampLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+  }
 }
 #include <lights_fragment_end>`,
       )
@@ -518,6 +540,16 @@ ${extra?.declarations ?? ""}`,
      */
     lift(factors: number[]) {
       for (let index = 0; index < rooms.length; index++) info[(index + 1) * 4 + 3] = factors[index] ?? 1;
+      uniforms.bounceInfo.value.needsUpdate = true;
+    },
+    /** Sets the room lights that are on. */
+    setLamps(lamps: BounceLamp[]) {
+      const shown = lamps.slice(0, MAX_ROOMS);
+      shown.forEach(({ position, reach, candela }, index) => {
+        info.set([position.x, position.y, position.z, reach], (MAX_ROOMS + 1 + index + 1) * 4);
+        info[((MAX_ROOMS + 1) * 2 + index + 1) * 4] = candela;
+      });
+      uniforms.bounceLampCount.value = shown.length;
       uniforms.bounceInfo.value.needsUpdate = true;
     },
     /** The room at a point, by its index, or -1. */

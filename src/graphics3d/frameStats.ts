@@ -8,6 +8,8 @@ export class FrameStats {
   /** How much of the sky is worked out for the plan, from 0 to 1, and once it is, how long it took in ms. */
   skyDone = 0;
   skyMs = 0;
+  /** What the view is drawn with, in stops brighter than suits a living room by day. */
+  exposure = 0;
 
   record(interval: number, renderMs: number, draws: number) {
     if (interval > 0) this.#intervals.push(interval * 1000);
@@ -25,6 +27,7 @@ export class FrameStats {
       draws: this.draws,
       skyDone: this.skyDone,
       skyMs: this.skyMs,
+      exposure: this.exposure,
     };
   }
 }
@@ -37,7 +40,11 @@ export const initialLightingSettings = (): LightingSettings => {
     mode: "simple",
     date,
     lightsOn: false,
+    autoExposure: true,
     exposureStops: 0,
+    adaptSeconds: 1,
+    manualStops: 0,
+    indoorBoost: "always",
     skyMethod: "precomputed",
     skyShadows: true,
     sun: true,

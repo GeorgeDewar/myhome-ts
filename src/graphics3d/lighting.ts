@@ -6,24 +6,35 @@ import { levelElevations } from "./planGeometry";
 import { sunDirection } from "./sun";
 import { DEFAULT_OPENING_HEIGHT_METRES } from "../model/Opening";
 import { createBounce, type BounceOpening } from "./bounce";
+import { LIVING_ROOM_EXPOSURE, createAdaptation, createMeter } from "./exposure";
 import { createSkyBake } from "./skyBake";
 
 /**
  * Proof of concept: daylight from the sun and sky that comes in through the windows, and a light in each room.
  *
  * Light is in physical units: illuminance in lux for the sun and sky, and lumens for room lights. Exposure then adapts,
- * like an eye or camera, to whether the camera is inside a room or out.
+ * like an eye or camera, to how bright the view is (see `exposure.ts`).
  */
 export type LightingMode = "simple" | "daylight";
 /** Whether the sky is a few shadowed lights, or worked out once for the plan from many directions. */
 export type SkyMethod = "lights" | "precomputed";
 
+/** When the inside of the house is brightened, to see into it from outside. */
+export type IndoorBoost = "off" | "outside" | "always";
+
 export type LightingSettings = {
   mode: LightingMode;
   date: Date;
   lightsOn: boolean;
+  /** Whether the exposure adapts to the view, or is `manualStops`. */
+  autoExposure: boolean;
   /** Added to the automatic exposure, in stops. */
   exposureStops: number;
+  /** About how long the automatic exposure takes to adapt. */
+  adaptSeconds: number;
+  /** In stops brighter than suits a living room by day. */
+  manualStops: number;
+  indoorBoost: IndoorBoost;
   skyMethod: SkyMethod;
   /** Whether the sky's lights have shadows; without them, the sky lights rooms as if they had no walls. */
   skyShadows: boolean;
@@ -34,6 +45,15 @@ export type LightingSettings = {
   /** How strong bounce light is, as a fraction of the estimate, which assumes nothing in rooms absorbs light. */
   bounceStrength: number;
 };
+
+// The settings that only change how light is shown, and not the light itself
+const VIEW_SETTINGS = new Set<keyof LightingSettings>([
+  "autoExposure",
+  "exposureStops",
+  "adaptSeconds",
+  "manualStops",
+  "indoorBoost",
+]);
 
 // The plan's georeference stands in for one that is missing, near the middle of New Zealand
 const FALLBACK_REFERENCE = { latitude: -41.3, longitude: 174.8, bearing: 0 };
@@ -47,14 +67,28 @@ const SKY_RING_ELEVATION = 30 * (Math.PI / 180);
 const BOUNCE_FRACTION = 0.01;
 // Room lights give about this much per square metre of floor, which lights a room to roughly 150 lux
 const LUMENS_PER_SQUARE_METRE = 200;
-// Room lights draw at once, as each light adds work to every pixel; the nearest rooms to the camera get them
-export const ROOM_LIGHT_COUNT = 8;
 const SUN_SHADOW_SIZE = 4096;
 const SKY_SHADOW_SIZE = 2048;
+// Surfaces are kept from shading themselves by looking for shadows this far towards the light, in metres, which has to be
+// less than a ceiling lining's thickness so that light doesn't get through it, and this many of the shadow's pixels in
+// front of them
+const SHADOW_BIAS_METRES = 0.002;
+const SHADOW_NORMAL_BIAS_PIXELS = 1.5;
 // Time each frame for working out the sky light
 const SKY_BUDGET_MILLISECONDS = 6;
-/** How much of the difference in light between a darker room and where the eye has adapted is made up, from 0 to 1. */
-const LOCAL_ADAPTATION = 0.5;
+// How much of the difference in light between indoors and outdoors is made up when the house is brightened, from 0 to 1
+const INDOOR_BOOST = 0.5;
+// How bright outdoors counts as for that, as a fraction of its light, as most of what is in view around a house is in
+// shade. Chosen to look right from the garden
+const INDOOR_BOOST_OUTDOORS = 0.25;
+// How long that takes to come and go as the camera goes out and in
+const INDOOR_BOOST_SECONDS = 4;
+// How often the view's brightness is measured, and how many times at once when it opens, as each gets nearer where the
+// view was first drawn much too bright or dark
+const METER_SECONDS = 0.2;
+const METER_AT_ONCE = 4;
+// A camera that moves this far between frames has been put somewhere else, rather than walked there
+const JUMP_METRES = 3;
 
 type RoomLight = {
   room: Room;
@@ -191,8 +225,6 @@ const shadowed = (size: number) => {
   const light = new THREE.DirectionalLight(0xffffff, 0);
   light.castShadow = true;
   light.shadow.mapSize.set(size, size);
-  light.shadow.bias = -0.0005;
-  light.shadow.normalBias = 0.01;
   // Drawn again only when the plan or the light's direction changes
   light.shadow.autoUpdate = false;
   return light;
@@ -212,10 +244,6 @@ export const createLighting = (
   const sun = shadowed(SUN_SHADOW_SIZE);
   const sky = skyDirections().map((direction) => ({ direction, light: shadowed(SKY_SHADOW_SIZE) }));
   const bounce = new THREE.AmbientLight(0xffffff, 0);
-  const rooms = Array.from({ length: ROOM_LIGHT_COUNT }, () => {
-    const light = new THREE.PointLight(0xffe2b8, 0, 0, 2);
-    return light;
-  });
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(200, 64),
     new THREE.MeshStandardMaterial({ color: 0x9aa58a, roughness: 1 }),
@@ -229,7 +257,6 @@ export const createLighting = (
     sun.target,
     ...sky.flatMap(({ light }) => [light, light.target]),
     bounce,
-    ...rooms,
     ground,
   ];
   scene.add(simple, ...daylightObjects);
@@ -238,7 +265,11 @@ export const createLighting = (
     mode: "simple",
     date: new Date(),
     lightsOn: false,
+    autoExposure: true,
     exposureStops: 0,
+    adaptSeconds: 1,
+    manualStops: 0,
+    indoorBoost: "always",
     skyMethod: "precomputed",
     skyShadows: true,
     sun: true,
@@ -257,7 +288,21 @@ export const createLighting = (
   roomBounce.apply(ground.material);
   // Each room's light in lux on average with all daylight, for adapting the exposure
   let roomLux: number[] = [];
-  let exposure: number | undefined;
+  const meter = createMeter();
+  let adaptation: ReturnType<typeof createAdaptation> | undefined;
+  let measureAtOnce = 0;
+  // Whether the view has just opened, and so is still to settle to its brightness once the sky is worked out, as the
+  // light is only roughly right until then
+  let settle = false;
+  let skyUnfinished = false;
+  let sinceMeasured = 0;
+  // How much of the boost to the light indoors is shown, from 0 to 1, which follows the camera in and out
+  let boost = 0;
+  let boostAtOnce = false;
+  const lastPosition = new THREE.Vector3(Infinity, 0, 0);
+  // What the view was last drawn with, in stops
+  let drawnExposure = 0;
+  let manual = false;
 
   const box = new THREE.Box3();
   const view = new THREE.OrthographicCamera();
@@ -296,6 +341,9 @@ export const createLighting = (
       camera.far = bounds.radius * 3.5;
     }
     camera.updateProjectionMatrix();
+    light.shadow.bias = -SHADOW_BIAS_METRES / (camera.far - camera.near);
+    const pixel = Math.max(camera.right - camera.left, camera.top - camera.bottom) / light.shadow.mapSize.x;
+    light.shadow.normalBias = SHADOW_NORMAL_BIAS_PIXELS * pixel;
     light.shadow.needsUpdate = true;
   };
 
@@ -333,6 +381,16 @@ export const createLighting = (
     daylightObjects.forEach((object) => (object.visible = isDaylight));
     const precomputed = settings.skyMethod === "precomputed";
     for (const { light } of sky) light.visible = isDaylight && !precomputed;
+    roomBounce.setLamps(
+      isDaylight && settings.lightsOn
+        ? lights.map(({ position, lumens, radius }) => ({
+            position,
+            candela: lumens / (4 * Math.PI),
+            // Past this, its light would reach well into other rooms, as it has no shadows
+            reach: radius * 1.6 + 1,
+          }))
+        : [],
+    );
     if (!isDaylight) {
       roomBounce.show([]);
       skyBake.light.uniforms.skyLight.value.setRGB(0, 0, 0);
@@ -376,6 +434,8 @@ export const createLighting = (
   return {
     /** Sets the plan whose geometry is in the scene, after it has been added. */
     setPlan(next: Plan, nextGeometry: THREE.Object3D) {
+      // Until there is a plan there is nothing to adapt to
+      if (!geometry) adaptation = undefined;
       plan = next;
       geometry = nextGeometry;
       nextGeometry.traverse((object) => {
@@ -401,7 +461,14 @@ export const createLighting = (
     },
     update(next: LightingSettings) {
       const modeChanged = next.mode !== settings.mode || next.skyShadows !== settings.skyShadows;
+      // A choice shows straight away, for comparing them
+      if (next.indoorBoost !== settings.indoorBoost) boostAtOnce = true;
+      const lightChanged = (Object.keys(next) as (keyof LightingSettings)[]).some(
+        (key) => !VIEW_SETTINGS.has(key) && next[key] !== settings[key],
+      );
       settings = next;
+      // Working out the light again would make dragging the exposure sluggish
+      if (!lightChanged) return;
       renderer.shadowMap.enabled = settings.mode === "daylight";
       for (const { light } of sky) light.castShadow = settings.skyShadows;
       renderer.toneMapping = settings.mode === "daylight" ? THREE.AgXToneMapping : THREE.NoToneMapping;
@@ -411,56 +478,85 @@ export const createLighting = (
         markMaterials();
       }
     },
-    /** Puts room lights in the rooms nearest the camera, and adapts the exposure to where it is. */
+    /** Adapts the exposure, and the boost to the light indoors, to the view. */
     beforeRender(camera: THREE.Camera, seconds: number) {
       if (settings.mode !== "daylight") {
         renderer.toneMappingExposure = 1;
         roomBounce.lift([]);
+        adaptation = undefined;
         return;
       }
       if (settings.skyMethod === "precomputed") {
         // A little more each frame, so that the view doesn't stop while it is worked out
         const progress = skyBake.step(renderer, SKY_BUDGET_MILLISECONDS);
         if (progress) onSkyProgress?.(progress.done, progress.milliseconds);
+        skyUnfinished = progress !== undefined && progress.done < 1;
       }
       const position = camera.position;
-      const nearest = [...lights]
-        .sort((a, b) => a.position.distanceToSquared(position) - b.position.distanceToSquared(position))
-        .slice(0, ROOM_LIGHT_COUNT);
-      rooms.forEach((light, index) => {
-        const room = nearest[index];
-        if (!room || !settings.lightsOn) {
-          light.intensity = 0;
-          return;
-        }
-        light.position.copy(room.position);
-        light.power = room.lumens;
-        // Past this, its light would reach well into other rooms, as it has no shadows
-        light.distance = room.radius * 1.6 + 1;
-      });
       const { sunLux, skyLux } = daylight();
       const room = roomBounce.roomAt(position);
       const inside = room >= 0;
-      // What the eye adapts to: daylight outdoors, or indoors the room's light on average, from the daylight that comes
-      // in, the light bounced around the room, and the room lights. It doesn't change with which parts of the light are
-      // shown, for comparing them.
       const inRoom = (index: number) => roomLux[index] + (settings.lightsOn ? 100 : 5);
-      const adapted = inside ? inRoom(room) : sunLux * 0.5 + skyLux + (settings.lightsOn ? 40 : 2);
-      const target = (0.5 * Math.PI) / adapted;
-      // Adapts over about a second, like an eye
-      exposure =
-        exposure === undefined
-          ? target
-          : Math.exp(THREE.MathUtils.lerp(Math.log(exposure), Math.log(target), Math.min(1, seconds * 3)));
-      renderer.toneMappingExposure = exposure * Math.pow(2, settings.exposureStops);
+      const outdoorLux = sunLux * 0.5 + skyLux + (settings.lightsOn ? 40 : 2);
+      const jumped = position.distanceTo(lastPosition) > JUMP_METRES;
+      lastPosition.copy(position);
+      if (settings.autoExposure) {
+        if (!adaptation || jumped) {
+          // Until the view has been measured, what it was set to by hand, or else a first guess from the daylight
+          // outdoors or the room's light on average
+          adaptation = createAdaptation(
+            manual
+              ? drawnExposure - settings.exposureStops
+              : Math.log2((0.5 * Math.PI) / (inside ? inRoom(room) : outdoorLux)),
+          );
+          measureAtOnce = METER_AT_ONCE;
+          settle = true;
+        }
+        adaptation.step(seconds, settings.adaptSeconds);
+        drawnExposure = adaptation.exposure + settings.exposureStops;
+      } else {
+        adaptation = undefined;
+        drawnExposure = LIVING_ROOM_EXPOSURE + settings.manualStops;
+      }
+      manual = !settings.autoExposure;
+      renderer.toneMappingExposure = 2 ** drawnExposure;
       // An eye also adapts to the part of the view it looks at, so the inside of the house, seen from outside, doesn't
       // look as dark as the difference in light. It is shown part of the way to how bright it would look adapted to
       // its rooms on average. It is lifted all alike, as lifting rooms by different amounts makes a step in the light
-      // where they meet, and not at all from inside, where the eye has adapted to the house.
-      const current = (0.5 * Math.PI) / exposure;
+      // where they meet. It doesn't depend on the exposure, so that changing that changes the whole view alike.
+      const shown = settings.indoorBoost === "always" || (settings.indoorBoost === "outside" && !inside) ? 1 : 0;
+      const change = jumped || boostAtOnce ? 1 : seconds / INDOOR_BOOST_SECONDS;
+      boostAtOnce = false;
+      boost = THREE.MathUtils.clamp(shown, boost - change, boost + change);
       const average = roomLux.reduce((sum, _, index) => sum + inRoom(index), 0) / Math.max(1, roomLux.length);
-      const lift = inside || roomLux.length === 0 ? 1 : Math.max(1, (current / average) ** LOCAL_ADAPTATION);
+      const lift =
+        roomLux.length === 0
+          ? 1
+          : Math.max(1, (outdoorLux * INDOOR_BOOST_OUTDOORS) / average) ** (INDOOR_BOOST * boost);
       roomBounce.lift(roomLux.map(() => lift));
+    },
+    /** Measures how bright the view is, once it has been drawn, for the exposure to adapt to. */
+    afterRender(seconds: number) {
+      if (settings.mode !== "daylight" || !adaptation) return;
+      sinceMeasured += seconds;
+      if (measureAtOnce === 0 && sinceMeasured < METER_SECONDS) return;
+      sinceMeasured = 0;
+      const exposure = drawnExposure;
+      const adapting = adaptation;
+      meter.measure(renderer, this.background(), (drawn) => {
+        // How bright the view is in the scene, whatever it was drawn with
+        if (measureAtOnce > 0) {
+          measureAtOnce--;
+          adapting.see(drawn - exposure, "atOnce");
+        } else if (settle && !skyUnfinished) {
+          settle = false;
+          adapting.see(drawn - exposure, "settle");
+        } else adapting.see(drawn - exposure);
+      });
+    },
+    /** What the view was last drawn with, in stops brighter than suits a living room by day. */
+    get exposure() {
+      return drawnExposure - LIVING_ROOM_EXPOSURE;
     },
     /** The colour of the sky, for the background. */
     background() {
@@ -475,6 +571,7 @@ export const createLighting = (
       ground.geometry.dispose();
       ground.material.dispose();
       roomBounce.dispose();
+      meter.dispose();
       skyBake.dispose();
     },
   };
