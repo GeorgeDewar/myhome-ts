@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Plan } from "../model/Plan";
 import { pointInPolygon } from "../model/geom/roomPolygon";
-import { lightPosition, planOpenings } from "./lighting";
+import { lightPosition, planOpenings } from "./roomLights";
 
 describe("plan openings for light", () => {
   it("has doorways and virtual walls, but not windows", () => {

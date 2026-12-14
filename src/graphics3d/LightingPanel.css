@@ -2,13 +2,21 @@
   position: absolute;
   top: 12px;
   right: 12px;
+  /* Lets clicks and touches through beside the panel, and keeps it on top of the touch controls */
+  z-index: 1;
+  max-height: calc(100% - 24px);
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
   font-size: 13px;
 }
+.lighting-panel > * {
+  pointer-events: auto;
+}
 .lighting-panel-toggle {
+  flex: none;
   display: grid;
   width: 36px;
   height: 36px;
@@ -26,12 +34,19 @@
 .lighting-panel-body {
   display: flex;
   width: 240px;
+  min-height: 0;
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
   border: 1px solid #102a4340;
   border-radius: 6px;
   background: #ffffffec;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* They scroll rather than shrink to fit */
+.lighting-panel-body > * {
+  flex-shrink: 0;
 }
 .lighting-panel-body label {
   display: flex;

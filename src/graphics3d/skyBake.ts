@@ -3,7 +3,7 @@ import { ROOM_AT_GLSL, type ExtraLight } from "./bounce";
 import { createDepthScene, drawing, type DepthScene } from "./depthDrawing";
 
 /**
- * Proof of concept: light straight from the sky, worked out once for a plan rather than each frame.
+ * Light straight from the sky, worked out once for a plan rather than each frame.
  *
  * The sky is a huge, soft light, so each point in a room is lit by all the sky it can see through the windows. That is
  * found for points on a grid through the plan: the plan is drawn from many directions over the sky and the ground,

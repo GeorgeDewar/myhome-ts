@@ -14,8 +14,9 @@ import {
   type CameraState,
 } from "./camera";
 import { createPlanGeometry, disposePlanGeometry, highlightSelection } from "./planGeometry";
-import { createLighting, type Lighting, type LightingSettings } from "./lighting";
-import { FrameStats, initialLightingSettings } from "./frameStats";
+import { createLighting, type Lighting } from "./lighting";
+import type { LightingSettings } from "./lightingSettings";
+import { FrameStats } from "./frameStats";
 import { LightingPanel } from "./LightingPanel";
 import { TouchControls } from "./TouchControls";
 import type { TouchMovement } from "./touchMovement";
@@ -24,6 +25,8 @@ export type PlanView3DStatus = {
   position: { x: number; y: number; z: number };
   rotation: { x: number; y: number; z: number };
 };
+
+const SIMPLE_BACKGROUND = new THREE.Color("#ffffff");
 
 export const PlanView3D = ({
   camera: cameraProp,
@@ -35,6 +38,8 @@ export const PlanView3D = ({
   onToggleOpening,
   onEdit,
   onContextMenu,
+  lightingSettings,
+  onLightingSettingsChange,
   version,
   showWallLinings = true,
   showCeilings = true,
@@ -51,6 +56,8 @@ export const PlanView3D = ({
   onToggleOpening: (opening: Opening) => void;
   onEdit: (target: SelectionTarget) => void;
   onContextMenu: (target: SelectionTarget, x: number, y: number) => boolean;
+  lightingSettings: LightingSettings;
+  onLightingSettingsChange: (settings: LightingSettings) => void;
   version: number;
   showWallLinings?: boolean;
   showCeilings?: boolean;
@@ -77,7 +84,6 @@ export const PlanView3D = ({
   const reportedCamerasRef = useRef(new WeakSet<CameraState>());
   const reportStatusRef = useRef<() => void>(() => undefined);
   const lightingRef = useRef<Lighting | null>(null);
-  const [lightingSettings, setLightingSettings] = useState<LightingSettings>(initialLightingSettings);
   const lightingSettingsRef = useRef(lightingSettings);
   const [frameStats] = useState(() => new FrameStats());
 
@@ -93,7 +99,6 @@ export const PlanView3D = ({
   useEffect(() => {
     const canvas = canvasRef.current!;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#ffffff");
     const camera = new THREE.PerspectiveCamera(
       CAMERA_VERTICAL_FOV_DEGREES,
       window.innerWidth / window.innerHeight,
@@ -381,6 +386,7 @@ export const PlanView3D = ({
     });
     lighting.update(lightingSettingsRef.current);
     lightingRef.current = lighting;
+    frameStats.identify(renderer.getContext());
     const environmentGenerator = new THREE.PMREMGenerator(renderer);
     const environmentScene = new RoomEnvironment();
     environmentRef.current = environmentGenerator.fromScene(environmentScene, 0.04).texture;
@@ -421,7 +427,7 @@ export const PlanView3D = ({
       const seconds = previousFrame === 0 ? 0 : (time - previousFrame) / 1000;
       previousFrame = time;
       lighting.beforeRender(camera, seconds);
-      scene.background = lighting.background();
+      scene.background = lighting.background ?? SIMPLE_BACKGROUND;
       const started = performance.now();
       renderer.render(scene, camera);
       frameStats.record(seconds, performance.now() - started, renderer.info.render.calls);
@@ -514,7 +520,7 @@ export const PlanView3D = ({
     <div className="plan-view-3d-host">
       <canvas className="plan-view-3d" ref={canvasRef} />
       {touchControls && <TouchControls onMove={moveByTouch} />}
-      <LightingPanel settings={lightingSettings} onChange={setLightingSettings} stats={frameStats} />
+      <LightingPanel settings={lightingSettings} onChange={onLightingSettingsChange} stats={frameStats} />
     </div>
   );
 };

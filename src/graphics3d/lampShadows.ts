@@ -3,7 +3,7 @@ import type { BounceLamp } from "./bounce";
 import { createDepthScene } from "./depthDrawing";
 
 /**
- * Proof of concept: shadows from the room lights, worked out once for a plan rather than each frame.
+ * Shadows from the room lights, worked out once for a plan rather than each frame.
  *
  * The plan is drawn from each light in five directions, as depth pictures like shadow maps, side by side in one
  * texture. A surface looks up whether each light in reach sees it. Lights are just under their ceilings, so the sixth
@@ -32,19 +32,14 @@ const BIAS_METRES = 0.01;
 export type LampShadowLookup = { uniforms: Record<string, THREE.IUniform>; declarations: string };
 
 const declarations = `
-// The sky as several lights already takes most of the textures a shader can have, so then there are no lamp shadows
-#if NUM_DIR_LIGHT_SHADOWS < 2
-#define LAMP_SHADOWS
 uniform highp sampler2DShadow lampDepth;
-#endif
 // How many lamps' shadows are worked out
 uniform int lampShadowCount;
 // The pictures' size in pixels, how many are in each row, and one over the texture's size
 uniform vec3 lampPictures;
-// How much of a lamp, by its index from 1, a surface sees, from 0 to 1, given where it is from the lamp, its normal, how
-// far above the lamp the ceiling is, and how far the lamp reaches
+// How much of a lamp, by its index from 1, a surface sees, from 0 to 1, given where it is from the lamp, its normal,
+// how far above the lamp the ceiling is, and how far the lamp reaches
 float lampSeen(int lamp, vec3 from, vec3 normal, float ceiling, float reach) {
-#ifdef LAMP_SHADOWS
   float inner = lampPictures.x - ${(BORDER_PIXELS * 2).toFixed(1)};
   vec3 size = abs(from);
   // Clear of the surface by as much as is averaged
@@ -79,7 +74,8 @@ float lampSeen(int lamp, vec3 from, vec3 normal, float ceiling, float reach) {
   float apart = ${SOFT_PIXELS.toFixed(1)} * lampPictures.z;
   float middle = texture(lampDepth, vec3(at, depth));
   float corners = 0.0;
-  for (int i = 0; i < 4; i++) corners += texture(lampDepth, vec3(at + (vec2(i & 1, i >> 1) * 2.0 - 1.0) * apart, depth));
+  for (int i = 0; i < 4; i++)
+    corners += texture(lampDepth, vec3(at + (vec2(i & 1, i >> 1) * 2.0 - 1.0) * apart, depth));
   // Most lights are wholly hidden, or in plain sight
   if (middle + corners <= 0.0) return 0.0;
   if (middle + corners >= 5.0) return 1.0;
@@ -89,9 +85,6 @@ float lampSeen(int lamp, vec3 from, vec3 normal, float ceiling, float reach) {
     sides += texture(lampDepth, vec3(at + (i < 2 ? vec2(to, 0.0) : vec2(0.0, to)) * apart, depth));
   }
   return (middle * 4.0 + sides * 2.0 + corners) / 16.0;
-#else
-  return 1.0;
-#endif
 }`;
 
 const createDepthTexture = (size: number) => {

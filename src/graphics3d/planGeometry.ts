@@ -50,6 +50,7 @@ import type { Plan } from "../model/Plan";
 import type { Room } from "../model/Room";
 import type { Wall } from "../model/Wall";
 import { windowTypes } from "../model/windowTypes";
+import { replaceInShader } from "./shaderPatch";
 
 const DEFAULT_FENCE_HEIGHT = 1.8;
 
@@ -941,10 +942,11 @@ const slabMesh = (
  * Draws a `slabMesh` into shadow maps as if it reached further up. A ceiling lining is thinner than a pixel of the sun's
  * shadow, so without a roof, sunlight from above would otherwise show along the tops of the walls under it.
  */
-const thickSlabDepth = new THREE.MeshDepthMaterial();
+export const thickSlabDepth = new THREE.MeshDepthMaterial();
 thickSlabDepth.onBeforeCompile = (shader) => {
   // The slab's top is at its own z = 0, and it extends down along z
-  shader.vertexShader = shader.vertexShader.replace(
+  shader.vertexShader = replaceInShader(
+    shader.vertexShader,
     "#include <begin_vertex>",
     "#include <begin_vertex>\nif (transformed.z < 0.0001) transformed.z -= 0.05;",
   );

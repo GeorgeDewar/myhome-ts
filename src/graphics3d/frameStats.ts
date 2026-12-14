@@ -1,15 +1,20 @@
-import type { LightingSettings } from "./lighting";
-
 /** Frame times over the last second or so, for judging the cost of lighting. */
 export class FrameStats {
   #intervals: number[] = [];
   #render: number[] = [];
   draws = 0;
+  /** What the graphics card calls itself. */
+  gpu = "";
   /** How much of the sky is worked out for the plan, from 0 to 1, and once it is, how long it took in ms. */
   skyDone = 0;
   skyMs = 0;
   /** What the view is drawn with, in stops brighter than suits a living room by day. */
   exposure = 0;
+
+  identify(context: WebGLRenderingContext | WebGL2RenderingContext) {
+    const info = context.getExtension("WEBGL_debug_renderer_info");
+    this.gpu = info ? String(context.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
+  }
 
   record(interval: number, renderMs: number, draws: number) {
     if (interval > 0) this.#intervals.push(interval * 1000);
@@ -25,31 +30,10 @@ export class FrameStats {
       frameMs: median(this.#intervals),
       renderMs: median(this.#render),
       draws: this.draws,
+      gpu: this.gpu,
       skyDone: this.skyDone,
       skyMs: this.skyMs,
       exposure: this.exposure,
     };
   }
 }
-
-// Midday today, so that the view opens in daylight
-export const initialLightingSettings = (): LightingSettings => {
-  const date = new Date();
-  date.setHours(12, 0, 0, 0);
-  return {
-    mode: "simple",
-    date,
-    lightsOn: false,
-    autoExposure: true,
-    exposureStops: 0,
-    adaptSeconds: 1,
-    manualStops: 0,
-    indoorBoost: "always",
-    skyMethod: "precomputed",
-    skyShadows: true,
-    sun: true,
-    sky: true,
-    bounce: true,
-    bounceStrength: 0.3,
-  };
-};

@@ -1,7 +1,7 @@
 import { Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FrameStats } from "./frameStats";
-import type { IndoorBoost, LightingSettings, SkyMethod } from "./lighting";
+import type { LightingSettings } from "./lightingSettings";
 import "./LightingPanel.css";
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -15,7 +15,7 @@ const MANUAL_STOPS = { min: -7, max: 8, step: 0.1 };
 // The choices of how many seconds exposure takes to adapt, from slow to fast
 const ADAPT_SECONDS = [30, 20, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1];
 
-/** Proof of concept: chooses daylight lighting, the date and time, and whether the room lights are on. */
+/** Chooses daylight lighting, the date and time, whether the room lights are on, and how light is exposed and shown. */
 export const LightingPanel = ({
   settings,
   onChange,
@@ -39,15 +39,6 @@ export const LightingPanel = ({
     return next;
   };
   const daylight = settings.mode === "daylight";
-  const [gpuName] = useState(() => {
-    try {
-      const context = document.createElement("canvas").getContext("webgl2");
-      const info = context?.getExtension("WEBGL_debug_renderer_info");
-      return info ? String(context?.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
-    } catch {
-      return "";
-    }
-  });
   return (
     <div className="lighting-panel" onPointerDown={(event) => event.stopPropagation()}>
       <button
@@ -165,18 +156,6 @@ export const LightingPanel = ({
               />
             </label>
           )}
-          <label>
-            Brighten indoors
-            <select
-              value={settings.indoorBoost}
-              disabled={!daylight}
-              onChange={(event) => onChange({ ...settings, indoorBoost: event.target.value as IndoorBoost })}
-            >
-              <option value="off">Off</option>
-              <option value="outside">Only when outside</option>
-              <option value="always">Always</option>
-            </select>
-          </label>
           <fieldset className="lighting-panel-parts" disabled={!daylight}>
             <legend>Show light</legend>
             {(
@@ -208,26 +187,6 @@ export const LightingPanel = ({
               />
             </label>
           </fieldset>
-          <label>
-            Sky light from
-            <select
-              value={settings.skyMethod}
-              disabled={!daylight}
-              onChange={(event) => onChange({ ...settings, skyMethod: event.target.value as SkyMethod })}
-            >
-              <option value="precomputed">Whole sky, worked out once</option>
-              <option value="lights">7 lights with shadows</option>
-            </select>
-          </label>
-          <label className="lighting-panel-check">
-            <input
-              type="checkbox"
-              checked={settings.skyShadows}
-              disabled={!daylight || settings.skyMethod !== "lights"}
-              onChange={(event) => onChange({ ...settings, skyShadows: event.target.checked })}
-            />
-            Sky shadows (for comparing speed)
-          </label>
           <p className="lighting-panel-stats">
             Frame {summary.frameMs.toFixed(1)} ms ({summary.frameMs > 0 ? Math.round(1000 / summary.frameMs) : 0} fps) ·
             JavaScript {summary.renderMs.toFixed(1)} ms · {summary.draws} draws
@@ -236,7 +195,7 @@ export const LightingPanel = ({
                 ? ` · sky ${Math.round(summary.skyDone * 100)}% worked out`
                 : ` · sky worked out in ${(summary.skyMs / 1000).toFixed(1)} s`)}
             <br />
-            {gpuName}
+            {summary.gpu}
           </p>
         </div>
       )}

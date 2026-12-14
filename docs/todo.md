@@ -97,7 +97,8 @@ Explained in lighting.md, with its known limits. Possible improvements, not yet 
 
 - **Closed doors** holding back bounce light.
 - **Keeping the sky light** where a change to the plan doesn't affect it, rather than working it all out again.
-- **Tidying the panel:** removing what was only for comparing, such as the sky from 7 lights.
+- **Tidying the panel:** removing what is only for refining the lighting, once that is done: the parts of the light, the bounce strength, the adapting speed and the frame times.
+- **The house's own time zone** for the date and time.
 
 ## Considered and left out
 

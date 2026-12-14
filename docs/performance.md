@@ -24,6 +24,14 @@ Same machine, 2026-12-07. Node figures from `pnpm perf:3d`; browser figures from
 | Without wall linings                                                 | 817    | 854       | ~1531           | 18 ms       |              |                |                               |                      |
 | Glass with full reflections over a dimmed view, without transmission | 1248   | 1285      | 1248            | 60 ms       | 671 ms       | 716 ms         | 50 / 83 ms                    | 20 ms                |
 
+With lighting (lighting.md) added, in the simple lighting the view opens with, 2026-12-14, on the same machine but not comparable with the figures above, as it was under a different load. Medians of two or three runs of `pnpm perf:3d:browser`:
+
+| Build                                                 | First switch | Later switches | Frame interval (median / p95) | JavaScript per frame |
+| ----------------------------------------------------- | ------------ | -------------- | ----------------------------- | -------------------- |
+| `main` at `44047fe`, without lighting                 | 372 ms       | 306 ms         | 17 / 33 ms                    | 11.6 ms              |
+| Lighting's shader always in place                     | 513 ms       | 439 ms         | 33 / 58 ms                    | 17.6 ms              |
+| Lighting's shader only with sun and shadows (adopted) | 371 ms       | 339 ms         | 17 / 33 ms                    | 11.9 ms              |
+
 Experiments (the second was adopted):
 
 | Experiment                                                                  | First switch | Later switches | Frame interval (median / p95) | JavaScript per frame |

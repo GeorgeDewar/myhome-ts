@@ -5,6 +5,7 @@ import { PlanContext } from "./context/PlanContext";
 import { PlanView2D, type PlanTool, type PlanView2DStatus } from "./graphics2d/PlanView2D";
 import type { BaseMapSettings } from "./graphics2d/BaseMap";
 import { planToGeographic, referenceAt, type Point } from "./graphics2d/georeference";
+import { initialLightingSettings } from "./graphics3d/lightingSettings";
 import { PlanView3D, type PlanView3DStatus } from "./graphics3d/PlanView3D";
 import {
   CAMERA_EYE_HEIGHT_METRES,
@@ -192,6 +193,8 @@ function Workspace({
     offset: { x: 0, y: 0 },
     scale: 20,
   });
+  // Kept here, like the camera, as the 3D view is unmounted while hidden
+  const [lightingSettings, setLightingSettings] = useState(initialLightingSettings);
   const [threeDStatus, setThreeDStatus] = useState<PlanView3DStatus>({
     position: { x: 0, y: 15, z: 45 },
     rotation: { x: 0, y: 0, z: 0 },
@@ -772,6 +775,8 @@ function Workspace({
                 onToggleOpening={toggleOpening}
                 onEdit={setEditingTarget}
                 onContextMenu={openContextMenu}
+                lightingSettings={lightingSettings}
+                onLightingSettingsChange={setLightingSettings}
                 version={planVersion}
                 showWallLinings={layerVisibility.wallLinings}
                 showCeilings={layerVisibility.ceilings}
