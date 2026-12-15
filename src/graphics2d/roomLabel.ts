@@ -1,6 +1,6 @@
-import polylabel from "polylabel";
 import type { JsonRoomLabel } from "../model/json/Document";
 import type { Room } from "../model/Room";
+import { defaultLabelPosition } from "../model/geom/labelPosition";
 import { roomPolygon } from "../model/geom/roomPolygon";
 
 type Point = { x: number; y: number };
@@ -25,11 +25,7 @@ export const labelLayout = (
 ): LabelLayout | undefined => {
   const corners = roomPolygon(room);
   if (corners.length < 3) return;
-  const ring = [
-    ...corners.map((corner) => [corner.x, corner.y] as [number, number]),
-    [corners[0].x, corners[0].y] as [number, number],
-  ];
-  const [x, y] = polylabel([ring], 0.01);
+  const { x, y } = defaultLabelPosition(corners);
   const position = label?.position ? { x: label.position[0] / 1000, y: label.position[1] / 1000 } : { x, y };
   const lines = (label?.text ?? room.name).split("\n");
   let fontSize = label?.fontSize === undefined ? 0.3 : label.fontSize / 1000;
