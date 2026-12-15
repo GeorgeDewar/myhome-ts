@@ -5,7 +5,7 @@ How the 3D view's performance is measured, and the results so far. Compare resul
 ## Measuring
 
 - `pnpm perf:3d` builds the 3D scene of the test plan (`src/testData/McKeefry.json`) without a browser, with and without wall linings (`src/graphics3d/planGeometry.perf.ts`, run by `vitest.perf.config.ts`, so `pnpm test` leaves it out). It reports the meshes, materials, geometries, triangles and transparent meshes, which are exact, the draws each frame takes, which is an estimate, and the median time to build the scene in Node. The counts show a change's effect on the scene's size straight away, whatever the machine.
-- `pnpm perf:3d:browser` builds the app and runs `scripts/perf3dBrowser.mjs`, which serves the build, opens it in headless Chromium, loads the test plan and switches to the 3D view five times. It reports the first switch and the median of the rest, each timed from pressing the tab to the third frame. It then profiles 120 frames from the view's starting camera, reporting the median and 95th percentile time between frames and the JavaScript per frame. Chromium draws in software (SwiftShader), so the drawing is much slower than on a real GPU. JavaScript per frame is the steadiest figure; switch times vary by about 20% between runs. Give a folder as an argument to measure another build, as `node scripts/perf3dBrowser.mjs <dist folder>` after `vite build --outDir <dist folder>`. It needs a Chromium headless shell: `CHROME_PATH`, or the newest that Playwright has downloaded to `~/.cache/ms-playwright`.
+- `pnpm perf:3d:browser` builds the app and runs `scripts/perf3dBrowser.mjs`, which serves the build, opens it in headless Chromium, loads the test plan and switches to the 3D view five times. It reports the first switch and the median of the rest, each timed from pressing the tab to the third frame. It then profiles 120 frames from the view's starting camera, reporting the median and 95th percentile time between frames and the JavaScript per frame. Under WSL it draws on the GPU, through Mesa's D3D12 driver (`GALLIUM_DRIVER=d3d12` with ANGLE on OpenGL, `--use-angle=gl`), which needs WSLg's `DISPLAY` even though Chromium is headless; `MESA_D3D12_DEFAULT_ADAPTER_NAME` chooses between GPUs. Elsewhere, or with `--software`, it draws in software (SwiftShader), which is much slower than a GPU. It prints the renderer it used. The results below from before 2026-12-15 were drawn in software, so compare with them only using `--software`. On the development machine, the GPU took frames from 267 ms to 17 ms and the whole run from 53 s to 17 s. JavaScript per frame is the steadiest figure; switch times vary by about 20% between runs. Give a folder as an argument to measure another build, as `node scripts/perf3dBrowser.mjs <dist folder>` after `vite build --outDir <dist folder>`. It needs a Chromium headless shell: `CHROME_PATH`, or the newest that Playwright has downloaded to `~/.cache/ms-playwright`.
 
 ## Why the 3D view is slow (2026-12-07)
 
@@ -24,13 +24,13 @@ Same machine, 2026-12-07. Node figures from `pnpm perf:3d`; browser figures from
 | Without wall linings                                                 | 817    | 854       | ~1531           | 18 ms       |              |                |                               |                      |
 | Glass with full reflections over a dimmed view, without transmission | 1248   | 1285      | 1248            | 60 ms       | 671 ms       | 716 ms         | 50 / 83 ms                    | 20 ms                |
 
-With lighting (lighting.md) added, in the simple lighting the view opens with, 2026-12-14, on the same machine but not comparable with the figures above, as it was under a different load. Medians of two or three runs of `pnpm perf:3d:browser`:
+With lighting (lighting.md) added, in simple lighting, 2026-12-14, on the same machine but not comparable with the figures above, as it was under a different load. Medians of two or three runs of `pnpm perf:3d:browser`, which measured simple lighting as the view opened with it then. Since 2026-12-15 the view opens with realistic lighting, so the script now measures that, and its results aren't comparable with these:
 
-| Build                                                 | First switch | Later switches | Frame interval (median / p95) | JavaScript per frame |
-| ----------------------------------------------------- | ------------ | -------------- | ----------------------------- | -------------------- |
-| `main` at `44047fe`, without lighting                 | 372 ms       | 306 ms         | 17 / 33 ms                    | 11.6 ms              |
-| Lighting's shader always in place                     | 513 ms       | 439 ms         | 33 / 58 ms                    | 17.6 ms              |
-| Lighting's shader only with sun and shadows (adopted) | 371 ms       | 339 ms         | 17 / 33 ms                    | 11.9 ms              |
+| Build                                                    | First switch | Later switches | Frame interval (median / p95) | JavaScript per frame |
+| -------------------------------------------------------- | ------------ | -------------- | ----------------------------- | -------------------- |
+| `main` at `44047fe`, without lighting                    | 372 ms       | 306 ms         | 17 / 33 ms                    | 11.6 ms              |
+| Lighting's shader always in place                        | 513 ms       | 439 ms         | 33 / 58 ms                    | 17.6 ms              |
+| Lighting's shader only with realistic lighting (adopted) | 371 ms       | 339 ms         | 17 / 33 ms                    | 11.9 ms              |
 
 Experiments (the second was adopted):
 

@@ -25,7 +25,7 @@ export const initialLightingSettings = (): LightingSettings => {
   const date = new Date();
   date.setHours(12, 0, 0, 0);
   return {
-    mode: "simple",
+    mode: "realistic",
     date,
     lightsOn: false,
     autoExposure: true,

@@ -58,7 +58,7 @@ export const LightingPanel = ({
               checked={daylight}
               onChange={(event) => onChange({ ...settings, mode: event.target.checked ? "realistic" : "simple" })}
             />
-            Sun and shadows
+            Realistic lighting
           </label>
           <label>
             Date

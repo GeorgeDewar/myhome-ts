@@ -2,7 +2,7 @@
 
 How daylight and room lights are worked out in the 3D view, and why it is done this way. It was tuned with the user on a phone up to 2026-12-14. Planned work is in todo.md.
 
-The view starts with simple, even lighting. "Sun and shadows" in the lighting panel (`LightingPanel.tsx`) turns on what is described here, for a date and time at the plan's georeference, or near the middle of New Zealand without one. These settings are kept while switching to the 2D plan and back, but aren't saved in the plan. The files named here are in `src/graphics3d/lighting/`, except `shaderPatch.ts`, which the plan's geometry uses too.
+The view opens with "Realistic lighting" on, which is what is described here (2026-12-15; before then it opened with simple lighting). Turning it off in the lighting panel (`LightingPanel.tsx`) gives simple, even lighting. The light is for a date and time at the plan's georeference, or near the middle of New Zealand without one. These settings are kept while switching to the 2D plan and back, but aren't saved in the plan. The files named here are in `src/graphics3d/lighting/`, except `shaderPatch.ts`, which the plan's geometry uses too.
 
 ## How it works
 
@@ -36,11 +36,11 @@ The panel has controls for finding the right settings by eye. Exposure can be au
 - **Ceilings cast shadows as if 50mm thicker upwards.** The sun's shadow pixels are about 13mm across on the user's plan, more than a 10mm ceiling lining, so without a roof, sunlight showed along the tops of the walls. For the same reason the tolerance that keeps surfaces from shading themselves is a fixed 2mm towards the light; surfaces instead look for shadows slightly in front of themselves.
 - **Room lights' shadows don't slow drawing much, as most lights are wholly hidden from a surface,** which is found with five lookups, and the rest of the work is then skipped. Lights reach to where they would give 2.5 lux.
 - **Selection highlights and the ground's grid are added after the exposure,** to the colours drawn rather than to the light (`highlight.ts`, `lighting.ts`). As light, a highlight was far too faint to see by day. The grid is part of the ground's shader, as lines just above the ground flickered, and is a little brighter than the ground so that it doesn't glare at night. Simple lighting keeps its own grid.
-- **Simple lighting uses three.js's own shaders.** With the lighting's shader always in place, the view took about twice as long to draw even when it was off (performance.md). Rooms aren't mapped until sun and shadows is turned on, either.
+- **Simple lighting uses three.js's own shaders.** With the lighting's shader always in place, the view took about twice as long to draw even when it was off (performance.md). Rooms aren't mapped until realistic lighting is turned on, either.
 - **Rooms are mapped on every floor height they overlap.** There is a map for each height that any building has a floor at, and a point is looked up in the highest one below it. One building's upper floor can be lower than another's ceiling, which left the top of the other's walls dark when rooms were only on their own floor's map.
 - **The sky isn't a few lights with shadows.** An earlier version used seven, kept for a while to compare with working it out once. They took up most of the textures a shader can have, which left none for the room lights' shadows.
 - **Bounce strength starts at 30%** of the estimate, which assumes that nothing in the rooms absorbs light.
-- **Names are for readers who aren't experts in 3D graphics** (2026-12-15). Files say what they hold rather than using graphics terms such as baking, and lights in rooms are room lights, as in the panel; code may call one a lamp for short. "Bounce" is kept, as photographers use it, and "reflected" would be confused with the glass's reflections. The mode with sun and shadows is `realistic`, as it is also used at night.
+- **Names are for readers who aren't experts in 3D graphics** (2026-12-15). Files say what they hold rather than using graphics terms such as baking, and lights in rooms are room lights, as in the panel; code may call one a lamp for short. "Bounce" is kept, as photographers use it, and "reflected" would be confused with the glass's reflections. The panel's "Realistic lighting", once "Sun and shadows", is the `realistic` mode, as it is also used at night.
 
 ## Known limits
 

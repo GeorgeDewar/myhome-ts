@@ -176,6 +176,15 @@ export const createLighting = (
         : [],
     );
   };
+  /** Sets up the renderer and the materials for the mode. */
+  const setUpMode = () => {
+    const isRealistic = settings.mode === "realistic";
+    renderer.shadowMap.enabled = isRealistic;
+    renderer.toneMapping = isRealistic ? THREE.AgXToneMapping : THREE.NoToneMapping;
+    surfaceLight.enable(isRealistic);
+    scene.traverse((object) => materialsOf(object).forEach((material) => (material.needsUpdate = true)));
+  };
+  setUpMode();
   apply();
 
   return {
@@ -210,13 +219,7 @@ export const createLighting = (
       settings = next;
       // Working out the light again would make dragging the exposure sluggish
       if (!lightChanged) return;
-      if (modeChanged) {
-        const isRealistic = settings.mode === "realistic";
-        renderer.shadowMap.enabled = isRealistic;
-        renderer.toneMapping = isRealistic ? THREE.AgXToneMapping : THREE.NoToneMapping;
-        surfaceLight.enable(isRealistic);
-        scene.traverse((object) => materialsOf(object).forEach((material) => (material.needsUpdate = true)));
-      }
+      if (modeChanged) setUpMode();
       apply();
     },
     /** Adapts the exposure, and how much the house is brightened, to the view. */
