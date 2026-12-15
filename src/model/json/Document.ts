@@ -20,7 +20,7 @@ export type JsonCeilingLiningDefaults = {
   plasterboard?: { thickness?: number; colour?: JsonColourRef };
 };
 export type JsonCeilingProperties = { colour?: JsonColourRef; height?: number; lining?: JsonCeilingLiningDefaults };
-export type FloorStructureType = "none" | "joists";
+export type FloorStructureType = "none" | "joists" | "slab";
 export type DeckingType = "none" | "particleboard" | "plywood";
 export type JsonDeckingProperties = { thickness?: number; colour?: JsonColourRef };
 /** Decking defaults: the type, and the other values grouped by type. */
@@ -37,9 +37,14 @@ export type JsonJoists = {
   colour?: JsonColourRef;
   decking?: JsonDeckingDefaults;
 };
+/** A thickening along a slab's edge, under the walls with no floor beyond them. */
+export type JsonFooting = { width?: number; depth?: number };
+export type JsonSlab = { thickness?: number; colour?: JsonColourRef; footing?: JsonFooting };
 /** Defaults for a floor's structure, below its surface: the type, and the other values grouped by type. */
-export type JsonFloorStructure = { type?: FloorStructureType; joists?: JsonJoists };
+export type JsonFloorStructure = { type?: FloorStructureType; joists?: JsonJoists; slab?: JsonSlab };
 export type JsonFloorDefaults = { structure?: JsonFloorStructure };
+/** A room's floor can also be lower than its level's, by `offset` millimetres. */
+export type JsonRoomFloorDefaults = JsonFloorDefaults & { offset?: number };
 export type JsonTrimProperties = { colour?: JsonColourRef };
 /** The shape of a trim element's section; the other values of a shape are grouped under its name. */
 export type TrimProfileType = "none" | "bevelled";
@@ -136,7 +141,7 @@ export type JsonDefaults = {
 export type JsonRoomDefaults = {
   interiorWall?: JsonInteriorWallProperties;
   ceiling?: JsonCeilingProperties;
-  floor?: JsonFloorDefaults;
+  floor?: JsonRoomFloorDefaults;
   interiorTrim?: JsonInteriorTrimProperties;
 };
 
@@ -151,7 +156,13 @@ export type JsonFence = {
   colour?: JsonColourRef;
 };
 
-export type JsonBuilding = { name: string; defaults?: JsonDefaults; levels: JsonLevel[] };
+export type JsonBuilding = {
+  name: string;
+  defaults?: JsonDefaults;
+  /** Millimetres from the ground to the lowest level's structural floor surface. */
+  heightAboveGround?: number;
+  levels: JsonLevel[];
+};
 
 export type JsonLevel = {
   number: number;

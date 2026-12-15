@@ -24,6 +24,7 @@ it("lets plans use built-in colours without defining them, and replace them by d
     "grey",
     "pine",
     "brown",
+    "concrete",
   ]);
   expect(findColour(plan.colours, "white")?.name).toBe("Off white");
   expect(colourHex(plan.colours, "white")).toBe("FFFFF0");

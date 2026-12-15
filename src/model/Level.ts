@@ -149,6 +149,35 @@ export class Level {
   }
 
   /**
+   * Where a wall starts along its length: stretches, in metres along it from its start, each with how far below the
+   * level's structural floor surface the wall starts there. It stands on the highest floor of the rooms against it,
+   * so it is lowered only where all the rooms against it have lower floors, and by the least of them.
+   */
+  wallDrops(wall: Wall): WallDrop[] {
+    const length = Math.hypot(wall.to.x.metres - wall.from.x.metres, wall.to.y.metres - wall.from.y.metres);
+    const against = this.rooms.filter((room) => room.walls.includes(wall));
+    if (length === 0 || against.every((room) => room.floorOffset.metres === 0))
+      return [{ from: 0, to: length, drop: 0 }];
+    const spans = against.flatMap((room) =>
+      roomSpansAlongWall(room, wall, length).map((span) => ({ ...span, drop: room.floorOffset.metres })),
+    );
+    const cuts = [...new Set([0, length, ...spans.flatMap(({ from, to }) => [from, to])])].sort((a, b) => a - b);
+    const drops: WallDrop[] = [];
+    for (let index = 0; index < cuts.length - 1; index++) {
+      const from = cuts[index];
+      const to = cuts[index + 1];
+      if (to - from < 1e-9) continue;
+      const middle = (from + to) / 2;
+      const covering = spans.filter((span) => span.from <= middle && span.to >= middle).map((span) => span.drop);
+      const drop = covering.length === 0 ? 0 : Math.min(...covering);
+      const last = drops.at(-1);
+      if (last && last.drop === drop) last.to = to;
+      else drops.push({ from, to, drop });
+    }
+    return drops;
+  }
+
+  /**
    * The floor structure over a room: the deepest of those of the rooms above that overlap it, or where none do, the
    * one the level above sets for itself.
    */
@@ -192,5 +221,30 @@ export class Level {
     return problems;
   }
 }
+
+/** A stretch along a wall, in metres from its start, and how far below the level's floor the wall starts there. */
+export type WallDrop = { from: number; to: number; drop: number };
+
+/** Where a room's outline runs along a wall's line, in metres along the wall from its start. */
+const roomSpansAlongWall = (room: Room, wall: Wall, length: number) => {
+  const origin = { x: wall.from.x.metres, y: wall.from.y.metres };
+  const along = { x: (wall.to.x.metres - origin.x) / length, y: (wall.to.y.metres - origin.y) / length };
+  const corners = roomPolygon(room);
+  return corners.flatMap((a, index) => {
+    const b = corners[(index + 1) % corners.length];
+    const position = (point: { x: number; y: number }) => {
+      const dx = point.x - origin.x;
+      const dy = point.y - origin.y;
+      return { t: dx * along.x + dy * along.y, off: Math.abs(dx * along.y - dy * along.x) };
+    };
+    const start = position(a);
+    const end = position(b);
+    // Outlines run along walls' centre lines
+    if (start.off > 0.001 || end.off > 0.001) return [];
+    const from = Math.max(0, Math.min(start.t, end.t));
+    const to = Math.min(length, Math.max(start.t, end.t));
+    return to > from ? [{ from, to }] : [];
+  });
+};
 
 const millimetres = (distance: Distance) => Math.round(distance.metres * 1000 * 10) / 10;

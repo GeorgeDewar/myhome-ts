@@ -408,15 +408,34 @@ export class PlanEditor {
     return { ok: true, item: building };
   }
 
-  updateBuilding(building: Building, update: { name?: string }): EditResult<"name"> {
+  /** Renames a building, or sets its height above the ground in millimetres, where null means on the ground. */
+  updateBuilding(
+    building: Building,
+    update: { name?: string; heightAboveGround?: number | null },
+  ): EditResult<"name" | "heightAboveGround"> {
     if (!this.plan.buildings.includes(building)) return { ok: false, error: "This building is no longer in the plan." };
-    if (update.name === undefined || update.name === building.name) return { ok: true };
-    const others = this.plan.buildings.filter((other) => other !== building);
-    const error = nameError(update.name, others, "Another building already has this name.");
-    if (error) return { ok: false, field: "name", error };
+    const rename = update.name !== undefined && update.name !== building.name ? update.name : undefined;
+    const height =
+      update.heightAboveGround !== undefined && !sameDistance(building.heightAboveGround, update.heightAboveGround)
+        ? update.heightAboveGround
+        : undefined;
+    if (rename !== undefined) {
+      const others = this.plan.buildings.filter((other) => other !== building);
+      const error = nameError(rename, others, "Another building already has this name.");
+      if (error) return { ok: false, field: "name", error };
+    }
+    if (height !== undefined && height !== null && !(Number.isFinite(height) && height >= 0)) {
+      return { ok: false, field: "heightAboveGround", error: "Enter a number of millimetres, zero or more." };
+    }
+    if (rename === undefined && height === undefined) return { ok: true };
     const from = building.name;
-    building.name = update.name;
-    this.onChange(change(`Rename ${from} to ${update.name}`, `Rename building ${from} to ${update.name}`));
+    if (rename !== undefined) building.name = rename;
+    if (height !== undefined) building.heightAboveGround = height ? Distance.fromJson(height) : undefined;
+    this.onChange(
+      rename !== undefined
+        ? change(`Rename ${from} to ${rename}`, `Rename building ${from} to ${rename}`)
+        : change(`Set ${from}'s height above ground`, `Set building ${from}'s height above ground`),
+    );
     return { ok: true };
   }
 

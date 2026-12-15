@@ -14,6 +14,7 @@ import {
   BUILT_IN_DECKING_COLOUR,
   BUILT_IN_DECKING_THICKNESS_MM,
   BUILT_IN_JOISTS,
+  BUILT_IN_SLAB,
 } from "./levelStructure";
 import {
   doorGlazingTypeOptions,
@@ -45,7 +46,7 @@ export type DefaultsSection =
 export const defaultsSectionNames: Record<DefaultsSection, string> = {
   colours: "Colours",
   walls: "Walls and ceilings",
-  floor: "Floor structure",
+  floor: "Floors",
   trim: "Skirting and cornices",
   doors: "Doors",
   sash: "Sash",
@@ -76,6 +77,7 @@ export const ceilingLiningTypeOptions = [
 export const floorStructureTypeOptions = [
   ["none", "None"],
   ["joists", "Joists"],
+  ["slab", "Concrete slab"],
 ] as const;
 
 /** The types of decking on joists, and their names. */
@@ -117,6 +119,8 @@ export type DefaultsField = {
   room: boolean;
   /** Whether only the plan can set it, as for fences, which belong to the plan. */
   planOnly?: boolean;
+  /** Whether only a room can set it, as for a room's floor being lower than its level's. */
+  roomOnly?: boolean;
   /**
    * For a side of the lining, the path of the same property for all sides, which the side falls back to within each
    * scope; likewise for a trim element's colour, the colour of all interior trim.
@@ -331,12 +335,23 @@ export const defaultsFields: readonly DefaultsField[] = [
     description: "Seen where the plasterboard isn't painted.",
     builtIn: () => ({ colour: BUILT_IN_CEILING_LINING_COLOUR.plasterboard }),
   }),
+  field(["floor", "offset"], "floor", "Lowered by", {
+    group: "Room floor",
+    minimum: "zero",
+    room: true,
+    roomOnly: true,
+    overrideLabel: "Floor lowered by",
+    description:
+      "How far this room's floor is below the level's, as for a garage. Heights in the room are still measured from the level's floor.",
+    builtIn: () => ({ value: 0 }),
+  }),
   field(["floor", "structure", "type"], "floor", "Type", {
+    group: "Structure",
     kind: "choice",
     options: floorStructureTypeOptions,
     room: true,
     overrideLabel: "Floor structure",
-    description: "What holds up the floor, below its surface, down to the ceiling of the level below.",
+    description: "What holds up the floor, below its surface, down to the ceiling of the level below or the ground.",
     builtIn: () => ({ name: "None" }),
   }),
   ...(
@@ -394,6 +409,34 @@ export const defaultsFields: readonly DefaultsField[] = [
         builtIn: () => ({ colour: BUILT_IN_DECKING_COLOUR[type] }),
       }),
     ];
+  }),
+  field(["floor", "structure", "slab", "thickness"], "floor", "Thickness", {
+    group: "Concrete slab",
+    room: true,
+    overrideLabel: "Slab thickness",
+    description: "Down from the floor surface.",
+    builtIn: () => ({ value: BUILT_IN_SLAB.thickness }),
+  }),
+  field(["floor", "structure", "slab", "colour"], "floor", "Colour", {
+    group: "Concrete slab",
+    kind: "colour",
+    room: true,
+    overrideLabel: "Slab colour",
+    builtIn: () => ({ colour: BUILT_IN_SLAB.colour }),
+  }),
+  field(["floor", "structure", "slab", "footing", "width"], "floor", "Footing width", {
+    group: "Concrete slab",
+    room: true,
+    overrideLabel: "Slab footing width",
+    description: "Inwards from the slab's edge, under walls with no floor beyond them.",
+    builtIn: () => ({ name: "no footing" }),
+  }),
+  field(["floor", "structure", "slab", "footing", "depth"], "floor", "Footing depth", {
+    group: "Concrete slab",
+    room: true,
+    overrideLabel: "Slab footing depth",
+    description: "Down from the floor surface. A footing needs a width and a depth more than the slab's thickness.",
+    builtIn: () => ({ name: "no footing" }),
   }),
   ...(
     [
@@ -501,8 +544,8 @@ export const ownerFields = (owner: DefaultsOwner) =>
   isRoomOwner(owner)
     ? defaultsFields.filter((candidate) => candidate.room)
     : owner instanceof Plan
-      ? defaultsFields
-      : defaultsFields.filter((candidate) => !candidate.planOnly);
+      ? defaultsFields.filter((candidate) => !candidate.roomOnly)
+      : defaultsFields.filter((candidate) => !candidate.planOnly && !candidate.roomOnly);
 
 export const readDefault = (defaults: object | undefined, path: readonly string[]): string | number | undefined => {
   let value: unknown = defaults;

@@ -361,6 +361,16 @@ export const PropertyWindow = ({
             )}
           </label>
         )}
+        {target.kind === "building" && (
+          <DistanceField
+            label="Height above ground (mm)"
+            field="heightAboveGround"
+            placeholder="0"
+            values={draft.values}
+            errors={errors}
+            onChange={updateValues}
+          />
+        )}
         {target.kind === "room" && (
           <>
             <label>

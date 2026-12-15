@@ -84,6 +84,12 @@
         "properties": {
           "name": { "type": "string" },
           "defaults": { "$ref": "#/$defs/defaults" },
+          "heightAboveGround": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Height in millimetres of the lowest level's structural floor surface above the ground around the building. The ground stays at the plan's 0 and the building is raised by this much, so that a floor structure hanging below the lowest level, such as a slab, shows above the ground.",
+            "default": 0
+          },
           "levels": {
             "type": "array",
             "items": {
@@ -337,7 +343,7 @@
         "height": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "Height of the ceiling in millimetres, from the structural floor surface to the ceiling surface. A room can have a lower ceiling than its level, which leaves a cavity below the floor structure of the level above. A ceiling too high to fit below the floor structure above is reported, and drawn as high as it fits."
+          "description": "Height of the ceiling in millimetres, from the level's structural floor surface to the ceiling surface, even in a room whose floor is lower. A room can have a lower ceiling than its level, which leaves a cavity below the floor structure of the level above. A ceiling too high to fit below the floor structure above is reported, and drawn as high as it fits."
         },
         "lining": { "$ref": "#/$defs/ceilingLiningDefaults" }
       }
@@ -370,12 +376,24 @@
     "floorDefaults": {
       "type": "object",
       "description": "Defaults for the floor of a level or room",
-      "unevaluatedProperties": false,
       "properties": { "structure": { "$ref": "#/$defs/floorStructure" } }
+    },
+    "roomFloorDefaults": {
+      "$ref": "#/$defs/floorDefaults",
+      "description": "Defaults for the floor of a room, which can also be lower than its level's",
+      "unevaluatedProperties": false,
+      "properties": {
+        "offset": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How far the room's structural floor surface is below its level's, in millimetres, as for a garage a step down from the house. The room's floor structure hangs below its own surface. Heights in the room, such as its ceiling height and the bottoms of openings, are still measured from the level's structural floor surface.",
+          "default": 0
+        }
+      }
     },
     "floorStructure": {
       "type": "object",
-      "description": "Defaults for the structure of a floor, which hangs below the level's structural floor surface: joists, with decking on them whose top is that surface. Its type is inherited like any other value; the other values are grouped by the type.",
+      "description": "Defaults for the structure of a floor, which hangs below the structural floor surface: joists, with decking on them whose top is that surface, or a concrete slab whose top is that surface. Its type is inherited like any other value; the other values are grouped by the type.",
       "unevaluatedProperties": false,
       "properties": {
         "type": { "$ref": "#/$defs/floorStructureType", "default": "none" },
@@ -411,11 +429,41 @@
             "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the joists" },
             "decking": { "$ref": "#/$defs/deckingDefaults" }
           }
+        },
+        "slab": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "properties": {
+            "thickness": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Thickness of the slab in millimetres",
+              "default": 100
+            },
+            "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the bare concrete" },
+            "footing": {
+              "type": "object",
+              "description": "Thickening of the slab along its edge, under the walls that have no floor beyond them. It is drawn only where both its width and depth are set, and its depth is more than the slab's thickness.",
+              "unevaluatedProperties": false,
+              "properties": {
+                "width": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Width of the footing in millimetres, inwards from the slab's edge"
+                },
+                "depth": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Depth of the footing in millimetres, from the top of the slab to the bottom of the footing"
+                }
+              }
+            }
+          }
         }
       }
     },
     "floorStructureType": {
-      "enum": ["none", "joists"],
+      "enum": ["none", "joists", "slab"],
       "description": "What the floor is built of, which decides its other properties; none means nothing is drawn below the floor surface and it adds no height"
     },
     "deckingDefaults": {
@@ -794,7 +842,7 @@
         "exteriorWall": { "$ref": "#/$defs/colourProperties", "unevaluatedProperties": false },
         "wall": { "$ref": "#/$defs/wallDefaults", "unevaluatedProperties": false },
         "ceiling": { "$ref": "#/$defs/ceilingProperties", "unevaluatedProperties": false },
-        "floor": { "$ref": "#/$defs/floorDefaults" },
+        "floor": { "$ref": "#/$defs/floorDefaults", "unevaluatedProperties": false },
         "roof": { "$ref": "#/$defs/colourProperties", "unevaluatedProperties": false },
         "door": { "$ref": "#/$defs/doorDefaults", "unevaluatedProperties": false },
         "interiorTrim": { "$ref": "#/$defs/interiorTrimProperties", "unevaluatedProperties": false },
@@ -811,7 +859,7 @@
       "properties": {
         "interiorWall": { "$ref": "#/$defs/interiorWallProperties", "unevaluatedProperties": false },
         "ceiling": { "$ref": "#/$defs/ceilingProperties", "unevaluatedProperties": false },
-        "floor": { "$ref": "#/$defs/floorDefaults" },
+        "floor": { "$ref": "#/$defs/roomFloorDefaults" },
         "interiorTrim": { "$ref": "#/$defs/interiorTrimProperties", "unevaluatedProperties": false }
       }
     },

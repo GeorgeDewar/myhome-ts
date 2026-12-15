@@ -73,9 +73,10 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 See `docs/floors.md`.
 
 - Ceilings face down, away from the light, so they look dark grey; the lighting may need to light them from below too.
-- Floor coverings by room, and the room floor offset (garage); correct the user's opening heights, which were measured from the finished floor.
+- Floor coverings by room; correct the user's opening heights, which were measured from the finished floor.
 - **Partial decking above 0 (later):** decking laid on part of a level's floor, owned by the level it is on, such as boards added to part of an attic that had none. It sits above that level's 0 and doesn't move anything else up, whereas the decking of a floor structure is below 0.
-- A slab, or bearers and piles, for the ground floor; voids for stairwells.
+- Bearers, piles and a perimeter foundation wall for a timber ground floor; voids for stairwells.
+- **Lighting a lower room:** the lighting still takes a room's floor to be its level's, so a garage's lower floor isn't its own layer of the room map.
 
 ## 3D navigation
 

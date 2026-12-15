@@ -101,4 +101,12 @@ export class Room {
   get floorStructure() {
     return resolveFloorStructure(this.defaultsScopes());
   }
+
+  /**
+   * How far the room's structural floor surface is below its level's, as for a garage a step down. Only a room sets
+   * it. Heights in the room are still measured from the level's surface.
+   */
+  get floorOffset(): Distance {
+    return Distance.fromJson(this.defaults?.floor?.offset ?? 0);
+  }
 }

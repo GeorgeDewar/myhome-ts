@@ -130,7 +130,8 @@ describe("defaults dialog", () => {
       "Lining",
       "Plasterboard thickness mm",
       "Plasterboard colourSeen where the plasterboard isn't painted.",
-      "TypeWhat holds up the floor, below its surface, down to the ceiling of the level below.",
+      "Lowered by mmHow far this room's floor is below the level's, as for a garage. Heights in the room are still measured from the level's floor.",
+      "TypeWhat holds up the floor, below its surface, down to the ceiling of the level below or the ground.",
       "Depth mm",
       "Width mm",
       "Centre spacing mmFrom one joist's centre to the next.",
@@ -141,6 +142,10 @@ describe("defaults dialog", () => {
       "Particleboard colour",
       "Plywood thickness mm",
       "Plywood colour",
+      "Thickness mmDown from the floor surface.",
+      "Colour",
+      "Footing width mmInwards from the slab's edge, under walls with no floor beyond them.",
+      "Footing depth mmDown from the floor surface. A footing needs a width and a depth more than the slab's thickness.",
     ]);
     // Without linings, the room has no skirting or cornice
     expect(host.textContent).toContain("This room has no wall lining, so it has no skirting or cornice.");

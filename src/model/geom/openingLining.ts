@@ -15,8 +15,10 @@ export type ArchedLiningPiece = { side: LiningSide; inner: Arch; outer: Arch; zM
 export type LiningBounds = {
   /** Length of the wall; pieces are clipped to it. */
   wallLength: number;
-  /** Height available on the level; pieces are clipped to the floor and this height. */
+  /** Height available on the level; pieces are clipped to the bottom of the wall and this height. */
   wallHeight: number;
+  /** Where the wall starts, below the level's floor for a wall of a room with a lower floor; 0 if not given. */
+  wallBottom?: number;
   /**
    * The z coordinates where the reveal meets each face, before projection: the finished faces, including any wall
    * lining. They could later be limited by the position of a frame within the wall.
@@ -101,7 +103,7 @@ export const liningPieces = (opening: Opening, bounds: LiningBounds): LiningPiec
       side,
       xMin: Math.max(0, xMin),
       xMax: Math.min(bounds.wallLength, xMax),
-      yMin: Math.max(0, yMin),
+      yMin: Math.max(bounds.wallBottom ?? 0, yMin),
       yMax: Math.min(bounds.wallHeight, yMax),
       zMin: bounds.revealB - opening.liningProjection(side, "B") / 1000,
       zMax: bounds.revealA + opening.liningProjection(side, "A") / 1000,
@@ -132,7 +134,7 @@ export const bareRevealPieces = (opening: Opening, bounds: LiningBounds): Lining
   return (
     liningSides
       // The floor is the bottom of an opening that reaches it, as for a lining
-      .filter((side) => opening.liningThickness(side) === 0 && (side !== "bottom" || bottom > 0))
+      .filter((side) => opening.liningThickness(side) === 0 && (side !== "bottom" || bottom > (bounds.wallBottom ?? 0)))
       .filter((side) => !(arch && side === "head"))
       .flatMap((side) => {
         const { xMin, xMax, yMin, yMax } = extents[side];
@@ -140,7 +142,7 @@ export const bareRevealPieces = (opening: Opening, bounds: LiningBounds): Lining
           side,
           xMin: Math.max(0, xMin),
           xMax: Math.min(bounds.wallLength, xMax),
-          yMin: Math.max(0, yMin),
+          yMin: Math.max(bounds.wallBottom ?? 0, yMin),
           yMax: Math.min(bounds.wallHeight, yMax),
           zMin: bounds.revealB,
           zMax: bounds.revealA,

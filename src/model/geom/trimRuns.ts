@@ -11,7 +11,8 @@ type Point = [number, number];
  * A run of skirting or cornice along a room's finished wall faces, in plan metres. Its points are on the faces, and
  * the room is on the left of the way they run when `left` is true, otherwise on the right. A closed run goes right
  * round, back to its first point. `base` is the height the section is measured from, in metres above the level's
- * structural floor surface: the floor for skirting, and the ceiling for a cornice.
+ * structural floor surface: for skirting, where the wall starts, which is below 0 along walls lowered for a room with a
+ * lower floor, and the ceiling for a cornice.
  */
 export type TrimRun = {
   room: Room;
@@ -179,11 +180,13 @@ export const trimRuns = (level: Level, linings?: readonly WallLiningPiece[]): Tr
     if (room.outdoor) continue;
     const scopes = room.defaultsScopes();
     const elements = [
+      // Skirting sits where the wall starts, set for each edge below
       { element: "skirting" as const, trim: resolveSkirting(scopes), base: 0 },
       { element: "cornice" as const, trim: resolveCornice(scopes), base: level.drawnRoomCeilingHeight(room).metres },
     ].filter((entry): entry is typeof entry & { trim: TrimElement } => entry.trim !== undefined);
     if (elements.length === 0) continue;
     solid ??= [...framing.map(snap), ...liningPieces.map((piece) => snap(piece.polygon))];
+    const lowered = room.floorOffset.metres > 0;
     let finished: Polygon[];
     try {
       const own = liningPieces.filter((piece) => piece.room === room).map((piece) => snap(piece.polygon));
@@ -205,67 +208,111 @@ export const trimRuns = (level: Level, linings?: readonly WallLiningPiece[]): Tr
             middle[1] + leftward[1] * PROBE * sign,
           ];
           const left = inPolygons(probe(1), finished);
-          return { left, walled: length > EPSILON && inPolygons(probe(left ? -1 : 1), solid!) };
+          return {
+            left,
+            walled: length > EPSILON && inPolygons(probe(left ? -1 : 1), solid!),
+            floor: lowered ? wallBottomBeside(level, middle) : 0,
+          };
         });
         return { points, edges };
       }),
     );
-    for (const { trim, element, base } of elements) {
+    for (const { trim, element, base: elementBase } of elements) {
       // Openings that reach the height of the element, widened to take in their lining, across the wall and beyond
-      const bottom = element === "skirting" ? 0 : base - trim.height;
-      const top = element === "skirting" ? trim.height : base;
-      const cuts = level.walls.flatMap((wall) =>
-        wall.virtual
-          ? []
-          : wall.openings.flatMap((opening): Ring[] => {
-              const outer = liningOuterRectangle(opening);
-              if (outer.bottom >= top - EPSILON || outer.top <= bottom + EPSILON) return [];
-              const fromX = wall.from.x.metres;
-              const fromY = wall.from.y.metres;
-              const length = Math.hypot(wall.to.x.metres - fromX, wall.to.y.metres - fromY);
-              const along: Point = [(wall.to.x.metres - fromX) / length, (wall.to.y.metres - fromY) / length];
-              const across = wall.width.metres / 2 + 0.1 + trim.out;
-              const corner = (distance: number, offset: number): Point => [
-                fromX + along[0] * distance - along[1] * offset,
-                fromY + along[1] * distance + along[0] * offset,
-              ];
-              return [
-                [
-                  corner(outer.left, -across),
-                  corner(outer.right, -across),
-                  corner(outer.right, across),
-                  corner(outer.left, across),
-                  corner(outer.left, -across),
-                ],
-              ];
-            }),
-      );
+      const cutsAt = (base: number) => {
+        const bottom = element === "skirting" ? base : base - trim.height;
+        const top = element === "skirting" ? base + trim.height : base;
+        return level.walls.flatMap((wall) =>
+          wall.virtual
+            ? []
+            : wall.openings.flatMap((opening): Ring[] => {
+                const outer = liningOuterRectangle(opening);
+                if (outer.bottom >= top - EPSILON || outer.top <= bottom + EPSILON) return [];
+                const fromX = wall.from.x.metres;
+                const fromY = wall.from.y.metres;
+                const length = Math.hypot(wall.to.x.metres - fromX, wall.to.y.metres - fromY);
+                const along: Point = [(wall.to.x.metres - fromX) / length, (wall.to.y.metres - fromY) / length];
+                const across = wall.width.metres / 2 + 0.1 + trim.out;
+                const corner = (distance: number, offset: number): Point => [
+                  fromX + along[0] * distance - along[1] * offset,
+                  fromY + along[1] * distance + along[0] * offset,
+                ];
+                return [
+                  [
+                    corner(outer.left, -across),
+                    corner(outer.right, -across),
+                    corner(outer.right, across),
+                    corner(outer.left, across),
+                    corner(outer.left, -across),
+                  ],
+                ];
+              }),
+        );
+      };
+      const cutsByBase = new Map<number, Ring[]>();
+      const cuts = (base: number) => {
+        if (!cutsByBase.has(base)) cutsByBase.set(base, cutsAt(base));
+        return cutsByBase.get(base)!;
+      };
       for (const { points, edges } of outlines) {
         if (edges.length === 0) continue;
         const left = edges[0].left;
-        const add = (path: Point[], closed: boolean) => {
-          for (const run of cutRun(path, closed, cuts)) runs.push({ room, element, trim, ...run, left, base });
+        const baseOf = (index: number) => (element === "skirting" ? edges[index].floor : elementBase);
+        const add = (path: Point[], closed: boolean, base: number) => {
+          for (const run of cutRun(path, closed, cuts(base))) runs.push({ room, element, trim, ...run, left, base });
         };
-        const start = edges.findIndex((edge) => !edge.walled);
+        // A run breaks where there is no wall beyond an edge, or where skirting changes height with the wall's bottom
+        const breaksBefore = (index: number) =>
+          !edges[index].walled || baseOf(index) !== baseOf((index + edges.length - 1) % edges.length);
+        const start = edges.findIndex((_, index) => breaksBefore(index));
         if (start === -1) {
-          add(points, true);
+          add(points, true, baseOf(0));
           continue;
         }
-        // Gather the walled edges between the edges with no wall beyond them
+        // Gather the walled edges between the breaks
         let path: Point[] = [];
-        for (let step = 1; step <= edges.length; step++) {
+        let pathBase = 0;
+        for (let step = 0; step < edges.length; step++) {
           const index = (start + step) % edges.length;
-          if (edges[index].walled) {
-            if (path.length === 0) path.push(points[index]);
-            path.push(points[(index + 1) % points.length]);
-          } else if (path.length > 0) {
-            add(path, false);
+          if (path.length > 0 && breaksBefore(index)) {
+            add(path, false, pathBase);
             path = [];
           }
+          if (edges[index].walled) {
+            if (path.length === 0) {
+              path.push(points[index]);
+              pathBase = baseOf(index);
+            }
+            path.push(points[(index + 1) % points.length]);
+          }
         }
-        if (path.length > 0) add(path, false);
+        if (path.length > 0) add(path, false, pathBase);
       }
     }
   }
   return runs;
+};
+
+/**
+ * Where the wall beside a point on a room's finished face starts, in metres from the level's floor: below 0 where the
+ * wall is lowered for rooms with lower floors, or 0 where there is no wall close by.
+ */
+const wallBottomBeside = (level: Level, [x, y]: Point) => {
+  let nearest: { distance: number; bottom: number } | undefined;
+  for (const wall of level.walls) {
+    if (wall.virtual) continue;
+    const fromX = wall.from.x.metres;
+    const fromY = wall.from.y.metres;
+    const length = Math.hypot(wall.to.x.metres - fromX, wall.to.y.metres - fromY);
+    if (length === 0) continue;
+    const along = ((x - fromX) * (wall.to.x.metres - fromX) + (y - fromY) * (wall.to.y.metres - fromY)) / length;
+    if (along < -EPSILON || along > length + EPSILON) continue;
+    const distance =
+      Math.abs((x - fromX) * (wall.to.y.metres - fromY) - (y - fromY) * (wall.to.x.metres - fromX)) / length;
+    // The face is the wall's half width and a lining away from its line
+    if (distance > wall.width.metres / 2 + 0.1 || (nearest && nearest.distance <= distance)) continue;
+    const drop = level.wallDrops(wall).find((stretch) => stretch.from <= along && stretch.to >= along)?.drop ?? 0;
+    nearest = { distance, bottom: 0 - drop };
+  }
+  return nearest?.bottom ?? 0;
 };

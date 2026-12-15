@@ -19,6 +19,7 @@ type PropertyValues = {
   outdoor?: boolean;
   width?: string;
   height?: string;
+  heightAboveGround?: string;
   /** A fence's colour id, or blank to inherit. */
   colour?: string;
   startX?: string;
@@ -29,7 +30,7 @@ type PropertyValues = {
 
 export type PropertyDraft = { target: PropertyTarget; values: PropertyValues; initialValues: PropertyValues };
 
-export type DistanceField = "width" | "height" | "startX" | "startY" | "endX" | "endY";
+export type DistanceField = "width" | "height" | "heightAboveGround" | "startX" | "startY" | "endX" | "endY";
 export type PropertyErrors = Partial<
   Record<DistanceField | "id" | "name" | "fontSize" | "rotation" | "colour" | "form", string>
 >;
@@ -66,7 +67,12 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
   let values: PropertyValues;
   switch (target.kind) {
     case "building":
-      values = { name: target.item.name };
+      values = {
+        name: target.item.name,
+        // Blank is on the ground
+        heightAboveGround:
+          target.item.heightAboveGround === undefined ? "" : String(target.item.heightAboveGround.toJson()),
+      };
       break;
     case "room":
       values = { name: target.item.name, outdoor: target.item.outdoor ?? false, attic: target.item.attic ?? false };
@@ -112,7 +118,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     }
     return value;
   };
-  const optionalDistance = (field: "width" | "height") => {
+  const optionalDistance = (field: "width" | "height" | "heightAboveGround") => {
     if (values[field] === undefined || values[field] === initialValues[field]) return undefined;
     return values[field].trim() === "" ? null : parseDistance(field);
   };
@@ -138,11 +144,16 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
   switch (target.kind) {
     case "building":
       // Spaces around a name are almost certainly a mistake too
-      report(
-        editPlan.updateBuilding(target.item, {
-          name: values.name !== initialValues.name ? values.name?.trim() : undefined,
-        }),
-      );
+      {
+        const heightAboveGround = optionalDistance("heightAboveGround");
+        if (Object.keys(errors).length > 0) break;
+        report(
+          editPlan.updateBuilding(target.item, {
+            name: values.name !== initialValues.name ? values.name?.trim() : undefined,
+            heightAboveGround,
+          }),
+        );
+      }
       break;
     case "room":
       report(

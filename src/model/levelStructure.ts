@@ -1,12 +1,12 @@
-import { GREY, PINE } from "./builtInColours";
+import { CONCRETE, GREY, PINE } from "./builtInColours";
 import type { DefaultsScopes } from "./defaults";
 import { resolveDefaultPath } from "./defaults";
 import { Distance } from "./geom/Distance";
 import type { CeilingLiningType, DeckingType, JsonColourRef, FloorStructureType } from "./json/Document";
 
 /*
- * A level's ceiling lining, and its floor structure: joists, and the decking whose top is the level's structural floor
- * surface, hanging below it. See docs/floors.md.
+ * A level's ceiling lining, and its floor structure, hanging below its structural floor surface: joists, and the
+ * decking whose top is that surface, or a concrete slab whose top is that surface. See docs/floors.md.
  */
 
 /** The ceiling height when nothing sets it or the level's total height. */
@@ -31,13 +31,15 @@ export const BUILT_IN_DECKING_COLOUR: Record<Exclude<DeckingType, "none">, strin
   particleboard: PINE,
   plywood: PINE,
 };
+/** Slab values when no scope of defaults sets them; a slab has no footing unless its width and depth are set. */
+export const BUILT_IN_SLAB = { thickness: 100, colour: CONCRETE } as const;
 
 export type CeilingLining = { type: Exclude<CeilingLiningType, "none">; thickness: Distance; colour: JsonColourRef };
 
 export type Decking = { type: Exclude<DeckingType, "none">; thickness: Distance; colour: JsonColourRef };
 
-export type FloorStructure = {
-  type: Exclude<FloorStructureType, "none">;
+export type Joists = {
+  type: "joists";
   depth: Distance;
   width: Distance;
   centreSpacing: Distance;
@@ -46,6 +48,13 @@ export type FloorStructure = {
   colour: JsonColourRef;
   decking?: Decking;
 };
+
+/** A thickening along a slab's edge, reaching `depth` down from the slab's top. */
+export type Footing = { width: Distance; depth: Distance };
+
+export type Slab = { type: "slab"; thickness: Distance; colour: JsonColourRef; footing?: Footing };
+
+export type FloorStructure = Joists | Slab;
 
 const read = (scopes: DefaultsScopes, path: string[]) => resolveDefaultPath(scopes, path);
 
@@ -66,6 +75,7 @@ export const resolveCeilingLining = (scopes: DefaultsScopes): CeilingLining | un
 export const resolveFloorStructure = (scopes: DefaultsScopes): FloorStructure | undefined => {
   const type = (read(scopes, ["floor", "structure", "type"]) as FloorStructureType | undefined) ?? "none";
   if (type === "none") return undefined;
+  if (type === "slab") return resolveSlab(scopes);
   const joist = <K extends keyof typeof BUILT_IN_JOISTS>(key: K) =>
     (read(scopes, ["floor", "structure", "joists", key]) as (typeof BUILT_IN_JOISTS)[K] | undefined) ??
     BUILT_IN_JOISTS[key];
@@ -95,9 +105,30 @@ export const resolveFloorStructure = (scopes: DefaultsScopes): FloorStructure | 
   };
 };
 
-/** How far a floor structure reaches below the floor surface: the joists and their decking, or nothing. */
+const resolveSlab = (scopes: DefaultsScopes): Slab => {
+  const slab = <K extends keyof typeof BUILT_IN_SLAB>(key: K) =>
+    (read(scopes, ["floor", "structure", "slab", key]) as (typeof BUILT_IN_SLAB)[K] | undefined) ?? BUILT_IN_SLAB[key];
+  const thickness = Distance.fromJson(slab("thickness"));
+  const width = read(scopes, ["floor", "structure", "slab", "footing", "width"]) as number | undefined;
+  const depth = read(scopes, ["floor", "structure", "slab", "footing", "depth"]) as number | undefined;
+  // A footing no deeper than the slab adds nothing
+  const footing =
+    width !== undefined && depth !== undefined && Distance.fromJson(depth).metres > thickness.metres
+      ? { width: Distance.fromJson(width), depth: Distance.fromJson(depth) }
+      : undefined;
+  return { type: "slab", thickness, colour: slab("colour"), ...(footing ? { footing } : {}) };
+};
+
+/**
+ * How far a floor structure reaches below the floor surface: the joists and their decking, a slab's thickness, or
+ * nothing. A slab's footing is along its edge, under the walls, so it doesn't count.
+ */
 export const floorStructureDepth = (structure: FloorStructure | undefined) =>
-  structure === undefined ? new Distance(0) : structure.depth.plus(structure.decking?.thickness ?? new Distance(0));
+  structure === undefined
+    ? new Distance(0)
+    : structure.type === "slab"
+      ? structure.thickness
+      : structure.depth.plus(structure.decking?.thickness ?? new Distance(0));
 
 /** The height above a ceiling surface taken by its lining and the floor structure above it. */
 export const aboveCeiling = (lining: CeilingLining | undefined, floorAbove: FloorStructure | undefined) =>

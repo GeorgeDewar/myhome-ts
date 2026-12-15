@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Polygon } from "polygon-clipping";
 import { Distance } from "./Distance";
-import type { FloorStructure } from "../levelStructure";
+import type { Joists } from "../levelStructure";
 import { Plan } from "../Plan";
 import { floorStructurePieces, joistPolygons } from "./floorStructures";
 
@@ -16,7 +16,7 @@ const room: Polygon = [
   ],
 ];
 
-const joists = (direction: number): FloorStructure => ({
+const joists = (direction: number): Joists => ({
   type: "joists",
   depth: Distance.fromJson(240),
   width: Distance.fromJson(45),
@@ -119,9 +119,102 @@ describe("floor outlines", () => {
     // away from the outside walls at either end
     const middle = (polygons: Polygon[]) =>
       polygons.filter((polygon) => extent(polygon)[2] > 0.1 && extent(polygon)[3] < 2.9);
-    expect(bounds(middle(bedroom.joists.polygons)).slice(0, 2)).toEqual([-0.045, 4]);
+    expect(bounds(middle(bedroom.joists!.polygons)).slice(0, 2)).toEqual([-0.045, 4]);
     // The attic has no decking, so its joists rise to 0, and are cut back from the bedroom's decking under the wall
-    expect(attic.joists.top).toBe(0);
-    expect(bounds(middle(attic.joists.polygons)).slice(0, 2)).toEqual([4.045, 6.045]);
+    expect(attic.joists!.top).toBe(0);
+    expect(bounds(middle(attic.joists!.polygons)).slice(0, 2)).toEqual([4.045, 6.045]);
+  });
+});
+
+describe("slabs", () => {
+  // A house 4m by 3m on a slab with a footing, and a garage 3m wide to its east, 100mm lower, against the wall between
+  const plan = () => {
+    const wall = (id: string, start: [number, number], end: [number, number]) => ({
+      id,
+      type: "timberFramed",
+      start,
+      end,
+    });
+    return Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              defaults: { floor: { structure: { type: "slab", slab: { footing: { width: 300, depth: 400 } } } } },
+              walls: [
+                wall("north", [0, 0], [7000, 0]),
+                wall("between", [4000, 0], [4000, 3000]),
+                wall("east", [7000, 0], [7000, 3000]),
+                wall("south", [7000, 3000], [0, 3000]),
+                wall("west", [0, 3000], [0, 0]),
+              ],
+              rooms: [
+                { name: "Lounge", walls: ["north", "between", "south", "west"].map((ref) => ({ ref })) },
+                {
+                  name: "Garage",
+                  defaults: { floor: { offset: 100 } },
+                  walls: ["north", "east", "south", "between"].map((ref) => ({ ref })),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  };
+  const bounds = (polygons: Polygon[]) => {
+    const points = polygons.flatMap((polygon) => polygon[0]);
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((value) => +value.toFixed(4));
+  };
+  // Whether a point is in the polygons, outside their holes
+  const covers = (polygons: Polygon[], [x, y]: [number, number]) => {
+    const inRing = (ring: [number, number][]) =>
+      ring.reduce((inside, [ax, ay], index) => {
+        const [bx, by] = ring[(index + 1) % ring.length];
+        return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !inside : inside;
+      }, false);
+    return polygons.some(([outer, ...holes]) => inRing(outer) && !holes.some(inRing));
+  };
+
+  it("hang from each room's floor, the higher one reaching under the wall to the lower", () => {
+    const [lounge, garage] = floorStructurePieces(plan().buildings[0].levels[0]);
+    expect(lounge.slab).toMatchObject({ top: 0, bottom: -0.1, colour: "concrete" });
+    expect(lounge.joists).toBeUndefined();
+    expect(bounds(lounge.slab!.outline)).toEqual([-0.045, 4.045, -0.045, 3.045]);
+    expect(garage.slab).toMatchObject({ top: -0.1, bottom: expect.closeTo(-0.2) });
+    // The garage's slab meets the wall between at its middle, under the lounge's
+    expect(bounds(garage.slab!.outline)).toEqual([4, 7.045, -0.045, 3.045]);
+  });
+
+  it("have footings along the edges where they reach under walls", () => {
+    const [lounge, garage] = floorStructurePieces(plan().buildings[0].levels[0]);
+    expect(lounge.footing).toMatchObject({ top: -0.1, bottom: -0.4 });
+    expect(garage.footing).toMatchObject({ top: expect.closeTo(-0.2), bottom: -0.5 });
+    // 300mm in from the outer face of the west wall, and from the garage's face of the wall between, where the lounge
+    // steps down to the garage
+    expect(covers(lounge.footing!.polygons, [0.2, 1.5])).toBe(true);
+    expect(covers(lounge.footing!.polygons, [0.3, 1.5])).toBe(false);
+    expect(covers(lounge.footing!.polygons, [2, 1.5])).toBe(false);
+    expect(covers(lounge.footing!.polygons, [3.8, 1.5])).toBe(true);
+    // None along the garage's side of the wall between, which the lounge's slab is under
+    expect(covers(garage.footing!.polygons, [4.1, 1.5])).toBe(false);
+    expect(covers(garage.footing!.polygons, [6.9, 1.5])).toBe(true);
+    expect(covers(garage.footing!.polygons, [5.5, 0.1])).toBe(true);
+  });
+
+  it("have no footing unless it has a width and is deeper than the slab", () => {
+    const shallow = plan();
+    const level = shallow.buildings[0].levels[0];
+    level.defaults = { floor: { structure: { type: "slab", slab: { thickness: 150, footing: { depth: 400 } } } } };
+    expect(floorStructurePieces(level).map((piece) => piece.footing)).toEqual([undefined, undefined]);
+    level.defaults = {
+      floor: { structure: { type: "slab", slab: { thickness: 150, footing: { width: 300, depth: 150 } } } },
+    };
+    expect(floorStructurePieces(level).map((piece) => piece.footing)).toEqual([undefined, undefined]);
   });
 });

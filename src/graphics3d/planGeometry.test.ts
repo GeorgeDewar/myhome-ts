@@ -307,6 +307,72 @@ describe("3D plan geometry", () => {
     disposePlanGeometry(group);
   });
 
+  it("raises a building by its height above ground, and lowers walls and openings to a lower room's floor", () => {
+    const wall = (id: string, start: [number, number], end: [number, number], openings?: object[]) => ({
+      id,
+      type: "timberFramed",
+      start,
+      end,
+      ...(openings ? { openings } : {}),
+    });
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          heightAboveGround: 200,
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              defaults: { floor: { structure: { type: "slab" } } },
+              walls: [
+                wall("north", [0, 0], [7000, 0]),
+                wall("between", [4000, 0], [4000, 3000]),
+                // A garage door down to the garage's floor
+                wall(
+                  "east",
+                  [7000, 0],
+                  [7000, 3000],
+                  [{ id: "door", distanceAlongWall: 1500, width: 2400, height: 2100, distanceFromFloor: -100 }],
+                ),
+                wall("south", [7000, 3000], [0, 3000]),
+                wall("west", [0, 3000], [0, 0]),
+              ],
+              rooms: [
+                { name: "Lounge", walls: ["north", "between", "south", "west"].map((ref) => ({ ref })) },
+                {
+                  name: "Garage",
+                  defaults: { floor: { offset: 100 } },
+                  walls: ["north", "east", "south", "between"].map((ref) => ({ ref })),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const [level] = plan.buildings[0].levels;
+    expect(levelElevations([level]).get(level)).toBeCloseTo(0.2);
+    const group = createPlanGeometry(plan);
+    group.updateMatrixWorld(true);
+    const bottom = (item: object) =>
+      Math.min(...meshesFor(group, item).map((mesh) => new THREE.Box3().setFromObject(mesh).min.y));
+    const [lounge, garage] = level.rooms;
+    const walls = new Map(level.walls.map((candidate) => [candidate.id, candidate]));
+    expect(bottom(walls.get("west")!)).toBeCloseTo(0.2);
+    expect(bottom(walls.get("between")!)).toBeCloseTo(0.2);
+    // Lowered along the garage
+    expect(bottom(walls.get("east")!)).toBeCloseTo(0.1);
+    expect(bottom(walls.get("north")!)).toBeCloseTo(0.1);
+    // The opening's surface reaches the garage floor
+    const [door] = walls.get("east")!.openings;
+    expect(bottom(door)).toBeCloseTo(0.1);
+    // Slabs hang below each room's floor
+    expect(bottom(lounge)).toBeCloseTo(0.1);
+    expect(bottom(garage)).toBeCloseTo(0);
+    disposePlanGeometry(group);
+  });
+
   it("cuts overlapping openings out of walls and draws their contents", () => {
     const plan = Plan.fromJson({
       buildings: [

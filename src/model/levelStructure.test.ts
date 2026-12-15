@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { JsonDefaults, JsonLevel, JsonRoomDefaults, JsonWall } from "./json/Document";
+import type { Joists, Slab } from "./levelStructure";
 import { Plan } from "./Plan";
 import { PlanEditor } from "./PlanEditor";
 
@@ -75,7 +76,7 @@ describe("ceilings and floor structures", () => {
     expect(ground.ceilingLining).toMatchObject({ type: "plasterboard", colour: "grey" });
     expect(ground.ceilingLining?.thickness.toJson()).toBe(10);
     expect(ground.floorStructure).toBeUndefined();
-    const structure = first.floorStructure!;
+    const structure = first.floorStructure as Joists;
     expect([structure.depth, structure.width, structure.centreSpacing].map((value) => value.toJson())).toEqual([
       240, 45, 400,
     ]);
@@ -83,9 +84,10 @@ describe("ceilings and floor structures", () => {
     expect(structure.decking?.thickness.toJson()).toBe(20);
     // A room over the eaves, with no room below it, has its own floor structure
     const eaves = attic.rooms.find((candidate) => candidate.name === "Eaves")!;
-    expect(eaves.floorStructure?.type).toBe("joists");
-    expect(eaves.floorStructure?.decking).toBeUndefined();
-    expect(eaves.floorStructure?.depth.toJson()).toBe(90);
+    const eavesStructure = eaves.floorStructure as Joists;
+    expect(eavesStructure.type).toBe("joists");
+    expect(eavesStructure.decking).toBeUndefined();
+    expect(eavesStructure.depth.toJson()).toBe(90);
   });
 
   it("work out a level's height from the floor structure of the level above", () => {
@@ -131,5 +133,82 @@ describe("ceilings and floor structures", () => {
     });
     expect(bedroom.defaults).toBeUndefined();
     expect(editor.updateDefaults(bedroom, { floor: { structure: { joists: { depth: 270 } } } })).toEqual({ ok: true });
+  });
+});
+
+describe("slabs and lower floors", () => {
+  const wall = (id: string, start: [number, number], end: [number, number]): JsonWall => ({
+    id,
+    type: "timberFramed",
+    start,
+    end,
+  });
+  // A lounge and a garage 100mm lower share the north and south walls, with the wall between them at x = 4m
+  const plan = (defaults: JsonDefaults = { floor: { structure: { type: "slab" } } }) =>
+    Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              defaults,
+              walls: [
+                wall("north", [0, 0], [7000, 0]),
+                wall("between", [4000, 0], [4000, 3000]),
+                wall("east", [7000, 0], [7000, 3000]),
+                wall("south", [7000, 3000], [0, 3000]),
+                wall("west", [0, 3000], [0, 0]),
+              ],
+              rooms: [
+                { name: "Lounge", walls: ["north", "between", "south", "west"].map((ref) => ({ ref })) },
+                {
+                  name: "Garage",
+                  defaults: { floor: { offset: 100 } },
+                  walls: ["north", "east", "south", "between"].map((ref) => ({ ref })),
+                },
+              ],
+            },
+            { number: 1, name: "First", defaults: { floor: { structure: { type: "slab" } } } },
+          ],
+        },
+      ],
+    });
+
+  it("resolve a slab with built-in values, with a footing only when it is set", () => {
+    const [ground] = plan().buildings[0].levels;
+    expect(ground.floorStructure).toMatchObject({ type: "slab", colour: "concrete" });
+    expect((ground.floorStructure as Slab).thickness.toJson()).toBe(100);
+    expect((ground.floorStructure as Slab).footing).toBeUndefined();
+    const footed = plan({ floor: { structure: { type: "slab", slab: { footing: { width: 300, depth: 400 } } } } });
+    const footing = (footed.buildings[0].levels[0].floorStructure as Slab).footing!;
+    expect([footing.width.toJson(), footing.depth.toJson()]).toEqual([300, 400]);
+    // A slab above counts its thickness in the height of the level below
+    expect(ground.height.toJson()).toBe(2400 + 100);
+  });
+
+  it("lower a room's floor, and the walls only where every room against them is lower", () => {
+    const [ground] = plan().buildings[0].levels;
+    const [lounge, garage] = ground.rooms;
+    expect(lounge.floorOffset.toJson()).toBe(0);
+    expect(garage.floorOffset.toJson()).toBe(100);
+    const drops = (id: string) =>
+      ground
+        .wallDrops(ground.walls.find((candidate) => candidate.id === id)!)
+        .map(({ from, to, drop }) => [+from.toFixed(4), +to.toFixed(4), +drop.toFixed(4)]);
+    expect(drops("east")).toEqual([[0, 3, 0.1]]);
+    expect(drops("west")).toEqual([[0, 3, 0]]);
+    // The lounge is higher, so the wall between stands on its floor
+    expect(drops("between")).toEqual([[0, 3, 0]]);
+    // Along the garage only
+    expect(drops("north")).toEqual([
+      [0, 4, 0],
+      [4, 7, 0.1],
+    ]);
+    expect(drops("south")).toEqual([
+      [0, 3, 0.1],
+      [3, 7, 0],
+    ]);
   });
 });

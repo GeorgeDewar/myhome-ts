@@ -890,10 +890,17 @@ const summaryOf = (section: DefaultsSection, views: Map<string, FieldView>) => {
       return `${value("openingLining.thickness")} thick · projection ${value("openingLining.interiorProjection")} in, ${value("openingLining.exteriorProjection")} out`;
     case "walls":
       return views.has("wall.width") ? `wall ${value("wall.width")} · ceiling ${value("ceiling.height")}` : "";
-    case "floor":
-      return value("floor.structure.type") === "Joists"
-        ? `joists ${value("floor.structure.joists.depth")} × ${value("floor.structure.joists.width")} at ${value("floor.structure.joists.centreSpacing")} · ${value("floor.structure.joists.decking.type").toLowerCase()}`
-        : value("floor.structure.type").toLowerCase();
+    case "floor": {
+      const type = value("floor.structure.type");
+      const structure =
+        type === "Joists"
+          ? `joists ${value("floor.structure.joists.depth")} × ${value("floor.structure.joists.width")} at ${value("floor.structure.joists.centreSpacing")} · ${value("floor.structure.joists.decking.type").toLowerCase()}`
+          : type === "Concrete slab"
+            ? `slab ${value("floor.structure.slab.thickness")}`
+            : type.toLowerCase();
+      const offset = views.has("floor.offset") ? value("floor.offset") : "0";
+      return offset === "0" || offset === "–" ? structure : `${structure} · lowered ${offset}`;
+    }
     case "trim":
       return (["skirting", "cornice"] as const)
         .map((element) => {

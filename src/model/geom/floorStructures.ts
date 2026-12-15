@@ -1,21 +1,28 @@
 import { difference, intersection, union, type Polygon, type Ring } from "polygon-clipping";
 import type { JsonColourRef } from "../json/Document";
 import type { Level } from "../Level";
-import type { FloorStructure } from "../levelStructure";
+import type { FloorStructure, Joists } from "../levelStructure";
 import type { Room } from "../Room";
-import { roomPolygon } from "./roomPolygon";
+import { pointInPolygon, roomPolygon } from "./roomPolygon";
 import { framingOutline } from "./wallLinings";
 
 /**
  * A room's floor structure, laid out in plan metres. Heights are in metres relative to the level's structural floor
- * surface, so they are negative: the decking reaches down from 0, and the joists hang below it.
+ * surface, so they are negative: decking or a slab reaches down from the room's floor surface, which is the level's
+ * unless the room's floor is lower, and joists or a footing hang below that.
  */
 export type FloorStructurePiece = {
   room: Room;
   /** What the decking covers: the room's outline, and the wall framing it reaches under. */
-  decking?: { outline: Polygon[]; bottom: number; colour: JsonColourRef };
-  joists: { polygons: Polygon[]; top: number; bottom: number; colour: JsonColourRef };
+  decking?: Layer & { outline: Polygon[] };
+  joists?: Layer & { polygons: Polygon[] };
+  /** What the slab covers, as for decking. */
+  slab?: Layer & { outline: Polygon[] };
+  /** The slab's thickening along its edges under walls with no floor beyond them, below the slab. */
+  footing?: Layer & { polygons: Polygon[] };
 };
+
+type Layer = { top: number; bottom: number; colour: JsonColourRef };
 
 const toPolygon = (corners: readonly { x: number; y: number }[]): Polygon => [
   [...corners.map(({ x, y }): [number, number] => [x, y]), [corners[0].x, corners[0].y]],
@@ -26,7 +33,7 @@ const toPolygon = (corners: readonly { x: number; y: number }[]): Polygon => [
  * screen from the plan's x axis, with their centres on lines spaced from the plan's origin, so that rooms with the same
  * settings line up.
  */
-export const joistPolygons = (outline: Polygon, structure: FloorStructure): Polygon[] => {
+export const joistPolygons = (outline: Polygon, structure: Joists): Polygon[] => {
   const angle = (structure.direction * Math.PI) / 180;
   // Plan y increases downwards on screen, so anticlockwise turns towards negative y
   const along = { x: Math.cos(angle), y: -Math.sin(angle) };
@@ -107,34 +114,111 @@ const snap = (polygon: Polygon): Polygon =>
 const unionAll = (polygons: readonly Polygon[]) =>
   polygons.length === 0 ? [] : union(polygons[0], ...polygons.slice(1));
 
+type LaidOutRoom = {
+  room: Room;
+  structure: FloorStructure;
+  outline: Polygon;
+  corners: Point[];
+  widths: number[];
+  reach: Polygon[];
+  /** The height of the room's floor surface: 0, or below for a room whose floor is lower than its level's. */
+  floor: number;
+};
+
 /**
  * Takes for each room in turn the part of the framing within its reach, if no other room has it, and returns what each
- * room took. The framing starts less the outlines of all the rooms in `rooms`, so that what is taken is under walls
- * with none of them on the far side.
+ * room took. Rooms with higher floors go first, and a room can take framing under walls with none of the rooms in
+ * `rooms` on the far side, or only rooms with lower floors, so that the higher floor reaches under the whole wall and
+ * the step down is at the lower room's face of it.
  */
-const claimFraming = (
-  rooms: readonly { room: Room; outline: Polygon; reach: Polygon[] }[],
-  framing: ReturnType<typeof framingOutline>,
-) => {
+const claimFraming = (rooms: readonly LaidOutRoom[], framing: ReturnType<typeof framingOutline>) => {
   const claims = new Map<Room, Polygon[]>();
   if (!framing || rooms.length === 0) return claims;
-  let spare = difference(framing.map(snap), ...rooms.map(({ outline }) => outline)).map(snap);
-  for (const { room, reach: band } of rooms) {
-    if (spare.length === 0) break;
-    const taken = intersection(spare, unionAll(band.map(snap))).map(snap);
-    if (taken.length === 0) continue;
-    claims.set(room, taken);
-    spare = difference(spare, taken).map(snap);
+  const snappedFraming = framing.map(snap);
+  const ordered = [...rooms].sort((a, b) => b.floor - a.floor);
+  let taken: Polygon[] = [];
+  const spareAt = new Map<number, Polygon[]>();
+  for (const { room, floor, reach: band } of ordered) {
+    if (!spareAt.has(floor)) {
+      const level = rooms.filter((other) => other.floor >= floor - 1e-9).map(({ outline }) => outline);
+      spareAt.set(floor, difference(snappedFraming, ...level).map(snap));
+    }
+    const base = spareAt.get(floor)!;
+    const spare = taken.length > 0 ? difference(base, ...taken).map(snap) : base;
+    if (spare.length === 0) continue;
+    const claim = intersection(spare, unionAll(band.map(snap))).map(snap);
+    if (claim.length === 0) continue;
+    claims.set(room, claim);
+    taken = [...taken, ...claim];
   }
   return claims;
 };
 
+const insidePolygons = (point: Point, polygons: readonly Polygon[]) =>
+  polygons.some(
+    ([outer, ...holes]) =>
+      pointInPolygon(point, ringPoints(outer)) && !holes.some((hole) => pointInPolygon(point, ringPoints(hole))),
+  );
+
+const ringPoints = (ring: Ring): Point[] => ring.map(([x, y]) => ({ x, y }));
+
 /**
- * The floor structures of a level's rooms: decking from 0 down, and joists below it. A room's floor covers its outline,
- * which meets other rooms at the middle of the walls between them. Where a wall has no floor on its far side, the
- * floor runs under the whole wall to its far face: decking where the far side has no decking, such as outside or an
- * attic space, and joists where the far side has no floor structure. Joists that would rise into another room's
- * decking there, as an attic's without decking do, are cut back from it.
+ * Bands along the edges of a room's outline where its floor reaches under the wall, which are the slab's edges: from
+ * the wall's far face inwards by the footing's width. Each is lengthened past the room's outside corners to the far
+ * face of the wall it meets, and past its inside corners by the footing's width, to fill the corners.
+ */
+const footingBands = (corners: readonly Point[], widths: readonly number[], footing: number, free: boolean[]) => {
+  const count = corners.length;
+  const turning = corners.reduce((sum, a, index) => {
+    const b = corners[(index + 1) % count];
+    return sum + a.x * b.y - b.x * a.y;
+  }, 0);
+  const sign = Math.sign(turning);
+  const convex = (index: number) => {
+    const before = corners[(index + count - 1) % count];
+    const at = corners[index];
+    const after = corners[(index + 1) % count];
+    const cross = (at.x - before.x) * (after.y - at.y) - (at.y - before.y) * (after.x - at.x);
+    return cross * sign > 1e-9;
+  };
+  return corners.flatMap((a, index): Polygon[] => {
+    if (!free[index]) return [];
+    const b = corners[(index + 1) % count];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const direction = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+    const out = { x: direction.y * sign, y: -direction.x * sign };
+    const outer = widths[index] / 2;
+    // Past an outside corner to the far face of the wall it meets, or past an inside corner by the footing's width
+    const extend = (corner: number, neighbour: number) => (convex(corner) ? widths[neighbour] / 2 : footing);
+    const start = extend(index, (index + count - 1) % count);
+    const end = extend((index + 1) % count, (index + 1) % count);
+    const point = (along: number, across: number): [number, number] => [
+      a.x + direction.x * along + out.x * across,
+      a.y + direction.y * along + out.y * across,
+    ];
+    const inner = outer - footing;
+    return [
+      [
+        [
+          point(-start, inner),
+          point(length + end, inner),
+          point(length + end, outer),
+          point(-start, outer),
+          point(-start, inner),
+        ],
+      ],
+    ];
+  });
+};
+
+/**
+ * The floor structures of a level's rooms: decking or a slab from the room's floor surface down, and joists below
+ * decking or a footing below a slab's edges. A room's floor covers its outline, which meets other rooms at the middle
+ * of the walls between them. Where a wall has no floor on its far side, the floor runs under the whole wall to its far
+ * face: decking or a slab where the far side has neither, such as outside or an attic space, or has a lower floor, and
+ * joists where the far side has no floor structure. Joists that would rise into another room's decking or slab there,
+ * as an attic's without decking do, are cut back from it. A slab's footing runs along the edges where it reaches under
+ * a wall, inwards from the wall's far face.
  */
 export const floorStructurePieces = (level: Level): FloorStructurePiece[] => {
   try {
@@ -145,9 +229,14 @@ export const floorStructurePieces = (level: Level): FloorStructurePiece[] => {
   }
 };
 
+const hasSurface = (structure: FloorStructure) => structure.type === "slab" || structure.decking !== undefined;
+
+const surfaceThickness = (structure: FloorStructure) =>
+  structure.type === "slab" ? structure.thickness.metres : (structure.decking?.thickness.metres ?? 0);
+
 const layOutFloors = (level: Level, framing: ReturnType<typeof framingOutline>): FloorStructurePiece[] => {
   const widest = Math.max(0, ...level.walls.filter((wall) => !wall.virtual).map((wall) => wall.width.metres));
-  const rooms = level.rooms.flatMap((room) => {
+  const rooms = level.rooms.flatMap((room): LaidOutRoom[] => {
     const structure = room.floorStructure;
     if (!structure) return [];
     const corners = roomPolygon(room);
@@ -159,32 +248,75 @@ const layOutFloors = (level: Level, framing: ReturnType<typeof framingOutline>):
       corners.length === walls.length
         ? corners.map((_, index) => walls[(index + 1) % walls.length].width.metres)
         : corners.map(() => widest);
-    return [{ room, structure, outline: snap(toPolygon(corners)), reach: reach(corners, widths) }];
+    return [
+      {
+        room,
+        structure,
+        outline: snap(toPolygon(corners)),
+        corners,
+        widths,
+        reach: reach(corners, widths),
+        floor: 0 - room.floorOffset.metres,
+      },
+    ];
   });
-  const deckingClaims = claimFraming(
-    rooms.filter(({ structure }) => structure.decking),
+  const surfaceClaims = claimFraming(
+    rooms.filter(({ structure }) => hasSurface(structure)),
     framing,
   );
   const joistClaims = claimFraming(rooms, framing);
-  const bottoms = new Map(
-    rooms.map(({ room, structure }) => [room, structure.decking ? -structure.decking.thickness.metres : 0]),
-  );
-  // Other rooms' decking reaching under a wall lower than the top of a room's joists
-  const deckingAgainst = (room: Room, top: number) =>
-    [...deckingClaims].flatMap(([other, claim]) =>
+  const bottoms = new Map(rooms.map(({ room, structure, floor }) => [room, floor - surfaceThickness(structure)]));
+  // Other rooms' decking or slabs reaching under a wall lower than the top of a room's joists
+  const surfacesAgainst = (room: Room, top: number) =>
+    [...surfaceClaims].flatMap(([other, claim]) =>
       other !== room && (bottoms.get(other) ?? 0) < top - 1e-9 ? claim : [],
     );
-  return rooms.map(({ room, structure, outline }) => {
-    const top = structure.decking ? -structure.decking.thickness.metres : 0;
-    const decking = unionAll([outline, ...(deckingClaims.get(room) ?? [])]);
-    // Where another room's decking reaches under a wall, it takes the place of the top of this room's joists, which
-    // are cut back from there
-    const others = deckingAgainst(room, top);
+  return rooms.map(({ room, structure, outline, corners, widths, floor }) => {
+    const claim = surfaceClaims.get(room) ?? [];
+    const surface = unionAll([outline, ...claim]);
+    if (structure.type === "slab") {
+      const bottom = floor - structure.thickness.metres;
+      const piece: FloorStructurePiece = {
+        room,
+        slab: { outline: surface, top: floor, bottom, colour: structure.colour },
+      };
+      const { footing } = structure;
+      if (!footing || claim.length === 0) return piece;
+      // An edge is the slab's own where the slab reaches under its wall, which a point just outside its middle shows
+      const sign = Math.sign(
+        corners.reduce((sum, p, i) => {
+          const q = corners[(i + 1) % corners.length];
+          return sum + p.x * q.y - q.x * p.y;
+        }, 0),
+      );
+      const free = corners.map((a, index) => {
+        const b = corners[(index + 1) % corners.length];
+        const length = Math.hypot(b.x - a.x, b.y - a.y);
+        if (length === 0) return false;
+        const out = { x: ((b.y - a.y) / length) * sign, y: (-(b.x - a.x) / length) * sign };
+        const across = widths[index] / 4;
+        return insidePolygons({ x: (a.x + b.x) / 2 + out.x * across, y: (a.y + b.y) / 2 + out.y * across }, claim);
+      });
+      const bands = footingBands(corners, widths, footing.width.metres, free);
+      if (bands.length === 0) return piece;
+      const polygons = intersection(unionAll(bands.map(snap)), surface);
+      if (polygons.length === 0) return piece;
+      return {
+        ...piece,
+        footing: { polygons, top: bottom, bottom: floor - footing.depth.metres, colour: structure.colour },
+      };
+    }
+    const top = floor - (structure.decking?.thickness.metres ?? 0);
+    // Where another room's decking or slab reaches under a wall, it takes the place of the top of this room's joists,
+    // which are cut back from there
+    const others = surfacesAgainst(room, top);
     const joisted = unionAll([outline, ...(joistClaims.get(room) ?? [])]);
     const joistOutline = others.length > 0 ? difference(joisted, ...others) : joisted;
     return {
       room,
-      ...(structure.decking ? { decking: { outline: decking, bottom: top, colour: structure.decking.colour } } : {}),
+      ...(structure.decking
+        ? { decking: { outline: surface, top: floor, bottom: top, colour: structure.decking.colour } }
+        : {}),
       joists: {
         polygons: joistOutline.flatMap((polygon) => joistPolygons(polygon, structure)),
         top,

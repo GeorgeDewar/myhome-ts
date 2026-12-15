@@ -201,3 +201,60 @@ describe("cleaning outlines", () => {
     ]);
   });
 });
+
+describe("skirting in a room with a lower floor", () => {
+  // A lounge and a garage 100mm lower to its east, sharing the north and south walls, with a wall between at x = 4m
+  const lowered = () => {
+    const wall = (id: string, start: [number, number], end: [number, number]) => ({
+      id,
+      type: "timberFramed",
+      start,
+      end,
+    });
+    return Plan.fromJson({
+      defaults: {
+        interiorWall: { lining: { type: "plasterboard" } },
+        interiorTrim: { skirting: { type: "bevelled", height: 60, thickness: 10 } },
+      },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                wall("north", [0, 0], [7000, 0]),
+                wall("between", [4000, 0], [4000, 3000]),
+                wall("east", [7000, 0], [7000, 3000]),
+                wall("south", [7000, 3000], [0, 3000]),
+                wall("west", [0, 3000], [0, 0]),
+              ],
+              rooms: [
+                { name: "Lounge", walls: ["north", "between", "south", "west"].map((ref) => ({ ref })) },
+                {
+                  name: "Garage",
+                  defaults: { floor: { offset: 100 } },
+                  walls: ["north", "east", "south", "between"].map((ref) => ({ ref })),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    } as JsonPlan);
+  };
+
+  it("sits on the garage floor along its own walls, and on the step along the wall to the higher room", () => {
+    const runs = trimRuns(lowered().buildings[0].levels[0]).filter(
+      (run) => run.room.name === "Garage" && run.element === "skirting",
+    );
+    const onStep = runs.filter((run) => run.base === 0);
+    const onFloor = runs.filter((run) => run.base === -0.1);
+    expect(onStep.length + onFloor.length).toBe(runs.length);
+    // Along the wall between, at x = 4.055 inside the framing and lining
+    expect(onStep.map((run) => extent(run.points))).toEqual([[4.055, 4.055, 0.055, 2.945]]);
+    expect(onFloor.flatMap((run) => run.points).every(([x]) => x > 4.05)).toBe(true);
+    expect(extent(onFloor.flatMap((run) => run.points))).toEqual([4.055, 6.945, 0.055, 2.945]);
+  });
+});

@@ -36,7 +36,7 @@ import {
   openingRectangle,
 } from "../model/geom/openingLining";
 import type { LiningSide } from "../model/json/Document";
-import type { Level } from "../model/Level";
+import type { Level, WallDrop } from "../model/Level";
 import {
   DEFAULT_OPENING_HEIGHT_METRES,
   GLASS_THICKNESS_MM,
@@ -483,17 +483,21 @@ type Rectangle = { left: number; right: number; bottom: number; top: number };
 type Hole = Rectangle & { arch?: Arch };
 type Cutout = { opening: Opening; hole: Hole } & Rectangle;
 
-const clip = ({ left, right, bottom, top }: Rectangle, length: number, height: number): Rectangle => ({
+const clip = (
+  { left, right, bottom, top }: Rectangle,
+  length: number,
+  height: number,
+  wallBottom: number,
+): Rectangle => ({
   left: Math.max(0, left),
   right: Math.min(length, right),
-  bottom: Math.max(0, bottom),
+  bottom: Math.max(wallBottom, bottom),
   top: Math.min(height, top),
 });
 
-/**
- * Boxes filling a stretch of wall, `left` to `right` along it and `zMin` to `zMax` across it, from the floor to
- * `height`, around the holes.
- */
+/** A stretch of wall: `left` to `right` along it, `bottom` to `height` up it and `zMin` to `zMax` across it. */
+type WallSlab = { left: number; right: number; bottom: number; height: number; zMin: number; zMax: number };
+
 /** A prism with a cross-section in the wall's plane (x along it, y up), spanning z from `zMin` to `zMax`. */
 const prism = (
   group: THREE.Group,
@@ -524,7 +528,7 @@ const prism = (
 const archSpandrels = (
   group: THREE.Group,
   holes: Hole[],
-  { left, right, height, zMin, zMax }: { left: number; right: number; height: number; zMin: number; zMax: number },
+  { left, right, bottom, height, zMin, zMax }: WallSlab,
   colour: number,
   target: SelectionTarget,
 ) => {
@@ -534,7 +538,7 @@ const archSpandrels = (
     const xMax = Math.min(right, hole.right);
     const clamp = ([x, y]: [number, number]): [number, number] => [
       Math.min(xMax, Math.max(xMin, x)),
-      Math.min(height, Math.max(0, y)),
+      Math.min(height, Math.max(bottom, y)),
     ];
     const { spring } = hole.arch;
     const corners: [number, number][] = [
@@ -547,16 +551,11 @@ const archSpandrels = (
   }
 };
 
+/** Boxes filling a stretch of wall around the holes. */
 const boxesAround = (
   group: THREE.Group,
   holes: Rectangle[],
-  {
-    left: start,
-    right: end,
-    height,
-    zMin,
-    zMax,
-  }: { left: number; right: number; height: number; zMin: number; zMax: number },
+  { left: start, right: end, bottom: base, height, zMin, zMax }: WallSlab,
   colour: number,
   target: SelectionTarget,
 ) => {
@@ -573,7 +572,7 @@ const boxesAround = (
       .filter((hole) => hole.left < right && hole.right > left)
       .map(({ bottom, top }) => ({ bottom, top }))
       .sort((a, b) => a.bottom - b.bottom);
-    let bottom = 0;
+    let bottom = base;
     for (const interval of intervals) {
       if (interval.bottom > bottom) {
         box(
@@ -599,11 +598,13 @@ const boxesAround = (
 };
 
 /**
- * A wall: its framing from the floor to `height`, the given stretches of lining, each up to the ceiling of its room
- * (`liningHeight`), and its openings.
+ * A wall: its framing up to `height`, the given stretches of lining, each up to the ceiling of its room
+ * (`liningHeight`), and its openings. Along each of `drops` it starts that far below the level's floor, where the rooms
+ * against it have lower floors.
  */
 const wallGroup = (
   wall: Wall,
+  drops: readonly WallDrop[],
   height: number,
   elevation: number,
   linings: readonly WallLiningPiece[],
@@ -612,12 +613,20 @@ const wallGroup = (
 ) => {
   const group = lineGroup(wall.from, wall.to, elevation);
   const length = Math.hypot(wall.to.x.metres - wall.from.x.metres, wall.to.y.metres - wall.from.y.metres);
+  // Openings can reach as low as the lowest stretch
+  const bottom = Math.min(0, ...drops.map(({ drop }) => 0 - drop));
+  const stretches = (from: number, to: number) =>
+    drops.flatMap((drop) => {
+      const left = Math.max(from, drop.from);
+      const right = Math.min(to, drop.to);
+      return right > left ? [{ left, right, bottom: 0 - drop.drop }] : [];
+    });
   const openings: Cutout[] = [];
   for (const opening of wall.openings) {
-    const clear = clip(openingRectangle(opening), length, height);
+    const clear = clip(openingRectangle(opening), length, height, bottom);
     const arch = openingArch(opening);
     const hole: Hole = {
-      ...clip(liningOuterRectangle(opening), length, height),
+      ...clip(liningOuterRectangle(opening), length, height, bottom),
       ...(arch && { arch: offsetArch(arch, opening.liningThickness("head") / 1000) }),
     };
     if (clear.left < clear.right && clear.bottom < clear.top) openings.push({ opening, hole, ...clear });
@@ -626,36 +635,39 @@ const wallGroup = (
   const holes = openings.map(({ hole }) => hole);
   const target: SelectionTarget = { kind: "wall", item: wall };
   const half = wall.width.metres / 2;
-  const framing = { left: 0, right: length, height, zMin: -half, zMax: half };
   const framingColour = hexColour(planColourValue(wall, wall.colour), FALLBACK_COLOUR);
-  boxesAround(group, holes, framing, framingColour, target);
-  archSpandrels(group, holes, framing, framingColour, target);
+  for (const stretch of stretches(0, length)) {
+    const framing = { ...stretch, height, zMin: -half, zMax: half };
+    boxesAround(group, holes, framing, framingColour, target);
+    archSpandrels(group, holes, framing, framingColour, target);
+  }
   for (const piece of linings) {
     // A painted lining shows its paint
     const paint = resolveDefault(piece.room.defaultsScopes(), "interiorWall", "colour");
     const colour = hexColour(planColourValue(wall, paint ?? piece.lining.colour), FALLBACK_COLOUR);
     const top = Math.min(height, liningHeight(piece));
-    const slab = {
-      left: piece.from,
-      right: piece.to,
-      height: top,
-      zMin: Math.min(piece.near, piece.far),
-      zMax: Math.max(piece.near, piece.far),
-    };
     // A lining below the framing's top stops at the ceiling, so holes are cut only up to there
     const liningHoles = holes
       .filter((hole) => hole.bottom < top)
       .map((hole) => ({ ...hole, top: Math.min(hole.top, top) }));
-    boxesAround(group, liningHoles, slab, colour, target);
-    archSpandrels(group, liningHoles, slab, colour, target);
+    for (const stretch of stretches(piece.from, piece.to)) {
+      const slab = {
+        ...stretch,
+        height: top,
+        zMin: Math.min(piece.near, piece.far),
+        zMax: Math.max(piece.near, piece.far),
+      };
+      boxesAround(group, liningHoles, slab, colour, target);
+      archSpandrels(group, liningHoles, slab, colour, target);
+    }
   }
 
-  for (const { opening, left, right, bottom, top } of openings) {
+  for (const { opening, left, right, bottom: clearBottom, top } of openings) {
     // The reveal and contents span the framing and the wall linings on each side
     const faceA = opening.faceOffset("A");
     const faceB = opening.faceOffset("B");
     const wallDepth = faceA + faceB;
-    const lining = { wallLength: length, wallHeight: height, revealA: faceA, revealB: -faceB };
+    const lining = { wallLength: length, wallHeight: height, wallBottom: bottom, revealA: faceA, revealB: -faceB };
     const liningColour = (side: LiningSide) =>
       hexColour(opening.colourValue(opening.liningColour(side)), FALLBACK_COLOUR);
     // A side without a lining is the bare wall, finished in the lining's colour
@@ -679,7 +691,7 @@ const wallGroup = (
       );
     }
     const openingSurface = new THREE.Mesh(
-      new THREE.PlaneGeometry(right - left, top - bottom),
+      new THREE.PlaneGeometry(right - left, top - clearBottom),
       new THREE.MeshBasicMaterial({
         color: 0xd64545,
         side: THREE.DoubleSide,
@@ -690,7 +702,7 @@ const wallGroup = (
         toneMapped: false,
       }),
     );
-    openingSurface.position.set((left + right) / 2, (bottom + top) / 2, 0);
+    openingSurface.position.set((left + right) / 2, (clearBottom + top) / 2, 0);
     openingSurface.userData.target = { kind: "opening", item: opening } satisfies SelectionTarget;
     group.add(openingSurface);
     for (const item of opening.contents) {
@@ -701,7 +713,7 @@ const wallGroup = (
       const itemLeft = Math.max(left, openingLeft + rect.x / 1000);
       const itemRight = Math.min(right, openingLeft + (rect.x + rect.width) / 1000);
       const itemTop = Math.min(top, openingTop - rect.y / 1000);
-      const itemBottom = Math.max(bottom, openingTop - (rect.y + rect.height) / 1000);
+      const itemBottom = Math.max(clearBottom, openingTop - (rect.y + rect.height) / 1000);
       const width = itemRight - itemLeft;
       const itemHeight = itemTop - itemBottom;
       if (width <= 0 || itemHeight <= 0) continue;
@@ -824,6 +836,10 @@ const wallGroup = (
 /** The height used to stack a level on the one below it. */
 export const levelHeight = (level: Level) => level.height.metres;
 
+/**
+ * Each level's elevation: the ground floor's (level 0, or else the lowest level) is its building's height above the
+ * ground, and the others are stacked on it.
+ */
 export const levelElevations = (levels: readonly Level[]) => {
   const sorted = [...levels].sort((a, b) => a.number - b.number);
   const positions = new Map<Level, number>();
@@ -834,7 +850,8 @@ export const levelElevations = (levels: readonly Level[]) => {
   }
   const ground = sorted.find((level) => level.number === 0) ?? sorted[0];
   const groundElevation = ground ? positions.get(ground)! : 0;
-  for (const level of sorted) positions.set(level, positions.get(level)! - groundElevation);
+  const aboveGround = ground?.building?.heightAboveGround?.metres ?? 0;
+  for (const level of sorted) positions.set(level, positions.get(level)! - groundElevation + aboveGround);
   return positions;
 };
 
@@ -986,7 +1003,7 @@ export const createPlanGeometry = (
       for (const wall of level.walls) {
         if (!wall.virtual && !wall.attic) {
           const own = linings.filter((piece) => piece.wall === wall);
-          group.add(wallGroup(wall, height, elevation, own, liningHeight, environment));
+          group.add(wallGroup(wall, level.wallDrops(wall), height, elevation, own, liningHeight, environment));
         }
       }
       if (showCeilings) {
@@ -1011,13 +1028,15 @@ export const createPlanGeometry = (
       }
       const structures = showFloorStructures ? floorStructurePieces(level) : [];
       for (const piece of structures) {
-        if (piece.decking) {
-          const span = { bottom: piece.decking.bottom, top: 0 };
-          group.add(slabMesh(piece.decking.outline, span, piece.decking.colour, piece.room, plan, elevation));
+        // All of a room's joists are one mesh, and so is its footing
+        for (const layer of [piece.decking, piece.slab]) {
+          if (layer) group.add(slabMesh(layer.outline, layer, layer.colour, piece.room, plan, elevation));
         }
-        const { polygons, top, bottom, colour } = piece.joists;
-        // All of a room's joists are one mesh
-        if (polygons.length > 0) group.add(slabMesh(polygons, { bottom, top }, colour, piece.room, plan, elevation));
+        for (const layer of [piece.joists, piece.footing]) {
+          if (layer && layer.polygons.length > 0) {
+            group.add(slabMesh(layer.polygons, layer, layer.colour, piece.room, plan, elevation));
+          }
+        }
       }
       const structured = new Set(structures.map((piece) => piece.room));
       for (const room of level.rooms) {
@@ -1035,7 +1054,7 @@ export const createPlanGeometry = (
           new THREE.MeshStandardMaterial({ color: 0xdfe7ed, side: THREE.DoubleSide }),
         );
         floor.rotation.x = -Math.PI / 2;
-        floor.position.y = elevation + 0.001;
+        floor.position.y = elevation - room.floorOffset.metres + 0.001;
         floor.userData.item = room;
         floor.userData.target = { kind: "room", item: room } satisfies SelectionTarget;
         group.add(floor);

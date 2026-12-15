@@ -55,6 +55,22 @@ describe("buildings", () => {
     expect(plan.toJson().buildings?.map((building) => building.name)).toEqual(["House", "Garden shed"]);
   });
 
+  it("sets a building's height above ground", () => {
+    const { plan, editor, notify } = setup();
+    const [house] = plan.buildings;
+    expect(editor.updateBuilding(house, { heightAboveGround: -1 })).toMatchObject({
+      ok: false,
+      field: "heightAboveGround",
+    });
+    expect(editor.updateBuilding(house, { heightAboveGround: 225 })).toEqual({ ok: true });
+    expect(plan.toJson().buildings?.[0].heightAboveGround).toBe(225);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(editor.updateBuilding(house, { heightAboveGround: 225 })).toEqual({ ok: true });
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(editor.updateBuilding(house, { heightAboveGround: null })).toEqual({ ok: true });
+    expect(plan.toJson().buildings?.[0]).not.toHaveProperty("heightAboveGround");
+  });
+
   it("finds a building's level by number, or else its lowest", () => {
     const { plan } = setup();
     const [house] = plan.buildings;
