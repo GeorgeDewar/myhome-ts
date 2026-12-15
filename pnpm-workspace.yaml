@@ -1,0 +1,4 @@
+allowBuilds:
+  # Only needed by wrangler for local development; deploying the app works without them
+  esbuild: false
+  workerd: false
