@@ -2,8 +2,12 @@
 //
 // Serves the build in dist/ (or the folder given as an argument), opens it in headless Chromium, loads the test plan and switches to the 3D view several
 // times, timing each switch to the third frame drawn. It then profiles the 3D view drawing frames from where the view
-// starts, reporting how often frames come and how much JavaScript each takes. Chromium draws in software here
-// (SwiftShader), so the times are only comparable with other runs on the same machine, not with a phone.
+// starts, reporting how often frames come and how much JavaScript each takes. The times are only comparable with other
+// runs on the same machine and with the same renderer, not with a phone.
+//
+// Under WSL, Chromium draws on the GPU through Mesa's D3D12 driver, which needs WSLg's display (DISPLAY) even when
+// headless; set MESA_D3D12_DEFAULT_ADAPTER_NAME (for example to NVIDIA) to choose between GPUs. Elsewhere, or with
+// --software, it draws in software (SwiftShader), which is much slower. It prints the renderer it used.
 //
 // Needs a Chromium headless shell. It uses CHROME_PATH, or else the newest one Playwright has downloaded to
 // ~/.cache/ms-playwright (for example by `pnpm dlx playwright install chromium-headless-shell`).
@@ -19,6 +23,15 @@ const FRAMES = 120;
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const planFile = path.join(root, "src/testData/McKeefry.json");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const software = process.argv.includes("--software");
+const wsl = fs.existsSync("/dev/dxg");
+
+/** The flags and environment to draw with: the GPU under WSL, else software. */
+const renderer = () =>
+  wsl && !software
+    ? { flags: ["--use-angle=gl"], env: { ...process.env, GALLIUM_DRIVER: "d3d12" } }
+    : { flags: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"], env: process.env };
 
 const findChrome = () => {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
@@ -39,19 +52,18 @@ const findChrome = () => {
 const startChrome = async (url) => {
   const port = 9400 + Math.floor(Math.random() * 500);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "myhome-perf-"));
+  const { flags, env } = renderer();
   const chrome = spawn(
     findChrome(),
     [
       "--no-sandbox",
-      "--use-gl=angle",
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
+      ...flags,
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${profile}`,
       "--window-size=1280,800",
       "about:blank",
     ],
-    { stdio: "ignore" },
+    { stdio: "ignore", env },
   );
   let target;
   for (let attempt = 0; attempt < 50 && !target; attempt++) {
@@ -136,7 +148,8 @@ const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.l
 const percentile = (values, fraction) =>
   [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * fraction))];
 
-const outDir = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, "dist");
+const folder = process.argv.slice(2).find((argument) => !argument.startsWith("--"));
+const outDir = folder ? path.resolve(folder) : path.join(root, "dist");
 const server = await preview({
   root,
   build: { outDir },
@@ -146,6 +159,11 @@ const server = await preview({
 const browser = await startChrome(server.resolvedUrls.local[0]);
 try {
   await sleep(2000);
+  const gpu = await browser.evaluate(`(() => {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    const info = gl?.getExtension("WEBGL_debug_renderer_info");
+    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unknown";
+  })()`);
   const document = await browser.send("DOM.getDocument");
   const input = await browser.send("DOM.querySelector", { nodeId: document.root.nodeId, selector: "input[type=file]" });
   await browser.send("DOM.setFileInputFiles", { nodeId: input.nodeId, files: [planFile] });
@@ -192,7 +210,7 @@ try {
     frameIntervalP95Ms: Number(percentile(intervals, 0.95).toFixed(1)),
     scriptMsPerFrame: Number((scriptMicroseconds / 1000 / FRAMES).toFixed(1)),
   };
-  console.log("\nTest plan in the 3D view (headless Chromium, software rendering)");
+  console.log(`\nTest plan in the 3D view (headless Chromium, ${gpu})`);
   for (const [name, value] of Object.entries(results)) console.log(`${name.padEnd(22)} ${value}`);
   console.log();
 } finally {
