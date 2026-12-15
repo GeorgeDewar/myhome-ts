@@ -1,0 +1,10 @@
+// The hosted app: the built files in dist, served by Cloudflare at myhome.dewar.co.nz, with no code of
+// its own. The GitHub Worker the app talks to is separate, in worker/. See docs/hosting.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "myhome-app",
+  "compatibility_date": "2026-11-15",
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "myhome.dewar.co.nz", "custom_domain": true }],
+  "workers_dev": false,
+}

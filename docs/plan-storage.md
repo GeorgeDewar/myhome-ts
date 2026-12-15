@@ -201,7 +201,7 @@ Each is useful alone.
    - background upload and the check for concurrent saves;
    - merging by object;
    - thinning;
-   - hosting the static app on the cluster over HTTPS.
+   - hosting the static app over HTTPS (done: Cloudflare, see hosting.md).
 
 Merging, thinning, undo across merges and writing the file need thorough automated tests, including a crash part-way through a save. Each pack and zip written should be read back with real git in tests.
 

@@ -24,7 +24,7 @@ pnpm dev
 
 On GitHub: Settings → Developer settings → GitHub Apps → New GitHub App.
 
-- **Callback URLs:** the app's addresses, such as `http://localhost:5174/`, plus the hosted app later. Up to 10 are allowed.
+- **Callback URLs:** the app's addresses, such as `http://localhost:5174/` and `https://myhome.dewar.co.nz/` (see `docs/hosting.md`). Up to 10 are allowed.
 - **Expire user authorization tokens:** on.
 - **Request user authorization (OAuth) during installation:** on, so that installing also signs in.
 - **Device flow:** off.

@@ -11,6 +11,10 @@ pnpm tauri:dev
 
 `tauri:dev` starts Vite and launches the native desktop window.
 
+## Hosting
+
+The web app is hosted at https://myhome.dewar.co.nz on Cloudflare. `pnpm run deploy` builds and deploys it; see `docs/hosting.md`.
+
 ## Windows Build
 
 Build the Windows installer on a Windows machine with Rust installed with the `stable-x86_64-pc-windows-msvc` toolchain, Microsoft C++ Build Tools (including the Windows SDK), and the Microsoft Edge WebView2 Runtime.
