@@ -1,15 +1,16 @@
 import * as THREE from "three";
-import type { Plan } from "../model/Plan";
+import type { Plan } from "../../model/Plan";
 import { createBounce } from "./bounce";
 import { daylightAt } from "./daylight";
 import { LIVING_ROOM_EXPOSURE, createAdaptation, createMeter } from "./exposure";
 import { createGround } from "./ground";
 import { applyHighlight } from "./highlight";
-import { createLampShadows } from "./lampShadows";
+import { createRoomLightShadows } from "./roomLightShadows";
 import { changesLight, initialLightingSettings, type LightingSettings } from "./lightingSettings";
-import { planOpenings, roomLights, type RoomLight } from "./roomLights";
-import { MAX_ROOMS } from "./roomMap";
-import { createSkyBake } from "./skyBake";
+import { roomLights, type RoomLight } from "./roomLights";
+import { MAX_ROOMS, planOpenings, roomContaining } from "./roomMap";
+import { createSkyLight } from "./skyLight";
+import { createSurfaceLight } from "./surfaceLight";
 
 /**
  * The 3D view's lighting: either simple, even light, or daylight from the sun and sky that comes in through the windows
@@ -57,9 +58,10 @@ export const createLighting = (
 ) => {
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  const skyBake = createSkyBake(() => roomBounce.uniforms);
-  const lampShadows = createLampShadows();
-  const roomBounce = createBounce(skyBake.light, lampShadows.lookup);
+  const skyLight = createSkyLight(() => surfaceLight.uniforms);
+  const roomLightShadows = createRoomLightShadows();
+  const surfaceLight = createSurfaceLight(skyLight.light, roomLightShadows.lookup);
+  const bounce = createBounce();
 
   const simple = new THREE.HemisphereLight(0xffffff, 0x999999, 2);
   const sun = new THREE.DirectionalLight(0xffffff, 0);
@@ -68,9 +70,9 @@ export const createLighting = (
   // Drawn again only when the plan or the sun's direction changes
   sun.shadow.autoUpdate = false;
   const faint = new THREE.AmbientLight(0xffffff, 0);
-  const ground = createGround(roomBounce.apply);
-  const daylightObjects: THREE.Object3D[] = [sun, sun.target, faint, ground];
-  scene.add(simple, ...daylightObjects);
+  const ground = createGround(surfaceLight.apply);
+  const realisticObjects: THREE.Object3D[] = [sun, sun.target, faint, ground];
+  scene.add(simple, ...realisticObjects);
 
   let settings = initialLightingSettings();
   let daylight = daylightAt(settings.date);
@@ -127,44 +129,45 @@ export const createLighting = (
           return { position, candela, reach, shadowlessReach };
         })
       : [];
-    roomBounce.setLamps(lamps);
+    surfaceLight.setLamps(lamps);
     if (lamps.length > 0 && geometry && lampsWorkedOutFor !== geometry) {
       lampsWorkedOutFor = geometry;
-      lampShadows.start(renderer, geometry, lamps);
+      roomLightShadows.start(renderer, geometry, lamps);
     }
   };
 
   const apply = () => {
-    const isDaylight = settings.mode === "daylight";
-    simple.visible = !isDaylight;
-    simpleOnly.forEach((object) => (object.visible = !isDaylight));
-    daylightObjects.forEach((object) => (object.visible = isDaylight));
-    if (!isDaylight) return;
+    const isRealistic = settings.mode === "realistic";
+    simple.visible = !isRealistic;
+    simpleOnly.forEach((object) => (object.visible = !isRealistic));
+    realisticObjects.forEach((object) => (object.visible = isRealistic));
+    if (!isRealistic) return;
     if (plan && geometry && roomsWorkedOutFor !== geometry) {
       roomsWorkedOutFor = geometry;
       lights = roomLights(plan);
-      roomBounce.setPlan(lights, geometry, planOpenings(plan));
+      bounce.setPlan(lights, geometry);
+      surfaceLight.setPlan(lights, planOpenings(plan));
     }
     showLamps();
     if (geometry && skyWorkedOutFor !== geometry) {
       skyWorkedOutFor = geometry;
-      skyBake.start(renderer, geometry);
+      skyLight.start(renderer, geometry);
     }
     daylight = daylightAt(settings.date, plan?.georeference);
     const { direction, sunLux, sunColour, skyLux } = daylight;
     sun.intensity = settings.sun ? sunLux : 0;
     sun.color.copy(sunColour);
     aimSun();
-    skyBake.light.uniforms.skyLight.value.copy(SKY_COLOUR).multiplyScalar(settings.sky ? skyLux : 0);
+    skyLight.light.uniforms.skyLight.value.copy(SKY_COLOUR).multiplyScalar(settings.sky ? skyLux : 0);
     faint.intensity = settings.lightsOn ? FAINT_LUX.on : FAINT_LUX.off;
 
-    const measured = roomBounce.measure(direction, sunLux, skyLux);
+    const measured = bounce.measure(direction, sunLux, skyLux);
     const strength = settings.bounceStrength;
     const lamps = (index: number) => (settings.lightsOn ? measured.lamps[index] : 0);
     roomLux = measured.sun.map(
       (sunPart, index) => measured.direct[index] + (sunPart + measured.sky[index] + lamps(index)) * strength,
     );
-    roomBounce.show(
+    surfaceLight.show(
       settings.bounce
         ? measured.sun.map(
             (sunPart, index) =>
@@ -192,7 +195,7 @@ export const createLighting = (
         for (const material of materials) {
           // Both sides, as walls are open at the top without a roof, and light would otherwise pass down through them
           material.shadowSide = THREE.DoubleSide;
-          if (!material.transparent) roomBounce.apply(material);
+          if (!material.transparent) surfaceLight.apply(material);
           else if (material instanceof THREE.MeshStandardMaterial) applyHighlight(material);
         }
       });
@@ -208,24 +211,24 @@ export const createLighting = (
       // Working out the light again would make dragging the exposure sluggish
       if (!lightChanged) return;
       if (modeChanged) {
-        const isDaylight = settings.mode === "daylight";
-        renderer.shadowMap.enabled = isDaylight;
-        renderer.toneMapping = isDaylight ? THREE.AgXToneMapping : THREE.NoToneMapping;
-        roomBounce.enable(isDaylight);
+        const isRealistic = settings.mode === "realistic";
+        renderer.shadowMap.enabled = isRealistic;
+        renderer.toneMapping = isRealistic ? THREE.AgXToneMapping : THREE.NoToneMapping;
+        surfaceLight.enable(isRealistic);
         scene.traverse((object) => materialsOf(object).forEach((material) => (material.needsUpdate = true)));
       }
       apply();
     },
     /** Adapts the exposure, and how much the house is brightened, to the view. */
     beforeRender(camera: THREE.Camera, seconds: number) {
-      if (settings.mode !== "daylight") {
+      if (settings.mode !== "realistic") {
         renderer.toneMappingExposure = 1;
         adaptation = undefined;
         return;
       }
-      if (!lampShadows.step(renderer, WORK_BUDGET_MILLISECONDS)) {
+      if (!roomLightShadows.step(renderer, WORK_BUDGET_MILLISECONDS)) {
         // A little more each frame, so that the view doesn't stop while it is worked out
-        const progress = skyBake.step(renderer, WORK_BUDGET_MILLISECONDS);
+        const progress = skyLight.step(renderer, WORK_BUDGET_MILLISECONDS);
         if (progress) onSkyProgress?.(progress.done, progress.milliseconds);
         skyUnfinished = progress !== undefined && progress.done < 1;
       }
@@ -238,7 +241,7 @@ export const createLighting = (
         if (!adaptation || jumped) {
           // Until the view has been measured, what it was set to by hand, or else a first guess from the daylight
           // outdoors or the room's light on average
-          const room = roomBounce.roomAt(position);
+          const room = roomContaining(lights, position);
           adaptation = createAdaptation(
             manual
               ? drawnExposure - settings.exposureStops
@@ -260,13 +263,13 @@ export const createLighting = (
       // its rooms on average. It is lifted all alike, as lifting rooms by different amounts makes a step in the light
       // where they meet. It doesn't depend on the exposure, so that changing that changes the whole view alike.
       const average = roomLux.reduce((sum, _, index) => sum + inRoom(index), 0) / Math.max(1, roomLux.length);
-      roomBounce.lift(
+      surfaceLight.lift(
         roomLux.length === 0 ? 1 : Math.max(1, (outdoorLux * INDOOR_BOOST_OUTDOORS) / average) ** INDOOR_BOOST,
       );
     },
     /** Measures how bright the view is, once it has been drawn, for the exposure to adapt to. */
     afterRender(seconds: number) {
-      if (settings.mode !== "daylight" || !adaptation) return;
+      if (settings.mode !== "realistic" || !adaptation) return;
       sinceMeasured += seconds;
       if (measureAtOnce === 0 && sinceMeasured < METER_SECONDS) return;
       sinceMeasured = 0;
@@ -289,17 +292,17 @@ export const createLighting = (
     },
     /** The colour of the sky, for the background, or undefined with simple lighting. */
     get background() {
-      return settings.mode === "daylight" ? daylight.background : undefined;
+      return settings.mode === "realistic" ? daylight.background : undefined;
     },
     dispose() {
-      scene.remove(simple, ...daylightObjects);
+      scene.remove(simple, ...realisticObjects);
       sun.shadow.dispose();
       ground.geometry.dispose();
       ground.material.dispose();
-      roomBounce.dispose();
+      surfaceLight.dispose();
       meter.dispose();
-      lampShadows.dispose();
-      skyBake.dispose();
+      roomLightShadows.dispose();
+      skyLight.dispose();
     },
   };
 };

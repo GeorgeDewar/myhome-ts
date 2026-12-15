@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { replaceInShader } from "./shaderPatch";
+import { replaceInShader } from "../shaderPatch";
 
 /**
  * Draws a 1m grid on the ground, over the same area as the grid shown with simple lighting. It is part of the ground's
@@ -15,13 +15,13 @@ const drawGrid = (material: THREE.Material) => {
       shader.fragmentShader,
       "#include <colorspace_fragment>",
       `{
-  vec2 gridAcross = dFdx(vBounceWorld.xz);
-  vec2 gridDown = dFdy(vBounceWorld.xz);
+  vec2 gridAcross = dFdx(vSurfaceWorld.xz);
+  vec2 gridDown = dFdy(vSurfaceWorld.xz);
   // How far it is across a pixel, in metres
   vec2 gridPixel = max(sqrt(gridAcross * gridAcross + gridDown * gridDown), vec2(1e-5));
-  vec2 gridAway = abs(fract(vBounceWorld.xz - 0.5) - 0.5) / gridPixel;
+  vec2 gridAway = abs(fract(vSurfaceWorld.xz - 0.5) - 0.5) / gridPixel;
   vec2 gridLines = (1.0 - min(gridAway, 1.0)) * (1.0 - smoothstep(0.15, 0.5, gridPixel));
-  vec2 gridInside = step(abs(vBounceWorld.xz), vec2(50.0) + gridPixel);
+  vec2 gridInside = step(abs(vSurfaceWorld.xz), vec2(50.0) + gridPixel);
   float gridLine = max(gridLines.x, gridLines.y) * gridInside.x * gridInside.y;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 1.5 + 0.02, gridLine);
 }

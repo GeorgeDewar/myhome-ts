@@ -38,7 +38,7 @@ export const LightingPanel = ({
     next.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
     return next;
   };
-  const daylight = settings.mode === "daylight";
+  const daylight = settings.mode === "realistic";
   return (
     <div className="lighting-panel" onPointerDown={(event) => event.stopPropagation()}>
       <button
@@ -56,7 +56,7 @@ export const LightingPanel = ({
             <input
               type="checkbox"
               checked={daylight}
-              onChange={(event) => onChange({ ...settings, mode: event.target.checked ? "daylight" : "simple" })}
+              onChange={(event) => onChange({ ...settings, mode: event.target.checked ? "realistic" : "simple" })}
             />
             Sun and shadows
           </label>

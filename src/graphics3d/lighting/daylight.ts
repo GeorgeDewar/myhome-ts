@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { JsonGeoreference } from "../model/json/Document";
+import type { JsonGeoreference } from "../../model/json/Document";
 import { sunDirection } from "./sun";
 
 // The plan's georeference stands in for one that is missing, near the middle of New Zealand

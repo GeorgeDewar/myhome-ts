@@ -1,4 +1,4 @@
-export type LightingMode = "simple" | "daylight";
+export type LightingMode = "simple" | "realistic";
 
 export type LightingSettings = {
   mode: LightingMode;

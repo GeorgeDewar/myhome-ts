@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { BounceLamp } from "./bounce";
+import type { ShownRoomLight } from "./surfaceLight";
 import { createDepthScene } from "./depthDrawing";
 
 /**
@@ -29,7 +29,7 @@ const BORDER_PIXELS = 3;
 const BIAS_METRES = 0.01;
 
 /** Shadows that shaders look up with `lampSeen`. */
-export type LampShadowLookup = { uniforms: Record<string, THREE.IUniform>; declarations: string };
+export type RoomLightShadowLookup = { uniforms: Record<string, THREE.IUniform>; declarations: string };
 
 const declarations = `
 uniform highp sampler2DShadow lampDepth;
@@ -95,7 +95,7 @@ const createDepthTexture = (size: number) => {
   return texture;
 };
 
-export const createLampShadows = () => {
+export const createRoomLightShadows = () => {
   // Used until there are shadows. Without a depth texture, nothing that uses the shader is drawn, even if it doesn't
   // look anything up, and three.js's own stand-in is never sent to the graphics card.
   const noShadows = createDepthTexture(1);
@@ -105,11 +105,11 @@ export const createLampShadows = () => {
     lampShadowCount: { value: 0 },
     lampPictures: { value: new THREE.Vector3(1, 1, 1) },
   };
-  const lookup: LampShadowLookup = { uniforms, declarations };
+  const lookup: RoomLightShadowLookup = { uniforms, declarations };
   const depthScene = createDepthScene();
   const camera = new THREE.PerspectiveCamera();
   let target: THREE.WebGLRenderTarget | undefined;
-  let job: { geometry: THREE.Object3D; lamps: BounceLamp[]; done: number } | undefined;
+  let job: { geometry: THREE.Object3D; lamps: ShownRoomLight[]; done: number } | undefined;
 
   const clear = () => {
     job = undefined;
@@ -118,7 +118,7 @@ export const createLampShadows = () => {
   return {
     lookup,
     /** Starts working out the shadows of lights in the plan's geometry, which is in the scene. */
-    start(renderer: THREE.WebGLRenderer, geometry: THREE.Object3D, lamps: BounceLamp[]) {
+    start(renderer: THREE.WebGLRenderer, geometry: THREE.Object3D, lamps: ShownRoomLight[]) {
       clear();
       if (lamps.length === 0) return;
       if (!target) {

@@ -1,4 +1,4 @@
-import type { JsonGeoreference } from "../model/json/Document";
+import type { JsonGeoreference } from "../../model/json/Document";
 
 const RADIANS = Math.PI / 180;
 // The obliquity of the Earth's axis

@@ -5,7 +5,7 @@ import { PlanContext } from "./context/PlanContext";
 import { PlanView2D, type PlanTool, type PlanView2DStatus } from "./graphics2d/PlanView2D";
 import type { BaseMapSettings } from "./graphics2d/BaseMap";
 import { planToGeographic, referenceAt, type Point } from "./graphics2d/georeference";
-import { initialLightingSettings } from "./graphics3d/lightingSettings";
+import { initialLightingSettings } from "./graphics3d/lighting/lightingSettings";
 import { PlanView3D, type PlanView3DStatus } from "./graphics3d/PlanView3D";
 import {
   CAMERA_EYE_HEIGHT_METRES,

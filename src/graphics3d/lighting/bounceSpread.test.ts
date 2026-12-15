@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { spreadGrid, spreadLight } from "./spread";
+import { spreadGrid, spreadLight } from "./bounceSpread";
 
 // Two rooms side by side, 10 cells wide each and 10 deep, with the wall between them at x = 10
 const twoRooms = (doorway: boolean) => {

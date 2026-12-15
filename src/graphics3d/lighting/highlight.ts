@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import { replaceInShader } from "./shaderPatch";
+import { replaceInShader } from "../shaderPatch";
 
 // How much of a highlighted surface's own light is shown with sun and shadows, so that the colour shows on bright ones
 const LIGHT_SHARE = 0.5;

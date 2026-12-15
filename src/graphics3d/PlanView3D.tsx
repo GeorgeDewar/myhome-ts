@@ -14,10 +14,10 @@ import {
   type CameraState,
 } from "./camera";
 import { createPlanGeometry, disposePlanGeometry, highlightSelection } from "./planGeometry";
-import { createLighting, type Lighting } from "./lighting";
-import type { LightingSettings } from "./lightingSettings";
-import { FrameStats } from "./frameStats";
-import { LightingPanel } from "./LightingPanel";
+import { createLighting, type Lighting } from "./lighting/lighting";
+import type { LightingSettings } from "./lighting/lightingSettings";
+import { FrameStats } from "./lighting/frameStats";
+import { LightingPanel } from "./lighting/LightingPanel";
 import { TouchControls } from "./TouchControls";
 import type { TouchMovement } from "./touchMovement";
 

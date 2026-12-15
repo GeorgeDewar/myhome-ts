@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ROOM_AT_GLSL, type ExtraLight } from "./bounce";
+import { ROOM_AT_GLSL, type ExtraLight } from "./surfaceLight";
 import { createDepthScene, drawing, type DepthScene } from "./depthDrawing";
 
 /**
@@ -106,12 +106,12 @@ void main() {
   ivec3 texel = ivec3(ivec2(gl_FragCoord.xy), layer);
   ivec3 last = textureSize(sourceA, 0) - 1;
   vec3 point = pointAt(texel);
-  int room = bounceRoomAt(point);
+  int room = roomAt(point);
   vec4 own = second ? texelFetch(sourceB, texel, 0) : texelFetch(sourceA, texel, 0);
   gl_FragColor = own;
   // Points outdoors see plenty of directions
   if (room == 0) return;
-  bounceFindOpening(point);
+  roomFindOpening(point);
   vec4 sum = vec4(0.0);
   float total = 0.0;
   for (int i = 0; i < 27; i++) {
@@ -125,7 +125,7 @@ void main() {
     vec3 otherPoint = pointAt(other);
     // Half as much for each step away
     float weight = exp2(-float(abs(offset.x) + abs(offset.y) + abs(offset.z)));
-    weight *= bounceWay(point, room, otherPoint, bounceRoomAt(otherPoint));
+    weight *= roomWay(point, room, otherPoint, roomAt(otherPoint));
     sum += (second ? b : a) * weight;
     total += weight;
   }
@@ -133,8 +133,8 @@ void main() {
 }`,
 };
 
-/** `rooms` are the uniforms of `createBounce`, for which points light gets between. */
-export const createSkyBake = (rooms: () => Record<string, THREE.IUniform>) => {
+/** `rooms` are the uniforms of `createSurfaceLight`, for which points light gets between. */
+export const createSkyLight = (rooms: () => Record<string, THREE.IUniform>) => {
   const uniforms = {
     skyA: { value: null as THREE.Data3DTexture | null },
     skyB: { value: null as THREE.Data3DTexture | null },
@@ -174,14 +174,14 @@ uniform float skyScale;`,
     irradiance: `
   if (skyLight != vec3(0.0) && skyScale > 0.0) {
     // The textures go across x and z, and up through y
-    vec3 skyUv = ((bounceProbe - skyGridMin) * skyGridScale).xzy;
+    vec3 skyUv = ((surfaceProbe - skyGridMin) * skyGridScale).xzy;
     vec3 skyPositive = vec3(skyOpen[0], skyOpen[2], skyOpen[4]);
     vec3 skyNegative = vec3(skyOpen[1], skyOpen[3], skyOpen[5]);
     if (skyCell > 0.0 && all(greaterThanEqual(skyUv, vec3(0.0))) && all(lessThanEqual(skyUv, vec3(1.0)))) {
       // Blends the nearest points, like the texture's own filtering, but only those in the same room as the surface,
       // so that light from past a nearby wall, floor or ceiling doesn't leak in. Those in the next room count as much
       // as the way to them is open, so that the light changes smoothly through an opening.
-      vec3 skyAt = (bounceProbe - skyGridMin) / skyCell - 0.5;
+      vec3 skyAt = (surfaceProbe - skyGridMin) / skyCell - 0.5;
       ivec3 skyBase = ivec3(floor(skyAt));
       vec3 skyFraction = skyAt - vec3(skyBase);
       vec4 a = vec4(0.0);
@@ -193,7 +193,7 @@ uniform float skyScale;`,
         vec3 share = mix(1.0 - skyFraction, skyFraction, vec3(offset));
         vec3 pointAt = skyGridMin + (vec3(point) + 0.5) * skyCell;
         float weight = share.x * share.y * share.z;
-        if (weight > 0.0) weight *= bounceWay(bounceProbe, bounceRoom, pointAt, bounceRoomAt(pointAt));
+        if (weight > 0.0) weight *= roomWay(surfaceProbe, surfaceRoom, pointAt, roomAt(pointAt));
         if (weight <= 0.0) continue;
         a += texelFetch(skyA, point.xzy, 0) * weight;
         b += texelFetch(skyB, point.xzy, 0) * weight;
@@ -209,8 +209,8 @@ uniform float skyScale;`,
       skyPositive = vec3(a.r, a.b, b.g);
       skyNegative = vec3(a.g, b.r, b.b);
     }
-    vec3 skyShare = bounceNormal * bounceNormal;
-    vec3 skyFacing = mix(skyNegative, skyPositive, step(0.0, bounceNormal));
+    vec3 skyShare = surfaceNormal * surfaceNormal;
+    vec3 skyFacing = mix(skyNegative, skyPositive, step(0.0, surfaceNormal));
     irradiance += skyLight * dot(skyShare, skyFacing);
   }`,
   };
