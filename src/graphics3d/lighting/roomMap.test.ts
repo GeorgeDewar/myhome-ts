@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Plan } from "../../model/Plan";
 import { mapRooms, planOpenings, type MappedRoom } from "./roomMap";
 import { roomLights } from "./roomLights";
+import { spreadLight } from "./bounceSpread";
 
 /** A room 3m square whose nearest corner is `x` metres along. */
 const room = (x: number, floor: number, ceiling: number): MappedRoom => ({
@@ -171,5 +172,27 @@ describe("a room with a lower floor", () => {
     expect([doorway.floor, doorway.top]).toEqual([0, 2]);
     expect(garageDoor.floor).toBeCloseTo(-0.1);
     expect(garageDoor.top).toBeCloseTo(2);
+  });
+
+  it("shares bounce light through the doorway, the same on both its layers", () => {
+    const map = mapRooms(roomLights(plan()), planOpenings(plan()));
+    const { spread } = map;
+    const field = new Float32Array(spread.rooms.length);
+    spreadLight(spread, [100, 10], 1.5, field);
+    const shown = (x: number, height: number) => {
+      const layer = layerAt(map, height);
+      const index =
+        (layer * spread.height + Math.floor((1.5 - map.min.y) / spread.cell)) * spread.width +
+        Math.floor((x - map.min.x) / spread.cell);
+      const from = spread.shown.cells[index];
+      return { room: spread.shown.rooms[index], light: from < 0 ? 0 : field[from] };
+    };
+    // Either side of the doorway, much less of a step than between the rooms
+    const lounge = shown(3.7, 1);
+    const garage = shown(4.3, 1);
+    expect([lounge.room, garage.room]).toEqual([1, 2]);
+    expect(lounge.light - garage.light).toBeLessThan(25);
+    // The garage is lit alike below the lounge's floor and above it
+    expect(shown(4.3, -0.05)).toEqual(garage);
   });
 });

@@ -17,6 +17,11 @@ export type SpreadGrid = {
   cell: number;
   /** The room each cell is in, by its index from 1, or 0 for none, by level, then row, then column */
   rooms: Uint8Array;
+  /**
+   * The room shown in each cell, which is also a room whose floor is lower but which reaches up to the cell's level,
+   * and the cell whose light is shown there, which is that room's cell on its own level, or -1 for none
+   */
+  shown: { rooms: Uint8Array; cells: Int32Array };
   /** The cells that are in rooms */
   active: Int32Array;
   /** Up to four cells that light passes to from each active cell, in the order of `active`, or -1 */
@@ -33,8 +38,13 @@ export type SpreadOpening = {
 };
 
 /**
- * The grid for rooms laid out cell by cell. Light passes between neighbouring cells in the same room, and between
- * cells in different rooms where the point between them is in an opening.
+ * The grid for rooms laid out cell by cell, each room on the level its floor is on. Light passes between neighbouring
+ * cells in the same room, and between cells in different rooms where the point between them is in an opening, if both
+ * rooms reach up to the opening's level, so that a room with a lower floor, such as a garage, shares its light through
+ * a door into a room on the level above its floor.
+ *
+ * `reaching` has each room on every level it reaches up to, as well as its own, unless another room is on its own
+ * level there; it defaults to `rooms`.
  */
 export const spreadGrid = (
   rooms: Uint8Array,
@@ -43,7 +53,22 @@ export const spreadGrid = (
   levels: number,
   cell: number,
   openings: SpreadOpening[],
+  reaching: Uint8Array = rooms,
 ): SpreadGrid => {
+  const layerSize = width * height;
+  // Each room's level, found from its cells
+  const ownLevel = new Map<number, number>();
+  rooms.forEach((room, index) => {
+    if (room !== 0 && !ownLevel.has(room)) ownLevel.set(room, Math.floor(index / layerSize));
+  });
+  /** The cell on its own level of the room that reaches a cell, or -1 */
+  const ownCell = (index: number) => {
+    const room = reaching[index];
+    const level = ownLevel.get(room);
+    if (room === 0 || level === undefined) return -1;
+    const own = level * layerSize + (index % layerSize);
+    return rooms[own] === room ? own : -1;
+  };
   const inOpening = (level: number, x: number, y: number) =>
     openings.some(({ level: openingLevel, from, to, across }) => {
       if (openingLevel !== level) return false;
@@ -70,23 +95,37 @@ export const spreadGrid = (
         ]) {
           const ni = i + di;
           const nj = j + dj;
+          if (ni < 0 || ni >= width || nj < 0 || nj >= height) {
+            neighbours.push(-1);
+            continue;
+          }
           const next = (level * height + nj) * width + ni;
-          const passes =
-            ni >= 0 &&
-            ni < width &&
-            nj >= 0 &&
-            nj < height &&
-            rooms[next] !== 0 &&
-            (rooms[next] === room || inOpening(level, i + 0.5 + di / 2, j + 0.5 + dj / 2));
-          neighbours.push(passes ? next : -1);
+          if (rooms[next] === room) {
+            neighbours.push(next);
+            continue;
+          }
+          // Through an opening on a level that both rooms reach
+          const here = j * width + i;
+          const there = nj * width + ni;
+          let through = -1;
+          for (let on = level; on < levels && through < 0; on++) {
+            if (reaching[on * layerSize + here] !== room) continue;
+            const other = reaching[on * layerSize + there];
+            if (other === 0 || other === room || !inOpening(on, i + 0.5 + di / 2, j + 0.5 + dj / 2)) continue;
+            through = ownCell(on * layerSize + there);
+          }
+          neighbours.push(through);
         }
       }
+  const cells = new Int32Array(rooms.length);
+  for (let index = 0; index < rooms.length; index++) cells[index] = ownCell(index);
   return {
     width,
     height,
     levels,
     cell,
     rooms,
+    shown: { rooms: reaching, cells },
     active: Int32Array.from(active),
     neighbours: Int32Array.from(neighbours),
   };

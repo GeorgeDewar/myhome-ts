@@ -147,13 +147,15 @@ export const mapRooms = (rooms: MappedRoom[], openings: MappedOpening[]): RoomMa
   const spreadWidth = Math.ceil((max.x - min.x) / SPREAD_CELL_METRES);
   const spreadHeight = Math.ceil((max.y - min.y) / SPREAD_CELL_METRES);
   const spreadRooms = new Uint8Array(spreadWidth * spreadHeight * layers);
+  const spreadReaching = new Uint8Array(spreadRooms.length);
   for (let layer = 0; layer < layers; layer++)
     for (let j = 0; j < spreadHeight; j++)
       for (let i = 0; i < spreadWidth; i++) {
         const fineI = Math.min(width - 1, Math.floor(((i + 0.5) * SPREAD_CELL_METRES) / cell));
         const fineJ = Math.min(height - 1, Math.floor(((j + 0.5) * SPREAD_CELL_METRES) / cell));
-        spreadRooms[(layer * spreadHeight + j) * spreadWidth + i] =
-          onOwnLayer[layer * layerSize + fineJ * width + fineI];
+        const index = (layer * spreadHeight + j) * spreadWidth + i;
+        spreadRooms[index] = onOwnLayer[layer * layerSize + fineJ * width + fineI];
+        spreadReaching[index] = roomCells[layer * layerSize + fineJ * width + fineI];
       }
   const toSpread = ({ x, y }: { x: number; y: number }) => ({
     x: (x - min.x) / SPREAD_CELL_METRES,
@@ -173,6 +175,7 @@ export const mapRooms = (rooms: MappedRoom[], openings: MappedOpening[]): RoomMa
         to: toSpread(to),
         across: thickness / 2 / SPREAD_CELL_METRES + 1,
       })),
+    spreadReaching,
   );
   return { min, cell, width, height, layerBottoms, roomLayers, rooms: roomCells, nearestOpenings, spread };
 };

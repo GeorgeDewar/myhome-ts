@@ -104,8 +104,9 @@ const SPREAD_AT_GLSL = `uniform highp sampler2DArray bounceSpread;
 uniform vec4 bounceSpreadGrid;
 float bounceSpreadAt(vec3 point, int room, float roomLight) {
   if (room == 0) return roomLight;
-  // A room is only on the layer that its floor is on
-  int level = int(texelFetch(roomInfo, ivec2(room, 2), 0).b + 0.5);
+  // As a room is also on the levels it reaches up to, a room with a lower floor is next to the rooms on those levels
+  int level = roomLayerAt(point);
+  if (level < 0) return roomLight;
   ivec2 size = textureSize(bounceSpread, 0).xy;
   vec2 at = (point.xz - bounceSpreadGrid.xy) / bounceSpreadGrid.z - 0.5;
   ivec2 base = ivec2(floor(at));
@@ -212,8 +213,7 @@ export const createSurfaceLight = (extra: ExtraLight, lampShadows: RoomLightShad
     roomFloors: { value: new Float32Array(MAX_LEVELS).fill(1e6) },
     // Each room's bounce light in lux, its floor and ceiling heights, and how much brighter it is shown, by its index
     // from 1. The rows after that are the room lights: where each is and how far it reaches, and its intensity, its reach
-    // without shadows, and the layer its room's floor is on. They share a texture as some devices only allow 16 in a
-    // shader
+    // without shadows. They share a texture as some devices only allow 16 in a shader
     roomInfo: {
       value: (() => {
         const texture = new THREE.DataTexture(
@@ -292,10 +292,7 @@ ${lampShadows.declarations}`,
       uniforms.roomFloors.value.set(map.layerBottoms);
       info.fill(0);
       lifted = 0;
-      rooms.forEach(({ floor, ceiling }, index) => {
-        info.set([0, floor, ceiling], (index + 1) * 4);
-        info[((MAX_ROOMS + 1) * 2 + index + 1) * 4 + 2] = Math.max(0, map.roomLayers[index]);
-      });
+      rooms.forEach(({ floor, ceiling }, index) => info.set([0, floor, ceiling], (index + 1) * 4));
       uniforms.roomInfo.value.needsUpdate = true;
       const { min, cell, width, height } = map;
       const layers = map.spread.levels;
@@ -317,7 +314,7 @@ ${lampShadows.declarations}`,
       spread = map.spread;
       field = new Float32Array(spread.rooms.length);
       const spreadData = new Float32Array(spread.rooms.length * 2);
-      spread.rooms.forEach((room, index) => (spreadData[index * 2 + 1] = room));
+      spread.shown.rooms.forEach((room, index) => (spreadData[index * 2 + 1] = room));
       uniforms.bounceSpread.value?.dispose();
       uniforms.bounceSpread.value = lookupTexture(spreadData, spread.width, spread.height, layers, THREE.RGFormat);
       uniforms.bounceSpreadGrid.value.set(min.x, min.y, spread.cell, 0);
@@ -330,7 +327,8 @@ ${lampShadows.declarations}`,
       if (!spread || !texture) return;
       spreadLight(spread, lux, SPREAD_METRES, field);
       const spreadData = texture.image.data as Float32Array;
-      field.forEach((value, index) => (spreadData[index * 2] = value));
+      // A room with a lower floor shows the same light on each level it reaches up to
+      spread.shown.cells.forEach((from, index) => (spreadData[index * 2] = from < 0 ? 0 : field[from]));
       texture.needsUpdate = true;
     },
     /** Sets how much brighter to show every room than its light. */
