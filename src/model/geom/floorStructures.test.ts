@@ -218,3 +218,53 @@ describe("slabs", () => {
     expect(floorStructurePieces(level).map((piece) => piece.footing)).toEqual([undefined, undefined]);
   });
 });
+
+describe("a room with a wall running into it and back", () => {
+  it("still has its floor reach under its walls", () => {
+    const wall = (id: string, start: [number, number], end: [number, number]) => ({
+      id,
+      type: "timberFramed",
+      start,
+      end,
+    });
+    // A partition in two pieces from the middle of the east wall into the room, which the outline goes out along and
+    // back, meeting its tip twice
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              defaults: { floor: { structure: { type: "slab" } } },
+              walls: [
+                wall("north", [0, 0], [4000, 0]),
+                wall("east", [4000, 0], [4000, 3000]),
+                wall("stubA", [4000, 1500], [3500, 1500]),
+                wall("stubB", [3500, 1500], [3000, 1500]),
+                wall("south", [4000, 3000], [0, 3000]),
+                wall("west", [0, 3000], [0, 0]),
+              ],
+              rooms: [
+                {
+                  name: "Hallway",
+                  walls: ["north", "east", "stubA", "stubB", "stubB", "stubA", "east", "south", "west"].map((ref) => ({
+                    ref,
+                  })),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const [hallway] = floorStructurePieces(plan.buildings[0].levels[0]);
+    const points = hallway.slab!.outline.flatMap((polygon) => polygon[0]);
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((v) => +v.toFixed(4))).toEqual([
+      -0.045, 4.045, -0.045, 3.045,
+    ]);
+  });
+});

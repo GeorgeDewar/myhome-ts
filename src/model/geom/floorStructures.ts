@@ -239,15 +239,24 @@ const layOutFloors = (level: Level, framing: ReturnType<typeof framingOutline>):
   const rooms = level.rooms.flatMap((room): LaidOutRoom[] => {
     const structure = room.floorStructure;
     if (!structure) return [];
-    const corners = roomPolygon(room);
-    if (corners.length < 3 || corners.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) return [];
+    const outlineCorners = roomPolygon(room);
+    if (outlineCorners.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) return [];
     // Each corner is where a wall meets the next, so the edge from it runs along the next wall; if any walls didn't
     // meet, the widest wall's width stands in for them all
     const { walls } = room;
-    const widths =
-      corners.length === walls.length
-        ? corners.map((_, index) => walls[(index + 1) % walls.length].width.metres)
-        : corners.map(() => widest);
+    const edgeWidths =
+      outlineCorners.length === walls.length
+        ? outlineCorners.map((_, index) => walls[(index + 1) % walls.length].width.metres)
+        : outlineCorners.map(() => widest);
+    // A corner repeated, as where a wall runs into the room and back, makes an edge with no length and no direction,
+    // which would spoil the clipping of the whole level
+    const kept = outlineCorners.flatMap((corner, index) => {
+      const next = outlineCorners[(index + 1) % outlineCorners.length];
+      return Math.hypot(next.x - corner.x, next.y - corner.y) > 1e-9 ? [index] : [];
+    });
+    const corners = kept.map((index) => outlineCorners[index]);
+    const widths = kept.map((index) => edgeWidths[index]);
+    if (corners.length < 3) return [];
     return [
       {
         room,
