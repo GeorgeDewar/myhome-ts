@@ -40,13 +40,15 @@ export const roomLights = (plan: Plan): RoomLight[] => {
   for (const building of plan.buildings) {
     const elevations = levelElevations(building.levels);
     for (const level of building.levels) {
-      const floor = elevations.get(level) ?? 0;
+      const levelFloor = elevations.get(level) ?? 0;
       for (const room of level.rooms) {
+        // A room's floor can be lower than its level's, as in a garage, and its ceiling is measured from the level's
+        const floor = levelFloor - room.floorOffset.metres;
         if (room.makesFacesExterior) continue;
         const polygon = roomPolygon(room);
         if (polygon.length < 3 || polygon.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) continue;
         const inside = lightPosition(room, polygon);
-        const ceiling = floor + level.drawnRoomCeilingHeight(room).metres;
+        const ceiling = levelFloor + level.drawnRoomCeilingHeight(room).metres;
         lights.push({
           room,
           position: new THREE.Vector3(inside.x, ceiling - 0.15, inside.y),

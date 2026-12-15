@@ -76,7 +76,6 @@ See `docs/floors.md`.
 - Floor coverings by room; correct the user's opening heights, which were measured from the finished floor.
 - **Partial decking above 0 (later):** decking laid on part of a level's floor, owned by the level it is on, such as boards added to part of an attic that had none. It sits above that level's 0 and doesn't move anything else up, whereas the decking of a floor structure is below 0.
 - Bearers, piles and a perimeter foundation wall for a timber ground floor; voids for stairwells.
-- **Lighting a lower room:** the lighting still takes a room's floor to be its level's, so a garage's lower floor isn't its own layer of the room map.
 
 ## 3D navigation
 

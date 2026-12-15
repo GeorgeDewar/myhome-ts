@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Plan } from "../../model/Plan";
 import { mapRooms, planOpenings, type MappedRoom } from "./roomMap";
+import { roomLights } from "./roomLights";
 
 /** A room 3m square whose nearest corner is `x` metres along. */
 const room = (x: number, floor: number, ceiling: number): MappedRoom => ({
@@ -101,5 +102,74 @@ describe("plan openings for light", () => {
     expect(door.thickness).toBeGreaterThan(0.1);
     expect(virtual.from.y).toBeCloseTo(0.05);
     expect(virtual.to.y).toBeCloseTo(2.95);
+  });
+});
+
+describe("a room with a lower floor", () => {
+  // A lounge and a garage 100mm lower to its east, with a doorway between them and a garage door down to its floor
+  const plan = () => {
+    const wall = (id: string, start: [number, number], end: [number, number], openings?: object[]) => ({
+      id,
+      type: "timberFramed",
+      start,
+      end,
+      ...(openings ? { openings } : {}),
+    });
+    return Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                wall("north", [0, 0], [7000, 0]),
+                wall(
+                  "between",
+                  [4000, 0],
+                  [4000, 3000],
+                  [{ id: "doorway", width: 800, height: 2000, distanceAlongWall: 1500 }],
+                ),
+                wall(
+                  "east",
+                  [7000, 0],
+                  [7000, 3000],
+                  [{ id: "garageDoor", width: 2400, height: 2100, distanceAlongWall: 1500, distanceFromFloor: -100 }],
+                ),
+                wall("south", [7000, 3000], [0, 3000]),
+                wall("west", [0, 3000], [0, 0]),
+              ],
+              rooms: [
+                { name: "Lounge", walls: ["north", "between", "south", "west"].map((ref) => ({ ref })) },
+                {
+                  name: "Garage",
+                  defaults: { floor: { offset: 100 } },
+                  walls: ["north", "east", "south", "between"].map((ref) => ({ ref })),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  };
+
+  it("lights it from its own floor, up to a ceiling measured from the level's", () => {
+    const [lounge, garage] = roomLights(plan());
+    expect([lounge.floor, lounge.ceiling]).toEqual([0, 2.4]);
+    expect(garage.floor).toBeCloseTo(-0.1);
+    expect(garage.ceiling).toBeCloseTo(2.4);
+    // The face of the step down from the lounge is in the garage, all the way down to its floor
+    const map = mapRooms([lounge, garage], []);
+    expect([-0.09, -0.05, 0.05].map((height) => map.rooms[cellAt(map, 4.1, 1.5, height)])).toEqual([2, 2, 2]);
+    expect(map.rooms[cellAt(map, 3.9, 1.5, 0.05)]).toBe(1);
+  });
+
+  it("puts an opening on the floor its wall stands on", () => {
+    const [doorway, garageDoor] = planOpenings(plan());
+    expect([doorway.floor, doorway.top]).toEqual([0, 2]);
+    expect(garageDoor.floor).toBeCloseTo(-0.1);
+    expect(garageDoor.top).toBeCloseTo(2);
   });
 });

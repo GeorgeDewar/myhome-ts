@@ -200,8 +200,12 @@ export const planOpenings = (plan: Plan): MappedOpening[] => {
   for (const building of plan.buildings) {
     const elevations = levelElevations(building.levels);
     for (const level of building.levels) {
-      const floor = elevations.get(level) ?? 0;
+      const levelFloor = elevations.get(level) ?? 0;
       for (const wall of level.walls) {
+        const drops = wall.virtual ? [] : level.wallDrops(wall);
+        // An opening is on the floor its wall stands on there, which is lower along a wall lowered for a lower room
+        const floorAt = (distance: number) =>
+          levelFloor - (drops.find((stretch) => stretch.from <= distance && stretch.to >= distance)?.drop ?? 0);
         if (wall.attic) continue;
         const from = { x: wall.from.x.metres, y: wall.from.y.metres };
         const to = { x: wall.to.x.metres, y: wall.to.y.metres };
@@ -217,22 +221,23 @@ export const planOpenings = (plan: Plan): MappedOpening[] => {
               from: at(VIRTUAL_WALL_END_METRES),
               to: at(length - VIRTUAL_WALL_END_METRES),
               thickness,
-              floor,
-              top: floor + VIRTUAL_WALL_METRES,
+              floor: levelFloor,
+              top: levelFloor + VIRTUAL_WALL_METRES,
             });
           continue;
         }
         for (const opening of wall.openings) {
           const bottom = opening.distanceFromFloor?.metres ?? 0;
-          if (bottom > OPENING_FLOOR_METRES) continue;
           // From its middle
           const middle = opening.distanceAlongWall.metres;
+          const floor = floorAt(middle);
+          if (levelFloor + bottom - floor > OPENING_FLOOR_METRES) continue;
           openings.push({
             from: at(middle - opening.width.metres / 2),
             to: at(middle + opening.width.metres / 2),
             thickness,
             floor,
-            top: floor + bottom + (opening.height?.metres ?? DEFAULT_OPENING_HEIGHT_METRES),
+            top: levelFloor + bottom + (opening.height?.metres ?? DEFAULT_OPENING_HEIGHT_METRES),
           });
         }
       }
