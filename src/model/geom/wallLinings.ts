@@ -2,6 +2,7 @@ import { difference, intersection, union, type Polygon, type Ring } from "polygo
 import type { Room } from "../Room";
 import { resolveWallLining, type Wall, type WallFace, type WallLining } from "../Wall";
 import { openingRectangle } from "./openingLining";
+import { exposedEnds } from "./wallFraming";
 import { roomPolygon } from "./roomPolygon";
 
 /**
@@ -11,7 +12,8 @@ import { roomPolygon } from "./roomPolygon";
  */
 export type WallLiningPiece = {
   wall: Wall;
-  face: WallFace;
+  /** The face it lines, or the free end of the wall it covers, across the wall's whole width and its linings. */
+  face: WallFace | "start" | "end";
   room: Room;
   lining: WallLining;
   polygon: Polygon;
@@ -75,6 +77,28 @@ export const roomInterior = (room: Room, framing: ReturnType<typeof framingOutli
   return framing ? difference(outline, framing) : [outline];
 };
 
+type Bounds = { minX: number; minY: number; maxX: number; maxY: number };
+
+const boundsOf = (polygons: Polygon[]): Bounds => {
+  const points = polygons.flat(2);
+  return {
+    minX: Math.min(...points.map(([x]) => x)),
+    minY: Math.min(...points.map(([, y]) => y)),
+    maxX: Math.max(...points.map(([x]) => x)),
+    maxY: Math.max(...points.map(([, y]) => y)),
+  };
+};
+
+const overlaps = (a: Bounds, b: Bounds) => a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+
+/** `polygons` less those of `cuts` near them. */
+const minus = (polygons: Polygon[], cuts: Polygon[]) => {
+  if (polygons.length === 0) return polygons;
+  const bounds = boundsOf(polygons);
+  const near = cuts.filter((cut) => overlaps(boundsOf([cut]), bounds));
+  return near.length > 0 ? difference(polygons, ...near) : polygons;
+};
+
 export const wallLiningPieces = (
   level: { walls: readonly Wall[]; rooms: readonly Room[] },
   { cutOpenings = false } = {},
@@ -82,6 +106,8 @@ export const wallLiningPieces = (
   const framing = framingOutline(level.walls);
   if (!framing) return [];
   const pieces: WallLiningPiece[] = [];
+  const framed = level.walls.filter((wall) => !wall.virtual);
+  const exposed = new Map(framed.map((wall) => [wall, exposedEnds(wall, framed)]));
   for (const room of level.rooms) {
     if (room.outdoor) continue;
     const lining = resolveWallLining(room.defaultsScopes());
@@ -89,17 +115,35 @@ export const wallLiningPieces = (
     const inside = roomInterior(room, framing);
     if (inside.length === 0) continue;
     const thickness = lining.thickness.metres;
-    const walls = room.walls.filter((wall) => !wall.virtual);
+    // Its own walls, and those of other rooms that it is against, as where a virtual wall meets an outside corner
+    const bounds = boundsOf(inside);
+    // Once each, though an outline that runs along a wall and back lists it twice
+    const own = [...new Set(room.walls)].filter((wall) => !wall.virtual);
+    const others = level.walls.filter(
+      (wall) => !wall.virtual && !own.includes(wall) && overlaps(boundsOf([[strip(wall, -1, 1, 1)]]), bounds),
+    );
+    const walls = [...own, ...others];
+    // The linings so far, starting with its own walls', which other walls' linings and ends only fill in around
+    const lined: Polygon[] = [];
     // Far enough past a wall's ends to reach the lining of the walls it meets
     const extension = Math.max(...walls.map((wall) => wall.width.metres / 2)) + thickness;
-    for (const wall of walls) {
+    const add = (wall: Wall, face: WallLiningPiece["face"], found: Polygon[], near: number, far: number) => {
       const { direction, fromX, fromY } = frame(wall);
+      for (const polygon of found) {
+        if (area(polygon[0]) < MIN_AREA) continue;
+        const along = polygon[0].map(([x, y]) => (x - fromX) * direction.x + (y - fromY) * direction.y);
+        pieces.push({ wall, face, room, lining, polygon, from: Math.min(...along), to: Math.max(...along), near, far });
+      }
+    };
+    for (const wall of walls) {
       const half = wall.width.metres / 2;
       for (const face of ["A", "B"] as const) {
         const sign = face === "A" ? 1 : -1;
         const near = sign * half;
         const far = sign * (half + thickness);
         let found = intersection([strip(wall, near, far, extension)], inside);
+        if (!own.includes(wall)) found = minus(found, lined);
+        lined.push(...found);
         if (cutOpenings && wall.openings.length > 0) {
           const holes = wall.openings.map((opening): Polygon => {
             const { left, right } = openingRectangle(opening);
@@ -107,21 +151,24 @@ export const wallLiningPieces = (
           });
           found = difference(found, ...holes);
         }
-        for (const polygon of found) {
-          if (area(polygon[0]) < MIN_AREA) continue;
-          const along = polygon[0].map(([x, y]) => (x - fromX) * direction.x + (y - fromY) * direction.y);
-          pieces.push({
-            wall,
-            face,
-            room,
-            lining,
-            polygon,
-            from: Math.min(...along),
-            to: Math.max(...along),
-            near,
-            far,
-          });
-        }
+        add(wall, face, found, near, far);
+      }
+    }
+    // A wall's end that can show (see `exposedEnds`), past its outline in plan, is lined across where it faces into
+    // the room and the faces' linings don't already cover it
+    for (const wall of walls) {
+      const half = wall.width.metres / 2;
+      const across = half + thickness;
+      const { length } = frame(wall);
+      for (const [face, from, to] of [
+        ["start", -half - thickness, -half],
+        ["end", length + half, length + half + thickness],
+      ] as const) {
+        if (!exposed.get(wall)?.[face]) continue;
+        let found = intersection([strip(wall, -across, across, 0, from, to)], inside);
+        found = minus(found, lined);
+        lined.push(...found);
+        add(wall, face, found, -across, across);
       }
     }
   }

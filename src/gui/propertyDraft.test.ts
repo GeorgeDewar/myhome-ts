@@ -204,6 +204,52 @@ describe("property drafts", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
+  it("overrides a wall's stud centres and rows of blocking, inheriting them when blank", () => {
+    const { level, wall, editor, plan, notify } = setup();
+    level.defaults = { wall: { timberFramed: { studCentreSpacing: 400 } } };
+    const markup = (item = wall) =>
+      renderToStaticMarkup(
+        createElement(PropertyWindow, { target: { kind: "wall", item }, plan, editPlan: editor, onClose: () => {} }),
+      );
+    expect(markup()).toContain("Stud centres (mm)");
+    expect(markup()).toMatch(/id="property-studCentreSpacing"[^>]*placeholder="400"/);
+    expect(markup()).toMatch(/id="property-blockingRows"[^>]*placeholder="3"/);
+    expect(wall.studCentreSpacing.toJson()).toBe(400);
+
+    const draft = createPropertyDraft({ kind: "wall", item: wall });
+    draft.values = { ...draft.initialValues, studCentreSpacing: "450", blockingRows: "0" };
+    expect(applyPropertyDraft(draft, editor)).toEqual({});
+    expect(wall.toJson()).toMatchObject({ studCentreSpacing: 450, blockingRows: 0 });
+    expect(wall.blockingRows).toBe(0);
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ detail: expect.stringContaining("stud centres, blocking rows") }),
+    );
+    expect(markup()).toContain("Reset to 3");
+
+    const reset = createPropertyDraft({ kind: "wall", item: wall });
+    expect(reset.values).toMatchObject({ studCentreSpacing: "450", blockingRows: "0" });
+    reset.values = { ...reset.initialValues, studCentreSpacing: "", blockingRows: "" };
+    expect(applyPropertyDraft(reset, editor)).toEqual({});
+    expect(wall.explicitStudCentreSpacing).toBeUndefined();
+    expect(wall.explicitBlockingRows).toBeUndefined();
+    expect(wall.studCentreSpacing.toJson()).toBe(400);
+
+    wall.virtual = true;
+    expect(markup()).not.toContain("Stud centres");
+  });
+
+  it("rejects stud centres and rows of blocking that aren't valid, under their fields", () => {
+    const { wall, editor, notify } = setup();
+    const draft = createPropertyDraft({ kind: "wall", item: wall });
+    draft.values = { ...draft.initialValues, blockingRows: "1.5" };
+    expect(applyPropertyDraft(draft, editor).blockingRows).toBeDefined();
+    draft.values = { ...draft.initialValues, studCentreSpacing: "0" };
+    expect(applyPropertyDraft(draft, editor).studCentreSpacing).toBeDefined();
+    expect(wall.explicitStudCentreSpacing).toBeUndefined();
+    expect(wall.explicitBlockingRows).toBeUndefined();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   it("renames walls, trimming spaces, and reports a duplicate id under its field", () => {
     const { plan, wall, editor } = setup();
     const draft = createPropertyDraft({ kind: "wall", item: wall });

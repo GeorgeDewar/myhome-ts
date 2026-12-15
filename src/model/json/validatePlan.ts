@@ -195,6 +195,7 @@ const validDefaults = <T extends JsonDefaults>(
   const value = withoutUnknownProperties(input, validator.errors);
   const dimensions: Record<string, number | undefined> = {
     "wall.timberFramed.width": value.wall?.timberFramed?.width,
+    "wall.timberFramed.studCentreSpacing": value.wall?.timberFramed?.studCentreSpacing,
     "interiorWall.lining.plasterboard.thickness": value.interiorWall?.lining?.plasterboard?.thickness,
     "ceiling.height": value.ceiling?.height,
     "door.thickness": value.door?.thickness,
@@ -287,7 +288,14 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
       (levelValue.walls ?? []).forEach((wallValue, wallIndex) => {
         const wallPath = `${levelPath}.walls[${wallIndex}]`;
         if (!isValid(validateWall, wallValue, wallPath, warnings)) return;
-        if (!validDimensions({ width: wallValue.width }, wallPath, warnings)) return;
+        if (
+          !validDimensions(
+            { width: wallValue.width, studCentreSpacing: wallValue.studCentreSpacing },
+            wallPath,
+            warnings,
+          )
+        )
+          return;
         if (!validLine(wallValue.start, wallValue.end, wallPath, warnings)) return;
         if (duplicate(wallIds, wallValue.id, "wall id", wallPath, warnings)) return;
 

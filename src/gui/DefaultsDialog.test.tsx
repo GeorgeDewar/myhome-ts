@@ -113,6 +113,25 @@ describe("defaults dialog", () => {
     expect(house.defaults).toBeUndefined();
   });
 
+  it("takes whole numbers from 0 for rows of blocking", async () => {
+    const { plan, editor } = setup();
+    const { host, button, setValue } = await render(plan, editor, {
+      owner: plan,
+      field: "wall.timberFramed.blockingRows",
+    });
+    const rows = host.querySelector<HTMLInputElement>("#defaults-field-wall-timberFramed-blockingRows")!;
+    expect(rows.placeholder).toBe("3");
+    expect(rows.closest(".opening-editor-setting")?.querySelector(".opening-editor-unit")).toBeNull();
+    await setValue(rows, "1.5");
+    await act(async () => button("Apply").click());
+    expect(host.textContent).toContain("Enter a whole number from 0");
+    expect(plan.defaults?.wall).toBeUndefined();
+    await setValue(rows, "0");
+    await act(async () => button("Apply").click());
+    expect(plan.defaults?.wall).toEqual({ timberFramed: { blockingRows: 0 } });
+    expect(plan.buildings[0].levels[0].walls[0].blockingRows).toBe(0);
+  });
+
   it("offers a room only the settings a room can set", async () => {
     const { plan, editor } = setup();
     const room = plan.buildings[0].levels[0].rooms[0];

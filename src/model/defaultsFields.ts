@@ -29,6 +29,8 @@ import { BUILT_IN_CORNICE_MM, BUILT_IN_SKIRTING_MM } from "./interiorTrim";
 import {
   BUILT_IN_LINING_COLOUR,
   BUILT_IN_LINING_THICKNESS_MM,
+  BUILT_IN_BLOCKING_ROWS,
+  BUILT_IN_STUD_CENTRE_SPACING_MM,
   BUILT_IN_WALL_COLOUR,
   BUILT_IN_WALL_WIDTH_MM,
 } from "./Wall";
@@ -109,8 +111,8 @@ export type DefaultsField = {
   description?: string;
   /** The label used away from the field's section, such as in the list of what a scope sets. */
   overrideLabel: string;
-  /** A length is in millimetres; an angle is in degrees, from 0 up to 180. */
-  kind: "colour" | "length" | "angle" | "choice";
+  /** A length is in millimetres; an angle is in degrees, from 0 up to 180; a count is a whole number from 0. */
+  kind: "colour" | "length" | "angle" | "count" | "choice";
   /** For a choice, its values and their names. */
   options?: readonly (readonly [string, string])[];
   /** Whether zero is allowed for a length; lengths must be finite and not negative. */
@@ -286,6 +288,20 @@ export const defaultsFields: readonly DefaultsField[] = [
     overrideLabel: "Timber framing colour",
     description: "Seen where nothing covers the framing, such as when wall linings are hidden.",
   },
+  field(["wall", "timberFramed", "studCentreSpacing"], "walls", "Stud centres", {
+    group: "Timber-framed walls",
+    overrideLabel: "Stud centres",
+    description: "From one stud's centre to the next, counted from the start of the wall.",
+    builtIn: () => ({ value: BUILT_IN_STUD_CENTRE_SPACING_MM }),
+  }),
+  field(["wall", "timberFramed", "blockingRows"], "walls", "Blocking rows", {
+    group: "Timber-framed walls",
+    kind: "count",
+    minimum: "zero",
+    overrideLabel: "Blocking rows",
+    description: "Rows of blocking (dwangs or noggings) between the studs, evenly spaced; 0 for none.",
+    builtIn: () => ({ value: BUILT_IN_BLOCKING_ROWS }),
+  }),
   field(["interiorWall", "lining", "type"], "walls", "Type", {
     group: "Interior wall lining",
     kind: "choice",

@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import { FRAMING_MEMBER_METRES as M, framingEnds, wallFraming, type FramingPiece } from "./wallFraming";
+
+const of = (pieces: FramingPiece[], kind: FramingPiece["kind"]) => pieces.filter((piece) => piece.kind === kind);
+const close = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+const SETTINGS = { studCentreSpacing: 0.6, blockingRows: 3 };
+
+describe("wallFraming", () => {
+  it("frames a plain wall with plates, studs at 600 centres and three rows of blocking", () => {
+    const pieces = wallFraming([{ left: 0, right: 2.4, bottom: 0 }], 2.4, [], SETTINGS);
+    expect(of(pieces, "bottomPlate")).toEqual([{ kind: "bottomPlate", xMin: 0, xMax: 2.4, yMin: 0, yMax: M }]);
+    expect(of(pieces, "topPlate")).toEqual([{ kind: "topPlate", xMin: 0, xMax: 2.4, yMin: 2.4 - M, yMax: 2.4 }]);
+    const studs = of(pieces, "stud").map((stud) => (stud.xMin + stud.xMax) / 2);
+    expect(studs.map((x) => Math.round(x * 1000))).toEqual([23, 600, 1200, 1800, 2378]);
+    for (const stud of of(pieces, "stud")) expect([stud.yMin, stud.yMax]).toEqual([M, 2.4 - M]);
+    const blocking = of(pieces, "blocking");
+    expect(blocking).toHaveLength(3 * 4);
+    const rows = [...new Set(blocking.map((piece) => Math.round(((piece.yMin + piece.yMax) / 2) * 1e6)))];
+    const spacing = (2.4 - 2 * M) / 4;
+    expect(rows).toEqual([1, 2, 3].map((row) => Math.round((M + spacing * row) * 1e6)));
+  });
+
+  it("spaces studs and rows of blocking as set", () => {
+    const pieces = wallFraming([{ left: 0, right: 1.2, bottom: 0 }], 2.4, [], {
+      studCentreSpacing: 0.4,
+      blockingRows: 1,
+    });
+    const studs = of(pieces, "stud").map((stud) => (stud.xMin + stud.xMax) / 2);
+    expect(studs.map((x) => Math.round(x * 1000))).toEqual([23, 400, 800, 1178]);
+    const blocking = of(pieces, "blocking");
+    expect(blocking).toHaveLength(3);
+    for (const piece of blocking) expect((piece.yMin + piece.yMax) / 2).toBeCloseTo(1.2);
+  });
+
+  it("leaves out blocking with no rows", () => {
+    const pieces = wallFraming([{ left: 0, right: 2.4, bottom: 0 }], 2.4, [], {
+      studCentreSpacing: 0.6,
+      blockingRows: 0,
+    });
+    expect(of(pieces, "blocking")).toEqual([]);
+    expect(of(pieces, "stud")).toHaveLength(5);
+  });
+
+  it("doubles the studs beside a window, trims above and below it and cuts the studs and blocking inside it", () => {
+    const hole = { left: 1, right: 2, bottom: 0.9, top: 2 };
+    const pieces = wallFraming([{ left: 0, right: 3, bottom: 0 }], 2.4, [hole], SETTINGS);
+    const studs = of(pieces, "stud");
+    for (const x of [1 - 2 * M, 1 - M, 2, 2 + M]) {
+      expect(studs.some((stud) => close(stud.xMin, x) && close(stud.yMin, M) && close(stud.yMax, 2.4 - M))).toBe(true);
+    }
+    // The stud at 1.2 m is cut short over and under the window
+    const short = studs.filter((stud) => close(stud.xMin, 1.2 - M / 2));
+    expect(short.map(({ yMin, yMax }) => [yMin, yMax])).toEqual([
+      [M, 0.9 - M],
+      [2 + M, 2.4 - M],
+    ]);
+    expect(of(pieces, "trimmer").map(({ yMin, yMax }) => [yMin, yMax])).toEqual([
+      [2, 2 + M],
+      [0.9 - M, 0.9],
+    ]);
+    for (const piece of [...studs, ...of(pieces, "blocking")]) {
+      const overlaps = piece.xMin < hole.right && piece.xMax > hole.left;
+      if (overlaps) expect(piece.yMax <= hole.bottom - M + 1e-9 || piece.yMin >= hole.top + M - 1e-9).toBe(true);
+    }
+  });
+
+  it("stops the bottom plate at a doorway", () => {
+    const pieces = wallFraming(
+      [{ left: 0, right: 3, bottom: 0 }],
+      2.4,
+      [{ left: 1, right: 1.8, bottom: 0, top: 2 }],
+      SETTINGS,
+    );
+    expect(of(pieces, "bottomPlate").map(({ xMin, xMax }) => [xMin, xMax])).toEqual([
+      [0, 1],
+      [1.8, 3],
+    ]);
+    expect(of(pieces, "trimmer")).toHaveLength(1);
+  });
+
+  it("stands each stretch on its own floor", () => {
+    const pieces = wallFraming(
+      [
+        { left: 0, right: 1, bottom: 0 },
+        { left: 1, right: 2, bottom: -0.3 },
+      ],
+      2.4,
+      [],
+      SETTINGS,
+    );
+    expect(of(pieces, "bottomPlate").map(({ yMin }) => yMin)).toEqual([0, -0.3]);
+  });
+});
+
+describe("framingEnds", () => {
+  const wall = (from: [number, number], to: [number, number], width = 0.09) => ({
+    from: { x: { metres: from[0] }, y: { metres: from[1] } },
+    to: { x: { metres: to[0] }, y: { metres: to[1] } },
+    width: { metres: width },
+  });
+
+  it("stops a wall against the side of the wall it meets", () => {
+    const through = wall([0, 0], [4, 0], 0.1);
+    const partition = wall([2, 0], [2, 3]);
+    const walls = [through, partition];
+    expect(framingEnds(partition, walls).start).toBeCloseTo(-0.05);
+    // Free ends reach past by half the wall's width, as in plan
+    expect(framingEnds(partition, walls).end).toBeCloseTo(0.045);
+    expect(framingEnds(through, walls)).toEqual({ start: 0.05, end: 0.05 });
+  });
+
+  it("runs the first wall through a corner and stops the other against it", () => {
+    const first = wall([0, 0], [4, 0]);
+    const second = wall([4, 0], [4, 3], 0.1);
+    const walls = [first, second];
+    expect(framingEnds(first, walls).end).toBeCloseTo(0.05);
+    expect(framingEnds(second, walls).start).toBeCloseTo(-0.045);
+  });
+
+  it("stops a wall against two walls that continue in line into each other", () => {
+    const left = wall([0, 0], [2, 0]);
+    const right = wall([2, 0], [4, 0]);
+    const partition = wall([2, 3], [2, 0]);
+    const walls = [partition, left, right];
+    expect(framingEnds(partition, walls).end).toBeCloseTo(-0.045);
+    expect(framingEnds(left, walls).end).toBe(0);
+    expect(framingEnds(right, walls).start).toBe(0);
+  });
+  it("overlaps walls by half their width where one meets at an angle, as in plan", () => {
+    const first = wall([0, 0], [4, 0]);
+    const square = wall([4, 0], [4, 3]);
+    const angled = wall([4, 0], [3, -2]);
+    const walls = [first, square, angled];
+    expect(framingEnds(first, walls).end).toBeCloseTo(0.045);
+    expect(framingEnds(square, walls).start).toBeCloseTo(0.045);
+    expect(framingEnds(angled, walls).start).toBeCloseTo(0.045);
+  });
+});

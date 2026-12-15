@@ -31,6 +31,7 @@ Agreed in outline; see plan-storage.md for the decisions, stages and open questi
 A wall's width is its framing, with lining and cladding outside it; walls and linings have types (decided, see wall-layers.md).
 
 - **Cladding:** exterior cladding types, such as weatherboards, in the same way.
+- **Framing:** the wall framing is a proof of concept with fixed member sizes (45mm members, 45mm trimmers rather than lintels sized to the opening); stud centres and rows of blocking are already settings. Make the member sizes settings of the timber-framed wall type too. Walls stop against each other at junctions, but corners and T junctions don't yet get the extra studs that give linings something to fix to, and walls meeting at an angle overlap a little rather than being mitred.
 - **Surfaces:** split wall faces by the rooms against them.
 - **Paint:** on surfaces, with areas, replacing the wall face colours.
 

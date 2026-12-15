@@ -87,6 +87,10 @@ type WallUpdate = {
   id?: string;
   /** The framing width in millimetres, or null to inherit it from the defaults. */
   width?: number | null;
+  /** The distance between stud centres in millimetres, or null to inherit it from the defaults. */
+  studCentreSpacing?: number | null;
+  /** The number of rows of blocking, or null to inherit it from the defaults. */
+  blockingRows?: number | null;
   start?: JsonPosition;
   end?: JsonPosition;
   virtual?: boolean;
@@ -896,7 +900,7 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  updateWall(wall: Wall, update: WallUpdate): EditResult<"id" | "width"> {
+  updateWall(wall: Wall, update: WallUpdate): EditResult<"id" | "width" | "studCentreSpacing" | "blockingRows"> {
     const level = this.levels.find((candidate) => candidate.walls.includes(wall));
     if (!level) return { ok: false, error: "This wall is no longer in the plan." };
 
@@ -908,6 +912,17 @@ export class PlanEditor {
     if (update.width !== undefined && update.width !== null) {
       const error = positiveDistanceError(update.width, "Framing width");
       if (error) return { ok: false, field: "width", error };
+    }
+    if (update.studCentreSpacing !== undefined && update.studCentreSpacing !== null) {
+      const error = positiveDistanceError(update.studCentreSpacing, "Stud centres");
+      if (error) return { ok: false, field: "studCentreSpacing", error };
+    }
+    if (
+      update.blockingRows !== undefined &&
+      update.blockingRows !== null &&
+      !(Number.isInteger(update.blockingRows) && update.blockingRows >= 0)
+    ) {
+      return { ok: false, field: "blockingRows", error: "Blocking rows must be a whole number from 0." };
     }
     if (update.start !== undefined || update.end !== undefined) {
       const error = lineError(update.start ?? wall.from.toJson(), update.end ?? wall.to.toJson());
@@ -926,6 +941,22 @@ export class PlanEditor {
     ) {
       wall.explicitWidth = update.width === null ? undefined : Distance.fromJson(update.width);
       fields.add("width");
+    }
+    if (
+      update.studCentreSpacing !== undefined &&
+      wall.explicitStudCentreSpacing?.metres !==
+        (update.studCentreSpacing === null ? undefined : update.studCentreSpacing / 1000)
+    ) {
+      wall.explicitStudCentreSpacing =
+        update.studCentreSpacing === null ? undefined : Distance.fromJson(update.studCentreSpacing);
+      fields.add("stud centres");
+    }
+    if (
+      update.blockingRows !== undefined &&
+      wall.explicitBlockingRows !== (update.blockingRows === null ? undefined : update.blockingRows)
+    ) {
+      wall.explicitBlockingRows = update.blockingRows === null ? undefined : update.blockingRows;
+      fields.add("blocking rows");
     }
     if (update.start !== undefined && !wall.from.equals(Point2D.fromJson(update.start))) {
       wall.from = Point2D.fromJson(update.start);

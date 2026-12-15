@@ -1486,7 +1486,7 @@ export const SettingRow = ({
     id: string;
     label: string;
     description?: string;
-    kind?: "length" | "angle" | "colour" | "choice";
+    kind?: "length" | "angle" | "count" | "colour" | "choice";
     options?: readonly (readonly [string, string])[];
   };
   view: FieldView;
@@ -1535,7 +1535,7 @@ export const SettingRow = ({
     >
       <label htmlFor={fieldId(setting.id, prefix)}>
         {setting.label}{" "}
-        {setting.kind !== "colour" && setting.kind !== "choice" && (
+        {setting.kind !== "colour" && setting.kind !== "choice" && setting.kind !== "count" && (
           <span className="opening-editor-unit">{setting.kind === "angle" ? "°" : "mm"}</span>
         )}
         {setting.description && <span className="opening-editor-setting-description">{setting.description}</span>}

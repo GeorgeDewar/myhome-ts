@@ -16,6 +16,10 @@ export const BUILT_IN_WALL_WIDTH_MM: Record<WallType, number> = { timberFramed: 
 export const BUILT_IN_LINING_THICKNESS_MM: Record<Exclude<WallLiningType, "none">, number> = { plasterboard: 10 };
 /** The colour of a bare wall core, for each type, when nothing sets one. */
 export const BUILT_IN_WALL_COLOUR: Record<WallType, string> = { timberFramed: PINE };
+/** How far apart a timber-framed wall's studs' centres are, in millimetres, when nothing sets it. */
+export const BUILT_IN_STUD_CENTRE_SPACING_MM = 600;
+/** How many rows of blocking run between a timber-framed wall's plates when nothing sets it. */
+export const BUILT_IN_BLOCKING_ROWS = 3;
 /** The colour of a bare lining, for each type, when nothing sets one. */
 export const BUILT_IN_LINING_COLOUR: Record<Exclude<WallLiningType, "none">, string> = { plasterboard: GREY };
 // How far from the centerline to probe when finding the room against a face
@@ -45,6 +49,10 @@ export class Wall {
   public type: WallType = "timberFramed";
   /** The colour of the bare core, overriding the defaults for its type. */
   public explicitColour?: JsonColourRef;
+  /** How far apart the studs' centres are, overriding the defaults for its type. */
+  public explicitStudCentreSpacing?: Distance;
+  /** How many rows of blocking run between the plates, overriding the defaults for its type. */
+  public explicitBlockingRows?: number;
 
   constructor(
     public id: string,
@@ -73,6 +81,24 @@ export class Wall {
       (resolveDefaultPath(this.level?.defaultsScopes() ?? [], ["wall", this.type, "colour"]) as
         JsonColourRef | undefined) ??
       BUILT_IN_WALL_COLOUR[this.type]
+    );
+  }
+
+  /** How far apart the studs' centres are, counted from the start of the wall. */
+  get studCentreSpacing() {
+    if (this.explicitStudCentreSpacing) return this.explicitStudCentreSpacing;
+    const spacing = resolveDefaultPath(this.level?.defaultsScopes() ?? [], ["wall", this.type, "studCentreSpacing"]) as
+      number | undefined;
+    return Distance.fromJson(spacing ?? BUILT_IN_STUD_CENTRE_SPACING_MM);
+  }
+
+  /** How many rows of blocking (dwangs or noggings) run between the plates. */
+  get blockingRows(): number {
+    return (
+      this.explicitBlockingRows ??
+      (resolveDefaultPath(this.level?.defaultsScopes() ?? [], ["wall", this.type, "blockingRows"]) as
+        number | undefined) ??
+      BUILT_IN_BLOCKING_ROWS
     );
   }
 
@@ -147,6 +173,9 @@ export class Wall {
     );
     wall.type = json.type;
     if (json.colour !== undefined) wall.explicitColour = json.colour;
+    if (json.studCentreSpacing !== undefined)
+      wall.explicitStudCentreSpacing = Distance.fromJson(json.studCentreSpacing);
+    if (json.blockingRows !== undefined) wall.explicitBlockingRows = json.blockingRows;
     wall.openings = (json.openings ?? []).map(Opening.fromJson);
     wall.openings.forEach((opening) => (opening.wall = wall));
     return wall;
@@ -160,6 +189,8 @@ export class Wall {
       end: this.to.toJson(),
       ...(this.explicitWidth ? { width: this.explicitWidth.toJson() } : {}),
       ...(this.explicitColour === undefined ? {} : { colour: this.explicitColour }),
+      ...(this.explicitStudCentreSpacing ? { studCentreSpacing: this.explicitStudCentreSpacing.toJson() } : {}),
+      ...(this.explicitBlockingRows === undefined ? {} : { blockingRows: this.explicitBlockingRows }),
       ...(this.openings.length > 0 ? { openings: this.openings.map((opening) => opening.toJson()) } : {}),
       ...(this.virtual === undefined ? {} : { virtual: this.virtual }),
       ...(this.attic === undefined ? {} : { attic: this.attic }),

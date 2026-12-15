@@ -141,6 +141,11 @@ const parse = (field: DefaultsField, text: string): { value?: string | number; e
   if (text.trim() === "") return {};
   if (field.kind === "colour" || field.kind === "choice") return { value: text };
   const number = Number(text);
+  if (field.kind === "count") {
+    return Number.isInteger(number) && number >= 0
+      ? { value: number }
+      : { error: "Enter a whole number from 0, or leave it blank to inherit." };
+  }
   if (field.kind === "angle") {
     return Number.isFinite(number) && number >= 0 && number < 180
       ? { value: number }
@@ -988,7 +993,7 @@ const SectionList = ({
                   id: target.id,
                   label: target.label,
                   description: target.description,
-                  ...(target.kind === "angle" ? { kind: "angle" as const } : {}),
+                  ...(target.kind === "angle" || target.kind === "count" ? { kind: target.kind } : {}),
                 }}
                 view={view}
                 error={errors[target.id]}

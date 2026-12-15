@@ -11,6 +11,23 @@ const meshesFor = (group: THREE.Group, item: object) => {
   return meshes;
 };
 
+/** Whether any of a wall's framing lies inside a rectangle in the wall's plane, by its triangles' centres. */
+const framingInside = (
+  group: THREE.Group,
+  wall: object,
+  { left, right, bottom, top }: { left: number; right: number; bottom: number; top: number },
+) => {
+  const framing = meshesFor(group, wall).find((mesh) => mesh.name === "framing")!;
+  const geometry = framing.geometry.index ? framing.geometry.toNonIndexed() : framing.geometry;
+  const position = geometry.getAttribute("position");
+  for (let i = 0; i < position.count; i += 3) {
+    const x = (position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3;
+    const y = (position.getY(i) + position.getY(i + 1) + position.getY(i + 2)) / 3;
+    if (x > left + 1e-6 && x < right - 1e-6 && y > bottom + 1e-6 && y < top - 1e-6) return true;
+  }
+  return false;
+};
+
 /** The volume enclosed by a mesh's geometry, scaled by the mesh's world transform. */
 const meshVolume = (mesh: THREE.Mesh) => {
   const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
@@ -414,12 +431,9 @@ describe("3D plan geometry", () => {
     const wall = plan.buildings[0].levels[0].walls[0];
     const [door, slidingDoor, window] = wall.openings[0].contents;
     const group = createPlanGeometry(plan);
-    const volume = meshesFor(group, wall).reduce((sum, mesh) => {
-      const { width, height, depth } = (mesh.geometry as THREE.BoxGeometry).parameters;
-      return sum + width * height * depth;
-    }, 0);
     // The hole is the 1m square opening plus the default 19mm lining on each side
-    expect(volume).toBeCloseTo(1.2 - 1.038 * 1.038 * 0.1, 6);
+    expect(framingInside(group, wall, { left: 1.481, right: 2.519, bottom: 0.981, top: 2.019 })).toBe(false);
+    expect(framingInside(group, wall, { left: 0.5, right: 1.4, bottom: 0.5, top: 2.5 })).toBe(true);
     expect(meshesFor(group, door)).toHaveLength(1);
     expect(meshesFor(group, slidingDoor)).toHaveLength(2);
     expect(meshesFor(group, window)).toHaveLength(5);
@@ -510,7 +524,13 @@ describe("3D plan geometry", () => {
     // The hole is the lined opening: 1.04m wide up to the spring line at 1.5m, then a half circle of radius 0.52m,
     // drawn with straight segments
     const halfCircle = (radius: number) => 16 * radius * radius * Math.sin(Math.PI / 32);
-    expect(volume(wall)).toBeCloseTo((12 - 1.04 * 1.5 - halfCircle(0.52)) * 0.1, 6);
+    expect(framingInside(group, wall, { left: 1.48, right: 2.52, bottom: 0, top: 2.02 })).toBe(false);
+    // The corners above the arch are filled in
+    const spandrels = meshesFor(group, wall).filter((mesh) => mesh.name !== "framing");
+    expect(spandrels.reduce((sum, mesh) => sum + meshVolume(mesh), 0)).toBeCloseTo(
+      (1.04 * 0.52 - halfCircle(0.52)) * 0.1,
+      6,
+    );
     // The lining fills the hole around the opening: the sides up to the spring line and the curved head
     expect(volume(wall.openings[0])).toBeCloseTo((2 * 0.02 * 1.5 + halfCircle(0.52) - halfCircle(0.5)) * 0.1, 6);
     disposePlanGeometry(group);
@@ -1181,7 +1201,7 @@ describe("3D plan geometry", () => {
       });
       return meshes;
     };
-    const depth = (mesh: THREE.Mesh) => (mesh.geometry as THREE.BoxGeometry).parameters.depth;
+    const depth = (mesh: THREE.Mesh) => (mesh.geometry as THREE.BoxGeometry).parameters?.depth;
 
     const lined = createPlanGeometry(plan);
     const linings = wallMeshes(lined).filter((mesh) => Math.abs(depth(mesh) - 0.01) < 1e-9);
@@ -1242,7 +1262,7 @@ describe("3D plan geometry", () => {
     const liningReach = (index: number) => {
       const ends = meshesFor(group, level.walls[index])
         .map((mesh) => ({ mesh, size: (mesh.geometry as THREE.BoxGeometry).parameters }))
-        .filter(({ size }) => Math.abs(size.depth - 0.01) < 1e-9)
+        .filter(({ size }) => size && Math.abs(size.depth - 0.01) < 1e-9)
         .flatMap(({ mesh, size }) => [mesh.position.x - size.width / 2, mesh.position.x + size.width / 2]);
       return { from: Math.min(...ends), to: Math.max(...ends) };
     };

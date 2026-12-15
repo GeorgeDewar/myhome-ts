@@ -129,10 +129,8 @@ float bounceSpreadAt(vec3 point, int room, float roomLight) {
   return (light + roomLight * 0.01) / (weight + 0.01);
 }`;
 
-/** GLSL that adds the bounce light, the `extra` light and the room lights to a surface. */
-const LIT_GLSL = (extra: string) => `{
-  vec3 surfaceNormal = inverseTransformDirection(normal, viewMatrix);
-  vec3 surfaceProbe = vSurfaceWorld + surfaceNormal * ${PROBE_METRES.toFixed(2)};
+/** GLSL that adds the bounce light and the `extra` light at `surfaceProbe`, and sets `surfaceLift`. */
+const ROOM_LIGHT_GLSL = (extra: string) => `
   int surfaceRoom = roomAt(surfaceProbe);
   roomFindOpening(surfaceProbe);
   vec4 surfaceRoomInfo = texelFetch(roomInfo, ivec2(surfaceRoom, 0), 0);
@@ -140,7 +138,40 @@ const LIT_GLSL = (extra: string) => `{
   if (surfaceRoom > 0) surfaceProbe.y = max(surfaceProbe.y, surfaceRoomInfo.g + ${PROBE_METRES.toFixed(2)});
   irradiance += vec3(bounceSpreadAt(surfaceProbe, surfaceRoom, surfaceRoomInfo.r));
   surfaceLift = max(1.0, surfaceRoomInfo.a);
-  ${extra}
+  ${extra}`;
+
+/**
+ * GLSL that adds the bounce light, the `extra` light and the room lights to a surface. Inside wall framing, where room
+ * outlines meet along the wall's line, the light in front of each face of the wall is blended by how near the surface
+ * is to it, as a surface across the wall would otherwise change abruptly from one room's light to the other's.
+ */
+const LIT_GLSL = (extra: string) => `{
+  vec3 surfaceNormal = inverseTransformDirection(normal, viewMatrix);
+#ifdef SURFACE_IN_WALL
+  vec3 wallStart = irradiance;
+  vec3 wallLight = vec3(0.0);
+  float wallLift = 0.0;
+  vec3 wallAcross = normalize(vWallToA - vWallToB);
+  float wallShareA = length(vWallToB) / max(length(vWallToA) + length(vWallToB), 1e-6);
+  for (int wallSide = 0; wallSide < 2; wallSide++) {
+    float wallShare = wallSide == 0 ? wallShareA : 1.0 - wallShareA;
+    if (wallShare <= 0.0) continue;
+    irradiance = vec3(0.0);
+    vec3 surfaceProbe = vSurfaceWorld + (wallSide == 0
+      ? vWallToA + wallAcross * ${PROBE_METRES.toFixed(2)}
+      : vWallToB - wallAcross * ${PROBE_METRES.toFixed(2)});
+    ${ROOM_LIGHT_GLSL(extra)}
+    wallLight += irradiance * wallShare;
+    wallLift += surfaceLift * wallShare;
+  }
+  irradiance = wallStart + wallLight;
+  surfaceLift = wallLift;
+#else
+  {
+    vec3 surfaceProbe = vSurfaceWorld + surfaceNormal * ${PROBE_METRES.toFixed(2)};
+    ${ROOM_LIGHT_GLSL(extra)}
+  }
+#endif
   // Every room light, rather than three's own lights, which each add work to every pixel however far away they are
   for (int i = 1; i <= lampCount; i++) {
     vec4 lamp = texelFetch(roomInfo, ivec2(i, 1), 0);
@@ -244,15 +275,34 @@ export const createSurfaceLight = (extra: ExtraLight, lampShadows: RoomLightShad
       (shader.vertexShader = replaceInShader(shader.vertexShader, part, replacement));
     const fragment = (part: string, replacement: string) =>
       (shader.fragmentShader = replaceInShader(shader.fragmentShader, part, replacement));
-    vertex("#include <common>", "#include <common>\nvarying vec3 vSurfaceWorld;");
+    vertex(
+      "#include <common>",
+      `#include <common>
+varying vec3 vSurfaceWorld;
+#ifdef SURFACE_IN_WALL
+attribute float wallHalfWidth;
+varying vec3 vWallToA;
+varying vec3 vWallToB;
+#endif`,
+    );
     vertex(
       "#include <fog_vertex>",
-      "#include <fog_vertex>\nvSurfaceWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+      `#include <fog_vertex>
+vSurfaceWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#ifdef SURFACE_IN_WALL
+// The wall's faces are across its local z
+vWallToA = mat3(modelMatrix) * vec3(0.0, 0.0, wallHalfWidth - transformed.z);
+vWallToB = mat3(modelMatrix) * vec3(0.0, 0.0, -wallHalfWidth - transformed.z);
+#endif`,
     );
     fragment(
       "#include <common>",
       `#include <common>
 varying vec3 vSurfaceWorld;
+#ifdef SURFACE_IN_WALL
+varying vec3 vWallToA;
+varying vec3 vWallToB;
+#endif
 ${ROOM_AT_GLSL}
 ${SPREAD_AT_GLSL}
 uniform int lampCount;
@@ -265,10 +315,14 @@ ${lampShadows.declarations}`,
     patchHighlight(shader);
   };
 
-  /** Has a material add its room's light while that is on. */
+  /**
+   * Has a material add its room's light while that is on. A material marked `inWall` in its user data is for wall
+   * framing, whose geometry has a `wallHalfWidth` attribute, with the wall's faces across its local z.
+   */
   const apply = (material: THREE.Material) => {
     if (material.userData.surfaceLight) return;
     material.userData.surfaceLight = true;
+    if (material.userData.inWall) material.defines = { ...material.defines, SURFACE_IN_WALL: "" };
     material.onBeforeCompile = patch;
     material.customProgramCacheKey = () => (enabled ? "surfaceLight" : "");
     material.needsUpdate = true;

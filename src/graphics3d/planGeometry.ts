@@ -13,6 +13,8 @@ import { floorStructurePieces } from "../model/geom/floorStructures";
 import { trimRuns, type TrimRun } from "../model/geom/trimRuns";
 import { trimProfile } from "../model/interiorTrim";
 import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
+import { framingEnds, wallFraming } from "../model/geom/wallFraming";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { resolveDefault } from "../model/defaults";
 import { doorSweep } from "../model/geom/doorSweep";
 import { itemRectangle } from "../model/geom/openingArrangement";
@@ -600,7 +602,7 @@ const boxesAround = (
 /**
  * A wall: its framing up to `height`, the given stretches of lining, each up to the ceiling of its room
  * (`liningHeight`), and its openings. Along each of `drops` it starts that far below the level's floor, where the rooms
- * against it have lower floors.
+ * against it have lower floors. Its framing reaches past its ends by `ends` (see `framingEnds`).
  */
 const wallGroup = (
   wall: Wall,
@@ -609,6 +611,7 @@ const wallGroup = (
   elevation: number,
   linings: readonly WallLiningPiece[],
   liningHeight: (piece: WallLiningPiece) => number,
+  ends: { start: number; end: number },
   environment?: THREE.Texture,
 ) => {
   const group = lineGroup(wall.from, wall.to, elevation);
@@ -637,10 +640,32 @@ const wallGroup = (
   const target: SelectionTarget = { kind: "wall", item: wall };
   const half = wall.width.metres / 2;
   const framingColour = hexColour(planColourValue(wall, wall.colour), FALLBACK_COLOUR);
+  // The framing's pieces, as one mesh
+  const pieces = wallFraming(stretches(-ends.start, length + ends.end), height, holes, {
+    studCentreSpacing: wall.studCentreSpacing.metres,
+    blockingRows: wall.blockingRows,
+  }).map((piece) =>
+    new THREE.BoxGeometry(piece.xMax - piece.xMin, piece.yMax - piece.yMin, 2 * half).translate(
+      (piece.xMin + piece.xMax) / 2,
+      (piece.yMin + piece.yMax) / 2,
+      0,
+    ),
+  );
+  if (pieces.length > 0) {
+    const framing = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshStandardMaterial({ color: framingColour }));
+    for (const piece of pieces) piece.dispose();
+    framing.name = "framing";
+    // For the indoor light inside the wall
+    const vertices = framing.geometry.getAttribute("position").count;
+    framing.geometry.setAttribute("wallHalfWidth", new THREE.BufferAttribute(new Float32Array(vertices).fill(half), 1));
+    (framing.material as THREE.Material).userData.inWall = true;
+    framing.userData.item = target.item;
+    framing.userData.target = target;
+    group.add(framing);
+  }
+  // The corners of arched holes above their arches are filled in
   for (const stretch of stretches(0, length)) {
-    const framing = { ...stretch, height, zMin: -half, zMax: half };
-    boxesAround(group, holes, framing, framingColour, target);
-    archSpandrels(group, holes, framing, framingColour, target);
+    archSpandrels(group, holes, { ...stretch, height, zMin: -half, zMax: half }, framingColour, target);
   }
   for (const piece of linings) {
     // A painted lining shows its paint
@@ -1001,11 +1026,11 @@ export const createPlanGeometry = (
       const linings = showWallLinings ? wallLiningPieces(level) : [];
       const ceilings = new Map(level.rooms.map((room) => [room, level.drawnRoomCeilingHeight(room).metres]));
       const liningHeight = (piece: WallLiningPiece) => ceilings.get(piece.room) ?? height;
-      for (const wall of level.walls) {
-        if (!wall.virtual && !wall.attic) {
-          const own = linings.filter((piece) => piece.wall === wall);
-          group.add(wallGroup(wall, level.wallDrops(wall), height, elevation, own, liningHeight, environment));
-        }
+      const framed = level.walls.filter((wall) => !wall.virtual && !wall.attic);
+      for (const wall of framed) {
+        const own = linings.filter((piece) => piece.wall === wall);
+        const ends = framingEnds(wall, framed);
+        group.add(wallGroup(wall, level.wallDrops(wall), height, elevation, own, liningHeight, ends, environment));
       }
       if (showCeilings) {
         for (const piece of ceilingPieces(level)) {

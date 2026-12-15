@@ -83,4 +83,99 @@ describe("wall lining pieces", () => {
     expect(opening.faceOffset("A")).toBeCloseTo(0.055);
     expect(opening.faceOffset("B")).toBeCloseTo(0.045);
   });
+  it("lines the end of a wall at an outside corner of a room it isn't part of, as across a virtual wall", () => {
+    // A hall along the bottom and a stair above its right-hand end, open to it across the virtual wall "open". The
+    // stair's wall "side" ends at the hall's wall "top", leaving an outside corner that faces both rooms.
+    const level = Plan.fromJson({
+      formatVersion: 3,
+      defaults: { interiorWall: { lining: { type: "plasterboard", plasterboard: { thickness: 10 } } } },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                { id: "top", type: "timberFramed", start: [0, 2000], end: [2000, 2000] },
+                { id: "open", type: "timberFramed", start: [2000, 2000], end: [4000, 2000], virtual: true },
+                { id: "side", type: "timberFramed", start: [2000, 4000], end: [2000, 2000] },
+                { id: "stairEnd", type: "timberFramed", start: [4000, 2000], end: [4000, 4000] },
+                { id: "stairBack", type: "timberFramed", start: [4000, 4000], end: [2000, 4000] },
+                { id: "hallEnd", type: "timberFramed", start: [4000, 0], end: [4000, 2000] },
+                { id: "hallBottom", type: "timberFramed", start: [0, 0], end: [4000, 0] },
+                { id: "hallStart", type: "timberFramed", start: [0, 2000], end: [0, 0] },
+              ],
+              rooms: [
+                {
+                  name: "Hall",
+                  walls: [
+                    { ref: "hallBottom" },
+                    { ref: "hallEnd" },
+                    { ref: "open" },
+                    { ref: "top" },
+                    { ref: "hallStart" },
+                  ],
+                },
+                { name: "Stair", walls: [{ ref: "open" }, { ref: "stairEnd" }, { ref: "stairBack" }, { ref: "side" }] },
+              ],
+            },
+          ],
+        },
+      ],
+    }).buildings[0].levels[0];
+    const pieces = wallLiningPieces(level);
+    const side = pieces.filter((piece) => piece.wall.id === "side" && piece.room.name === "Hall");
+    // Past the end of "side", from the lining of "top" to the line of the virtual wall
+    expect(side.map((piece) => [piece.from, piece.to])).toEqual([[expect.closeTo(2), expect.closeTo(2.045)]]);
+    // The hall's own walls are lined as before, with no extra pieces where its own linings meet
+    expect(
+      pieces
+        .filter((piece) => piece.room.name === "Hall")
+        .map((piece) => piece.wall.id)
+        .sort(),
+    ).toEqual(["hallBottom", "hallEnd", "hallStart", "side", "top"]);
+  });
+  it("lines across the free end of a wall, past its outline", () => {
+    const level = Plan.fromJson({
+      formatVersion: 3,
+      defaults: { interiorWall: { lining: { type: "plasterboard", plasterboard: { thickness: 10 } } } },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                { id: "north", type: "timberFramed", start: [0, 0], end: [4000, 0] },
+                { id: "east", type: "timberFramed", start: [4000, 0], end: [4000, 3000] },
+                { id: "south", type: "timberFramed", start: [4000, 3000], end: [0, 3000] },
+                { id: "west", type: "timberFramed", start: [0, 3000], end: [0, 0] },
+                { id: "stub", type: "timberFramed", start: [2000, 0], end: [2000, 1000] },
+              ],
+              rooms: [
+                {
+                  name: "Room",
+                  walls: [
+                    { ref: "north" },
+                    { ref: "stub" },
+                    { ref: "stub" },
+                    { ref: "north" },
+                    { ref: "east" },
+                    { ref: "south" },
+                    { ref: "west" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }).buildings[0].levels[0];
+    const ends = wallLiningPieces(level).filter((piece) => piece.face === "start" || piece.face === "end");
+    expect(ends.map(({ wall, face, from, to, near, far }) => [wall.id, face, from, to, near, far])).toEqual([
+      ["stub", "end", expect.closeTo(1.045), expect.closeTo(1.055), expect.closeTo(-0.055), expect.closeTo(0.055)],
+    ]);
+  });
 });

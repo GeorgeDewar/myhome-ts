@@ -18,6 +18,10 @@ type PropertyValues = {
   attic?: boolean;
   outdoor?: boolean;
   width?: string;
+  /** A wall's stud centres in millimetres, or blank to inherit. */
+  studCentreSpacing?: string;
+  /** A wall's rows of blocking, or blank to inherit. */
+  blockingRows?: string;
   height?: string;
   heightAboveGround?: string;
   /** A fence's colour id, or blank to inherit. */
@@ -30,10 +34,30 @@ type PropertyValues = {
 
 export type PropertyDraft = { target: PropertyTarget; values: PropertyValues; initialValues: PropertyValues };
 
-export type DistanceField = "width" | "height" | "heightAboveGround" | "startX" | "startY" | "endX" | "endY";
+export type DistanceField =
+  "width" | "studCentreSpacing" | "height" | "heightAboveGround" | "startX" | "startY" | "endX" | "endY";
 export type PropertyErrors = Partial<
-  Record<DistanceField | "id" | "name" | "fontSize" | "rotation" | "colour" | "form", string>
+  Record<DistanceField | "id" | "name" | "fontSize" | "rotation" | "colour" | "blockingRows" | "form", string>
 >;
+
+/** The framing settings a wall can override, with their defaults fields. */
+export type WallFramingField = "studCentreSpacing" | "blockingRows";
+
+/** A framing setting a wall has when it doesn't set its own, and where that comes from. */
+export const inheritedWallSetting = (
+  target: Extract<PropertyTarget, { kind: "wall" }>,
+  field: WallFramingField,
+): { value: number; source: SettingSource } => {
+  const level = target.item.level;
+  const resolved = resolveDefaultField(
+    defaultsFieldById.get(`wall.${target.item.type}.${field}`)!,
+    level?.defaultsScopes() ?? [],
+    level?.defaultsScopeNames() ?? [],
+    level?.defaultsOwners() ?? [],
+    () => undefined,
+  );
+  return { value: Number(resolved.value), source: resolved.source };
+};
 
 /** The width a wall or fence has when it doesn't set its own, and where that comes from. */
 export const inheritedWidth = (
@@ -95,7 +119,17 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
               height: target.item.height === undefined ? "" : String(target.item.height.toJson()),
               colour: target.item.explicitColour ?? "",
             }
-          : { virtual: target.item.virtual ?? false, attic: target.item.attic ?? false }),
+          : {
+              virtual: target.item.virtual ?? false,
+              attic: target.item.attic ?? false,
+              // Blank inherits these too
+              studCentreSpacing:
+                target.item.explicitStudCentreSpacing === undefined
+                  ? ""
+                  : String(target.item.explicitStudCentreSpacing.toJson()),
+              blockingRows:
+                target.item.explicitBlockingRows === undefined ? "" : String(target.item.explicitBlockingRows),
+            }),
         startX: String(target.item.from.x.toPositionJson()),
         startY: String(target.item.from.y.toPositionJson()),
         endX: String(target.item.to.x.toPositionJson()),
@@ -118,7 +152,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     }
     return value;
   };
-  const optionalDistance = (field: "width" | "height" | "heightAboveGround") => {
+  const optionalDistance = (field: "width" | "studCentreSpacing" | "height" | "heightAboveGround") => {
     if (values[field] === undefined || values[field] === initialValues[field]) return undefined;
     return values[field].trim() === "" ? null : parseDistance(field);
   };
@@ -192,6 +226,15 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     }
     case "wall": {
       const width = optionalDistance("width");
+      const studCentreSpacing = optionalDistance("studCentreSpacing");
+      let blockingRows: number | null | undefined;
+      if (values.blockingRows !== undefined && values.blockingRows !== initialValues.blockingRows) {
+        const text = values.blockingRows.trim();
+        blockingRows = text === "" ? null : Number(text);
+        if (blockingRows !== null && !(Number.isInteger(blockingRows) && blockingRows >= 0)) {
+          errors.blockingRows = "Enter a whole number from 0.";
+        }
+      }
       const start = point("startX", "startY");
       const end = point("endX", "endY");
       const virtual = values.virtual !== initialValues.virtual ? values.virtual : undefined;
@@ -199,13 +242,17 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       if (
         Object.keys(errors).length === 0 &&
         (width !== undefined ||
+          studCentreSpacing !== undefined ||
+          blockingRows !== undefined ||
           start !== undefined ||
           end !== undefined ||
           virtual !== undefined ||
           attic !== undefined ||
           id !== undefined)
       ) {
-        report(editPlan.updateWall(target.item, { id, width, start, end, virtual, attic }));
+        report(
+          editPlan.updateWall(target.item, { id, width, studCentreSpacing, blockingRows, start, end, virtual, attic }),
+        );
       }
       break;
     }

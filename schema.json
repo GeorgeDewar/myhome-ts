@@ -149,6 +149,16 @@
           "$ref": "#/$defs/colourRef",
           "description": "Colour of the wall's core where nothing covers it, such as bare framing. Overrides the defaults for its type, such as defaults.wall.timberFramed.colour."
         },
+        "studCentreSpacing": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Distance in millimetres from the centre of one stud to the centre of the next, counted from the start of the wall. Overrides the defaults for its type, such as defaults.wall.timberFramed.studCentreSpacing."
+        },
+        "blockingRows": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of rows of blocking (dwangs or noggings) between the studs; 0 for none. Overrides the defaults for its type, such as defaults.wall.timberFramed.blockingRows."
+        },
         "openings": {
           "type": "array",
           "items": {
@@ -780,7 +790,19 @@
               "description": "Width of the framing in millimetres, excluding lining and cladding",
               "default": 90
             },
-            "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the bare framing" }
+            "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the bare framing" },
+            "studCentreSpacing": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Distance in millimetres from the centre of one stud to the centre of the next, not the gap between them, counted from the start of the wall. Studs at the ends of the wall and beside openings are added as well.",
+              "default": 600
+            },
+            "blockingRows": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of rows of blocking (dwangs or noggings) between the studs, evenly spaced between the bottom and top plates; 0 for none",
+              "default": 3
+            }
           }
         }
       }

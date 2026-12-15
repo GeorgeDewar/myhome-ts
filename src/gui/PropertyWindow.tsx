@@ -9,11 +9,13 @@ import {
   applyPropertyDraft,
   createPropertyDraft,
   inheritedFenceColour,
+  inheritedWallSetting,
   inheritedWidth,
   type DistanceField as DistanceFieldName,
   type PropertyDraft,
   type PropertyErrors,
   type PropertyTarget,
+  type WallFramingField,
 } from "./propertyDraft";
 import { selectionTargetNames } from "./selection";
 import { usePhoneLayout } from "./usePhoneLayout";
@@ -154,6 +156,70 @@ const WidthField = ({
             <SourceText
               source={inherited.source}
               field={target.kind === "wall" ? `wall.${target.item.type}.width` : "width"}
+              onOpenDefaults={onOpenDefaults}
+            />
+          )}
+        </span>
+      )}
+    </div>
+  );
+};
+
+/**
+ * A framing setting of a wall, which is inherited when blank, like its width: stud centres in millimetres, or rows of
+ * blocking.
+ */
+const WallFramingSettingField = ({
+  target,
+  field,
+  values,
+  errors,
+  onChange,
+  onOpenDefaults,
+}: {
+  target: Extract<PropertyTarget, { kind: "wall" }>;
+  field: WallFramingField;
+  values: Values;
+  errors: PropertyErrors;
+  onChange: (values: Partial<Values>) => void;
+  onOpenDefaults?: OpenDefaults;
+}) => {
+  const inherited = inheritedWallSetting(target, field);
+  const own = (values[field] ?? "").trim() !== "";
+  const id = `property-${field}`;
+  const error = errors[field];
+  return (
+    <div className="property-field">
+      <label htmlFor={id}>{field === "studCentreSpacing" ? "Stud centres (mm)" : "Blocking rows"}</label>
+      <input
+        id={id}
+        type="number"
+        step={field === "blockingRows" ? 1 : "any"}
+        min={field === "blockingRows" ? 0 : undefined}
+        className={own ? "is-own" : undefined}
+        value={values[field] ?? ""}
+        placeholder={String(inherited.value)}
+        aria-invalid={!!error}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(event) => onChange({ [field]: event.target.value })}
+      />
+      {error ? (
+        <span className="property-error" id={`${id}-error`} role="alert">
+          {error}
+        </span>
+      ) : (
+        <span className="property-source">
+          {own ? (
+            <>
+              <span className="property-own">● set here</span>
+              <button type="button" onClick={() => onChange({ [field]: "" })}>
+                Reset to {inherited.value}
+              </button>
+            </>
+          ) : (
+            <SourceText
+              source={inherited.source}
+              field={`wall.${target.item.type}.${field}`}
               onOpenDefaults={onOpenDefaults}
             />
           )}
@@ -486,6 +552,20 @@ export const PropertyWindow = ({
               onChange={updateValues}
               onOpenDefaults={onOpenDefaults}
             />
+            {/* Virtual and attic walls have no framing */}
+            {!draft.values.virtual &&
+              !draft.values.attic &&
+              (["studCentreSpacing", "blockingRows"] as const).map((field) => (
+                <WallFramingSettingField
+                  key={field}
+                  target={target}
+                  field={field}
+                  values={draft.values}
+                  errors={errors}
+                  onChange={updateValues}
+                  onOpenDefaults={onOpenDefaults}
+                />
+              ))}
           </>
         )}
         {target.kind === "fence" && (

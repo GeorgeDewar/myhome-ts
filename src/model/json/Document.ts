@@ -112,7 +112,9 @@ export type JsonDoorDefaults = {
 export type WallType = "timberFramed";
 export type WallLiningType = "none" | "plasterboard";
 /** Wall defaults, grouped by the wall's type. */
-export type JsonWallDefaults = { timberFramed?: { width?: number; colour?: JsonColourRef } };
+export type JsonWallDefaults = {
+  timberFramed?: { width?: number; colour?: JsonColourRef; studCentreSpacing?: number; blockingRows?: number };
+};
 /** Wall lining defaults: the type, and the other values grouped by type. */
 export type JsonWallLiningDefaults = {
   type?: WallLiningType;
@@ -180,6 +182,8 @@ export type JsonWall = {
   type: WallType;
   width?: number;
   colour?: JsonColourRef;
+  studCentreSpacing?: number;
+  blockingRows?: number;
   openings?: JsonOpening[];
   virtual?: boolean;
   attic?: boolean;
