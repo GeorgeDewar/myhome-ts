@@ -4,6 +4,7 @@ import "./App.css";
 import { PlanContext } from "./context/PlanContext";
 import { PlanView2D, type PlanTool, type PlanView2DStatus } from "./graphics2d/PlanView2D";
 import type { BaseMapSettings } from "./graphics2d/BaseMap";
+import { automaticApiKey } from "./gui/linzApiKey";
 import { planToGeographic, referenceAt, type Point } from "./graphics2d/georeference";
 import { initialLightingSettings } from "./graphics3d/lighting/lightingSettings";
 import { PlanView3D, type PlanView3DStatus } from "./graphics3d/PlanView3D";
@@ -161,6 +162,8 @@ function Workspace({
     outsideOpacity: 1,
     insideOpacity: 0.3,
   });
+  // Used when no key is entered
+  const [automaticKey] = useState(automaticApiKey);
   useEffect(() => {
     saveSettings({
       apiKey: baseMapSettings.key,
@@ -734,8 +737,12 @@ function Workspace({
                 camera={planCamera}
                 onPlaceCamera={placeCamera}
                 baseMap={
-                  baseMapSettings.enabled && baseMapSettings.key && (mapDraft ?? plan.georeference)
-                    ? { settings: baseMapSettings, reference: (mapDraft ?? plan.georeference)!, status: twoDStatus }
+                  baseMapSettings.enabled && (mapDraft ?? plan.georeference)
+                    ? {
+                        settings: { ...baseMapSettings, key: baseMapSettings.key || automaticKey },
+                        reference: (mapDraft ?? plan.georeference)!,
+                        status: twoDStatus,
+                      }
                     : undefined
                 }
                 alignment={

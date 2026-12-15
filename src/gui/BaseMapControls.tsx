@@ -36,7 +36,6 @@ export const BaseMapControls = ({
   const start = () => {
     const lat = Number(latitude);
     const lon = Number(longitude);
-    if (!settings.key.trim()) return setError("Enter a LINZ API key first.");
     if (
       !latitude.trim() ||
       !longitude.trim() ||
@@ -77,10 +76,11 @@ export const BaseMapControls = ({
         Show basemap
       </label>
       <label>
-        LINZ API key
+        Your LINZ API key (optional)
         <input
           type="password"
           value={keyDraft}
+          placeholder="Automatic"
           autoComplete="off"
           onChange={(event) => setKeyDraft(event.target.value)}
         />
@@ -89,7 +89,7 @@ export const BaseMapControls = ({
         Set API key
       </button>
       <a href="https://basemaps.linz.govt.nz/" target="_blank" rel="noreferrer">
-        Get a LINZ API key
+        About LINZ API keys
       </a>
       <label>
         Map type
@@ -142,7 +142,7 @@ export const BaseMapControls = ({
             Start alignment
           </button>
           {reference && (
-            <button type="button" onClick={onAdjust} disabled={!settings.key.trim()}>
+            <button type="button" onClick={onAdjust}>
               Adjust alignment
             </button>
           )}
