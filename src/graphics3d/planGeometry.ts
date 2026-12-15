@@ -615,10 +615,11 @@ const wallGroup = (
   const length = Math.hypot(wall.to.x.metres - wall.from.x.metres, wall.to.y.metres - wall.from.y.metres);
   // Openings can reach as low as the lowest stretch
   const bottom = Math.min(0, ...drops.map(({ drop }) => 0 - drop));
+  // Linings reach past the wall's ends to meet those of the walls it meets, so the drops at its ends reach past them too
   const stretches = (from: number, to: number) =>
-    drops.flatMap((drop) => {
-      const left = Math.max(from, drop.from);
-      const right = Math.min(to, drop.to);
+    drops.flatMap((drop, index) => {
+      const left = Math.max(from, index === 0 ? -Infinity : drop.from);
+      const right = Math.min(to, index === drops.length - 1 ? Infinity : drop.to);
       return right > left ? [{ left, right, bottom: 0 - drop.drop }] : [];
     });
   const openings: Cutout[] = [];

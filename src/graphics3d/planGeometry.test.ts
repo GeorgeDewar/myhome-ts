@@ -1205,6 +1205,53 @@ describe("3D plan geometry", () => {
     disposePlanGeometry(bare);
   });
 
+  it("runs wall linings past a wall's end to meet round an outside corner", () => {
+    // An L-shaped room, whose inside corner at (2000, 2000) is an outside corner of its walls
+    const corners = [
+      [0, 0],
+      [4000, 0],
+      [4000, 2000],
+      [2000, 2000],
+      [2000, 4000],
+      [0, 4000],
+    ];
+    const walls = corners.map((start, index) => ({
+      id: `wall${index}`,
+      start,
+      end: corners[(index + 1) % corners.length],
+    }));
+    const plan = Plan.fromJson({
+      defaults: { interiorWall: { lining: { type: "plasterboard", plasterboard: { thickness: 10 } } } },
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls,
+              rooms: [{ name: "Room", walls: walls.map(({ id }) => ({ ref: id })) }],
+            },
+          ],
+        },
+      ],
+    });
+    const level = plan.buildings[0].levels[0];
+    const group = createPlanGeometry(plan);
+    // How far along a wall its linings reach, from its start
+    const liningReach = (index: number) => {
+      const ends = meshesFor(group, level.walls[index])
+        .map((mesh) => ({ mesh, size: (mesh.geometry as THREE.BoxGeometry).parameters }))
+        .filter(({ size }) => Math.abs(size.depth - 0.01) < 1e-9)
+        .flatMap(({ mesh, size }) => [mesh.position.x - size.width / 2, mesh.position.x + size.width / 2]);
+      return { from: Math.min(...ends), to: Math.max(...ends) };
+    };
+    // Each lining reaches past the corner by the framing's half width and the other lining's thickness
+    expect(liningReach(2).to).toBeCloseTo(2.055);
+    expect(liningReach(3).from).toBeCloseTo(-0.055);
+    disposePlanGeometry(group);
+  });
+
   it("renders fences and room floors while omitting virtual and attic walls", () => {
     const plan = Plan.fromJson({
       fences: [{ id: "f", start: [0, 0], end: [2000, 0], height: 1500 }],
