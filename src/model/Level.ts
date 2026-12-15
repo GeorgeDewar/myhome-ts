@@ -12,6 +12,7 @@ import {
   type CeilingLining,
   type FloorStructure,
 } from "./levelStructure";
+import { liningOuterRectangle } from "./geom/openingLining";
 import { polygonsOverlap, roomPolygon } from "./geom/roomPolygon";
 import { Room } from "./Room";
 import { Wall } from "./Wall";
@@ -150,8 +151,11 @@ export class Level {
 
   /**
    * Where a wall starts along its length: stretches, in metres along it from its start, each with how far below the
-   * level's structural floor surface the wall starts there. It stands on the highest floor of the rooms against it,
-   * so it is lowered only where all the rooms against it have lower floors, and by the least of them.
+   * level's structural floor surface the wall starts there. It stands on the highest floor either side of it, so it is
+   * lowered only where the rooms on both sides have lower floors, and by the least of them. Where only one side has a
+   * room, as outside, the other side counts as the level's floor, as a lower floor's slab is rebated and the wall stands
+   * on a strip of it at the level's floor; but under an opening that reaches below the level's floor, such as a garage
+   * door, the wall comes down to the room's floor.
    */
   wallDrops(wall: Wall): WallDrop[] {
     const length = Math.hypot(wall.to.x.metres - wall.from.x.metres, wall.to.y.metres - wall.from.y.metres);
@@ -161,7 +165,19 @@ export class Level {
     const spans = against.flatMap((room) =>
       roomSpansAlongWall(room, wall, length).map((span) => ({ ...span, drop: room.floorOffset.metres })),
     );
-    const cuts = [...new Set([0, length, ...spans.flatMap(({ from, to }) => [from, to])])].sort((a, b) => a - b);
+    const low = wall.openings
+      .filter((opening) => (opening.distanceFromFloor?.metres ?? 0) < 0)
+      .map((opening) => {
+        const { left, right } = liningOuterRectangle(opening);
+        return { from: left, to: right };
+      });
+    const cuts = [
+      ...new Set([
+        0,
+        length,
+        ...[...spans, ...low].flatMap(({ from, to }) => [from, to]).filter((at) => at > 0 && at < length),
+      ]),
+    ].sort((a, b) => a - b);
     const drops: WallDrop[] = [];
     for (let index = 0; index < cuts.length - 1; index++) {
       const from = cuts[index];
@@ -169,7 +185,8 @@ export class Level {
       if (to - from < 1e-9) continue;
       const middle = (from + to) / 2;
       const covering = spans.filter((span) => span.from <= middle && span.to >= middle).map((span) => span.drop);
-      const drop = covering.length === 0 ? 0 : Math.min(...covering);
+      const underLowOpening = low.some((span) => span.from <= middle && span.to >= middle);
+      const drop = covering.length === 0 || (covering.length === 1 && !underLowOpening) ? 0 : Math.min(...covering);
       const last = drops.at(-1);
       if (last && last.drop === drop) last.to = to;
       else drops.push({ from, to, drop });

@@ -137,13 +137,14 @@ describe("ceilings and floor structures", () => {
 });
 
 describe("slabs and lower floors", () => {
-  const wall = (id: string, start: [number, number], end: [number, number]): JsonWall => ({
-    id,
-    type: "timberFramed",
-    start,
-    end,
-  });
-  // A lounge and a garage 100mm lower share the north and south walls, with the wall between them at x = 4m
+  const wall = (
+    id: string,
+    start: [number, number],
+    end: [number, number],
+    openings?: JsonWall["openings"],
+  ): JsonWall => ({ id, type: "timberFramed", start, end, ...(openings ? { openings } : {}) });
+  // A lounge and a garage 100mm lower share the north and south walls, with the wall between them at x = 4m, and a
+  // garage door down to the garage's floor
   const plan = (defaults: JsonDefaults = { floor: { structure: { type: "slab" } } }) =>
     Plan.fromJson({
       buildings: [
@@ -157,7 +158,12 @@ describe("slabs and lower floors", () => {
               walls: [
                 wall("north", [0, 0], [7000, 0]),
                 wall("between", [4000, 0], [4000, 3000]),
-                wall("east", [7000, 0], [7000, 3000]),
+                wall(
+                  "east",
+                  [7000, 0],
+                  [7000, 3000],
+                  [{ id: "garageDoor", width: 2000, height: 2100, distanceAlongWall: 1500, distanceFromFloor: -100 }],
+                ),
                 wall("south", [7000, 3000], [0, 3000]),
                 wall("west", [0, 3000], [0, 0]),
               ],
@@ -188,7 +194,7 @@ describe("slabs and lower floors", () => {
     expect(ground.height.toJson()).toBe(2400 + 100);
   });
 
-  it("lower a room's floor, and the walls only where every room against them is lower", () => {
+  it("lower a room's floor, and the walls only where the rooms on both sides are lower, or under a low opening", () => {
     const [ground] = plan().buildings[0].levels;
     const [lounge, garage] = ground.rooms;
     expect(lounge.floorOffset.toJson()).toBe(0);
@@ -197,18 +203,17 @@ describe("slabs and lower floors", () => {
       ground
         .wallDrops(ground.walls.find((candidate) => candidate.id === id)!)
         .map(({ from, to, drop }) => [+from.toFixed(4), +to.toFixed(4), +drop.toFixed(4)]);
-    expect(drops("east")).toEqual([[0, 3, 0.1]]);
+    // Outside counts as the level's floor, but the garage door comes down to the garage's floor, with its 19mm lining
+    expect(drops("east")).toEqual([
+      [0, 0.481, 0],
+      [0.481, 2.519, 0.1],
+      [2.519, 3, 0],
+    ]);
     expect(drops("west")).toEqual([[0, 3, 0]]);
     // The lounge is higher, so the wall between stands on its floor
     expect(drops("between")).toEqual([[0, 3, 0]]);
-    // Along the garage only
-    expect(drops("north")).toEqual([
-      [0, 4, 0],
-      [4, 7, 0.1],
-    ]);
-    expect(drops("south")).toEqual([
-      [0, 3, 0.1],
-      [3, 7, 0],
-    ]);
+    // With nothing beyond them, they stand on the level's floor along the garage too
+    expect(drops("north")).toEqual([[0, 7, 0]]);
+    expect(drops("south")).toEqual([[0, 7, 0]]);
   });
 });

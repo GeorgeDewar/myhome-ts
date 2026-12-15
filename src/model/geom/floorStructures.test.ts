@@ -127,13 +127,15 @@ describe("floor outlines", () => {
 });
 
 describe("slabs", () => {
-  // A house 4m by 3m on a slab with a footing, and a garage 3m wide to its east, 100mm lower, against the wall between
+  // A house 4m by 3m on a slab with a footing, and a garage 3m wide to its east, 100mm lower, against the wall between,
+  // with a garage door down to its floor in the east wall
   const plan = () => {
-    const wall = (id: string, start: [number, number], end: [number, number]) => ({
+    const wall = (id: string, start: [number, number], end: [number, number], openings?: object[]) => ({
       id,
       type: "timberFramed",
       start,
       end,
+      ...(openings ? { openings } : {}),
     });
     return Plan.fromJson({
       buildings: [
@@ -147,7 +149,12 @@ describe("slabs", () => {
               walls: [
                 wall("north", [0, 0], [7000, 0]),
                 wall("between", [4000, 0], [4000, 3000]),
-                wall("east", [7000, 0], [7000, 3000]),
+                wall(
+                  "east",
+                  [7000, 0],
+                  [7000, 3000],
+                  [{ id: "garageDoor", width: 2000, height: 2100, distanceAlongWall: 1500, distanceFromFloor: -100 }],
+                ),
                 wall("south", [7000, 3000], [0, 3000]),
                 wall("west", [0, 3000], [0, 0]),
               ],
@@ -205,6 +212,21 @@ describe("slabs", () => {
     expect(covers(garage.footing!.polygons, [4.1, 1.5])).toBe(false);
     expect(covers(garage.footing!.polygons, [6.9, 1.5])).toBe(true);
     expect(covers(garage.footing!.polygons, [5.5, 0.1])).toBe(true);
+  });
+
+  it("rise to the level's floor under the outside walls of a lower room, but not under a door down to its floor", () => {
+    const [lounge, garage] = floorStructurePieces(plan().buildings[0].levels[0]);
+    expect(lounge.raised).toBeUndefined();
+    expect(garage.raised).toMatchObject({ top: 0, bottom: -0.1, colour: "concrete" });
+    const raised = garage.raised!.polygons;
+    // Under the north and east walls, and the corner between them
+    expect(covers(raised, [5.5, -0.02])).toBe(true);
+    expect(covers(raised, [6.98, 0.2])).toBe(true);
+    expect(covers(raised, [7.03, -0.03])).toBe(true);
+    // Not under the garage door, the wall between, which the lounge's slab is under, or the garage's floor
+    expect(covers(raised, [6.98, 1.5])).toBe(false);
+    expect(covers(raised, [4.02, 1.5])).toBe(false);
+    expect(covers(raised, [5.5, 1.5])).toBe(false);
   });
 
   it("have no footing unless it has a width and is deeper than the slab", () => {

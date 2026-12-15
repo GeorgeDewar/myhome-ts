@@ -18,6 +18,11 @@ export type FloorStructurePiece = {
   joists?: Layer & { polygons: Polygon[] };
   /** What the slab covers, as for decking. */
   slab?: Layer & { outline: Polygon[] };
+  /**
+   * In a room whose floor is lower than its level's, the strip of its slab or decking under walls that stand on the
+   * level's floor, as outside walls do, from its floor up to the level's.
+   */
+  raised?: Layer & { polygons: Polygon[] };
   /** The slab's thickening along its edges under walls with no floor beyond them, below the slab. */
   footing?: Layer & { polygons: Polygon[] };
 };
@@ -283,11 +288,14 @@ const layOutFloors = (level: Level, framing: ReturnType<typeof framingOutline>):
   return rooms.map(({ room, structure, outline, corners, widths, floor }) => {
     const claim = surfaceClaims.get(room) ?? [];
     const surface = unionAll([outline, ...claim]);
+    const othersClaims = [...surfaceClaims].flatMap(([other, otherClaim]) => (other === room ? [] : otherClaim));
+    const raised = raisedStrip(level, room, surface, othersClaims, widest, structure);
     if (structure.type === "slab") {
       const bottom = floor - structure.thickness.metres;
       const piece: FloorStructurePiece = {
         room,
         slab: { outline: surface, top: floor, bottom, colour: structure.colour },
+        ...(raised && { raised }),
       };
       const { footing } = structure;
       if (!footing || claim.length === 0) return piece;
@@ -326,6 +334,7 @@ const layOutFloors = (level: Level, framing: ReturnType<typeof framingOutline>):
       ...(structure.decking
         ? { decking: { outline: surface, top: floor, bottom: top, colour: structure.decking.colour } }
         : {}),
+      ...(raised && { raised }),
       joists: {
         polygons: joistOutline.flatMap((polygon) => joistPolygons(polygon, structure)),
         top,
@@ -334,4 +343,45 @@ const layOutFloors = (level: Level, framing: ReturnType<typeof framingOutline>):
       },
     };
   });
+};
+
+/**
+ * The part of a lowered room's slab or decking, `surface`, that is under stretches of its walls standing higher than
+ * its floor, other than where other rooms' slabs or decking reach under them, `others`, as at a step up into a higher
+ * room. The stretches reach past the ends of their walls by half the widest wall, to fill the corners of the framing.
+ */
+const raisedStrip = (
+  level: Level,
+  room: Room,
+  surface: Polygon[],
+  others: readonly Polygon[],
+  widest: number,
+  structure: FloorStructure,
+): FloorStructurePiece["raised"] => {
+  const offset = room.floorOffset.metres;
+  if (offset <= 0 || !hasSurface(structure)) return undefined;
+  const bands = room.walls.flatMap((wall): Polygon[] => {
+    if (wall.virtual) return [];
+    const from = { x: wall.from.x.metres, y: wall.from.y.metres };
+    const length = Math.hypot(wall.to.x.metres - from.x, wall.to.y.metres - from.y);
+    if (length === 0) return [];
+    const along = { x: (wall.to.x.metres - from.x) / length, y: (wall.to.y.metres - from.y) / length };
+    const half = wall.width.metres / 2;
+    const point = (t: number, across: number): [number, number] => [
+      from.x + along.x * t - along.y * across,
+      from.y + along.y * t + along.x * across,
+    ];
+    return level.wallDrops(wall).flatMap(({ from: start, to: end, drop }): Polygon[] => {
+      if (drop >= offset - 1e-9) return [];
+      const a = start <= 1e-9 ? -widest / 2 : start;
+      const b = end >= length - 1e-9 ? length + widest / 2 : end;
+      return [snap([[point(a, -half), point(b, -half), point(b, half), point(a, half), point(a, -half)]])];
+    });
+  });
+  if (bands.length === 0) return undefined;
+  const under = intersection(unionAll(bands), surface).map(snap);
+  const polygons = others.length > 0 && under.length > 0 ? difference(under, ...others) : under;
+  if (polygons.length === 0) return undefined;
+  const colour = structure.type === "slab" ? structure.colour : structure.decking!.colour;
+  return { polygons, top: 0, bottom: 0 - offset, colour };
 };

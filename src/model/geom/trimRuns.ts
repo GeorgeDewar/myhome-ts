@@ -2,6 +2,7 @@ import { difference, type Polygon, type Ring } from "polygon-clipping";
 import type { Level } from "../Level";
 import { resolveCornice, resolveSkirting, type TrimElement } from "../interiorTrim";
 import type { Room } from "../Room";
+import type { Wall } from "../Wall";
 import { liningOuterRectangle } from "./openingLining";
 import { framingOutline, roomInterior, wallLiningPieces, type WallLiningPiece } from "./wallLinings";
 
@@ -197,7 +198,7 @@ export const trimRuns = (level: Level, linings?: readonly WallLiningPiece[]): Tr
     }
     const outlines = finished.flatMap((polygon) =>
       polygon.map((ring) => {
-        const points = cleanRing(ring);
+        const points = lowered ? splitAtDrops(level, cleanRing(ring)) : cleanRing(ring);
         const edges = points.map((a, index) => {
           const b = points[(index + 1) % points.length];
           const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -294,11 +295,11 @@ export const trimRuns = (level: Level, linings?: readonly WallLiningPiece[]): Tr
 };
 
 /**
- * Where the wall beside a point on a room's finished face starts, in metres from the level's floor: below 0 where the
- * wall is lowered for rooms with lower floors, or 0 where there is no wall close by.
+ * The wall beside a point on a room's finished face, and how far along it the point is, in metres, or undefined where
+ * there is no wall close by.
  */
-const wallBottomBeside = (level: Level, [x, y]: Point) => {
-  let nearest: { distance: number; bottom: number } | undefined;
+const wallBeside = (level: Level, [x, y]: Point) => {
+  let nearest: { distance: number; wall: Wall; along: number } | undefined;
   for (const wall of level.walls) {
     if (wall.virtual) continue;
     const fromX = wall.from.x.metres;
@@ -311,8 +312,49 @@ const wallBottomBeside = (level: Level, [x, y]: Point) => {
       Math.abs((x - fromX) * (wall.to.y.metres - fromY) - (y - fromY) * (wall.to.x.metres - fromX)) / length;
     // The face is the wall's half width and a lining away from its line
     if (distance > wall.width.metres / 2 + 0.1 || (nearest && nearest.distance <= distance)) continue;
-    const drop = level.wallDrops(wall).find((stretch) => stretch.from <= along && stretch.to >= along)?.drop ?? 0;
-    nearest = { distance, bottom: 0 - drop };
+    nearest = { distance, wall, along };
   }
-  return nearest?.bottom ?? 0;
+  return nearest;
 };
+
+/** How far along a wall a point is, in metres. */
+const alongWall = (wall: Wall, [x, y]: Point) => {
+  const fromX = wall.from.x.metres;
+  const fromY = wall.from.y.metres;
+  const length = Math.hypot(wall.to.x.metres - fromX, wall.to.y.metres - fromY);
+  return ((x - fromX) * (wall.to.x.metres - fromX) + (y - fromY) * (wall.to.y.metres - fromY)) / length;
+};
+
+/**
+ * Where the wall beside a point on a room's finished face starts, in metres from the level's floor: below 0 where the
+ * wall is lowered for rooms with lower floors, or 0 where there is no wall close by.
+ */
+const wallBottomBeside = (level: Level, point: Point) => {
+  const beside = wallBeside(level, point);
+  if (!beside) return 0;
+  const { wall, along } = beside;
+  return 0 - (level.wallDrops(wall).find((stretch) => stretch.from <= along && stretch.to >= along)?.drop ?? 0);
+};
+
+/**
+ * A ring of a room's finished face with a point added on each edge wherever the wall beside it changes where it
+ * starts, as beside a garage door that reaches down to the garage's floor in a wall that stands higher, so that each
+ * edge's skirting sits on one height.
+ */
+const splitAtDrops = (level: Level, points: Point[]): Point[] =>
+  points.flatMap((a, index) => {
+    const b = points[(index + 1) % points.length];
+    const beside = wallBeside(level, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+    if (!beside) return [a];
+    const { wall } = beside;
+    const start = alongWall(wall, a);
+    const end = alongWall(wall, b);
+    if (Math.abs(end - start) < EPSILON) return [a];
+    const splits = level
+      .wallDrops(wall)
+      .slice(1)
+      .map(({ from }) => (from - start) / (end - start))
+      .filter((t) => t > EPSILON && t < 1 - EPSILON)
+      .sort((first, second) => first - second);
+    return [a, ...splits.map((t): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])];
+  });

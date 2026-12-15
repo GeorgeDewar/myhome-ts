@@ -307,7 +307,7 @@ describe("3D plan geometry", () => {
     disposePlanGeometry(group);
   });
 
-  it("raises a building by its height above ground, and lowers walls and openings to a lower room's floor", () => {
+  it("raises a building by its height above ground, and lowers openings down to a lower room's floor", () => {
     const wall = (id: string, start: [number, number], end: [number, number], openings?: object[]) => ({
       id,
       type: "timberFramed",
@@ -361,9 +361,9 @@ describe("3D plan geometry", () => {
     const walls = new Map(level.walls.map((candidate) => [candidate.id, candidate]));
     expect(bottom(walls.get("west")!)).toBeCloseTo(0.2);
     expect(bottom(walls.get("between")!)).toBeCloseTo(0.2);
-    // Lowered along the garage
-    expect(bottom(walls.get("east")!)).toBeCloseTo(0.1);
-    expect(bottom(walls.get("north")!)).toBeCloseTo(0.1);
+    // Standing on the level's floor along the garage's outside walls, as well as beside the garage door
+    expect(bottom(walls.get("east")!)).toBeCloseTo(0.2);
+    expect(bottom(walls.get("north")!)).toBeCloseTo(0.2);
     // The opening's surface reaches the garage floor
     const [door] = walls.get("east")!.openings;
     expect(bottom(door)).toBeCloseTo(0.1);

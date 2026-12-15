@@ -203,13 +203,15 @@ describe("cleaning outlines", () => {
 });
 
 describe("skirting in a room with a lower floor", () => {
-  // A lounge and a garage 100mm lower to its east, sharing the north and south walls, with a wall between at x = 4m
+  // A lounge and a garage 100mm lower to its east, sharing the north and south walls, with a wall between at x = 4m,
+  // a workshop 200mm lower beyond the garage's east wall, and a garage door down to the garage's floor in the south wall
   const lowered = () => {
-    const wall = (id: string, start: [number, number], end: [number, number]) => ({
+    const wall = (id: string, start: [number, number], end: [number, number], openings?: object[]) => ({
       id,
       type: "timberFramed",
       start,
       end,
+      ...(openings ? { openings } : {}),
     });
     return Plan.fromJson({
       defaults: {
@@ -227,8 +229,16 @@ describe("skirting in a room with a lower floor", () => {
                 wall("north", [0, 0], [7000, 0]),
                 wall("between", [4000, 0], [4000, 3000]),
                 wall("east", [7000, 0], [7000, 3000]),
-                wall("south", [7000, 3000], [0, 3000]),
+                wall(
+                  "south",
+                  [7000, 3000],
+                  [0, 3000],
+                  [{ id: "garageDoor", width: 2000, height: 2100, distanceAlongWall: 1500, distanceFromFloor: -100 }],
+                ),
                 wall("west", [0, 3000], [0, 0]),
+                wall("workshopNorth", [7000, 0], [9000, 0]),
+                wall("workshopEast", [9000, 0], [9000, 3000]),
+                wall("workshopSouth", [9000, 3000], [7000, 3000]),
               ],
               rooms: [
                 { name: "Lounge", walls: ["north", "between", "south", "west"].map((ref) => ({ ref })) },
@@ -236,6 +246,11 @@ describe("skirting in a room with a lower floor", () => {
                   name: "Garage",
                   defaults: { floor: { offset: 100 } },
                   walls: ["north", "east", "south", "between"].map((ref) => ({ ref })),
+                },
+                {
+                  name: "Workshop",
+                  defaults: { floor: { offset: 200 } },
+                  walls: ["workshopNorth", "workshopEast", "workshopSouth", "east"].map((ref) => ({ ref })),
                 },
               ],
             },
@@ -245,16 +260,34 @@ describe("skirting in a room with a lower floor", () => {
     } as JsonPlan);
   };
 
-  it("sits on the garage floor along its own walls, and on the step along the wall to the higher room", () => {
+  it("sits on the step or the strip along walls that stand on the level's floor, and on the garage floor along the wall to the lower room", () => {
     const runs = trimRuns(lowered().buildings[0].levels[0]).filter(
       (run) => run.room.name === "Garage" && run.element === "skirting",
     );
     const onStep = runs.filter((run) => run.base === 0);
     const onFloor = runs.filter((run) => run.base === -0.1);
     expect(onStep.length + onFloor.length).toBe(runs.length);
-    // Along the wall between, at x = 4.055 inside the framing and lining
-    expect(onStep.map((run) => extent(run.points))).toEqual([[4.055, 4.055, 0.055, 2.945]]);
-    expect(onFloor.flatMap((run) => run.points).every(([x]) => x > 4.05)).toBe(true);
-    expect(extent(onFloor.flatMap((run) => run.points))).toEqual([4.055, 6.945, 0.055, 2.945]);
+    // Along the east wall, to the workshop, at x = 6.945 inside the framing and lining
+    expect(onFloor.map((run) => extent(run.points))).toEqual([[6.945, 6.945, 0.055, 2.945]]);
+    // Around the rest, along the wall between and the outside walls
+    expect(onStep.flatMap((run) => run.points).every(([x]) => x < 6.95)).toBe(true);
+    expect(extent(onStep.flatMap((run) => run.points))).toEqual([4.055, 6.945, 0.055, 2.945]);
+  });
+
+  it("sits on the strip beside a door down to the garage floor", () => {
+    const runs = trimRuns(lowered().buildings[0].levels[0]).filter(
+      (run) => run.room.name === "Garage" && run.element === "skirting",
+    );
+    // Along the south wall, at y = 2.945 inside the framing and lining, either side of the door and its lining, the one
+    // at the west end running on along the wall between
+    const onSouth = ([, y]: [number, number]) => Math.abs(y - 2.945) < 1e-6;
+    const south = runs.filter((run) =>
+      run.points.some((point, index) => index > 0 && onSouth(point) && onSouth(run.points[index - 1])),
+    );
+    expect(south.map((run) => run.base)).toEqual([0, 0]);
+    const ends = south.flatMap((run) => run.points).filter(onSouth);
+    expect(ends.map(([x]) => +x.toFixed(4)).sort((first, second) => first - second)).toEqual([
+      4.055, 4.481, 6.519, 6.945,
+    ]);
   });
 });

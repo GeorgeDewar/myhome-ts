@@ -1029,11 +1029,11 @@ export const createPlanGeometry = (
       }
       const structures = showFloorStructures ? floorStructurePieces(level) : [];
       for (const piece of structures) {
-        // All of a room's joists are one mesh, and so is its footing
+        // All of a room's joists are one mesh, and so are its footing and its raised strip
         for (const layer of [piece.decking, piece.slab]) {
           if (layer) group.add(slabMesh(layer.outline, layer, layer.colour, piece.room, plan, elevation));
         }
-        for (const layer of [piece.joists, piece.footing]) {
+        for (const layer of [piece.joists, piece.footing, piece.raised]) {
           if (layer && layer.polygons.length > 0) {
             group.add(slabMesh(layer.polygons, layer, layer.colour, piece.room, plan, elevation));
           }
