@@ -3,7 +3,7 @@ import testPlan from "../testData/McKeefry.json";
 import { Fence } from "./Fence";
 import { Opening, SlidingDoor, StandardDoor } from "./Opening";
 import { Distance } from "./geom/Distance";
-import { Plan, PLAN_FORMAT_VERSION } from "./Plan";
+import { losesDataOnSaving, Plan, PLAN_FORMAT_VERSION } from "./Plan";
 import { Room } from "./Room";
 import { Wall } from "./Wall";
 import type { JsonFence, JsonPlan, JsonRoom, JsonWall } from "./json/Document";
@@ -361,6 +361,20 @@ describe("Plan", () => {
     const newer = Plan.fromJson({ formatVersion: PLAN_FORMAT_VERSION + 1 });
     expect(newer.loadWarnings[0]).toMatch(`newer version of MyHome (file format ${PLAN_FORMAT_VERSION + 1};`);
     expect(newer.format).toMatchObject({ newer: true, upgrades: [] });
+  });
+
+  it("marks a plan with data it doesn't read, which saving would lose, as incomplete", () => {
+    expect(Plan.fromJson({ formatVersion: PLAN_FORMAT_VERSION }).format?.incomplete).toBe(false);
+    expect(Plan.fromJson(testPlan).format?.incomplete).toBe(false);
+    // A property added by a newer version without changing the format, as a building's height above ground once was
+    const plan = Plan.fromJson({
+      formatVersion: PLAN_FORMAT_VERSION,
+      buildings: [{ name: "House", levels: [], plinthHeight: 100 }],
+    });
+    expect(plan.format).toMatchObject({ newer: false, incomplete: true });
+    expect(losesDataOnSaving(plan)).toBe(true);
+    expect(losesDataOnSaving(Plan.fromJson({ formatVersion: PLAN_FORMAT_VERSION + 1 }))).toBe(true);
+    expect(losesDataOnSaving(new Plan())).toBe(false);
   });
 
   it("rejects walls without both endpoints and rooms without a walls array", () => {

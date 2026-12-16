@@ -131,6 +131,10 @@ Decided on 2026-12-05: views and dialogs may later be popped out into their own 
   - Each increase has an upgrade step, run on the plain JSON when a plan is read; a plan from GitHub is upgraded in a commit of its own, at which undo stops. See `as-built.md`.
   - The app never saves a file newer than it understands: syncing stops with a notice to reload.
   - An open tab reloads after a deployment, before it saves.
+- **Plans that don't survive a round trip (built 2026-12-16):** new optional properties don't change the format, so an older version of the app reads such a plan as valid and leaves out what it doesn't know. On 2026-12-16 a tab running a build from before concrete slabs opened the user's plan and saved it as "Save earlier changes", without the building's height above ground, the level's slab or the garage's floor offset. So `Plan.fromJson` now writes the plan it read back out and compares it with the file after upgrading (ignoring key order and the format version); if anything was left out, `Plan.format.incomplete` is set. From GitHub, such a plan is treated like one in a newer format: whether opened, brought in from another device, or restored by undo or redo, syncing stops for good, saving nothing, with a notice to reload.
+  - Chosen over increasing the format version for every schema addition: that would also have stopped the save, but parallel branches would each claim the next version, every addition would need an upgrade step and commit, and it depends on remembering to do it. The round trip catches only real losses, including a known property with a value this version doesn't know.
+  - It also stops syncing for a plan with data that isn't valid, such as from editing the JSON by hand, as saving would lose that too. Such a plan has load warnings saying what was left out; it has to be corrected on GitHub, or GitHub's version replaced.
+  - It depends on every plan the app writes coming back the same when read; a test checks this for the sample plan.
 - **Editing the JSON in the app (File > Edit JSON):** checked with the plan's own validation before it is applied.
 
 ## Findings

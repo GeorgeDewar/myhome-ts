@@ -133,6 +133,7 @@ describe("upgrading plan files", () => {
         "Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
       ],
       newer: false,
+      incomplete: false,
     });
     expect(plan.toJson().formatVersion).toBe(PLAN_FORMAT_VERSION);
     expect(plan.loadWarnings).toEqual([]);

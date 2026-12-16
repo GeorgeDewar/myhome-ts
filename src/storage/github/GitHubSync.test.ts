@@ -5,7 +5,14 @@ import { Plan } from "../../model/Plan";
 import { formatPlanJson } from "../../model/json/formatPlanJson";
 import { SignInNeededError } from "./auth";
 import { PlanDocument } from "../../model/PlanDocument";
-import { COMMIT_DELAY_MS, FETCH_INTERVAL_MS, GitHubSync, PUSH_DELAY_MS, trailers } from "./GitHubSync";
+import {
+  COMMIT_DELAY_MS,
+  FETCH_INTERVAL_MS,
+  GitHubSync,
+  INCOMPLETE_MESSAGE,
+  PUSH_DELAY_MS,
+  trailers,
+} from "./GitHubSync";
 import { DivergedError, type PlanRepository, type Relation } from "./PlanRepository";
 import { PLAN_FORMAT_VERSION } from "../../model/Plan";
 
@@ -386,6 +393,28 @@ describe("GitHubSync", () => {
       await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
       const shown = planDocument.plan;
       repository.pushFromElsewhere(JSON.stringify(newer));
+      await sync.check();
+      expect(sync.status.state).toBe("outdated");
+      expect(planDocument.plan).toBe(shown);
+      expect(repository.commits).toHaveLength(1);
+    });
+
+    it("save nothing for a plan with data this version doesn't read, and stop if GitHub has one", async () => {
+      // As when a property is added without changing the format and an older version opens the plan
+      const unread = { ...testPlan, georeference: { ...testPlan.georeference, accuracy: 5 } };
+      const opened = setUp(fakeRepository(), unread);
+      await opened.sync.start();
+      opened.rename("First");
+      await committed();
+      await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
+      expect(opened.repository.commits).toHaveLength(0);
+      expect(opened.sync.status).toMatchObject({ state: "outdated", message: INCOMPLETE_MESSAGE });
+
+      const { planDocument, repository, sync } = setUp();
+      await sync.start("Add plan");
+      await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
+      const shown = planDocument.plan;
+      repository.pushFromElsewhere(JSON.stringify(unread));
       await sync.check();
       expect(sync.status.state).toBe("outdated");
       expect(planDocument.plan).toBe(shown);

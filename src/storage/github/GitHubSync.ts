@@ -1,4 +1,4 @@
-import { Plan, PLAN_FORMAT_VERSION } from "../../model/Plan";
+import { losesDataOnSaving, Plan, PLAN_FORMAT_VERSION } from "../../model/Plan";
 import type { PlanDocument } from "../../model/PlanDocument";
 import { change, commitMessage, type Change } from "../../model/changeDescriptions";
 import { formatPlanJsonText } from "../../model/json/formatPlanJson";
@@ -54,6 +54,9 @@ export const UNDESCRIBED_CHANGE = "Save earlier changes";
 /** Shown when the plan was saved by a newer version of the app. */
 export const OUTDATED_MESSAGE =
   "This plan was saved by a newer version of MyHome, which this version may misread, so nothing is saved. Reload to update.";
+/** Shown when the plan has data that this version of the app doesn't read. */
+export const INCOMPLETE_MESSAGE =
+  "This plan has data that this version of MyHome doesn't read, probably from a newer version, so nothing is saved, to keep from losing it. Reload to update.";
 /** The trailer of a commit upgrading the plan's file format, at which undo stops. */
 const UPGRADE_TRAILER = "Upgrade";
 
@@ -178,8 +181,8 @@ export class GitHubSync {
    * brings in changes from GitHub, pushes, and starts looking for changes from other devices.
    */
   async start(message = UNDESCRIBED_CHANGE) {
-    if (this.planDocument.plan.format?.newer) {
-      this.#outdated();
+    if (losesDataOnSaving(this.planDocument.plan)) {
+      this.#outdated(this.planDocument.plan);
       return;
     }
     await this.#loadHistory();
@@ -220,9 +223,9 @@ export class GitHubSync {
     return flushed;
   }
 
-  /** Stops for good, saving nothing more, as the plan is in a newer format than this app understands. */
-  #outdated() {
-    this.#halted ??= { state: "outdated", message: OUTDATED_MESSAGE };
+  /** Stops for good, saving nothing more, as `plan` is in a newer format or has data that this app doesn't read. */
+  #outdated(plan: Plan) {
+    this.#halted ??= { state: "outdated", message: plan.format?.newer ? OUTDATED_MESSAGE : INCOMPLETE_MESSAGE };
     this.abandon();
     this.#notify();
   }
@@ -435,8 +438,8 @@ export class GitHubSync {
     const text = await this.repository.planAt(oid);
     if (text === undefined || this.planDocument.version !== version || this.#action) return;
     const plan = Plan.fromJson(JSON.parse(text));
-    if (plan.format?.newer) {
-      this.#outdated();
+    if (losesDataOnSaving(plan)) {
+      this.#outdated(plan);
       return;
     }
     this.#replace(plan);
@@ -487,8 +490,8 @@ export class GitHubSync {
       // Edits made meanwhile are left alone; pushing them reports the divergence if there is one
       if (text === undefined || this.#stopped || this.planDocument.version !== version || this.#busy()) return;
       const plan = Plan.fromJson(JSON.parse(text));
-      if (plan.format?.newer) {
-        this.#outdated();
+      if (losesDataOnSaving(plan)) {
+        this.#outdated(plan);
         return;
       }
       this.#replace(plan);

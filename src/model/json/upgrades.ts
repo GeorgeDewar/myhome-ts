@@ -81,7 +81,9 @@ const UPGRADES: readonly Upgrade[] = [
 
 /**
  * The version of the plan file format this app reads and writes. It increases only for changes that older
- * versions of the app would misread, not for new optional properties, and each increase has an upgrade.
+ * versions of the app would misread, not for new optional properties, and each increase has an upgrade. An older
+ * version that meets new optional properties sees that the plan doesn't survive being read and written back out
+ * (`PlanFormat.incomplete`), and saves nothing.
  */
 export const PLAN_FORMAT_VERSION = UPGRADES.at(-1)?.to ?? 1;
 
