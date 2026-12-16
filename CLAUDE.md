@@ -13,8 +13,9 @@ Package manager is pnpm.
 - `pnpm build` — type-check and build
 - `pnpm format` / `pnpm format:check` — Prettier
 - `pnpm test:visual` — screenshot tests (docs/visual-tests.md); `-u` accepts changed images
+- `pnpm shots` — saves the screenshot tests' views, or custom ones from a JSON file, without comparing them; `--compare <commit>` makes before-and-after images (docs/visual-tests.md)
 
-Before finishing a change, run tests, lint, build and format check, and the visual tests if it could change what the 2D or 3D views look like. When reference images change, send the user each changed image, before and after, before committing.
+Before finishing a change, run tests, lint, build and format check, and the visual tests if it could change what the 2D or 3D views look like. When reference images change, send the user each changed image, before and after (`pnpm shots --compare HEAD`), before committing. While trying out options, send custom shots and leave the visual tests until the user has chosen.
 
 ## Parallel sessions
 

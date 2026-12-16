@@ -1,6 +1,5 @@
-import { expect, test } from "vitest";
-import { page } from "vitest/browser";
-import { cameraLooking, cladTestPlan, lightingAt, show3D } from "./harness";
+import { test } from "vitest";
+import { cameraLooking, cladTestPlan, lightingAt, show3D, snap } from "./harness";
 
 test("3D, realistic lighting, lounge by day", async () => {
   const canvas = await show3D({
@@ -8,5 +7,5 @@ test("3D, realistic lighting, lounge by day", async () => {
     camera: cameraLooking([20.7, 2.1, 11.0], [25, 1.4, 15.8]),
     lighting: lightingAt("realistic"),
   });
-  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-realistic-lounge-day");
+  await snap(canvas, "3d-realistic-lounge-day");
 });

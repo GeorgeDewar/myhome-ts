@@ -32,3 +32,6 @@ dist-ssr
 
 # Visual tests' actual and difference images when they fail
 .vitest
+
+# Shots taken with pnpm shots, and the commits they were taken of
+.shots

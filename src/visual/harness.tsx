@@ -4,7 +4,8 @@ import "../index.css";
 import "../App.css";
 import { createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterAll, expect } from "vitest";
+import { afterAll, expect, inject } from "vitest";
+import { page } from "vitest/browser";
 import { PlanContext } from "../context/PlanContext";
 import { PlanView2D } from "../graphics2d/PlanView2D";
 import { PlanView3D } from "../graphics3d/PlanView3D";
@@ -20,9 +21,28 @@ import testPlan from "../testData/McKeefry.json";
 export const WIDTH = 640;
 export const HEIGHT = 400;
 
-/** The test plan, with any changes made to its JSON, such as cladding. */
+declare module "vitest" {
+  export interface ProvidedContext {
+    /** Where to save shots instead of comparing them with the references (`pnpm shots`, docs/visual-tests.md). */
+    shotsDir: string;
+    /** The custom shots to take, and the plan for them as JSON, if not the test plan. */
+    shotSpecs: string;
+    shotPlan: string;
+  }
+}
+
+/** Compares the element with its reference image, or when taking shots, saves it as `name`.png. */
+export const snap = async (element: Element, name: string) => {
+  const dir = inject("shotsDir");
+  if (dir) await page.screenshot({ element, path: `${dir}/${name}.png`, save: true });
+  else await expect.element(page.elementLocator(element)).toMatchScreenshot(name);
+};
+
+/** The test plan, or the plan shots are being taken of, with any changes made to its JSON, such as cladding. */
 export const testPlanWith = (change: (json: JsonPlan) => void = () => {}) => {
-  const json = structuredClone(testPlan) as unknown as JsonPlan;
+  // When taking shots of another plan, it stands in for the test plan
+  const shotPlan = inject("shotPlan");
+  const json = (shotPlan ? JSON.parse(shotPlan) : structuredClone(testPlan)) as JsonPlan;
   change(json);
   return Plan.fromJson(json);
 };
@@ -62,13 +82,13 @@ const frames = async (count: number) => {
   for (let index = 0; index < count; index++) await new Promise((resolve) => requestAnimationFrame(resolve));
 };
 
-/** Shows the element in a box of the fixed size, replacing what was shown before, and returns the box. */
-const show = async (plan: Plan, element: ReactNode) => {
+/** Shows the element in a box of the size, replacing what was shown before, and returns the box. */
+const show = async (plan: Plan, element: ReactNode, [width, height]: Size = [WIDTH, HEIGHT]) => {
   root?.unmount();
   document.body.replaceChildren();
   document.body.style.margin = "0";
   const box = document.createElement("div");
-  box.style.cssText = `position: relative; width: ${WIDTH}px; height: ${HEIGHT}px; display: flex; overflow: hidden`;
+  box.style.cssText = `position: relative; width: ${width}px; height: ${height}px; display: flex; overflow: hidden`;
   document.body.appendChild(box);
   // Before drawing, as the 2D plan doesn't draw its labels again once the font arrives. The font's styles may not be
   // in the page yet, when loading it finds nothing to load.
@@ -82,6 +102,9 @@ const show = async (plan: Plan, element: ReactNode) => {
 
 const ignore = () => {};
 
+/** A view's width and height in pixels: by default those of the tests' views. */
+export type Size = [number, number];
+
 export type View2D = {
   plan: Plan;
   level: number;
@@ -89,10 +112,11 @@ export type View2D = {
   selection?: SelectionState;
   /** Zooms in by this factor about a point in the box, as the mouse wheel does. */
   zoom?: { x: number; y: number; factor: number };
+  size?: Size;
 };
 
 /** Shows the 2D plan of a level, fitted to the box, and returns its canvas. */
-export const show2D = async ({ plan, level, layers, selection = noSelection, zoom }: View2D) => {
+export const show2D = async ({ plan, level, layers, selection = noSelection, zoom, size }: View2D) => {
   const box = await show(
     plan,
     createElement(PlanView2D, {
@@ -111,6 +135,7 @@ export const show2D = async ({ plan, level, layers, selection = noSelection, zoo
       version: 0,
       onPlaceCamera: ignore,
     }),
+    size,
   );
   const canvas = box.querySelector("canvas")!;
   // Fitted to the box once its size is known
@@ -136,7 +161,11 @@ export const show2D = async ({ plan, level, layers, selection = noSelection, zoo
 };
 
 /** A camera at `from` looking at `to`, in world metres (x and z are the plan's x and y, y is up). */
-export const cameraLooking = (from: [number, number, number], to: [number, number, number]): CameraState => {
+export const cameraLooking = (
+  from: [number, number, number],
+  to: [number, number, number],
+  horizontalFov = DEFAULT_HORIZONTAL_FOV,
+): CameraState => {
   const [dx, dy, dz] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
   return {
     x: from[0],
@@ -144,7 +173,7 @@ export const cameraLooking = (from: [number, number, number], to: [number, numbe
     z: from[2],
     yaw: Math.atan2(-dx, -dz),
     pitch: Math.atan2(dy, Math.hypot(dx, dz)),
-    horizontalFov: DEFAULT_HORIZONTAL_FOV,
+    horizontalFov,
   };
 };
 
@@ -162,10 +191,16 @@ export const lightingAt = (
   manualStops: stops,
 });
 
-export type View3D = { plan: Plan; camera: CameraState; lighting: LightingSettings; layers?: Partial<LayerVisibility> };
+export type View3D = {
+  plan: Plan;
+  camera: CameraState;
+  lighting: LightingSettings;
+  layers?: Partial<LayerVisibility>;
+  size?: Size;
+};
 
 /** Shows the 3D view and returns its canvas once the plan and its light are drawn. */
-export const show3D = async ({ plan, camera, lighting, layers }: View3D) => {
+export const show3D = async ({ plan, camera, lighting, layers, size }: View3D) => {
   const shown = { ...allLayers, ...layers };
   const box = await show(
     plan,
@@ -191,6 +226,7 @@ export const show3D = async ({ plan, camera, lighting, layers }: View3D) => {
       // Drawing in software is slow, so the light is worked out in big steps rather than a little each frame
       lightingWorkBudget: 500,
     }),
+    size,
   );
   const canvas = box.querySelector("canvas")!;
   // The lighting panel's button isn't part of what is tested

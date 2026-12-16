@@ -1,14 +1,26 @@
 import { playwright } from "@vitest/browser-playwright";
+import { readFileSync, realpathSync } from "node:fs";
 import { defineConfig, mergeConfig } from "vitest/config";
 import base from "./vite.config.ts";
 
 // Screenshot tests, which `pnpm test` leaves out: `pnpm test:visual`, and `pnpm test:visual -u` to accept changed
 // images. See docs/visual-tests.md.
+//
+// `pnpm shots` (scripts/shots.mjs) uses this too, setting SHOTS_DIR to save the tests' views there rather than compare
+// them, or with SHOTS_SPECS, the custom shots listed in that file, and SHOTS_PLAN to use that plan rather than the test
+// plan. They are drawn in software like the tests: on this machine's GPU, in WSL, shots took longer.
+const shotsDir = process.env.SHOTS_DIR ?? "";
+const shotSpecs = process.env.SHOTS_SPECS ? readFileSync(process.env.SHOTS_SPECS, "utf8") : "";
+const shotPlan = process.env.SHOTS_PLAN ? readFileSync(process.env.SHOTS_PLAN, "utf8") : "";
+
 export default mergeConfig(
   base,
   defineConfig({
+    // Shots may be saved outside the project, and a commit's copy uses the checkout's packages
+    ...(shotsDir ? { server: { fs: { allow: [".", shotsDir, realpathSync("node_modules")] } } } : {}),
     test: {
-      include: ["src/visual/**/*.visual.tsx"],
+      include: shotSpecs ? ["src/visual/custom.shots.tsx"] : ["src/visual/**/*.visual.tsx"],
+      provide: { shotsDir, shotSpecs, shotPlan },
       testTimeout: 180_000,
       // One page at a time, as drawing in software is slow and pages would compete
       fileParallelism: false,
@@ -30,7 +42,8 @@ export default mergeConfig(
           contextOptions: { deviceScaleFactor: 1, timezoneId: "Pacific/Auckland", locale: "en-NZ" },
         }),
         instances: [{ browser: "chromium" }],
-        viewport: { width: 800, height: 600 },
+        // Room for custom shots' larger sizes
+        viewport: shotsDir ? { width: 1920, height: 1200 } : { width: 800, height: 600 },
         screenshotFailures: false,
         expect: {
           toMatchScreenshot: {
