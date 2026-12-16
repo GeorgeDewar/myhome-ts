@@ -11,9 +11,9 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  check-and-deploy:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -28,18 +28,56 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm build
-      # Screenshot tests (docs/visual-tests.md), in Playwright's Chromium, drawing WebGL in software
+
+  # Screenshot tests (docs/visual-tests.md), in Playwright's Chromium, drawing WebGL in software. Drawing realistic
+  # lighting in software is slow, so the test files are shared among parallel jobs; each realistic view has its own
+  # file, and SHARDS should be at least the number of files.
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # Every job runs to the end, so that all the changed images are kept
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    env:
+      SHARDS: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium-headless-shell
-      - run: pnpm test:visual
+      - run: pnpm test:visual --shard=${{ matrix.shard }}/$SHARDS
       - name: Keep the images from failed visual tests
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: visual-test-images
+          name: visual-test-images-${{ matrix.shard }}
           path: .vitest/attachments
           if-no-files-found: ignore
-      - name: Deploy
-        if: github.ref == 'refs/heads/main'
-        run: pnpm exec wrangler deploy
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: [check, visual]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

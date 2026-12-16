@@ -1,6 +1,8 @@
+// The 2D plan and simple lighting, which are quick to draw. Realistic views each have a file, so that CI can run
+// them in parallel jobs.
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { cameraLooking, cladTestPlan, lightingAt, show2D, show3D, testPlanWith } from "./harness";
+import { cameraLooking, lightingAt, show2D, show3D, testPlanWith } from "./harness";
 
 test("2D plan, ground floor", async () => {
   const canvas = await show2D({ plan: testPlanWith(), level: 0 });
@@ -45,43 +47,4 @@ test("3D, simple lighting, inside the lounge", async () => {
     lighting: lightingAt("simple"),
   });
   await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-lounge");
-});
-
-const night = new Date("2026-12-12T23:00:00+13:00");
-
-test("3D, realistic lighting, outside by day", async () => {
-  const canvas = await show3D({
-    plan: cladTestPlan(),
-    camera: cameraLooking([25, 5, 27], [19, 2.5, 13]),
-    lighting: lightingAt("realistic", undefined, { stops: -4 }),
-  });
-  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-realistic-outside-day");
-});
-
-test("3D, realistic lighting, lounge by day", async () => {
-  const canvas = await show3D({
-    plan: cladTestPlan(),
-    camera: cameraLooking([20.7, 2.1, 11.0], [25, 1.4, 15.8]),
-    lighting: lightingAt("realistic"),
-  });
-  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-realistic-lounge-day");
-});
-
-test("3D, realistic lighting, lounge at night with room lights", async () => {
-  const canvas = await show3D({
-    plan: cladTestPlan(),
-    camera: cameraLooking([20.7, 2.1, 11.0], [25, 1.4, 15.8]),
-    lighting: lightingAt("realistic", night, { lightsOn: true, stops: 2.5 }),
-  });
-  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-realistic-lounge-night");
-});
-
-test("3D, realistic lighting, office framing with linings hidden", async () => {
-  const canvas = await show3D({
-    plan: cladTestPlan(),
-    camera: cameraLooking([20.2, 4.4, 12.5], [22.8, 3.8, 15.4]),
-    lighting: lightingAt("realistic"),
-    layers: { wallLinings: false },
-  });
-  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-realistic-office-framing");
 });

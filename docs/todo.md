@@ -12,7 +12,6 @@ Planned and possible work, with the decisions already made about it. See as-buil
 
 Built; see visual-tests.md.
 
-- **Check CI matches:** the references were made under WSL; confirm CI's first run passes, or make references in CI instead.
 - **Bundling IBM Plex Sans for the app,** so that room labels look the same on every machine, as they do in the tests.
 
 ## Mobile

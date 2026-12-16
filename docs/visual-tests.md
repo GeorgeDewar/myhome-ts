@@ -15,7 +15,7 @@ Requested and agreed by the user on 2026-12-16.
 ## How they work
 
 - **Runner:** Vitest's browser mode with Playwright's Chromium (`@vitest/browser-playwright`, `playwright`) and its `toMatchScreenshot`. It keeps one test runner, saves references beside the tests and writes difference images. Playwright's own test runner was the alternative; it does the same but would be a second runner and configuration.
-- **What is rendered:** `src/visual/harness.tsx` mounts `PlanView2D` or `PlanView3D` with the test plan (`src/testData/McKeefry.json`) in a 640×400 box, and the tests in `src/visual/views.visual.tsx` screenshot the canvas. This is quicker and steadier than driving the whole app through its start screen, and the views are where the drawing is. Files are named `*.visual.tsx` so that `pnpm test` doesn't pick them up.
+- **What is rendered:** `src/visual/harness.tsx` mounts `PlanView2D` or `PlanView3D` with the test plan (`src/testData/McKeefry.json`) in a 640×400 box, and the tests screenshot the canvas: the 2D plan and simple lighting in `src/visual/quick.visual.tsx`, and each realistic view in a file of its own (`realistic-*.visual.tsx`), so that CI can run them in parallel. References are kept by test file, in `src/visual/__screenshots__/<file>/`. This is quicker and steadier than driving the whole app through its start screen, and the views are where the drawing is. Files are named `*.visual.tsx` so that `pnpm test` doesn't pick them up.
 - **Rendering:** WebGL through SwiftShader, Chromium's software renderer, both locally and in CI, as CI has no GPU and a GPU would draw slightly differently. Colour profile and text smoothing are fixed too.
 
 ## Making the images repeatable
@@ -47,7 +47,9 @@ More are added as features are, for example cladding and trim close up. A view i
 
 ## Matching CI
 
-References are made locally under WSL. CI runs Ubuntu with the same Chromium. If CI's images turn out to differ, the references would instead be made in CI, by a manually run workflow that offers them as an artifact.
+References are made locally under WSL. CI runs Ubuntu with the same Chromium, and its first run (2026-12-16) matched them. If CI's images come to differ, the references would instead be made in CI, by a manually run workflow that offers them as an artifact.
+
+CI's machines are slower at software rendering: one after another, the tests took about 7 minutes there, against 2½ locally, delaying each deployment. So CI shares the test files among parallel jobs (`--shard`), which cost nothing as the repository is public; the deployment waits for them all. A new realistic view gets its own file, and the number of jobs (`shard` and `SHARDS` in `.github/workflows/ci.yml`) is raised to match. A self-hosted runner on a PC with a GPU would be faster still, but deployments would then wait for that PC, the references would have to be drawn on its GPU and driver, and GitHub advises against self-hosted runners for public repositories.
 
 ## Limits
 
