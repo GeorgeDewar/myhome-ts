@@ -195,6 +195,7 @@ export const show3D = async ({ plan, camera, lighting, layers }: View3D) => {
   const canvas = box.querySelector("canvas")!;
   // The lighting panel's button isn't part of what is tested
   box.querySelectorAll<HTMLElement>("button, .lighting-panel").forEach((element) => (element.style.display = "none"));
-  await expect.poll(() => canvas.dataset.lighting, { timeout: 150_000, interval: 250 }).toBe("finished");
+  // CI's runners draw about four times slower than a desktop, and the slowest realistic views take minutes there
+  await expect.poll(() => canvas.dataset.lighting, { timeout: 300_000, interval: 250 }).toBe("finished");
   return canvas;
 };
