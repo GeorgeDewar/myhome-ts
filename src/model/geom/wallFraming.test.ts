@@ -3,7 +3,7 @@ import {
   FRAMING_MEMBER_METRES as M,
   framingEnds,
   loadBearingLintelDepth,
-  partitionStuds,
+  junctionStuds,
   wallFraming,
   type FramingPiece,
 } from "./wallFraming";
@@ -123,6 +123,8 @@ describe("wallFraming", () => {
   });
 });
 
+type FramingWallLike = ReturnType<typeof wall>;
+
 const wall = (from: [number, number], to: [number, number], width = 0.09) => ({
   from: { x: { metres: from[0] }, y: { metres: from[1] } },
   to: { x: { metres: to[0] }, y: { metres: to[1] } },
@@ -168,31 +170,79 @@ describe("framingEnds", () => {
   });
 });
 
-describe("partitionStuds", () => {
+describe("junctionStuds", () => {
   it("puts a stud just past each face of a partition that ends against the wall", () => {
     const through = wall([0, 0], [4, 0], 0.1);
     const partition = wall([2.1, 0], [2.1, 3]);
-    const [a, b] = partitionStuds(through, [through, partition]);
+    const [a, b] = junctionStuds(through, [through, partition]);
     expect(a).toBeCloseTo(2.1 - 0.045 - M);
     expect(b).toBeCloseTo(2.1 + 0.045);
     // The partition itself has none, as nothing ends against its side
-    expect(partitionStuds(partition, [through, partition])).toEqual([]);
+    expect(junctionStuds(partition, [through, partition])).toEqual([]);
   });
 
   it("widens the gap for a partition at an angle", () => {
     const through = wall([4, 0], [0, 0]);
     const angled = wall([2, 0], [3, 1]);
-    const [a, b] = partitionStuds(through, [through, angled]);
+    const [a, b] = junctionStuds(through, [through, angled]);
     const half = 0.045 / Math.sin(Math.PI / 4);
     expect(a).toBeCloseTo(2 - half - M);
     expect(b).toBeCloseTo(2 + half);
   });
 
-  it("leaves out walls meeting at the wall's ends", () => {
+  it("puts studs either side of a wall meeting at the wall's end, which wallFraming then keeps or leaves out", () => {
     const first = wall([0, 0], [4, 0]);
     const corner = wall([4, 0], [4, 3]);
-    const inLine = wall([0, 0], [-2, 0]);
-    expect(partitionStuds(first, [first, corner, inLine])).toEqual([]);
+    const [a, b] = junctionStuds(first, [first, corner]);
+    expect(a).toBeCloseTo(4 - 0.045 - M);
+    expect(b).toBeCloseTo(4 + 0.045);
+    // Walls continuing in line have none
+    expect(junctionStuds(first, [first, wall([0, 0], [-2, 0])])).toEqual([]);
+  });
+});
+
+describe("wallFraming at corners", () => {
+  const studLefts = (wallItem: FramingWallLike, walls: FramingWallLike[]) => {
+    const ends = framingEnds(wallItem, walls);
+    const length = Math.hypot(
+      wallItem.to.x.metres - wallItem.from.x.metres,
+      wallItem.to.y.metres - wallItem.from.y.metres,
+    );
+    const pieces = wallFraming(
+      [{ left: -ends.start, right: length + ends.end, bottom: 0 }],
+      2.4,
+      [],
+      SETTINGS,
+      junctionStuds(wallItem, walls),
+    );
+    return of(pieces, "stud").map((stud) => Math.round(stud.xMin * 1000));
+  };
+
+  it("gives the wall that runs through a corner a stud inside the other's face, and the other nothing more", () => {
+    const first = wall([0, 0], [3, 0]);
+    const second = wall([3, 0], [3, 2]);
+    const walls = [first, second];
+    // The first runs through to 3.045, with its end stud there and another just inside the second's inner face
+    const through = studLefts(first, walls);
+    expect(through.slice(-2)).toEqual([Math.round((3 - 0.045 - M) * 1000), Math.round((3 + 0.045 - M) * 1000)]);
+    expect(
+      of(
+        wallFraming([{ left: -0.045, right: 3.045, bottom: 0 }], 2.4, [], SETTINGS, junctionStuds(first, walls)),
+        "blocking",
+      ).some((piece) => close(piece.xMin, 3 - 0.045) && close(piece.xMax, 3 + 0.045 - M)),
+    ).toBe(true);
+    // The second stops at 0.045 from the corner and has just its end stud there
+    expect(studLefts(second, walls)[0]).toBe(45);
+    expect(studLefts(second, walls)[1]).toBeGreaterThan(90);
+  });
+
+  it("gives each of two walls continuing in line a stud beside a partition ending where they meet", () => {
+    const left = wall([0, 0], [2, 0]);
+    const right = wall([2, 0], [4, 0]);
+    const partition = wall([2, 0], [2, 3]);
+    const walls = [left, right, partition];
+    expect(studLefts(left, walls).slice(-2)).toEqual([Math.round((2 - 0.045 - M) * 1000), Math.round((2 - M) * 1000)]);
+    expect(studLefts(right, walls).slice(0, 2)).toEqual([0, 45]);
   });
 });
 

@@ -1,6 +1,7 @@
 /**
  * The pieces of a timber-framed wall's framing, laid out simply as a proof of concept: a bottom plate, a top plate,
- * studs at regular centres, a stud each side of each partition that ends against it, and rows of blocking (dwangs or
+ * studs at regular centres, a stud each side of each wall that ends against it (at a corner, inside the other wall's
+ * face), and rows of blocking (dwangs or
  * noggings) evenly spaced between the plates. Each opening has a full-height stud each side (a "king stud"), a trimming
  * stud inside it (a "jack" or "trimmer") holding up a lintel (a "header") over the opening, a sill trimmer under a
  * window, and short studs above the lintel and under the sill (in New Zealand "jack studs", elsewhere "cripples").
@@ -50,7 +51,8 @@ const subtract = (from: number, to: number, cuts: Interval[]): Interval[] => {
 
 /**
  * The framing of a wall up to `height`, along each of its stretches, around the holes for its openings, with studs
- * whose left sides are at `extraStuds` as well as those at regular centres (see `partitionStuds`).
+ * whose left sides are at `extraStuds` as well as those at regular centres (see `junctionStuds`), where they lie within
+ * a stretch and clear of its end studs and its holes and their studs.
  */
 export const wallFraming = (
   stretches: readonly FramingStretch[],
@@ -126,8 +128,9 @@ const stretchFraming = (
   const clampStud = (x: number) => Math.min(right - m, Math.max(left, x));
   const extra = extraStuds.filter(
     (x) =>
-      x >= left - EPSILON &&
-      x + m <= right + EPSILON &&
+      // Clear of the end studs
+      x >= left + m - EPSILON &&
+      x + m <= right - m + EPSILON &&
       holes.every((hole) => x + m <= hole.left - 2 * m + EPSILON || x >= hole.right + 2 * m - EPSILON),
   );
   // Trimming studs beside each hole, except where the stretch ends at the hole and there's no room for one
@@ -215,13 +218,17 @@ export const isFreeEnd = (wall: FramingWall, atEnd: boolean, walls: readonly Fra
 };
 
 /**
- * Where to put the extra studs in a wall that partitions end against, by their left sides along the wall from its
- * start, in metres: one just past each face of each partition, so that the partition and the linings in the corners
- * either side of it have something to be fixed to. The blocking between them, in its rows, completes the "T". A
- * partition at an angle crosses more of the wall, by its width over the sine of the angle. Walls that meet at an end
- * of `wall`, at a corner or where walls continue in line, are left out.
+ * Where to put the extra studs in a wall that other walls end against, by their left sides along the wall from its
+ * start, in metres: one just past each face of each wall that ends on its line, so that that wall and the linings in
+ * the corners either side of it have something to be fixed to. The blocking between them, in its rows, completes the
+ * "T" of a partition. A wall at an angle crosses more of the wall, by its width over the sine of the angle.
+ *
+ * At a corner, or where a partition meets two walls continuing in line, one of the two studs lies past the end of the
+ * wall's framing, or on its end stud, and `wallFraming` leaves it out: the wall that runs through a corner gets a stud
+ * just inside the other's inner face, with blocking between it and its end stud (a "three-stud corner", with the other
+ * wall's end stud), and the wall that stops against it gets nothing more.
  */
-export const partitionStuds = (wall: FramingWall, walls: readonly FramingWall[]): number[] => {
+export const junctionStuds = (wall: FramingWall, walls: readonly FramingWall[]): number[] => {
   const m = FRAMING_MEMBER_METRES;
   const x = wall.from.x.metres;
   const y = wall.from.y.metres;
@@ -238,7 +245,7 @@ export const partitionStuds = (wall: FramingWall, walls: readonly FramingWall[])
     return [other.from, other.to].flatMap((point) => {
       const along = (point.x.metres - x) * dx + (point.y.metres - y) * dy;
       const across = Math.abs((point.x.metres - x) * dy - (point.y.metres - y) * dx);
-      if (across > MEETS_METRES || along <= MEETS_METRES || along >= length - MEETS_METRES) return [];
+      if (across > MEETS_METRES || along < -MEETS_METRES || along > length + MEETS_METRES) return [];
       const half = other.width.metres / 2 / sine;
       return [along - half - m, along + half];
     });

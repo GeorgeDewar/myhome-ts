@@ -18,7 +18,7 @@ import { claddingGeometry, courseShadingTexture } from "./claddingGeometry";
 import {
   framingEnds,
   loadBearingLintelDepth,
-  partitionStuds,
+  junctionStuds,
   wallFraming,
   type FramingPiece,
 } from "../model/geom/wallFraming";
@@ -666,7 +666,7 @@ type CladdingStretch = { piece: WallCladdingPiece; bottom: number; colour: numbe
  * A wall: its framing up to `height`, the given stretches of lining, each up to the ceiling of its room
  * (`liningHeight`), its cladding, and its openings. Along each of `drops` it starts that far below the level's floor, where the rooms
  * against it have lower floors. Its framing reaches past its ends by `ends` (see `framingEnds`), and has extra studs
- * whose left sides are at `extraStuds` (see `partitionStuds`).
+ * whose left sides are at `extraStuds` (see `junctionStuds`).
  */
 const wallGroup = (
   wall: Wall,
@@ -1166,7 +1166,7 @@ export const createPlanGeometry = (
             own,
             liningHeight,
             ends,
-            partitionStuds(wall, framed),
+            junctionStuds(wall, framed),
             clad,
             environment,
           ),
