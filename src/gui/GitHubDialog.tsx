@@ -19,12 +19,15 @@ type Repositories =
 export const GitHubDialog = ({
   config,
   current,
+  keepAddress,
   onChoose,
   onClose,
 }: {
   config: GitHubConfig | undefined;
   /** The repository the plan is open from, if any. */
   current?: string;
+  /** Whether signing in brings back the part of the address after `#`, which names the plan to open. */
+  keepAddress?: boolean;
   onChoose: (repository: GitHubRepository) => void;
   onClose: () => void;
 }) => {
@@ -77,7 +80,12 @@ export const GitHubDialog = ({
         <button type="button" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="add-building-primary" autoFocus onClick={() => void startSignIn(config)}>
+        <button
+          type="button"
+          className="add-building-primary"
+          autoFocus
+          onClick={() => void startSignIn(config, { keepAddress })}
+        >
           Sign in with GitHub
         </button>
       </footer>

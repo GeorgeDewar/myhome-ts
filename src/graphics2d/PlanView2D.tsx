@@ -56,6 +56,7 @@ import { planToGeographic, referenceAt } from "./georeference";
 import { applyLineChanges, type LineItem } from "../model/geom/lineMove";
 import { applyBuildingMove } from "../model/geom/buildingMove";
 import type { Building } from "../model/Building";
+import type { PlanView2DPosition } from "../gui/viewLocation";
 import {
   drawBuildingOutline,
   drawLineHandles,
@@ -82,7 +83,8 @@ type Point = { x: number; y: number };
 type Viewport = { offsetX: number; offsetY: number; scale: number };
 
 export type PlanTool = "wall" | "fence" | "opening";
-export type PlanView2DStatus = { cursor: Point; offset: Point; scale: number };
+/** `position` is where the view is looking, once it has been fitted to the plan or placed. */
+export type PlanView2DStatus = { cursor: Point; offset: Point; scale: number; position?: PlanView2DPosition };
 export type MapAlignment = {
   reference: JsonGeoreference;
   pivot: Point;
@@ -139,6 +141,8 @@ export const PlanView2D = ({
   camera,
   onPlaceCamera,
   coveredFrom,
+  initialPosition,
+  fitRequest = 0,
 }: {
   level: number;
   layerVisibility: LayerVisibility;
@@ -163,11 +167,18 @@ export const PlanView2D = ({
   onPlaceCamera: (position: Point, direction: Point) => void;
   /** Where the view is covered from, as a height in the window, such as by a sheet over the bottom of it. */
   coveredFrom?: number;
+  /** Where the view starts looking, instead of fitting the plan into it. */
+  initialPosition?: PlanView2DPosition;
+  /** Fits the plan into the view again whenever this changes. */
+  fitRequest?: number;
 }) => {
   const plan = useContext(PlanContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<Viewport>({ offsetX: 0, offsetY: 0, scale: 20 });
   const hasFittedRef = useRef(false);
+  // Read only when the view first fits, as later positions come from the view itself
+  const initialPositionRef = useRef(initialPosition);
+  const fitRef = useRef<() => void>(() => undefined);
   const wallStartRef = useRef<JsonPosition>(undefined);
   const selectedLabelRef = useRef<Room>(undefined);
   const doubleClickStartRef = useRef<SelectionState>(undefined);
@@ -307,11 +318,26 @@ export const PlanView2D = ({
         cursor,
         offset: { x: -viewport.offsetX / viewport.scale, y: -viewport.offsetY / viewport.scale },
         scale: viewport.scale,
+        position: hasFittedRef.current
+          ? {
+              x: (canvas.clientWidth / 2 - viewport.offsetX) / viewport.scale,
+              y: (canvas.clientHeight / 2 - viewport.offsetY) / viewport.scale,
+              scale: viewport.scale,
+            }
+          : undefined,
       });
     };
 
     const fitToPlan = () => {
       if (hasFittedRef.current || !canvas.clientWidth || !canvas.clientHeight) return;
+      const initial = initialPositionRef.current;
+      if (initial) {
+        viewport.scale = initial.scale;
+        viewport.offsetX = canvas.clientWidth / 2 - initial.x * initial.scale;
+        viewport.offsetY = canvas.clientHeight / 2 - initial.y * initial.scale;
+        hasFittedRef.current = true;
+        return;
+      }
       const fitItems = [...allWalls.filter((wall) => !wall.virtual && !wall.attic), ...plan.fences];
       if (fitItems.length === 0) fitItems.push(...allWalls);
       const points = fitItems.flatMap((item) => item.basicPolygon2D().map(toPoint));
@@ -505,7 +531,15 @@ export const PlanView2D = ({
     const resizeObserver = new ResizeObserver(() => {
       fitToPlan();
       render();
+      reportStatus();
     });
+    fitRef.current = () => {
+      initialPositionRef.current = undefined;
+      hasFittedRef.current = false;
+      fitToPlan();
+      render();
+      reportStatus();
+    };
     const mouseDown = (event: MouseEvent) => {
       if (event.button === 0 && event.detail % 2 === 1) doubleClickStartRef.current = selection;
     };
@@ -1243,6 +1277,13 @@ export const PlanView2D = ({
     selection,
     version,
   ]);
+
+  const fittedRequestRef = useRef(fitRequest);
+  useEffect(() => {
+    if (fitRequest === fittedRequestRef.current) return;
+    fittedRequestRef.current = fitRequest;
+    fitRef.current();
+  }, [fitRequest]);
 
   // Pans the selected item into the part of the view that isn't covered
   const activeItem = selection.targets[selection.activeIndex];

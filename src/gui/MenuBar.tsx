@@ -6,6 +6,7 @@ import {
   Download,
   FolderOpen,
   FolderGit2,
+  Focus,
   House,
   Layers,
   Menu as MenuGlyph,
@@ -56,6 +57,8 @@ export type MenuBarProps = {
   onAddBuilding: () => void;
   gridSpacing: GridSpacing;
   onGridSpacingChange: (spacing: GridSpacing) => void;
+  /** Puts the view shown back to how it starts: the 2D plan fitted to the view, or the 3D camera above a corner. */
+  onResetView: () => void;
   /** On a phone, the bar is compact: one menu, a button for the panels, a drop-down for the floor and a view switch. */
   phone?: {
     panelsOpen: boolean;
@@ -157,6 +160,7 @@ export const MenuBar = ({
   onAddBuilding,
   gridSpacing,
   onGridSpacingChange,
+  onResetView,
   phone,
   sync,
 }: MenuBarProps) => {
@@ -227,6 +231,11 @@ export const MenuBar = ({
       </Item>
     </>
   );
+  const resetViewItem = (
+    <Item onSelect={onResetView} icon={Focus}>
+      Reset view
+    </Item>
+  );
   const gridItems = (
     <>
       <Menubar.Label className="menu-label">2D grid</Menubar.Label>
@@ -273,6 +282,7 @@ export const MenuBar = ({
                 <Menubar.Separator className="menu-separator" />
                 {section("Add", addItems)}
                 <Menubar.Separator className="menu-separator" />
+                {section("View", resetViewItem)}
                 {gridItems}
               </Menubar.Content>
             </Menubar.Portal>
@@ -332,6 +342,9 @@ export const MenuBar = ({
         <Menu label="Edit">{editItems}</Menu>
         <Menu label="Add">{addItems}</Menu>
         <Menu label="View">
+          <Menubar.Label className="menu-label">Plan view</Menubar.Label>
+          {resetViewItem}
+          <Menubar.Separator className="menu-separator" />
           <Menubar.Label className="menu-label">Side panels</Menubar.Label>
           {panelIds.map((id) => (
             <CheckItem

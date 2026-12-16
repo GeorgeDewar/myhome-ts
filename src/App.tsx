@@ -10,6 +10,8 @@ import { initialLightingSettings } from "./graphics3d/lighting/lightingSettings"
 import { PlanView3D, type PlanView3DStatus } from "./graphics3d/PlanView3D";
 import {
   CAMERA_EYE_HEIGHT_METRES,
+  CAMERA_VERTICAL_FOV_DEGREES,
+  horizontalFov,
   initialCameraState,
   yawForPlanDirection,
   type CameraState,
@@ -23,6 +25,7 @@ import { loadPanelLayout, savePanelLayout } from "./gui/panelLayout";
 import { BaseMapControls } from "./gui/BaseMapControls";
 import { trackVisualViewport } from "./gui/visualViewport";
 import { usePhoneLayout } from "./gui/usePhoneLayout";
+import { formatViewLocation, parseViewLocation, type PlanView2DPosition, type ViewLocation } from "./gui/viewLocation";
 import { Layers, type LayerVisibility } from "./gui/Layers";
 import { shownLayers } from "./gui/layerVisibility";
 import { loadSettings, saveSettings } from "./gui/settingsStorage";
@@ -118,6 +121,10 @@ type WorkspaceProps = {
   onTakeOver?: () => void;
   /** Signs in to GitHub again, then reopens the plan. */
   onSignIn?: () => void;
+  /** Where the views start, as kept in the address; read only when the workspace opens. */
+  initialLocation?: ViewLocation;
+  /** Called as the view, floor or either view's position changes. */
+  onLocationChange?: (location: ViewLocation) => void;
 };
 
 /** Everything shown for one opened plan. Opening another plan replaces the whole workspace. */
@@ -133,6 +140,8 @@ function Workspace({
   onUseGitHubVersion,
   onTakeOver,
   onSignIn,
+  initialLocation,
+  onLocationChange,
 }: WorkspaceProps) {
   const plan = planDocument.plan;
   const editPlan = planDocument.editor;
@@ -140,9 +149,11 @@ function Workspace({
   // Windows and dialogs start afresh when the plan is replaced; each needs its own key, as they are siblings
   const replacements = planDocument.replacements;
   // The level new walls go on, which also picks the building; the 2D view shows every building's level with its number
-  const [currentLevel, setCurrentLevel] = useState<Level | undefined>(() => plan.buildings[0]?.levels[0]);
+  const [currentLevel, setCurrentLevel] = useState<Level | undefined>(
+    () => findLevel(plan, initialLocation?.level) ?? plan.buildings[0]?.levels[0],
+  );
   const activeLevel = currentLevel?.number ?? 0;
-  const [activeViewId, setActiveViewId] = useState(initialViews[0].id);
+  const [activeViewId, setActiveViewId] = useState(initialLocation?.view === "3d" ? "plan-3d" : initialViews[0].id);
   const [selection, setSelection] = useState<SelectionState>({ targets: [], activeIndex: -1 });
   const [storedSettings] = useState(loadSettings);
   const [layerVisibility, setLayerVisibility] = useState<LayerVisibility>(storedSettings.layerVisibility);
@@ -205,9 +216,21 @@ function Workspace({
     position: { x: 0, y: 15, z: 45 },
     rotation: { x: 0, y: 0, z: 0 },
   });
-  const [camera, setCamera] = useState<CameraState>(() =>
-    initialCameraState(plan, window.innerWidth / window.innerHeight),
-  );
+  const [camera, setCamera] = useState<CameraState>(() => {
+    const aspect = window.innerWidth / window.innerHeight;
+    const kept = initialLocation?.camera;
+    return kept
+      ? { ...kept, horizontalFov: horizontalFov(CAMERA_VERTICAL_FOV_DEGREES, aspect) }
+      : initialCameraState(plan, aspect);
+  });
+  // Where the 2D plan is looking, kept here as the 2D view is unmounted while hidden; until it has fitted
+  // the plan into the view, undefined
+  const [plan2DPosition, setPlan2DPosition] = useState<PlanView2DPosition | undefined>(initialLocation?.plan2D);
+  const [fitRequest, setFitRequest] = useState(0);
+  const changeTwoDStatus = useCallback((status: PlanView2DStatus) => {
+    setTwoDStatus(status);
+    if (status.position) setPlan2DPosition(status.position);
+  }, []);
   const phone = usePhoneLayout();
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Where the property sheet covers the plan from, on a phone
@@ -515,6 +538,42 @@ function Workspace({
     }));
     setActiveViewId("plan-3d");
   };
+  // Puts the view shown back to how it starts
+  const resetView = () => {
+    if (activeView.kind === "2d") {
+      setPlan2DPosition(undefined);
+      setFitRequest((count) => count + 1);
+    } else {
+      setCamera((current) => {
+        // The aspect of the 3D view, from the camera's fields of view
+        const aspect = Math.tan(current.horizontalFov / 2) / Math.tan((CAMERA_VERTICAL_FOV_DEGREES * Math.PI) / 360);
+        return initialCameraState(plan, aspect);
+      });
+    }
+  };
+  const viewKind = activeView.kind;
+  const levelInLocation = levelPath(currentLevel);
+  useEffect(() => {
+    onLocationChange?.({
+      view: viewKind,
+      level: levelInLocation,
+      camera: { x: camera.x, y: camera.y, z: camera.z, yaw: camera.yaw, pitch: camera.pitch },
+      plan2D: plan2DPosition,
+    });
+    // The level path is a new object each time; its parts say whether it changed
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    onLocationChange,
+    viewKind,
+    levelInLocation?.building,
+    levelInLocation?.level,
+    camera.x,
+    camera.y,
+    camera.z,
+    camera.yaw,
+    camera.pitch,
+    plan2DPosition,
+  ]);
   const toolsUnavailable = activeView.kind !== "2d" || !!mapDraft;
   const lockedPanels = { basemap: !!mapDraft };
   const sidebarVisible = Object.values(panelLayout).some((panel) => panel.open) || !!mapDraft;
@@ -583,6 +642,7 @@ function Workspace({
           onAddBuilding={() => setAddingBuilding(true)}
           gridSpacing={gridSpacing}
           onGridSpacingChange={setGridSpacing}
+          onResetView={resetView}
           phone={
             phone
               ? {
@@ -725,7 +785,9 @@ function Workspace({
                 level={activeLevel}
                 layerVisibility={shown}
                 gridSpacing={gridSpacing}
-                onStatusChange={setTwoDStatus}
+                onStatusChange={changeTwoDStatus}
+                initialPosition={plan2DPosition}
+                fitRequest={fitRequest}
                 selection={selection}
                 onSelectionChange={setSelection}
                 onToggleRoom={toggleRoom}
@@ -990,7 +1052,9 @@ function App() {
   const [planDocument] = useState(() => new PlanDocument(new Plan()));
   const [planOpen, setPlanOpen] = useState(false);
   // Reopening the last repository on starting, for which nothing is shown until it opens
-  const [reopening, setReopening] = useState(() => !!githubConfig() && !!lastRepository() && isSignedIn());
+  const [reopening, setReopening] = useState(
+    () => !!githubConfig() && (!!lastRepository() || !!parseViewLocation(window.location.hash).plan) && isSignedIn(),
+  );
   const version = useSyncExternalStore(planDocument.subscribe, planDocument.getVersion);
   // The version last downloaded or opened, to warn before discarding changes
   const [savedVersion, setSavedVersion] = useState(version);
@@ -1010,6 +1074,50 @@ function App() {
   }, [sync]);
   /** The GitHub plan open here while another tab or window syncs it. */
   const [elsewhere, setElsewhere] = useState<GitHubRepository>();
+  /** The repository the plan is open from, named in the address; undefined for a plan opened from a file. */
+  const [repositoryName, setRepositoryName] = useState<string>();
+  /** Where the views of the plan opened on starting go, as the address kept them. */
+  const [restore, setRestore] = useState<ViewLocation>();
+
+  // The address keeps the plan and where its views are, rewritten in place a few times a second at most
+  const workspaceLocationRef = useRef<ViewLocation>({});
+  const repositoryNameRef = useRef(repositoryName);
+  const writeTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const writeAddress = useCallback(() => {
+    clearTimeout(writeTimerRef.current);
+    writeTimerRef.current = undefined;
+    const plan = repositoryNameRef.current;
+    const hash = plan ? formatViewLocation({ ...workspaceLocationRef.current, plan }) : "";
+    if (hash !== window.location.hash)
+      history.replaceState(history.state, "", window.location.pathname + window.location.search + hash);
+  }, []);
+  const scheduleAddress = useCallback(() => {
+    writeTimerRef.current ??= setTimeout(writeAddress, 300);
+  }, [writeAddress]);
+  const changeLocation = useCallback(
+    (location: ViewLocation) => {
+      workspaceLocationRef.current = location;
+      scheduleAddress();
+    },
+    [scheduleAddress],
+  );
+  useEffect(() => {
+    repositoryNameRef.current = repositoryName;
+    if (planOpen) scheduleAddress();
+  }, [planOpen, repositoryName, scheduleAddress]);
+  // A phone may discard the tab once it's hidden
+  useEffect(() => {
+    const flush = () => {
+      if (writeTimerRef.current !== undefined) writeAddress();
+    };
+    document.addEventListener("visibilitychange", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", flush);
+      window.removeEventListener("pagehide", flush);
+      clearTimeout(writeTimerRef.current);
+    };
+  }, [writeAddress]);
 
   // Changes are only at risk when the plan isn't being saved to GitHub
   const confirmDiscard = () =>
@@ -1031,7 +1139,7 @@ function App() {
   /** Leaves to sign in to GitHub, having saved any changes on this device, and reopens the plan on returning. */
   const signInAgain = async (config: GitHubConfig) => {
     await sync?.stop();
-    await startSignIn(config, { resume: true });
+    await startSignIn(config, { resume: true, keepAddress: true });
   };
 
   const chooseFile = () => {
@@ -1083,6 +1191,8 @@ function App() {
     }
     stopSync();
     rememberRepository(undefined);
+    setRestore(undefined);
+    setRepositoryName(undefined);
     planDocument.replace(plan, "open");
     setPlanOpen(true);
     setSavedVersion(planDocument.version);
@@ -1093,6 +1203,8 @@ function App() {
     const config = githubConfigValue;
     if (!config) return;
     setChoosingRepository(false);
+    // The views kept in the address are only for the plan they were kept for, opened on starting
+    if (!startup) setRestore(undefined);
     if (!isSignedIn()) {
       if (!startup) setChoosingRepository(true);
       return;
@@ -1143,6 +1255,7 @@ function App() {
         planDocument.replace(plan, "open");
         setElsewhere(repository);
         rememberRepository(repository);
+        setRepositoryName(repository.fullName);
         setPlanOpen(true);
         setSavedVersion(planDocument.version);
         return;
@@ -1184,6 +1297,7 @@ function App() {
         void started.start();
       }
       rememberRepository(repository);
+      setRepositoryName(repository.fullName);
       setPlanOpen(true);
       setSavedVersion(planDocument.version);
     } catch (error) {
@@ -1196,15 +1310,19 @@ function App() {
     }
   };
 
-  // Back from GitHub's sign-in page, list the repositories; otherwise reopen the last one
+  // Back from GitHub's sign-in page, list the repositories, unless the address names a plan; otherwise open the
+  // plan the address names, or reopen the last one
   const startedRef = useRef(false);
   useEffect(() => {
     if (startedRef.current || !githubConfigValue) return;
     startedRef.current = true;
     void (async () => {
+      // Signing in brings back the address, so it is read afterwards
+      let kept: ViewLocation;
       try {
         const signedIn = await completeSignIn(githubConfigValue);
-        if (signedIn && !signedIn.resume) {
+        kept = parseViewLocation(window.location.hash);
+        if (signedIn && !signedIn.resume && !kept.plan) {
           setChoosingRepository(true);
           return;
         }
@@ -1212,8 +1330,23 @@ function App() {
         window.alert(error instanceof Error ? error.message : String(error));
         return;
       }
-      const repository = lastRepository();
-      if (repository && isSignedIn()) await openRepository(repository, true);
+      if (!isSignedIn()) return;
+      let repository = lastRepository();
+      if (kept.plan && kept.plan !== repository?.fullName) {
+        try {
+          const token = await accessToken(githubConfigValue);
+          if (!token) return;
+          const { repositoryNamed } = await import("./storage/github/api");
+          repository = await repositoryNamed(token, kept.plan);
+        } catch (error) {
+          console.error("Failed to find the plan named in the address", error);
+          window.alert(`Could not open ${kept.plan}: ${error instanceof Error ? error.message : String(error)}`);
+          return;
+        }
+      }
+      if (!repository) return;
+      if (kept.plan === repository.fullName) setRestore(kept);
+      await openRepository(repository, true);
     })().finally(() => setReopening(false));
     // Once, on starting: openRepository only reads state that is current then
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -1237,6 +1370,8 @@ function App() {
           }
           onTakeOver={elsewhere ? () => void openRepository(elsewhere, false, true) : undefined}
           onSignIn={githubConfigValue ? () => void signInAgain(githubConfigValue) : undefined}
+          initialLocation={restore}
+          onLocationChange={changeLocation}
           onUndo={undo}
           onRedo={redo}
           onUseGitHubVersion={() => void switchToGitHubVersion()}
@@ -1280,6 +1415,7 @@ function App() {
         <GitHubDialog
           config={githubConfigValue}
           current={sync?.repository.fullName}
+          keepAddress={!planOpen}
           onChoose={(repository) => void openRepository(repository)}
           onClose={() => setChoosingRepository(false)}
         />

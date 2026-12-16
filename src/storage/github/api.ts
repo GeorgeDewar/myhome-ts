@@ -24,6 +24,20 @@ export const commitAuthor = (user: GitHubUser) => ({
 
 type RawRepository = { full_name: string; private: boolean; default_branch: string };
 
+const fromRaw = (repository: RawRepository): GitHubRepository => ({
+  fullName: repository.full_name,
+  private: repository.private,
+  defaultBranch: repository.default_branch,
+});
+
+/** A repository named as owner/name. */
+export async function repositoryNamed(token: string, fullName: string): Promise<GitHubRepository> {
+  const [owner, name] = fullName.split("/");
+  return fromRaw(
+    await get<RawRepository>(token, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name ?? "")}`),
+  );
+}
+
 /** The repositories the user has given the GitHub App, across all its installations. */
 export async function accessibleRepositories(token: string): Promise<GitHubRepository[]> {
   const { installations } = await get<{ installations: { id: number }[] }>(token, "/user/installations?per_page=100");
@@ -34,11 +48,7 @@ export async function accessibleRepositories(token: string): Promise<GitHubRepos
   );
   return lists
     .flatMap((list) => list.repositories)
-    .map((repository) => ({
-      fullName: repository.full_name,
-      private: repository.private,
-      defaultBranch: repository.default_branch,
-    }))
+    .map(fromRaw)
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
 }
 

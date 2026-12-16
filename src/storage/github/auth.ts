@@ -18,7 +18,7 @@ export type Tokens = {
 };
 
 /** `resume` reopens the last plan after signing in, rather than choosing one. */
-type Pending = { state: string; verifier?: string; resume?: boolean };
+type Pending = { state: string; verifier?: string; resume?: boolean; hash?: string };
 
 /** Thrown when GitHub needs signing in to again, saying why. */
 export class SignInNeededError extends Error {
@@ -82,9 +82,10 @@ const randomString = () => base64Url(crypto.getRandomValues(new Uint8Array(32)))
 
 /**
  * Leaves for GitHub's sign-in page, which returns to the app with a code. With `resume`, the last plan is
- * reopened afterwards.
+ * reopened afterwards. With `keepAddress`, the part of the address after `#` comes back too, as GitHub
+ * returns only to the app's own address.
  */
-export async function startSignIn(config: GitHubConfig, { resume = false } = {}) {
+export async function startSignIn(config: GitHubConfig, { resume = false, keepAddress = false } = {}) {
   const state = randomString();
   // PKCE needs crypto.subtle, which only secure contexts have (not plain HTTP other than localhost).
   // It is optional on GitHub; the state check and the client secret still apply without it.
@@ -94,7 +95,11 @@ export async function startSignIn(config: GitHubConfig, { resume = false } = {})
     verifier = randomString();
     challenge = base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
   }
-  sessionStorage.setItem(PENDING_KEY, JSON.stringify({ state, verifier, ...(resume && { resume }) } satisfies Pending));
+  const hash = keepAddress && location.hash ? location.hash : undefined;
+  sessionStorage.setItem(
+    PENDING_KEY,
+    JSON.stringify({ state, verifier, ...(resume && { resume }), ...(hash && { hash }) } satisfies Pending),
+  );
   location.assign(authorizeUrl(config, state, redirectUri(), challenge));
 }
 
@@ -214,6 +219,7 @@ export async function completeSignIn(
   }
   sessionStorage.removeItem(PENDING_KEY);
   for (const name of ["code", "state", "installation_id", "setup_action"]) url.searchParams.delete(name);
+  if (state && state === pending?.state && pending.hash && !url.hash) url.hash = pending.hash;
   history.replaceState(history.state, "", url.pathname + url.search + url.hash);
 
   if (state ? state !== pending?.state : !fromInstallation)
