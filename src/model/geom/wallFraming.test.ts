@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FRAMING_MEMBER_METRES as M, framingEnds, wallFraming, type FramingPiece } from "./wallFraming";
+import { FRAMING_MEMBER_METRES as M, framingEnds, partitionStuds, wallFraming, type FramingPiece } from "./wallFraming";
 
 const of = (pieces: FramingPiece[], kind: FramingPiece["kind"]) => pieces.filter((piece) => piece.kind === kind);
 const close = (a: number, b: number) => Math.abs(a - b) < 1e-9;
@@ -92,13 +92,13 @@ describe("wallFraming", () => {
   });
 });
 
-describe("framingEnds", () => {
-  const wall = (from: [number, number], to: [number, number], width = 0.09) => ({
-    from: { x: { metres: from[0] }, y: { metres: from[1] } },
-    to: { x: { metres: to[0] }, y: { metres: to[1] } },
-    width: { metres: width },
-  });
+const wall = (from: [number, number], to: [number, number], width = 0.09) => ({
+  from: { x: { metres: from[0] }, y: { metres: from[1] } },
+  to: { x: { metres: to[0] }, y: { metres: to[1] } },
+  width: { metres: width },
+});
 
+describe("framingEnds", () => {
   it("stops a wall against the side of the wall it meets", () => {
     const through = wall([0, 0], [4, 0], 0.1);
     const partition = wall([2, 0], [2, 3]);
@@ -134,5 +134,50 @@ describe("framingEnds", () => {
     expect(framingEnds(first, walls).end).toBeCloseTo(0.045);
     expect(framingEnds(square, walls).start).toBeCloseTo(0.045);
     expect(framingEnds(angled, walls).start).toBeCloseTo(0.045);
+  });
+});
+
+describe("partitionStuds", () => {
+  it("puts a stud just past each face of a partition that ends against the wall", () => {
+    const through = wall([0, 0], [4, 0], 0.1);
+    const partition = wall([2.1, 0], [2.1, 3]);
+    const [a, b] = partitionStuds(through, [through, partition]);
+    expect(a).toBeCloseTo(2.1 - 0.045 - M);
+    expect(b).toBeCloseTo(2.1 + 0.045);
+    // The partition itself has none, as nothing ends against its side
+    expect(partitionStuds(partition, [through, partition])).toEqual([]);
+  });
+
+  it("widens the gap for a partition at an angle", () => {
+    const through = wall([4, 0], [0, 0]);
+    const angled = wall([2, 0], [3, 1]);
+    const [a, b] = partitionStuds(through, [through, angled]);
+    const half = 0.045 / Math.sin(Math.PI / 4);
+    expect(a).toBeCloseTo(2 - half - M);
+    expect(b).toBeCloseTo(2 + half);
+  });
+
+  it("leaves out walls meeting at the wall's ends", () => {
+    const first = wall([0, 0], [4, 0]);
+    const corner = wall([4, 0], [4, 3]);
+    const inLine = wall([0, 0], [-2, 0]);
+    expect(partitionStuds(first, [first, corner, inLine])).toEqual([]);
+  });
+});
+
+describe("wallFraming with partitions", () => {
+  it("adds the studs either side of a partition, with blocking between them, and keeps the regular ones clear", () => {
+    const pieces = wallFraming([{ left: 0, right: 2.4, bottom: 0 }], 2.4, [], SETTINGS, [1.1 - M, 1.19]);
+    const studs = of(pieces, "stud").map((stud) => Math.round(stud.xMin * 1000));
+    // The regular stud at 1.2 m would overlap the one just past the partition, so is left out
+    expect(studs).toEqual([0, 578, 1055, 1190, 1778, 2355]);
+    // Each row of blocking now has a short piece across the gap between them
+    expect(of(pieces, "blocking").filter((piece) => close(piece.xMin, 1.1) && close(piece.xMax, 1.19))).toHaveLength(3);
+  });
+
+  it("leaves out an extra stud that would run into an opening", () => {
+    const hole = { left: 1, right: 2, bottom: 0, top: 2.1 };
+    const pieces = wallFraming([{ left: 0, right: 3, bottom: 0 }], 2.4, [hole], SETTINGS, [1.5]);
+    expect(of(pieces, "stud").some((stud) => close(stud.xMin, 1.5))).toBe(false);
   });
 });

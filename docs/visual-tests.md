@@ -28,10 +28,10 @@ Requested and agreed by the user on 2026-12-16.
 
 ## Views
 
-Ten to start with:
+Eleven so far:
 
 - **2D plan:** each storey whole; a close view of the lounge with doors, windows and room labels; a selected wall with its handles.
-- **3D, simple lighting:** the house from outside; the lounge from inside.
+- **3D, simple lighting:** the house from outside; the lounge from inside; framing where a partition meets an outside wall, with linings hidden.
 - **3D, realistic lighting:** the house from outside by day; the lounge by day; the lounge at night with room lights; the office with linings hidden, showing framing.
 
 The realistic views use the test plan clad in weatherboards (`cladTestPlan`), as walls are otherwise open between their studs. The first floor's outside walls aren't clad in it, as the lower attic room covers that whole level.

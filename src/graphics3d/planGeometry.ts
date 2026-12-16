@@ -15,7 +15,7 @@ import { trimProfile } from "../model/interiorTrim";
 import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
 import { wallCladdingPieces, type WallCladdingPiece } from "../model/geom/wallCladding";
 import { claddingGeometry, courseShadingTexture } from "./claddingGeometry";
-import { framingEnds, wallFraming } from "../model/geom/wallFraming";
+import { framingEnds, partitionStuds, wallFraming, type FramingPiece } from "../model/geom/wallFraming";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { resolveDefault } from "../model/defaults";
 import { doorSweep } from "../model/geom/doorSweep";
@@ -617,13 +617,50 @@ const boxesAround = (
   }
 };
 
+// How far in from its edges a piece of framing is shaded darker, in metres, and how dark it is at the edge, as a
+// fraction of its colour. Where two pieces touch, as in a doubled stud, this leaves a dark line between them, like the
+// shadow in the gap between real timbers, so they don't look like one wider piece. Shadows can't show it, being far too
+// coarse.
+const FRAMING_EDGE_METRES = 0.004;
+const FRAMING_EDGE_SHADE = 0.75;
+
+/**
+ * A piece of framing as a box `depth` thick, centred across the wall, shaded darker towards the edges along which it
+ * meets other pieces side by side: a stud's sides, and the top and bottom of a horizontal piece. Only those edges are
+ * shaded, to keep the triangles few: the box is divided only across that direction.
+ */
+const framingBox = (piece: FramingPiece, depth: number) => {
+  const width = piece.xMax - piece.xMin;
+  const height = piece.yMax - piece.yMin;
+  const vertical = piece.kind === "stud";
+  const axis = vertical ? 0 : 1;
+  const size = vertical ? width : height;
+  const inset = Math.min(FRAMING_EDGE_METRES, size / 4);
+  const geometry = new THREE.BoxGeometry(width, height, depth, vertical ? 3 : 1, vertical ? 1 : 3, 1);
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  const colours = new Float32Array(position.count * 3);
+  for (let index = 0; index < position.count; index++) {
+    const value = position.getComponent(index, axis);
+    const atEdge = Math.abs(Math.abs(value) - size / 2) < 1e-9;
+    // The division nearest each edge is moved in to the shaded band
+    if (!atEdge) position.setComponent(index, axis, Math.sign(value) * (size / 2 - inset));
+    // The faces at those edges, such as a stud's sides, are left alone
+    const shade = atEdge && Math.abs(normal.getComponent(index, axis)) < 0.5 ? FRAMING_EDGE_SHADE : 1;
+    colours.fill(shade, index * 3, index * 3 + 3);
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+  return geometry.translate((piece.xMin + piece.xMax) / 2, (piece.yMin + piece.yMax) / 2, 0);
+};
+
 /** A stretch of cladding to draw, from `bottom` (relative to the level's floor) up to the framing's top. */
 type CladdingStretch = { piece: WallCladdingPiece; bottom: number; colour: number };
 
 /**
  * A wall: its framing up to `height`, the given stretches of lining, each up to the ceiling of its room
  * (`liningHeight`), its cladding, and its openings. Along each of `drops` it starts that far below the level's floor, where the rooms
- * against it have lower floors. Its framing reaches past its ends by `ends` (see `framingEnds`).
+ * against it have lower floors. Its framing reaches past its ends by `ends` (see `framingEnds`), and has extra studs
+ * whose left sides are at `extraStuds` (see `partitionStuds`).
  */
 const wallGroup = (
   wall: Wall,
@@ -633,6 +670,7 @@ const wallGroup = (
   linings: readonly WallLiningPiece[],
   liningHeight: (piece: WallLiningPiece) => number,
   ends: { start: number; end: number },
+  extraStuds: readonly number[],
   cladding: readonly CladdingStretch[],
   environment?: THREE.Texture,
 ) => {
@@ -663,18 +701,18 @@ const wallGroup = (
   const half = wall.width.metres / 2;
   const framingColour = hexColour(planColourValue(wall, wall.colour), FALLBACK_COLOUR);
   // The framing's pieces, as one mesh
-  const pieces = wallFraming(stretches(-ends.start, length + ends.end), height, holes, {
-    studCentreSpacing: wall.studCentreSpacing.metres,
-    blockingRows: wall.blockingRows,
-  }).map((piece) =>
-    new THREE.BoxGeometry(piece.xMax - piece.xMin, piece.yMax - piece.yMin, 2 * half).translate(
-      (piece.xMin + piece.xMax) / 2,
-      (piece.yMin + piece.yMax) / 2,
-      0,
-    ),
-  );
+  const pieces = wallFraming(
+    stretches(-ends.start, length + ends.end),
+    height,
+    holes,
+    { studCentreSpacing: wall.studCentreSpacing.metres, blockingRows: wall.blockingRows },
+    extraStuds,
+  ).map((piece) => framingBox(piece, 2 * half));
   if (pieces.length > 0) {
-    const framing = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshStandardMaterial({ color: framingColour }));
+    const framing = new THREE.Mesh(
+      mergeGeometries(pieces),
+      new THREE.MeshStandardMaterial({ color: framingColour, vertexColors: true }),
+    );
     for (const piece of pieces) piece.dispose();
     framing.name = "framing";
     spansWall(framing, half, -half);
@@ -1108,7 +1146,18 @@ export const createPlanGeometry = (
         const ends = framingEnds(wall, framed);
         const clad = cladding.filter(({ piece }) => piece.wall === wall);
         group.add(
-          wallGroup(wall, level.wallDrops(wall), height, elevation, own, liningHeight, ends, clad, environment),
+          wallGroup(
+            wall,
+            level.wallDrops(wall),
+            height,
+            elevation,
+            own,
+            liningHeight,
+            ends,
+            partitionStuds(wall, framed),
+            clad,
+            environment,
+          ),
         );
       }
       if (showCeilings) {

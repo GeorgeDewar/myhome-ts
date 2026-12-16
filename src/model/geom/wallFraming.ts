@@ -1,7 +1,8 @@
 /**
  * The pieces of a timber-framed wall's framing, laid out simply as a proof of concept: a bottom plate, a top plate,
- * studs at regular centres with doubled studs beside each opening, a trimmer above and below each opening with short
- * studs over and under it, and rows of blocking (dwangs or noggings) evenly spaced between the plates.
+ * studs at regular centres with doubled studs beside each opening and a stud each side of each partition that ends
+ * against it, a trimmer above and below each opening with short studs over and under it, and rows of blocking (dwangs
+ * or noggings) evenly spaced between the plates.
  *
  * Everything is in metres in the wall's plane: `x` along the wall from its start and `y` up from the level's floor.
  * Each piece spans the wall's whole width.
@@ -39,19 +40,24 @@ const subtract = (from: number, to: number, cuts: Interval[]): Interval[] => {
   return parts.filter(([a, b]) => b - a > EPSILON);
 };
 
-/** The framing of a wall up to `height`, along each of its stretches, around the holes for its openings. */
+/**
+ * The framing of a wall up to `height`, along each of its stretches, around the holes for its openings, with studs
+ * whose left sides are at `extraStuds` as well as those at regular centres (see `partitionStuds`).
+ */
 export const wallFraming = (
   stretches: readonly FramingStretch[],
   height: number,
   holes: readonly FramingHole[],
   settings: FramingSettings,
-): FramingPiece[] => stretches.flatMap((stretch) => stretchFraming(stretch, height, holes, settings));
+  extraStuds: readonly number[] = [],
+): FramingPiece[] => stretches.flatMap((stretch) => stretchFraming(stretch, height, holes, settings, extraStuds));
 
 const stretchFraming = (
   { left, right, bottom }: FramingStretch,
   height: number,
   allHoles: readonly FramingHole[],
   { studCentreSpacing: spacing, blockingRows }: FramingSettings,
+  extraStuds: readonly number[],
 ) => {
   const m = FRAMING_MEMBER_METRES;
   const pieces: FramingPiece[] = [];
@@ -98,13 +104,20 @@ const stretchFraming = (
       add("trimmer", hole.left, hole.right, Math.max(plateBottom, hole.bottom - m), hole.bottom);
   }
 
-  // Studs, by where their left sides are: one at each end, two each side of each hole, and the rest at regular
-  // centres, except where they'd crowd those
+  // Studs, by where their left sides are: one at each end, two each side of each hole, the extra ones where they
+  // don't run into a hole or its studs, and the rest at regular centres, except where they'd crowd those
   const clampStud = (x: number) => Math.min(right - m, Math.max(left, x));
+  const extra = extraStuds.filter(
+    (x) =>
+      x >= left - EPSILON &&
+      x + m <= right + EPSILON &&
+      holes.every((hole) => x + m <= hole.left - 2 * m + EPSILON || x >= hole.right + 2 * m - EPSILON),
+  );
   const fixed = [
     left,
     right - m,
     ...holes.flatMap((hole) => [hole.left - 2 * m, hole.left - m, hole.right, hole.right + m]).map(clampStud),
+    ...extra,
   ];
   const regular: number[] = [];
   for (let k = Math.ceil((left + m / 2) / spacing); k * spacing - m / 2 < right; k++) {
@@ -168,6 +181,37 @@ export const isFreeEnd = (wall: FramingWall, atEnd: boolean, walls: readonly Fra
     const along = (point.x.metres - x) * dx + (point.y.metres - y) * dy;
     const across = Math.abs((point.x.metres - x) * dy - (point.y.metres - y) * dx);
     return across > MEETS_METRES || along < -MEETS_METRES || along > length + MEETS_METRES;
+  });
+};
+
+/**
+ * Where to put the extra studs in a wall that partitions end against, by their left sides along the wall from its
+ * start, in metres: one just past each face of each partition, so that the partition and the linings in the corners
+ * either side of it have something to be fixed to. The blocking between them, in its rows, completes the "T". A
+ * partition at an angle crosses more of the wall, by its width over the sine of the angle. Walls that meet at an end
+ * of `wall`, at a corner or where walls continue in line, are left out.
+ */
+export const partitionStuds = (wall: FramingWall, walls: readonly FramingWall[]): number[] => {
+  const m = FRAMING_MEMBER_METRES;
+  const x = wall.from.x.metres;
+  const y = wall.from.y.metres;
+  const length = Math.hypot(wall.to.x.metres - x, wall.to.y.metres - y);
+  const dx = (wall.to.x.metres - x) / length;
+  const dy = (wall.to.y.metres - y) / length;
+  return walls.flatMap((other) => {
+    if (other === wall) return [];
+    const otherLength = Math.hypot(other.to.x.metres - other.from.x.metres, other.to.y.metres - other.from.y.metres);
+    const sine = Math.abs(
+      ((other.to.x.metres - other.from.x.metres) * dy - (other.to.y.metres - other.from.y.metres) * dx) / otherLength,
+    );
+    if (sine <= PARALLEL_SINE) return [];
+    return [other.from, other.to].flatMap((point) => {
+      const along = (point.x.metres - x) * dx + (point.y.metres - y) * dy;
+      const across = Math.abs((point.x.metres - x) * dy - (point.y.metres - y) * dx);
+      if (across > MEETS_METRES || along <= MEETS_METRES || along >= length - MEETS_METRES) return [];
+      const half = other.width.metres / 2 / sine;
+      return [along - half - m, along + half];
+    });
   });
 };
 

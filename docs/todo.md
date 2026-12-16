@@ -36,7 +36,7 @@ Agreed in outline; see plan-storage.md for the decisions, stages and open questi
 A wall's width is its framing, with lining and cladding outside it; walls and linings have types (decided, see wall-layers.md).
 
 - **Cladding:** weatherboards are built (see cladding.md and as-built.md). Next: other types, such as fibre-cement sheets and corrugated iron (ribs), each with its own section; other weatherboard profiles; overrides for a single wall or stretch, with surfaces; and gables, once roofs exist.
-- **Framing:** the wall framing is a proof of concept with fixed member sizes (45mm members, 45mm trimmers rather than lintels sized to the opening); stud centres and rows of blocking are already settings. Make the member sizes settings of the timber-framed wall type too. Walls stop against each other at junctions, but corners and T junctions don't yet get the extra studs that give linings something to fix to, and walls meeting at an angle overlap a little rather than being mitred.
+- **Framing:** the wall framing is a proof of concept with fixed member sizes (45mm members, 45mm trimmers rather than lintels sized to the opening); stud centres and rows of blocking are already settings. Make the member sizes settings of the timber-framed wall type too. Walls stop against each other at junctions, and partitions get a stud each side of them in the wall they end against, but corners and partitions meeting where two walls continue in line don't yet get the extra studs that give linings something to fix to, and walls meeting at an angle overlap a little rather than being mitred.
 - **Surfaces:** split wall faces by the rooms against them.
 - **Paint:** on surfaces, with areas, replacing the wall face colours.
 

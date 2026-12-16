@@ -48,3 +48,13 @@ test("3D, simple lighting, inside the lounge", async () => {
   });
   await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-lounge");
 });
+
+test("3D, simple lighting, framing where a partition meets an outside wall", async () => {
+  const canvas = await show3D({
+    plan: testPlanWith(),
+    camera: cameraLooking([20.75, 4.1, 14.3], [19.65, 3.8, 15.4]),
+    lighting: lightingAt("simple"),
+    layers: { wallLinings: false },
+  });
+  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-partition-framing");
+});
