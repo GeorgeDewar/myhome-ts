@@ -152,7 +152,8 @@ const LIT_GLSL = (extra: string) => `{
   vec3 wallLight = vec3(0.0);
   float wallLift = 0.0;
   vec3 wallAcross = normalize(vWallToA - vWallToB);
-  float wallShareA = length(vWallToB) / max(length(vWallToA) + length(vWallToB), 1e-6);
+  // All of face A's room's light at face A and beyond, as on a lining projecting past it, and none at face B
+  float wallShareA = clamp(dot(-vWallToB, wallAcross) / max(length(vWallToA - vWallToB), 1e-6), 0.0, 1.0);
   for (int wallSide = 0; wallSide < 2; wallSide++) {
     float wallShare = wallSide == 0 ? wallShareA : 1.0 - wallShareA;
     if (wallShare <= 0.0) continue;
@@ -280,7 +281,8 @@ export const createSurfaceLight = (extra: ExtraLight, lampShadows: RoomLightShad
       `#include <common>
 varying vec3 vSurfaceWorld;
 #ifdef SURFACE_IN_WALL
-attribute float wallHalfWidth;
+// Where the wall's faces A and B are across the object's local z
+attribute vec2 wallFaces;
 varying vec3 vWallToA;
 varying vec3 vWallToB;
 #endif`,
@@ -291,8 +293,8 @@ varying vec3 vWallToB;
 vSurfaceWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 #ifdef SURFACE_IN_WALL
 // The wall's faces are across its local z
-vWallToA = mat3(modelMatrix) * vec3(0.0, 0.0, wallHalfWidth - transformed.z);
-vWallToB = mat3(modelMatrix) * vec3(0.0, 0.0, -wallHalfWidth - transformed.z);
+vWallToA = mat3(modelMatrix) * vec3(0.0, 0.0, wallFaces.x - transformed.z);
+vWallToB = mat3(modelMatrix) * vec3(0.0, 0.0, wallFaces.y - transformed.z);
 #endif`,
     );
     fragment(
@@ -316,8 +318,9 @@ ${lampShadows.declarations}`,
   };
 
   /**
-   * Has a material add its room's light while that is on. A material marked `inWall` in its user data is for wall
-   * framing, whose geometry has a `wallHalfWidth` attribute, with the wall's faces across its local z.
+   * Has a material add its room's light while that is on. A material marked `inWall` in its user data is for things
+   * that span a wall, such as its framing and opening linings, whose geometry has a `wallFaces` attribute (see
+   * `spansWall` in `planGeometry.ts`).
    */
   const apply = (material: THREE.Material) => {
     if (material.userData.surfaceLight) return;

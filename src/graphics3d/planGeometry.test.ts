@@ -494,6 +494,12 @@ describe("3D plan geometry", () => {
     expect(head.max.z - head.min.z).toBeCloseTo(0.1);
     expect(colour(windowPieces[0])).toBe(0xff0000);
     expect(colour(windowPieces[3])).toBe(0x0000ff);
+    // Lit from the room in front of each face, which are where the wall's faces are across the piece
+    const headMesh = windowPieces[0];
+    expect((headMesh.material as THREE.Material).userData.inWall).toBe(true);
+    const faces = headMesh.geometry.getAttribute("wallFaces");
+    expect(faces.getX(0) + headMesh.position.z).toBeCloseTo(0.05);
+    expect(faces.getY(0) + headMesh.position.z).toBeCloseTo(-0.05);
     expect(meshesFor(group, door)).toHaveLength(3);
     disposePlanGeometry(group);
   });

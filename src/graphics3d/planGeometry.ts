@@ -116,6 +116,20 @@ const box = (
   return mesh;
 };
 
+/**
+ * Lights a mesh in a wall's group that spans the wall, from the room in front of each face, blended by how near each
+ * point is to that face, so that it doesn't change abruptly from one room's light to the other's where the rooms meet,
+ * along the wall's line. `faceA` and `faceB` are where the faces are across the wall, as z in the wall's group.
+ */
+const spansWall = (mesh: THREE.Mesh, faceA: number, faceB: number) => {
+  const vertices = mesh.geometry.getAttribute("position").count;
+  const faces = new Float32Array(vertices * 2);
+  for (let index = 0; index < vertices; index++)
+    faces.set([faceA - mesh.position.z, faceB - mesh.position.z], index * 2);
+  mesh.geometry.setAttribute("wallFaces", new THREE.BufferAttribute(faces, 2));
+  (mesh.material as THREE.Material).userData.inWall = true;
+};
+
 /** Materials for a solid door leaf's box, in the order of a box's sides, with face A on its +Z side. */
 const doorMaterials = (opening: Opening, door: StandardDoor | SlidingDoor) => {
   const material = (id: string) =>
@@ -524,6 +538,7 @@ const prism = (
   mesh.userData.item = target.item;
   mesh.userData.target = target;
   group.add(mesh);
+  return mesh;
 };
 
 /**
@@ -662,10 +677,7 @@ const wallGroup = (
     const framing = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshStandardMaterial({ color: framingColour }));
     for (const piece of pieces) piece.dispose();
     framing.name = "framing";
-    // For the indoor light inside the wall
-    const vertices = framing.geometry.getAttribute("position").count;
-    framing.geometry.setAttribute("wallHalfWidth", new THREE.BufferAttribute(new Float32Array(vertices).fill(half), 1));
-    (framing.material as THREE.Material).userData.inWall = true;
+    spansWall(framing, half, -half);
     framing.userData.item = target.item;
     framing.userData.target = target;
     group.add(framing);
@@ -725,17 +737,19 @@ const wallGroup = (
     const liningColour = (side: LiningSide) =>
       hexColour(opening.colourValue(opening.liningColour(side)), FALLBACK_COLOUR);
     // A side without a lining is the bare wall, finished in the lining's colour
+    // Reveals span the wall, so they take the light of the room on each side
     for (const piece of [...liningPieces(opening, lining), ...bareRevealPieces(opening, lining)]) {
-      box(
+      const mesh = box(
         group,
         [piece.xMax - piece.xMin, piece.yMax - piece.yMin, piece.zMax - piece.zMin],
         [(piece.xMin + piece.xMax) / 2, (piece.yMin + piece.yMax) / 2, (piece.zMin + piece.zMax) / 2],
         liningColour(piece.side),
         { kind: "opening", item: opening },
       );
+      spansWall(mesh, faceA, -faceB);
     }
     for (const piece of archedLiningPieces(opening, lining)) {
-      prism(
+      const mesh = prism(
         group,
         [...archPoints(piece.outer), ...archPoints(piece.inner).reverse()],
         piece.zMin,
@@ -743,6 +757,7 @@ const wallGroup = (
         liningColour(piece.side),
         { kind: "opening", item: opening },
       );
+      if (mesh) spansWall(mesh, faceA, -faceB);
     }
     const openingSurface = new THREE.Mesh(
       new THREE.PlaneGeometry(right - left, top - clearBottom),
