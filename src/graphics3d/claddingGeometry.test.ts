@@ -64,6 +64,31 @@ describe("cladding geometry", () => {
     expect(outAt(0.15)).toBeCloseTo(0.01);
   });
 
+  it("runs its texture up each course, with undersides in the shade at the top", () => {
+    const geometry = claddingGeometry(northPiece(), 0, 0.3, [])!;
+    const positions = geometry.getAttribute("position");
+    const uv = geometry.getAttribute("uv");
+    for (let index = 0; index < positions.count; index += 3) {
+      const ys = [0, 1, 2].map((offset) => positions.getY(index + offset));
+      const zs = [0, 1, 2].map((offset) => positions.getZ(index + offset));
+      const vs = [0, 1, 2].map((offset) => uv.getY(index + offset));
+      // The underside of the second course, out beyond the first course's top
+      if (ys.every((y) => Math.abs(y - 0.15) < 1e-9) && zs.some((z) => z < -0.0551)) expect(vs).toEqual([1, 1, 1]);
+    }
+    // On the face, a board's bottom edge is at the bottom of the texture
+    let edges = 0;
+    for (let index = 0; index < positions.count; index += 3) {
+      const corners = [0, 1, 2].map((offset) => index + offset);
+      if (corners.every((corner) => positions.getY(corner) === positions.getY(index))) continue;
+      for (const corner of corners) {
+        if (Math.abs(positions.getZ(corner) + 0.07) > 1e-9 || Math.abs(positions.getY(corner)) > 1e-9) continue;
+        expect(uv.getY(corner)).toBeCloseTo(0);
+        edges++;
+      }
+    }
+    expect(edges).toBeGreaterThan(0);
+  });
+
   it("leaves holes empty", () => {
     const hole = { left: 1, right: 2, bottom: 0.5, top: 1.5 };
     const geometry = claddingGeometry(northPiece(), 0, 2.4, [hole])!;

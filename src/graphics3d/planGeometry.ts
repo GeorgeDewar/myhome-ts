@@ -14,7 +14,7 @@ import { trimRuns, type TrimRun } from "../model/geom/trimRuns";
 import { trimProfile } from "../model/interiorTrim";
 import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
 import { wallCladdingPieces, type WallCladdingPiece } from "../model/geom/wallCladding";
-import { claddingGeometry } from "./claddingGeometry";
+import { claddingGeometry, courseShadingTexture } from "./claddingGeometry";
 import { framingEnds, wallFraming } from "../model/geom/wallFraming";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { resolveDefault } from "../model/defaults";
@@ -706,7 +706,10 @@ const wallGroup = (
   for (const { piece, bottom: claddingBottom, colour } of cladding) {
     const geometry = claddingGeometry(piece, claddingBottom, height, claddingHoles);
     if (!geometry) continue;
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colour }));
+    const mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshStandardMaterial({ color: colour, map: courseShadingTexture() }),
+    );
     mesh.name = "cladding";
     mesh.userData.item = target.item;
     mesh.userData.target = target;
