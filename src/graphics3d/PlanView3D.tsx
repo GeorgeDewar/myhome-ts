@@ -2,7 +2,13 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { PlanContext } from "../context/PlanContext";
-import { isSelectionTarget, type SelectionState, type SelectionTarget } from "../gui/selection";
+import {
+  isSelectionTarget,
+  noSelection,
+  tapSelection,
+  type SelectionState,
+  type SelectionTarget,
+} from "../gui/selection";
 import { PressTracker, TouchTracker } from "../gui/touchGestures";
 import type { Room } from "../model/Room";
 import type { Opening } from "../model/Opening";
@@ -163,14 +169,19 @@ export const PlanView3D = ({
         }
         return;
       }
-      onSelectionChange(target ? { targets: [target], activeIndex: 0 } : { targets: [], activeIndex: -1 });
+      onSelectionChange(
+        tapSelection(selectionRef.current, target ? { targets: [target], activeIndex: 0 } : noSelection),
+      );
     };
     const edit = (event: MouseEvent) => {
       if (!touched && !justReleased()) editAt(event);
     };
     const editAt = (event: MouseEvent) => {
       const target = targetsAt(event)[0];
-      if (target) onEdit(target);
+      if (!target) return;
+      // The second click of a double click may have deselected it
+      onSelectionChange({ targets: [target], activeIndex: 0 });
+      onEdit(target);
     };
     const openContextMenuAt = (clientX: number, clientY: number) => {
       const current = selectionRef.current;
@@ -257,9 +268,14 @@ export const PlanView3D = ({
       startPinch();
       const gesture = press.up(event);
       if (gesture !== "tap" && gesture !== "doubleTap") return;
+      if (gesture === "doubleTap") {
+        editAt(event);
+        return;
+      }
       const target = targetsAt(event)[0];
-      onSelectionChange(target ? { targets: [target], activeIndex: 0 } : { targets: [], activeIndex: -1 });
-      if (gesture === "doubleTap") editAt(event);
+      onSelectionChange(
+        tapSelection(selectionRef.current, target ? { targets: [target], activeIndex: 0 } : noSelection),
+      );
     };
     const touchCancel = (event: PointerEvent) => {
       touches.up(event);

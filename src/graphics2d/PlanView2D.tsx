@@ -3,7 +3,13 @@ import { PlanContext } from "../context/PlanContext";
 import type { LayerVisibility } from "../gui/Layers";
 import { wallCladdingPieces } from "../model/geom/wallCladding";
 import { wallLiningPieces } from "../model/geom/wallLinings";
-import { isSelectionTarget, selectedTargets, type SelectionState, type SelectionTarget } from "../gui/selection";
+import {
+  isSelectionTarget,
+  selectedTargets,
+  tapSelection,
+  type SelectionState,
+  type SelectionTarget,
+} from "../gui/selection";
 import type { JsonPosition } from "../model/json/Document";
 import type { PlanEditor } from "../model/PlanEditor";
 import type { Room } from "../model/Room";
@@ -84,6 +90,10 @@ export type MapAlignment = {
   onReferenceChange: (reference: JsonGeoreference) => void;
   onPivotChange: (pivot: Point) => void;
 };
+
+// How far, in pixels, a held finger moves before it aims the camera being placed. It is well beyond the drag slop, so
+// that a finger drifting as it lifts doesn't place the camera and switch views.
+const CAMERA_TOUCH_SLOP = 30;
 
 const arrowKeys: Record<string, Point> = {
   ArrowLeft: { x: -1, y: 0 },
@@ -267,8 +277,9 @@ export const PlanView2D = ({
           update?: JsonRoomLabel;
         }
       | undefined;
-    // Dragging with the right mouse button places the camera; without moving, it opens the context menu
-    let cameraDrag: { startClient: Point; start: Point; moved: boolean } | undefined;
+    // Dragging with the right mouse button places the camera; without moving, it opens the context menu. With touch,
+    // holding a finger where there is no menu to open, then dragging, places it.
+    let cameraDrag: { startClient: Point; start: Point; moved: boolean; touch?: boolean } | undefined;
     let suppressContextMenu = false;
     let cursor = { x: 0, y: 0 };
     let openingHover: WallPosition | undefined;
@@ -425,13 +436,14 @@ export const PlanView2D = ({
       }
       const currentCamera = cameraRef.current;
       if (layerVisibility.camera && currentCamera) drawCamera(context, currentCamera, viewport.scale);
-      if (cameraDrag?.moved) {
+      if (cameraDrag && (cameraDrag.moved || cameraDrag.touch)) {
         const direction = { x: cursor.x - cameraDrag.start.x, y: cursor.y - cameraDrag.start.y };
         drawCamera(
           context,
           {
             position: cameraDrag.start,
-            yaw: yawForPlanDirection(direction.x, direction.y),
+            // Until a held finger has moved far enough, the ghost faces the way the camera does
+            yaw: cameraDrag.moved ? yawForPlanDirection(direction.x, direction.y) : (currentCamera?.yaw ?? 0),
             horizontalFov: currentCamera?.horizontalFov ?? DEFAULT_HORIZONTAL_FOV,
             onLevel: true,
           },
@@ -526,9 +538,16 @@ export const PlanView2D = ({
       }
       pinchingRef.current = false;
       const { clientX, clientY } = event;
+      const start = worldPoint(event);
       const second = press.down(event, () => {
-        if (tool || alignmentRef.current || !openContextMenuAt(clientX, clientY, true)) return false;
+        if (tool || alignmentRef.current) return false;
+        const menu = openContextMenuAt(clientX, clientY, true);
         pointerCancel();
+        if (!menu) {
+          cameraDrag = { startClient: { x: clientX, y: clientY }, start, moved: false, touch: true };
+          navigator.vibrate?.(20);
+          render();
+        }
         return true;
       });
       if (!second) doubleClickStartRef.current = selection;
@@ -648,6 +667,15 @@ export const PlanView2D = ({
       if (isTouch(event)) {
         const change = touches.move(event);
         press.move(event);
+        if (cameraDrag) {
+          // Within the drag slop, the ghost has no direction, and lifting the finger cancels
+          cameraDrag.moved =
+            Math.hypot(event.clientX - cameraDrag.startClient.x, event.clientY - cameraDrag.startClient.y) >
+            CAMERA_TOUCH_SLOP;
+          render();
+          reportStatus();
+          return;
+        }
         if (press.consumed) return;
         if (pinchingRef.current) {
           if (change) pinch(change);
@@ -783,6 +811,10 @@ export const PlanView2D = ({
         return;
       }
       const gesture = press.up(event);
+      if (cameraDrag?.touch) {
+        placeCamera(event);
+        return;
+      }
       if (gesture === "longPress") return;
       releasePointer(event);
       if (gesture === "doubleTap") doubleClick(event);
@@ -794,21 +826,25 @@ export const PlanView2D = ({
       const hits = selectionAtPoint(context, point, walls, rooms, fences, layerVisibility.roomLabels, viewport.scale);
       return hits.targets[hits.activeIndex]?.kind === "roomLabel" ? point : touchPoint(point);
     };
+    const placeCamera = (event: PointerEvent) => {
+      if (!cameraDrag) return;
+      const { start, moved } = cameraDrag;
+      cameraDrag = undefined;
+      const end = worldPoint(event);
+      const length = Math.hypot(end.x - start.x, end.y - start.y);
+      if (moved && length > 0) {
+        suppressNextContextMenu();
+        onPlaceCameraRef.current(start, { x: (end.x - start.x) / length, y: (end.y - start.y) / length });
+      }
+      render();
+    };
     const releasePointer = (event: PointerEvent) => {
       if (cameraDrag && event.button === 2) {
-        const { start, moved } = cameraDrag;
-        cameraDrag = undefined;
         // On some platforms the context menu event follows the button release
         suppressContextMenu = true;
-        if (moved) {
-          const end = worldPoint(event);
-          const length = Math.hypot(end.x - start.x, end.y - start.y);
-          if (length > 0) {
-            suppressNextContextMenu();
-            onPlaceCameraRef.current(start, { x: (end.x - start.x) / length, y: (end.y - start.y) / length });
-          }
-          render();
-        } else {
+        if (cameraDrag.moved) placeCamera(event);
+        else {
+          cameraDrag = undefined;
           openContextMenuAt(event.clientX, event.clientY);
         }
         return;
@@ -934,7 +970,7 @@ export const PlanView2D = ({
             dragOrigin = undefined;
             return;
           }
-          onSelectionChange(next);
+          onSelectionChange(tapSelection(selection, next));
         }
       }
       dragOrigin = undefined;

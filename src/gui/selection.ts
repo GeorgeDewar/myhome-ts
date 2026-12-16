@@ -47,6 +47,20 @@ export const selectionTargetForOpeningItem = (item: OpeningItem, opening: Openin
 export const isSelectionTarget = (target: SelectionTarget, candidate: SelectionTarget) =>
   target.kind === candidate.kind && target.item === candidate.item;
 
+export const noSelection: SelectionState = { targets: [], activeIndex: -1 };
+
+/**
+ * The selection after a tap or click picks `next`: tapping the one selected item again deselects it, as in 3D almost
+ * anywhere selects something, and in 2D a hold inside a selected room opens its menu rather than placing the camera.
+ */
+export const tapSelection = (current: SelectionState, next: SelectionState): SelectionState => {
+  const active = current.targets[current.activeIndex];
+  const tapped = next.targets[next.activeIndex];
+  return active && tapped && !current.rooms && !current.openings && isSelectionTarget(active, tapped)
+    ? noSelection
+    : next;
+};
+
 export const selectedTargets = (selection: SelectionState): SelectionTarget[] =>
   selection.rooms
     ? selection.rooms.map((item) => ({ kind: "room", item }))

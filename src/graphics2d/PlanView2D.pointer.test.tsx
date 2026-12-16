@@ -125,11 +125,12 @@ describe("plan pointer gestures", () => {
     });
     expect(onSelectionChange).not.toHaveBeenCalled();
 
+    // A click that moves a little is still a click, which deselects the wall it is on
     await act(() => {
       pointer("pointerdown", 220, 220);
       pointer("pointerup", 221, 220);
     });
-    expect(onSelectionChange).toHaveBeenLastCalledWith({ targets: [{ kind: "wall", item: wall }], activeIndex: 0 });
+    expect(onSelectionChange).toHaveBeenLastCalledWith({ targets: [], activeIndex: -1 });
     onSelectionChange.mockClear();
     await act(() => {
       pointer("pointerdown", 220, 220);
@@ -220,6 +221,60 @@ describe("plan pointer gestures", () => {
     expect(onContextMenu).toHaveBeenCalledTimes(2);
     expect(onContextMenu).toHaveBeenCalledWith({ kind: "wall", item: wall }, 200, 200);
     expect(onPlaceCamera).not.toHaveBeenCalled();
+    await act(() => root.unmount());
+  });
+
+  it("places the camera where a held finger starts, facing along its drag", async () => {
+    vi.useFakeTimers();
+    const onPlaceCamera = vi.fn();
+    const onContextMenu = vi.fn(() => true);
+    const { touch, root } = await mount(undefined, undefined, { onPlaceCamera, onContextMenu });
+    // Nothing is selected, so holding on the wall has no menu to open
+    await act(() => touch("pointerdown", 200, 200, 1));
+    await act(() => vi.advanceTimersByTime(600));
+    await act(() => {
+      touch("pointermove", 200, 230, 1);
+      touch("pointermove", 200, 260, 1);
+      touch("pointerup", 200, 260, 1);
+    });
+    expect(onContextMenu).not.toHaveBeenCalled();
+    expect(onPlaceCamera).toHaveBeenCalledOnce();
+    const [position, direction] = onPlaceCamera.mock.calls[0] as [{ x: number; y: number }, { x: number; y: number }];
+    expect(position.x).toBeCloseTo(2);
+    expect(position.y).toBeCloseTo(0);
+    expect(direction.x).toBeCloseTo(0);
+    expect(direction.y).toBeCloseTo(1);
+    vi.useRealTimers();
+    await act(() => root.unmount());
+  });
+
+  it("opens the menu when a finger is held on a selected item, and cancels a held finger lifted without aiming", async () => {
+    vi.useFakeTimers();
+    const onPlaceCamera = vi.fn();
+    const onContextMenu = vi.fn(() => true);
+    const { wall, touch, root } = await mount(undefined, undefined, { onPlaceCamera, onContextMenu });
+    // A finger drifting less than the aiming distance as it lifts doesn't place the camera
+    await act(() => touch("pointerdown", 200, 150, 1));
+    await act(() => vi.advanceTimersByTime(600));
+    await act(() => {
+      touch("pointermove", 210, 160, 1);
+      touch("pointerup", 210, 160, 1);
+    });
+    expect(onPlaceCamera).not.toHaveBeenCalled();
+    await act(() => {
+      touch("pointerdown", 200, 200, 1);
+      touch("pointerup", 200, 200, 1);
+    });
+    await act(() => vi.advanceTimersByTime(600));
+    await act(() => touch("pointerdown", 200, 200, 1));
+    await act(() => vi.advanceTimersByTime(600));
+    await act(() => {
+      touch("pointermove", 200, 260, 1);
+      touch("pointerup", 200, 260, 1);
+    });
+    expect(onContextMenu).toHaveBeenCalledExactlyOnceWith({ kind: "wall", item: wall }, 200, 200);
+    expect(onPlaceCamera).not.toHaveBeenCalled();
+    vi.useRealTimers();
     await act(() => root.unmount());
   });
 
