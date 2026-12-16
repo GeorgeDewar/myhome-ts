@@ -231,7 +231,8 @@ describe("drawFences", () => {
       camera: true,
       ceilings: true,
       floorStructures: true,
-      trim: true,
+      skirting: true,
+      cornices: true,
     };
     const setup = () => {
       const plan = Plan.fromJson({
@@ -289,10 +290,10 @@ describe("drawFences", () => {
 
     it("renders all layer controls with the supplied visibility", () => {
       const markup = renderToStaticMarkup(createElement(Layers, { visibility, onChange: () => {} }));
-      expect(markup).toContain('<input type="checkbox"/>Walls, virtual');
-      expect(markup).toContain('<input type="checkbox"/>Walls, attic');
+      expect(markup).toContain('<input type="checkbox"/><span>Walls, virtual');
+      expect(markup).toContain('<input type="checkbox"/><span>Walls, attic');
       for (const label of ["Fences", "Walls, normal", "Room labels", "Doors", "Compass"]) {
-        expect(markup).toContain(`<input type="checkbox" checked=""/>${label}`);
+        expect(markup).toContain(`<input type="checkbox" checked=""/><span>${label}`);
       }
     });
 

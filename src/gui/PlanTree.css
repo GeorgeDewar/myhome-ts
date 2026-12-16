@@ -25,6 +25,13 @@
 .layer-list input {
   margin: 0;
 }
+.layer-list .is-hidden-with {
+  color: #9fb3c8;
+}
+.layer-note {
+  display: block;
+  font-size: 0.72rem;
+}
 
 .basemap-controls {
   display: grid;

@@ -277,7 +277,14 @@ describe("3D plan geometry", () => {
       [0.055, 3.945, 2.345, 2.4],
     ]);
     disposePlanGeometry(group);
-    const hidden = createPlanGeometry(plan, { showTrim: false });
+    const skirtingOnly = createPlanGeometry(plan, { showCornices: false });
+    expect(
+      meshesFor(skirtingOnly, room)
+        .filter((mesh) => mesh.geometry.type === "BufferGeometry")
+        .map((mesh) => +new THREE.Box3().setFromObject(mesh).max.y.toFixed(4)),
+    ).toEqual([0.06]);
+    disposePlanGeometry(skirtingOnly);
+    const hidden = createPlanGeometry(plan, { showSkirting: false, showCornices: false });
     expect(meshesFor(hidden, room).filter((mesh) => mesh.geometry.type === "BufferGeometry")).toEqual([]);
     disposePlanGeometry(hidden);
   });

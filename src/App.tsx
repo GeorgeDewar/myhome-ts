@@ -1,5 +1,5 @@
 import * as Tabs from "@radix-ui/react-tabs";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import "./App.css";
 import { PlanContext } from "./context/PlanContext";
 import { PlanView2D, type PlanTool, type PlanView2DStatus } from "./graphics2d/PlanView2D";
@@ -24,6 +24,7 @@ import { BaseMapControls } from "./gui/BaseMapControls";
 import { trackVisualViewport } from "./gui/visualViewport";
 import { usePhoneLayout } from "./gui/usePhoneLayout";
 import { Layers, type LayerVisibility } from "./gui/Layers";
+import { shownLayers } from "./gui/layerVisibility";
 import { loadSettings, saveSettings } from "./gui/settingsStorage";
 import { PropertyWindow } from "./gui/PropertyWindow";
 import { OpeningEditor } from "./gui/OpeningEditor";
@@ -145,6 +146,8 @@ function Workspace({
   const [selection, setSelection] = useState<SelectionState>({ targets: [], activeIndex: -1 });
   const [storedSettings] = useState(loadSettings);
   const [layerVisibility, setLayerVisibility] = useState<LayerVisibility>(storedSettings.layerVisibility);
+  // What the views show, as layers are hidden with the layers they attach to
+  const shown = useMemo(() => shownLayers(layerVisibility), [layerVisibility]);
   const [gridSpacing, setGridSpacing] = useState(storedSettings.gridSpacing);
   const [editingTarget, setEditingTarget] = useState<SelectionTarget>();
   const [managingColours, setManagingColours] = useState(false);
@@ -720,7 +723,7 @@ function Workspace({
               <PlanView2D
                 coveredFrom={sheetTop}
                 level={activeLevel}
-                layerVisibility={layerVisibility}
+                layerVisibility={shown}
                 gridSpacing={gridSpacing}
                 onStatusChange={setTwoDStatus}
                 selection={selection}
@@ -785,11 +788,12 @@ function Workspace({
                 lightingSettings={lightingSettings}
                 onLightingSettingsChange={setLightingSettings}
                 version={planVersion}
-                showWallLinings={layerVisibility.wallLinings}
-                showWallCladding={layerVisibility.wallCladding}
-                showCeilings={layerVisibility.ceilings}
-                showFloorStructures={layerVisibility.floorStructures}
-                showTrim={layerVisibility.trim}
+                showWallLinings={shown.wallLinings}
+                showWallCladding={shown.wallCladding}
+                showCeilings={shown.ceilings}
+                showFloorStructures={shown.floorStructures}
+                showSkirting={shown.skirting}
+                showCornices={shown.cornices}
               />
             </Tabs.Content>
           </Tabs.Root>

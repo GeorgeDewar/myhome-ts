@@ -1053,8 +1053,8 @@ const claddingStretches = (level: Level): CladdingStretch[] =>
 
 /**
  * The environment, if given, is reflected in glass. Wall linings, cladding, ceilings and floor structures are drawn
- * unless `showWallLinings`, `showWallCladding`, `showCeilings` or `showFloorStructures` is false, and skirting and cornices unless `showTrim` is
- * false; without its floor structure, a room's floor is
+ * unless `showWallLinings`, `showWallCladding`, `showCeilings` or `showFloorStructures` is false, and skirting and cornices unless
+ * `showSkirting` or `showCornices` is false; without its floor structure, a room's floor is
  * a plain surface.
  */
 export const createPlanGeometry = (
@@ -1065,14 +1065,16 @@ export const createPlanGeometry = (
     showWallCladding = true,
     showCeilings = true,
     showFloorStructures = true,
-    showTrim = true,
+    showSkirting = true,
+    showCornices = true,
   }: {
     environment?: THREE.Texture;
     showWallLinings?: boolean;
     showWallCladding?: boolean;
     showCeilings?: boolean;
     showFloorStructures?: boolean;
-    showTrim?: boolean;
+    showSkirting?: boolean;
+    showCornices?: boolean;
   } = {},
 ) => {
   const group = new THREE.Group();
@@ -1102,12 +1104,13 @@ export const createPlanGeometry = (
           group.add(ceiling);
         }
       }
-      if (showTrim) {
+      if (showSkirting || showCornices) {
         // One mesh for each room's skirting, and one for its cornice
         const groups = new Map<string, TrimRun[]>();
         const ids = new Map<Room, number>();
         // Hidden linings still set where the trim is
         for (const run of trimRuns(level, showWallLinings ? linings : undefined)) {
+          if (!(run.element === "skirting" ? showSkirting : showCornices)) continue;
           if (!ids.has(run.room)) ids.set(run.room, ids.size);
           const key = `${ids.get(run.room)}:${run.element}`;
           groups.set(key, [...(groups.get(key) ?? []), run]);

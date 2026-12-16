@@ -12,7 +12,8 @@ export const defaultLayerVisibility: LayerVisibility = {
   wallCladding: true,
   ceilings: true,
   floorStructures: true,
-  trim: true,
+  skirting: true,
+  cornices: true,
   roomLabels: true,
   doors: true,
   compass: true,
@@ -27,8 +28,19 @@ const laterLayers: ReadonlySet<string> = new Set<keyof LayerVisibility>([
   "wallCladding",
   "ceilings",
   "floorStructures",
-  "trim",
+  "skirting",
+  "cornices",
 ]);
+
+/**
+ * Saved layers brought up to date: skirting and cornices were one layer, `trim`, whose setting each of them takes. Other
+ * properties are left for checking.
+ */
+const upgradeLayers = (value: unknown): unknown => {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || !("trim" in value)) return value;
+  const { trim, ...rest } = value as Record<string, unknown>;
+  return { skirting: trim, cornices: trim, ...rest };
+};
 
 export type StoredSettings = {
   apiKey: string;
@@ -61,7 +73,8 @@ export const loadSettings = (): StoredSettings => {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
       throw new Error("Settings must be an object.");
     }
-    const settings = value as Record<string, unknown>;
+    const settings = { ...(value as Record<string, unknown>) };
+    settings.layerVisibility = upgradeLayers(settings.layerVisibility);
     if (
       typeof settings.apiKey !== "string" ||
       typeof settings.basemapEnabled !== "boolean" ||

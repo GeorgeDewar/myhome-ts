@@ -45,7 +45,8 @@ export const PlanView3D = ({
   showWallCladding = true,
   showCeilings = true,
   showFloorStructures = true,
-  showTrim = true,
+  showSkirting = true,
+  showCornices = true,
 }: {
   /** The camera to show, if one has been set; otherwise the view is fitted to the plan. */
   camera?: CameraState;
@@ -64,7 +65,8 @@ export const PlanView3D = ({
   showWallCladding?: boolean;
   showCeilings?: boolean;
   showFloorStructures?: boolean;
-  showTrim?: boolean;
+  showSkirting?: boolean;
+  showCornices?: boolean;
 }) => {
   const plan = useContext(PlanContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -491,7 +493,8 @@ export const PlanView3D = ({
       showWallCladding,
       showCeilings,
       showFloorStructures,
-      showTrim,
+      showSkirting,
+      showCornices,
     });
     group.add(geometry);
     lightingRef.current?.setPlan(plan, geometry);
@@ -512,12 +515,22 @@ export const PlanView3D = ({
       group.remove(geometry);
       disposePlanGeometry(geometry);
     };
-  }, [plan, version, showWallLinings, showWallCladding, showCeilings, showFloorStructures, showTrim]);
+  }, [plan, version, showWallLinings, showWallCladding, showCeilings, showFloorStructures, showSkirting, showCornices]);
 
   useEffect(() => {
     selectionRef.current = selection;
     if (planGroupRef.current) highlightSelection(planGroupRef.current, selection);
-  }, [selection, plan, version, showWallLinings, showWallCladding, showCeilings, showFloorStructures, showTrim]);
+  }, [
+    selection,
+    plan,
+    version,
+    showWallLinings,
+    showWallCladding,
+    showCeilings,
+    showFloorStructures,
+    showSkirting,
+    showCornices,
+  ]);
 
   return (
     <div className="plan-view-3d-host">

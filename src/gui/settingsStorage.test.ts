@@ -27,6 +27,19 @@ describe("local settings", () => {
     expect(loadSettings().apiKey).toBe("");
   });
 
+  it("gives skirting and cornices the setting of the layer they were split from", () => {
+    const { skirting: _skirting, cornices: _cornices, ...others } = defaultLayerVisibility;
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: () =>
+          JSON.stringify({ apiKey: "", basemapEnabled: false, layerVisibility: { ...others, trim: false } }),
+      },
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(loadSettings().layerVisibility).toEqual({ ...defaultLayerVisibility, skirting: false, cornices: false });
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it("preserves existing visibility choices when saved settings predate the compass layer", () => {
     const { compass: _compass, ...oldLayers } = defaultLayerVisibility;
     vi.stubGlobal("window", {

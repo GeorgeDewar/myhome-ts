@@ -1,20 +1,6 @@
-const layers = [
-  { id: "fences", label: "Fences" },
-  { id: "normalWalls", label: "Walls, normal" },
-  { id: "virtualWalls", label: "Walls, virtual" },
-  { id: "atticWalls", label: "Walls, attic" },
-  { id: "wallLinings", label: "Wall linings (2D and 3D)" },
-  { id: "wallCladding", label: "Wall cladding (2D and 3D)" },
-  { id: "ceilings", label: "Ceilings (3D)" },
-  { id: "floorStructures", label: "Floor structure (3D)" },
-  { id: "trim", label: "Skirting and cornices (3D)" },
-  { id: "roomLabels", label: "Room labels" },
-  { id: "doors", label: "Doors" },
-  { id: "compass", label: "Compass" },
-  { id: "camera", label: "Camera" },
-] as const;
+import { hiddenBy, joined, layers, shownLayers, type LayerVisibility } from "./layerVisibility";
 
-export type LayerVisibility = Record<(typeof layers)[number]["id"], boolean>;
+export type { LayerVisibility } from "./layerVisibility";
 
 export const Layers = ({
   visibility,
@@ -22,20 +8,31 @@ export const Layers = ({
 }: {
   visibility: LayerVisibility;
   onChange: (visibility: LayerVisibility) => void;
-}) => (
-  <section aria-label="Layers">
-    <div className="layer-description">2D plan visibility</div>
-    <div className="layer-list">
-      {layers.map(({ id, label }) => (
-        <label key={id}>
-          <input
-            type="checkbox"
-            checked={visibility[id]}
-            onChange={(event) => onChange({ ...visibility, [id]: event.target.checked })}
-          />
-          {label}
-        </label>
-      ))}
-    </div>
-  </section>
-);
+}) => {
+  const shown = shownLayers(visibility);
+  return (
+    <section aria-label="Layers">
+      <div className="layer-description">2D plan visibility</div>
+      <div className="layer-list">
+        {layers.map((layer) => {
+          const hiding = hiddenBy(layer.id, shown);
+          const note = hiding.length > 0 ? `Hidden with ${joined(hiding)}` : undefined;
+          return (
+            <label key={layer.id} className={note ? "is-hidden-with" : undefined} title={note}>
+              <input
+                type="checkbox"
+                checked={visibility[layer.id]}
+                disabled={note !== undefined}
+                onChange={(event) => onChange({ ...visibility, [layer.id]: event.target.checked })}
+              />
+              <span>
+                {"views" in layer ? `${layer.label} (${layer.views})` : layer.label}
+                {note && <span className="layer-note">{note}</span>}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
