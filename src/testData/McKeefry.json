@@ -45,7 +45,6 @@
     {
       "name": "House",
       "defaults": {
-        "exteriorWall": { "colour": "white", "cladding": { "type": "weatherboard" } },
         "ceiling": { "lining": { "type": "plasterboard" }, "colour": "white" },
         "interiorTrim": {
           "skirting": {
@@ -60,12 +59,16 @@
             "height": 40,
             "bevelled": { "bevelDepth": 10, "bevelWidth": 40 }
           }
-        }
+        },
+        "wall": { "timberFramed": { "studCentreSpacing": 400 } },
+        "exteriorWall": { "cladding": { "type": "weatherboard" }, "colour": "white" }
       },
+      "heightAboveGround": 100,
       "levels": [
         {
           "number": 0,
           "name": "Floor 0",
+          "defaults": { "floor": { "structure": { "type": "slab", "slab": { "thickness": 200 } } } },
           "walls": [
             {
               "id": "dsNorthExtWall",
@@ -530,7 +533,7 @@
                   "distanceAlongWall": 3109,
                   "width": 5179,
                   "height": 2100,
-                  "distanceFromFloor": 0,
+                  "distanceFromFloor": -100,
                   "contents": [{ "type": "SlidingDoor", "colour": "white" }]
                 }
               ]
@@ -752,7 +755,11 @@
             },
             {
               "name": "Garage",
-              "defaults": { "ceiling": { "lining": { "type": "none" } } },
+              "defaults": {
+                "ceiling": { "lining": { "type": "none" } },
+                "floor": { "offset": 100 },
+                "interiorWall": { "colour": "white" }
+              },
               "walls": [
                 { "ref": "dsSouthExtWall" },
                 { "ref": "wall8" },
@@ -1413,8 +1420,7 @@
               "defaults": {
                 "floor": { "structure": { "joists": { "depth": 90, "decking": { "type": "none" } } } },
                 "ceiling": { "lining": { "type": "none" } },
-                "interiorWall": { "lining": { "type": "none" } },
-                "exteriorWall": { "cladding": { "type": "none" } }
+                "interiorWall": { "lining": { "type": "none" } }
               },
               "walls": [
                 { "ref": "usWestExtWall" },

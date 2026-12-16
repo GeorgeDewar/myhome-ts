@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FRAMING_MEMBER_METRES as M, framingEnds, partitionStuds, wallFraming, type FramingPiece } from "./wallFraming";
+import {
+  FRAMING_MEMBER_METRES as M,
+  framingEnds,
+  loadBearingLintelDepth,
+  partitionStuds,
+  wallFraming,
+  type FramingPiece,
+} from "./wallFraming";
 
 const of = (pieces: FramingPiece[], kind: FramingPiece["kind"]) => pieces.filter((piece) => piece.kind === kind);
 const close = (a: number, b: number) => Math.abs(a - b) < 1e-9;
@@ -41,27 +48,46 @@ describe("wallFraming", () => {
     expect(of(pieces, "stud")).toHaveLength(5);
   });
 
-  it("doubles the studs beside a window, trims above and below it and cuts the studs and blocking inside it", () => {
+  it("frames a window with full-height and trimming studs, a lintel and a sill trimmer, and cuts what's inside it", () => {
     const hole = { left: 1, right: 2, bottom: 0.9, top: 2 };
     const pieces = wallFraming([{ left: 0, right: 3, bottom: 0 }], 2.4, [hole], SETTINGS);
     const studs = of(pieces, "stud");
-    for (const x of [1 - 2 * M, 1 - M, 2, 2 + M]) {
+    for (const x of [1 - 2 * M, 2 + M]) {
       expect(studs.some((stud) => close(stud.xMin, x) && close(stud.yMin, M) && close(stud.yMax, 2.4 - M))).toBe(true);
     }
+    expect(of(pieces, "trimmingStud").map(({ xMin, yMin, yMax }) => [xMin, yMin, yMax])).toEqual([
+      [1 - M, M, 2],
+      [2, M, 2],
+    ]);
+    // The lintel sits on the trimming studs, and the sill trimmer between them
+    expect(of(pieces, "lintel").map(({ xMin, xMax, yMin, yMax }) => [xMin, xMax, yMin, yMax])).toEqual([
+      [1 - M, 2 + M, 2, 2 + M],
+    ]);
+    expect(of(pieces, "sillTrimmer").map(({ xMin, xMax, yMin, yMax }) => [xMin, xMax, yMin, yMax])).toEqual([
+      [1, 2, 0.9 - M, 0.9],
+    ]);
     // The stud at 1.2 m is cut short over and under the window
     const short = studs.filter((stud) => close(stud.xMin, 1.2 - M / 2));
     expect(short.map(({ yMin, yMax }) => [yMin, yMax])).toEqual([
       [M, 0.9 - M],
       [2 + M, 2.4 - M],
     ]);
-    expect(of(pieces, "trimmer").map(({ yMin, yMax }) => [yMin, yMax])).toEqual([
-      [2, 2 + M],
-      [0.9 - M, 0.9],
-    ]);
     for (const piece of [...studs, ...of(pieces, "blocking")]) {
       const overlaps = piece.xMin < hole.right && piece.xMax > hole.left;
       if (overlaps) expect(piece.yMax <= hole.bottom - M + 1e-9 || piece.yMin >= hole.top + M - 1e-9).toBe(true);
     }
+  });
+
+  it("gives a lintel the depth asked for", () => {
+    const hole = { left: 1, right: 2, bottom: 0.9, top: 2, lintelDepth: 0.19 };
+    const pieces = wallFraming([{ left: 0, right: 3, bottom: 0 }], 2.4, [hole], SETTINGS);
+    expect(of(pieces, "lintel").map(({ yMin, yMax }) => [yMin, yMax])).toEqual([[2, 2.19]]);
+    const over = of(pieces, "stud").filter((stud) => close(stud.xMin, 1.2 - M / 2) && stud.yMin > 1);
+    expect(over.map(({ yMin }) => yMin)).toEqual([2.19]);
+  });
+
+  it("deepens load-bearing lintels for wider openings", () => {
+    expect([0.9, 1.2, 1.8, 2.4, 3].map(loadBearingLintelDepth)).toEqual([0.14, 0.14, 0.19, 0.19, 0.24]);
   });
 
   it("stops the bottom plate at a doorway", () => {
@@ -75,7 +101,12 @@ describe("wallFraming", () => {
       [0, 1],
       [1.8, 3],
     ]);
-    expect(of(pieces, "trimmer")).toHaveLength(1);
+    expect(of(pieces, "lintel")).toHaveLength(1);
+    expect(of(pieces, "sillTrimmer")).toEqual([]);
+    expect(of(pieces, "trimmingStud").map(({ yMin, yMax }) => [yMin, yMax])).toEqual([
+      [M, 2],
+      [M, 2],
+    ]);
   });
 
   it("stands each stretch on its own floor", () => {

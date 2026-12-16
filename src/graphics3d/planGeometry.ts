@@ -15,7 +15,13 @@ import { trimProfile } from "../model/interiorTrim";
 import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
 import { wallCladdingPieces, type WallCladdingPiece } from "../model/geom/wallCladding";
 import { claddingGeometry, courseShadingTexture } from "./claddingGeometry";
-import { framingEnds, partitionStuds, wallFraming, type FramingPiece } from "../model/geom/wallFraming";
+import {
+  framingEnds,
+  loadBearingLintelDepth,
+  partitionStuds,
+  wallFraming,
+  type FramingPiece,
+} from "../model/geom/wallFraming";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { resolveDefault } from "../model/defaults";
 import { doorSweep } from "../model/geom/doorSweep";
@@ -632,7 +638,7 @@ const FRAMING_EDGE_SHADE = 0.75;
 const framingBox = (piece: FramingPiece, depth: number) => {
   const width = piece.xMax - piece.xMin;
   const height = piece.yMax - piece.yMin;
-  const vertical = piece.kind === "stud";
+  const vertical = piece.kind === "stud" || piece.kind === "trimmingStud";
   const axis = vertical ? 0 : 1;
   const size = vertical ? width : height;
   const inset = Math.min(FRAMING_EDGE_METRES, size / 4);
@@ -701,10 +707,16 @@ const wallGroup = (
   const half = wall.width.metres / 2;
   const framingColour = hexColour(planColourValue(wall, wall.colour), FALLBACK_COLOUR);
   // The framing's pieces, as one mesh
+  // Walls with an exterior face are taken to carry load, and their openings get deep lintels; others get flat ones
+  const framingHoles = holes.map((hole) => {
+    const along = (hole.left + hole.right) / 2;
+    const loadBearing = wall.isFaceExterior("A", along) || wall.isFaceExterior("B", along);
+    return loadBearing ? { ...hole, lintelDepth: loadBearingLintelDepth(hole.right - hole.left) } : hole;
+  });
   const pieces = wallFraming(
     stretches(-ends.start, length + ends.end),
     height,
-    holes,
+    framingHoles,
     { studCentreSpacing: wall.studCentreSpacing.metres, blockingRows: wall.blockingRows },
     extraStuds,
   ).map((piece) => framingBox(piece, 2 * half));

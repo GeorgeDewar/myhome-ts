@@ -1,28 +1,36 @@
 /**
  * The pieces of a timber-framed wall's framing, laid out simply as a proof of concept: a bottom plate, a top plate,
- * studs at regular centres with doubled studs beside each opening and a stud each side of each partition that ends
- * against it, a trimmer above and below each opening with short studs over and under it, and rows of blocking (dwangs
- * or noggings) evenly spaced between the plates.
+ * studs at regular centres, a stud each side of each partition that ends against it, and rows of blocking (dwangs or
+ * noggings) evenly spaced between the plates. Each opening has a full-height stud each side (a "king stud"), a trimming
+ * stud inside it (a "jack" or "trimmer") holding up a lintel (a "header") over the opening, a sill trimmer under a
+ * window, and short studs above the lintel and under the sill (in New Zealand "jack studs", elsewhere "cripples").
  *
  * Everything is in metres in the wall's plane: `x` along the wall from its start and `y` up from the level's floor.
  * Each piece spans the wall's whole width.
  */
 
-/** The thickness of every piece across its face: plates, studs, blocking and trimmers. */
+/** The thickness of every piece across its face, except a lintel's depth: plates, studs, blocking and trimmers. */
 export const FRAMING_MEMBER_METRES = 0.045;
 
 /** How a wall is framed: how far apart its studs' centres are, in metres, and how many rows of blocking it has. */
 export type FramingSettings = { studCentreSpacing: number; blockingRows: number };
 
-export type FramingPieceKind = "bottomPlate" | "topPlate" | "stud" | "blocking" | "trimmer";
+export type FramingPieceKind =
+  "bottomPlate" | "topPlate" | "stud" | "trimmingStud" | "blocking" | "lintel" | "sillTrimmer";
 
 export type FramingPiece = { kind: FramingPieceKind; xMin: number; xMax: number; yMin: number; yMax: number };
 
 /** A stretch of wall from `left` to `right` that stands on a floor at `bottom`. */
 export type FramingStretch = { left: number; right: number; bottom: number };
 
-/** An opening's hole through the framing. */
-export type FramingHole = { left: number; right: number; bottom: number; top: number };
+/** An opening's hole through the framing, and how deep its lintel is (by default one member's thickness). */
+export type FramingHole = { left: number; right: number; bottom: number; top: number; lintelDepth?: number };
+
+/**
+ * How deep a lintel is over an opening `width` metres wide, in a wall that carries load: deeper for wider openings, as a
+ * simple rule rather than from span tables. Elsewhere a lintel is a single flat member.
+ */
+export const loadBearingLintelDepth = (width: number) => (width <= 1.2 ? 0.14 : width <= 2.4 ? 0.19 : 0.24);
 
 type Interval = [number, number];
 
@@ -91,21 +99,30 @@ const stretchFraming = (
     add("topPlate", a, b, plateTop, height);
   }
 
-  // Where each hole keeps studs and blocking out: the hole with the trimmers above and below it
-  const blocked = holes.map((hole) => ({
-    left: hole.left,
-    right: hole.right,
-    bottom: hole.bottom <= plateBottom ? -Infinity : Math.max(plateBottom, hole.bottom - m),
-    top: hole.top >= plateTop ? Infinity : Math.min(plateTop, hole.top + m),
-  }));
+  // Each hole's lintel sits on the trimming studs either side, between the full-height studs, and its sill trimmer
+  // under it between the trimming studs
+  const clampX = (x: number) => Math.min(right, Math.max(left, x));
+  const lintelTop = (hole: FramingHole) => Math.min(plateTop, hole.top + (hole.lintelDepth ?? m));
   for (const hole of holes) {
-    if (hole.top < plateTop) add("trimmer", hole.left, hole.right, hole.top, Math.min(plateTop, hole.top + m));
+    if (hole.top < plateTop) add("lintel", clampX(hole.left - m), clampX(hole.right + m), hole.top, lintelTop(hole));
     if (hole.bottom > plateBottom)
-      add("trimmer", hole.left, hole.right, Math.max(plateBottom, hole.bottom - m), hole.bottom);
+      add("sillTrimmer", hole.left, hole.right, Math.max(plateBottom, hole.bottom - m), hole.bottom);
   }
+  // Where studs and blocking are kept out: each lintel, and each hole with its sill trimmer
+  const blocked = holes.flatMap((hole) => [
+    ...(hole.top < plateTop
+      ? [{ left: hole.left - m, right: hole.right + m, bottom: hole.top, top: lintelTop(hole) }]
+      : []),
+    {
+      left: hole.left,
+      right: hole.right,
+      bottom: hole.bottom <= plateBottom ? -Infinity : Math.max(plateBottom, hole.bottom - m),
+      top: hole.top >= plateTop ? Infinity : hole.top,
+    },
+  ]);
 
-  // Studs, by where their left sides are: one at each end, two each side of each hole, the extra ones where they
-  // don't run into a hole or its studs, and the rest at regular centres, except where they'd crowd those
+  // Studs, by where their left sides are: one at each end, a full-height stud each side of each hole, the extra ones
+  // where they don't run into a hole or its studs, and the rest at regular centres, except where they'd crowd those
   const clampStud = (x: number) => Math.min(right - m, Math.max(left, x));
   const extra = extraStuds.filter(
     (x) =>
@@ -113,16 +130,22 @@ const stretchFraming = (
       x + m <= right + EPSILON &&
       holes.every((hole) => x + m <= hole.left - 2 * m + EPSILON || x >= hole.right + 2 * m - EPSILON),
   );
+  // Trimming studs beside each hole, except where the stretch ends at the hole and there's no room for one
+  const trimming = holes.flatMap((hole) =>
+    [hole.left - m, hole.right]
+      .filter((x) => x >= left - EPSILON && x + m <= right + EPSILON)
+      .map((x) => ({ x, top: Math.min(plateTop, hole.top) })),
+  );
   const fixed = [
     left,
     right - m,
-    ...holes.flatMap((hole) => [hole.left - 2 * m, hole.left - m, hole.right, hole.right + m]).map(clampStud),
+    ...holes.flatMap((hole) => [hole.left - 2 * m, hole.right + m]).map(clampStud),
     ...extra,
   ];
   const regular: number[] = [];
   for (let k = Math.ceil((left + m / 2) / spacing); k * spacing - m / 2 < right; k++) {
     const x = k * spacing - m / 2;
-    const clear = fixed.every((other) => Math.abs(other - x) >= m - EPSILON);
+    const clear = [...fixed, ...trimming.map((stud) => stud.x)].every((other) => Math.abs(other - x) >= m - EPSILON);
     // Inside a hole, a stud is cut short over and under it
     const insideHole = holes.some((hole) => x >= hole.left - EPSILON && x + m <= hole.right + EPSILON);
     const besideHole = holes.some((hole) => x < hole.right + 2 * m && x + m > hole.left - 2 * m);
@@ -139,15 +162,22 @@ const stretchFraming = (
       .map((hole): Interval => [hole.bottom, hole.top]);
     for (const [a, b] of subtract(plateBottom, plateTop, cuts)) add("stud", x, x + m, a, b);
   }
+  // From the bottom plate up to the lintel, or to the top plate for a hole that reaches it
+  for (const stud of trimming) add("trimmingStud", stud.x, stud.x + m, plateBottom, stud.top);
 
-  // Blocking between each pair of neighbouring studs, where neither a hole nor its trimmers are in the way
+  // Blocking between each pair of neighbouring studs at its height, where neither a hole nor its lintel or sill
+  // trimmer is in the way
+  const vertical = pieces.filter((piece) => piece.kind === "stud" || piece.kind === "trimmingStud");
   for (let row = 1; row <= blockingRows; row++) {
     const centre = plateBottom + ((plateTop - plateBottom) * row) / (blockingRows + 1);
     const yMin = centre - m / 2;
     const yMax = centre + m / 2;
-    for (let i = 0; i < studs.length - 1; i++) {
-      const xMin = studs[i] + m;
-      const xMax = studs[i + 1];
+    const across = vertical
+      .filter((piece) => piece.yMin <= yMin + EPSILON && piece.yMax >= yMax - EPSILON)
+      .sort((a, b) => a.xMin - b.xMin);
+    for (let i = 0; i < across.length - 1; i++) {
+      const xMin = across[i].xMax;
+      const xMax = across[i + 1].xMin;
       if (xMax - xMin > EPSILON && !cutsAt(xMin, xMax, yMin, yMax)) add("blocking", xMin, xMax, yMin, yMax);
     }
   }
