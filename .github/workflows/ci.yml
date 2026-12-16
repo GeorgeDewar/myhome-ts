@@ -52,7 +52,13 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium-headless-shell
+      # Tried up to three times, as downloading the browser or its system packages sometimes fails
+      - run: |
+          for attempt in 1 2 3; do
+            pnpm exec playwright install --with-deps chromium-headless-shell && exit 0
+            sleep 15
+          done
+          exit 1
       - run: pnpm test:visual --shard=${{ matrix.shard }}/$SHARDS
       - name: Keep the images from failed visual tests
         if: failure()
