@@ -175,3 +175,5 @@ Colour IDs and fence IDs must be unique within the plan, wall IDs within a level
 ### Tests
 
 Tests use Vitest. A test fails if it logs a console warning or error (`src/test/failOnConsole.ts`), so that React's warnings, such as two sibling windows sharing a key, aren't missed; a test that expects one mocks the console method and checks the call. This came from a bug where the wall window couldn't be closed after visiting the defaults, which React had reported only in the console.
+
+Screenshot tests (`pnpm test:visual`, in `src/visual/`) render ten fixed 2D and 3D views of the test plan in Playwright's Chromium and compare them with reference images in `src/visual/__screenshots__/`; CI runs them before deploying. How they work, why, and how to accept intended changes are in `docs/visual-tests.md`. The 3D canvas's `data-lighting` attribute is `finished` once the view has its plan and the light is worked out, for them to wait on.

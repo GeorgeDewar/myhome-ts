@@ -8,6 +8,13 @@ Planned and possible work, with the decisions already made about it. See as-buil
 
 - Review design language, e.g. adopt consistent sensible buttons
 
+## Visual tests
+
+Built; see visual-tests.md.
+
+- **Check CI matches:** the references were made under WSL; confirm CI's first run passes, or make references in CI instead.
+- **Bundling IBM Plex Sans for the app,** so that room labels look the same on every machine, as they do in the tests.
+
 ## Mobile
 
 The desktop layout and mouse behaviour stay as they are; this is one responsive app, not a separate mobile one.
@@ -17,7 +24,6 @@ The desktop layout and mouse behaviour stay as they are; this is one responsive 
 - **Selection bar:** the item's name, Edit, Delete and More, with Next for overlapping items (instead of Alt) and a Select several toggle with Merge (instead of Ctrl-click).
 - **Drawing bar:** Undo point beside Done (which is built); dragging places a point, with a magnifier beside the finger.
 - **Move options:** Snap and Detach toggles (instead of Ctrl and Alt) and nudge arrows.
-- **Place camera:** an action instead of the right-drag.
 
 ## Storage, history and sync
 

@@ -55,6 +55,8 @@ export const createLighting = (
   simpleOnly: THREE.Object3D[] = [],
   /** Called as the sky is worked out for a plan, with how much is done, and once it is, how long it took in ms. */
   onSkyProgress?: (done: number, milliseconds: number) => void,
+  /** How long to spend working out the light each frame, in milliseconds; tests raise it to finish sooner. */
+  workBudget = WORK_BUDGET_MILLISECONDS,
 ) => {
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -229,9 +231,9 @@ export const createLighting = (
         adaptation = undefined;
         return;
       }
-      if (!roomLightShadows.step(renderer, WORK_BUDGET_MILLISECONDS)) {
+      if (!roomLightShadows.step(renderer, workBudget)) {
         // A little more each frame, so that the view doesn't stop while it is worked out
-        const progress = skyLight.step(renderer, WORK_BUDGET_MILLISECONDS);
+        const progress = skyLight.step(renderer, workBudget);
         if (progress) onSkyProgress?.(progress.done, progress.milliseconds);
         skyUnfinished = progress !== undefined && progress.done < 1;
       }
@@ -288,6 +290,10 @@ export const createLighting = (
           adapting.see(drawn - exposure, "settle");
         } else adapting.see(drawn - exposure);
       });
+    },
+    /** Whether the light has been worked out for the plan, so that the view won't change unless something does. */
+    get finished() {
+      return settings.mode !== "realistic" || (!!geometry && !skyLight.working && !roomLightShadows.working);
     },
     /** What the view was last drawn with, in stops brighter than suits a living room by day. */
     get exposure() {

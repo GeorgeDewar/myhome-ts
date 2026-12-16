@@ -29,3 +29,6 @@ dist-ssr
 # Cloudflare Worker
 .wrangler
 .dev.vars
+
+# Visual tests' actual and difference images when they fail
+.vitest

@@ -12,8 +12,9 @@ Package manager is pnpm.
 - `pnpm lint` — lint (oxlint)
 - `pnpm build` — type-check and build
 - `pnpm format` / `pnpm format:check` — Prettier
+- `pnpm test:visual` — screenshot tests (docs/visual-tests.md); `-u` accepts changed images
 
-Before finishing a change, run tests, lint, build and format check.
+Before finishing a change, run tests, lint, build and format check, and the visual tests if it could change what the 2D or 3D views look like. When reference images change, send the user each changed image, before and after, before committing.
 
 ## Parallel sessions
 

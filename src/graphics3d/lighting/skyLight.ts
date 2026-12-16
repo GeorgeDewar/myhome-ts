@@ -385,6 +385,10 @@ uniform float skyScale;`,
         started: performance.now(),
       };
     },
+    /** Whether some of the sky light is still to be worked out. */
+    get working() {
+      return job !== undefined;
+    },
     /**
      * Works out more of the sky light, for about `budget` milliseconds. Returns how much of it is done, from 0 to 1,
      * and once it is, how long it took in all, in milliseconds, or undefined if there is nothing to do.

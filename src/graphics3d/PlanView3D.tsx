@@ -53,6 +53,7 @@ export const PlanView3D = ({
   showFloorStructures = true,
   showSkirting = true,
   showCornices = true,
+  lightingWorkBudget,
 }: {
   /** The camera to show, if one has been set; otherwise the view is fitted to the plan. */
   camera?: CameraState;
@@ -73,6 +74,8 @@ export const PlanView3D = ({
   showFloorStructures?: boolean;
   showSkirting?: boolean;
   showCornices?: boolean;
+  /** How long to spend working out the light each frame, in milliseconds, if not the usual. */
+  lightingWorkBudget?: number;
 }) => {
   const plan = useContext(PlanContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -95,6 +98,7 @@ export const PlanView3D = ({
   const reportStatusRef = useRef<() => void>(() => undefined);
   const lightingRef = useRef<Lighting | null>(null);
   const lightingSettingsRef = useRef(lightingSettings);
+  const lightingWorkBudgetRef = useRef(lightingWorkBudget);
   const [frameStats] = useState(() => new FrameStats());
 
   useEffect(() => {
@@ -400,10 +404,16 @@ export const PlanView3D = ({
     reportStatusRef.current = reportStatus;
 
     const renderer = new THREE.WebGLRenderer({ canvas });
-    const lighting = createLighting(scene, renderer, [grid], (done, milliseconds) => {
-      frameStats.skyDone = done;
-      frameStats.skyMs = milliseconds;
-    });
+    const lighting = createLighting(
+      scene,
+      renderer,
+      [grid],
+      (done, milliseconds) => {
+        frameStats.skyDone = done;
+        frameStats.skyMs = milliseconds;
+      },
+      lightingWorkBudgetRef.current,
+    );
     lighting.update(lightingSettingsRef.current);
     lightingRef.current = lighting;
     frameStats.identify(renderer.getContext());
@@ -453,6 +463,9 @@ export const PlanView3D = ({
       frameStats.record(seconds, performance.now() - started, renderer.info.render.calls);
       lighting.afterRender(seconds);
       frameStats.exposure = lighting.exposure;
+      // For the visual tests, which wait until the view has the plan and its light, and so won't change
+      const state = lighting.finished && planGroupRef.current?.children.length ? "finished" : "working";
+      if (canvas.dataset.lighting !== state) canvas.dataset.lighting = state;
     }
     renderer.setAnimationLoop(animate);
 

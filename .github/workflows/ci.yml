@@ -28,6 +28,16 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm build
+      # Screenshot tests (docs/visual-tests.md), in Playwright's Chromium, drawing WebGL in software
+      - run: pnpm exec playwright install --with-deps chromium-headless-shell
+      - run: pnpm test:visual
+      - name: Keep the images from failed visual tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-test-images
+          path: .vitest/attachments
+          if-no-files-found: ignore
       - name: Deploy
         if: github.ref == 'refs/heads/main'
         run: pnpm exec wrangler deploy

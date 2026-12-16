@@ -134,6 +134,10 @@ export const createRoomLightShadows = () => {
       uniforms.lampPictures.value.set(size, columns, 1 / target.width);
       job = { geometry, lamps, done: 0 };
     },
+    /** Whether some of the shadows are still to be worked out. */
+    get working() {
+      return job !== undefined;
+    },
     /** Works out more of the shadows, for about `budget` milliseconds. Returns whether there was anything to do. */
     step(renderer: THREE.WebGLRenderer, budget: number) {
       if (!job || !target) return false;
