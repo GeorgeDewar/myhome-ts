@@ -786,6 +786,7 @@ function Workspace({
                 onLightingSettingsChange={setLightingSettings}
                 version={planVersion}
                 showWallLinings={layerVisibility.wallLinings}
+                showWallCladding={layerVisibility.wallCladding}
                 showCeilings={layerVisibility.ceilings}
                 showFloorStructures={layerVisibility.floorStructures}
                 showTrim={layerVisibility.trim}

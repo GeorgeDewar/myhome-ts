@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { PlanContext } from "../context/PlanContext";
 import type { LayerVisibility } from "../gui/Layers";
+import { wallCladdingPieces } from "../model/geom/wallCladding";
 import { wallLiningPieces } from "../model/geom/wallLinings";
 import { isSelectionTarget, selectedTargets, type SelectionState, type SelectionTarget } from "../gui/selection";
 import type { JsonPosition } from "../model/json/Document";
@@ -15,6 +16,7 @@ import {
   type GridSpacing,
   drawOpenings,
   drawSelection,
+  drawWallCladding,
   drawWallLinings,
   drawWalls,
   drawOpeningPreview,
@@ -203,6 +205,11 @@ export const PlanView2D = ({
           walls.includes(piece.wall),
         )
       : [];
+    const claddingPieces = layerVisibility.wallCladding
+      ? wallCladdingPieces({ walls: allWalls, rooms }, { cutOpenings: true }).filter((piece) =>
+          walls.includes(piece.wall),
+        )
+      : [];
     const viewport = viewportRef.current;
     const active = selection.targets[selection.activeIndex];
     selectedLabelRef.current =
@@ -374,6 +381,7 @@ export const PlanView2D = ({
       drawGrid(context, canvas, viewport, gridSpacing);
       drawFences(context, fences, viewport.scale);
       drawWallLinings(context, liningPieces, viewport.scale);
+      drawWallCladding(context, claddingPieces, viewport.scale);
       drawWalls(
         context,
         walls.filter((wall) => !wall.virtual && !wall.attic),

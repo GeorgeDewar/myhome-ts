@@ -30,7 +30,7 @@ Agreed in outline; see plan-storage.md for the decisions, stages and open questi
 
 A wall's width is its framing, with lining and cladding outside it; walls and linings have types (decided, see wall-layers.md).
 
-- **Cladding:** exterior cladding types, such as weatherboards, in the same way.
+- **Cladding:** weatherboards are built (see cladding.md and as-built.md). Next: other types, such as fibre-cement sheets and corrugated iron (ribs), each with its own section; other weatherboard profiles; overrides for a single wall or stretch, with surfaces; and gables, once roofs exist.
 - **Framing:** the wall framing is a proof of concept with fixed member sizes (45mm members, 45mm trimmers rather than lintels sized to the opening); stud centres and rows of blocking are already settings. Make the member sizes settings of the timber-framed wall type too. Walls stop against each other at junctions, but corners and T junctions don't yet get the extra studs that give linings something to fix to, and walls meeting at an angle overlap a little rather than being mitred.
 - **Surfaces:** split wall faces by the rooms against them.
 - **Paint:** on surfaces, with areas, replacing the wall face colours.
@@ -61,7 +61,7 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 
 ## Drawing
 
-- Draw exterior wall colours, paint on unlined interior faces, and ceiling and roof colours in 3D; they are resolved but not used. Interior paint shows on wall linings.
+- Draw paint on unlined interior and unclad exterior faces, and ceiling and roof colours in 3D; they are resolved but not used. Interior paint shows on wall linings and exterior paint on cladding.
 - Linings in the 2D plan.
 
 ## Buildings and levels

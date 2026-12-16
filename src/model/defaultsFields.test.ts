@@ -83,4 +83,39 @@ describe("defaults fields", () => {
     expect(level.defaults).toBeUndefined();
     expect(notify).toHaveBeenCalledTimes(2);
   });
+
+  it("offer exterior wall settings only to rooms that make faces exterior", () => {
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                { id: "a", type: "timberFramed", start: [0, 0], end: [1000, 0] },
+                { id: "b", type: "timberFramed", start: [1000, 0], end: [0, 1000] },
+                { id: "c", type: "timberFramed", start: [0, 1000], end: [0, 0] },
+              ],
+              rooms: [
+                { name: "Lounge", walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }] },
+                { name: "Verandah", outdoor: true, walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }] },
+                { name: "Attic", attic: true, walls: [{ ref: "a" }, { ref: "b" }, { ref: "c" }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const [lounge, verandah, attic] = plan.buildings[0].levels[0].rooms;
+    const offers = (room: typeof lounge) =>
+      ownerFields(room).some((candidate) => candidate.id === "exteriorWall.cladding.type");
+    expect(offers(lounge)).toBe(false);
+    expect(offers(verandah)).toBe(true);
+    expect(offers(attic)).toBe(true);
+    expect(ownerFields(plan.buildings[0]).some((candidate) => candidate.id === "exteriorWall.cladding.type")).toBe(
+      true,
+    );
+  });
 });

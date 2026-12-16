@@ -121,11 +121,25 @@ export type JsonWallLiningDefaults = {
   plasterboard?: { thickness?: number; colour?: JsonColourRef };
 };
 export type JsonInteriorWallProperties = { colour?: JsonColourRef; lining?: JsonWallLiningDefaults };
+export type WallCladdingType = "none" | "weatherboard";
+export type WeatherboardProfile = "bevelBack";
+/** Weatherboards, as measured from outside. */
+export type JsonWeatherboardDefaults = {
+  profile?: WeatherboardProfile;
+  cover?: number;
+  thickness?: number;
+  topThickness?: number;
+  cavity?: number;
+  colour?: JsonColourRef;
+};
+/** Wall cladding defaults: the type, and the other values grouped by type. */
+export type JsonWallCladdingDefaults = { type?: WallCladdingType; weatherboard?: JsonWeatherboardDefaults };
+export type JsonExteriorWallProperties = { colour?: JsonColourRef; cladding?: JsonWallCladdingDefaults };
 export type JsonWindowProperties = { sash?: JsonSash; glazingBars?: JsonGlazingBars };
 
 export type JsonDefaults = {
   interiorWall?: JsonInteriorWallProperties;
-  exteriorWall?: JsonColourProperties;
+  exteriorWall?: JsonExteriorWallProperties;
   wall?: JsonWallDefaults;
   ceiling?: JsonCeilingProperties;
   floor?: JsonFloorDefaults;
@@ -142,6 +156,8 @@ export type JsonDefaults = {
 
 export type JsonRoomDefaults = {
   interiorWall?: JsonInteriorWallProperties;
+  /** Only used by a room that makes faces exterior: an outdoor room or an attic space. */
+  exteriorWall?: JsonExteriorWallProperties;
   ceiling?: JsonCeilingProperties;
   floor?: JsonRoomFloorDefaults;
   interiorTrim?: JsonInteriorTrimProperties;

@@ -26,6 +26,7 @@ import { Room } from "./Room";
 import { Plan } from "./Plan";
 import { BUILT_IN_FENCE_COLOUR } from "./Fence";
 import { BUILT_IN_CORNICE_MM, BUILT_IN_SKIRTING_MM } from "./interiorTrim";
+import { BUILT_IN_WEATHERBOARD } from "./cladding";
 import {
   BUILT_IN_LINING_COLOUR,
   BUILT_IN_LINING_THICKNESS_MM,
@@ -68,6 +69,15 @@ export const wallLiningTypeOptions = [
   ["none", "None"],
   ["plasterboard", "Plasterboard"],
 ] as const;
+
+/** The types of wall cladding, and their names. */
+export const wallCladdingTypeOptions = [
+  ["none", "None"],
+  ["weatherboard", "Weatherboards"],
+] as const;
+
+/** The sections of weatherboards, and their names. */
+export const weatherboardProfileOptions = [["bevelBack", "Bevel-back"]] as const;
 
 /** The types of ceiling lining, and their names. */
 export const ceilingLiningTypeOptions = [
@@ -119,6 +129,8 @@ export type DefaultsField = {
   minimum: "positive" | "zero";
   /** Whether a room can set it; rooms only hold what can differ from room to room. */
   room: boolean;
+  /** Whether a room can set it when it makes faces exterior: an outdoor room or an attic space. */
+  exteriorRoom?: boolean;
   /** Whether only the plan can set it, as for fences, which belong to the plan. */
   planOnly?: boolean;
   /** Whether only a room can set it, as for a room's floor being lower than its level's. */
@@ -262,7 +274,7 @@ const doorGlazingSettings = inheritedSettings.filter(
 );
 
 export const defaultsFields: readonly DefaultsField[] = [
-  colour("exteriorWall", "Exterior wall"),
+  { ...colour("exteriorWall", "Exterior wall"), exteriorRoom: true },
   colour("interiorWall", "Interior wall", true),
   colour("ceiling", "Ceiling", true),
   colour("roof", "Roof"),
@@ -322,6 +334,56 @@ export const defaultsFields: readonly DefaultsField[] = [
     group: "Interior wall lining",
     description: "Seen where the plasterboard isn't painted.",
   },
+  field(["exteriorWall", "cladding", "type"], "walls", "Type", {
+    group: "Exterior wall cladding",
+    kind: "choice",
+    options: wallCladdingTypeOptions,
+    exteriorRoom: true,
+    overrideLabel: "Wall cladding",
+    description: "On exterior faces: outside, or against an outdoor room or attic space.",
+    builtIn: () => ({ name: "None" }),
+  }),
+  field(["exteriorWall", "cladding", "weatherboard", "profile"], "walls", "Weatherboard profile", {
+    group: "Exterior wall cladding",
+    kind: "choice",
+    options: weatherboardProfileOptions,
+    exteriorRoom: true,
+    description: "The section of each board.",
+    builtIn: () => ({ name: "Bevel-back" }),
+  }),
+  field(["exteriorWall", "cladding", "weatherboard", "cover"], "walls", "Weatherboard cover", {
+    group: "Exterior wall cladding",
+    exteriorRoom: true,
+    description: "The height of each course: the spacing of the boards' bottom edges.",
+    builtIn: () => ({ value: BUILT_IN_WEATHERBOARD.cover }),
+  }),
+  field(["exteriorWall", "cladding", "weatherboard", "thickness"], "walls", "Weatherboard thickness", {
+    group: "Exterior wall cladding",
+    exteriorRoom: true,
+    description: "How far a board's bottom edge stands out from the back of the cladding.",
+    builtIn: () => ({ value: BUILT_IN_WEATHERBOARD.thickness }),
+  }),
+  field(["exteriorWall", "cladding", "weatherboard", "topThickness"], "walls", "Weatherboard top thickness", {
+    group: "Exterior wall cladding",
+    minimum: "zero",
+    exteriorRoom: true,
+    description: "How far its face stands out where it goes under the board above; no more than the thickness.",
+    builtIn: () => ({ value: BUILT_IN_WEATHERBOARD.topThickness }),
+  }),
+  field(["exteriorWall", "cladding", "weatherboard", "cavity"], "walls", "Weatherboard cavity", {
+    group: "Exterior wall cladding",
+    minimum: "zero",
+    exteriorRoom: true,
+    description: "The gap behind the boards, made by battens; 0 when fixed directly to the framing.",
+    builtIn: () => ({ value: BUILT_IN_WEATHERBOARD.cavity }),
+  }),
+  field(["exteriorWall", "cladding", "weatherboard", "colour"], "walls", "Weatherboard colour", {
+    group: "Exterior wall cladding",
+    kind: "colour",
+    exteriorRoom: true,
+    description: "Seen where the boards aren't painted.",
+    builtIn: () => ({ colour: BUILT_IN_WEATHERBOARD.colour }),
+  }),
   // Without a ceiling height, what fits within the level's total height, or 2400, is used
   field(["ceiling", "height"], "walls", "Ceiling height", {
     group: "Ceilings",
@@ -555,10 +617,15 @@ export const defaultsFieldById = new Map(defaultsFields.map((candidate) => [cand
 
 export const isRoomOwner = (owner: DefaultsOwner): owner is Room => owner instanceof Room;
 
-/** The fields a scope can hold: everything, or for a room only what can differ between rooms. */
+/**
+ * The fields a scope can hold: everything, or for a room only what can differ between rooms, with exterior wall
+ * settings only in a room that makes faces exterior.
+ */
 export const ownerFields = (owner: DefaultsOwner) =>
   isRoomOwner(owner)
-    ? defaultsFields.filter((candidate) => candidate.room)
+    ? defaultsFields.filter(
+        (candidate) => candidate.room || (candidate.exteriorRoom === true && owner.makesFacesExterior),
+      )
     : owner instanceof Plan
       ? defaultsFields.filter((candidate) => !candidate.roomOnly)
       : defaultsFields.filter((candidate) => !candidate.planOnly && !candidate.roomOnly);

@@ -23,7 +23,7 @@ export type WallLiningPiece = {
   far: number;
 };
 
-const frame = (wall: Wall) => {
+export const frame = (wall: Wall) => {
   const fromX = wall.from.x.metres;
   const fromY = wall.from.y.metres;
   const length = Math.hypot(wall.to.x.metres - fromX, wall.to.y.metres - fromY);
@@ -38,7 +38,7 @@ const frame = (wall: Wall) => {
 };
 
 /** A rectangle beside a wall, from `near` to `far` across it (positive towards face A), and `extension` past its ends. */
-const strip = (wall: Wall, near: number, far: number, extension: number, from?: number, to?: number): Ring => {
+export const strip = (wall: Wall, near: number, far: number, extension: number, from?: number, to?: number): Ring => {
   const { length, at } = frame(wall);
   const start = from ?? -extension;
   const end = to ?? length + extension;
@@ -49,7 +49,7 @@ const area = (ring: Ring) =>
   Math.abs(ring.reduce((sum, [x, y], index) => sum + x * (ring[(index + 1) % ring.length][1] - y), 0)) / 2;
 
 // Slivers left by rounding where pieces meet, in square metres
-const MIN_AREA = 1e-7;
+export const MIN_AREA = 1e-7;
 
 /**
  * The linings of a level's walls. Each room that has a lining lines the faces of its walls that are against it, out
@@ -79,7 +79,7 @@ export const roomInterior = (room: Room, framing: ReturnType<typeof framingOutli
 
 type Bounds = { minX: number; minY: number; maxX: number; maxY: number };
 
-const boundsOf = (polygons: Polygon[]): Bounds => {
+export const boundsOf = (polygons: Polygon[]): Bounds => {
   const points = polygons.flat(2);
   return {
     minX: Math.min(...points.map(([x]) => x)),
@@ -89,7 +89,8 @@ const boundsOf = (polygons: Polygon[]): Bounds => {
   };
 };
 
-const overlaps = (a: Bounds, b: Bounds) => a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+export const overlaps = (a: Bounds, b: Bounds) =>
+  a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
 
 /** `polygons` less those of `cuts` near them. */
 const minus = (polygons: Polygon[], cuts: Polygon[]) => {

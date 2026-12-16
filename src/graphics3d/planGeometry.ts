@@ -13,6 +13,8 @@ import { floorStructurePieces } from "../model/geom/floorStructures";
 import { trimRuns, type TrimRun } from "../model/geom/trimRuns";
 import { trimProfile } from "../model/interiorTrim";
 import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
+import { wallCladdingPieces, type WallCladdingPiece } from "../model/geom/wallCladding";
+import { claddingGeometry } from "./claddingGeometry";
 import { framingEnds, wallFraming } from "../model/geom/wallFraming";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { resolveDefault } from "../model/defaults";
@@ -39,6 +41,7 @@ import {
 } from "../model/geom/openingLining";
 import type { LiningSide } from "../model/json/Document";
 import type { Level, WallDrop } from "../model/Level";
+import { floorStructureDepth } from "../model/levelStructure";
 import {
   DEFAULT_OPENING_HEIGHT_METRES,
   GLASS_THICKNESS_MM,
@@ -599,9 +602,12 @@ const boxesAround = (
   }
 };
 
+/** A stretch of cladding to draw, from `bottom` (relative to the level's floor) up to the framing's top. */
+type CladdingStretch = { piece: WallCladdingPiece; bottom: number; colour: number };
+
 /**
  * A wall: its framing up to `height`, the given stretches of lining, each up to the ceiling of its room
- * (`liningHeight`), and its openings. Along each of `drops` it starts that far below the level's floor, where the rooms
+ * (`liningHeight`), its cladding, and its openings. Along each of `drops` it starts that far below the level's floor, where the rooms
  * against it have lower floors. Its framing reaches past its ends by `ends` (see `framingEnds`).
  */
 const wallGroup = (
@@ -612,6 +618,7 @@ const wallGroup = (
   linings: readonly WallLiningPiece[],
   liningHeight: (piece: WallLiningPiece) => number,
   ends: { start: number; end: number },
+  cladding: readonly CladdingStretch[],
   environment?: THREE.Texture,
 ) => {
   const group = lineGroup(wall.from, wall.to, elevation);
@@ -686,6 +693,24 @@ const wallGroup = (
       boxesAround(group, liningHoles, slab, colour, target);
       archSpandrels(group, liningHoles, slab, colour, target);
     }
+  }
+
+  // Holes through the cladding reach as far down as it does, as under a door the cladding below the floor stays
+  const claddingHoles = wall.openings.map((opening) => {
+    const arch = openingArch(opening);
+    return {
+      ...liningOuterRectangle(opening),
+      ...(arch && { arch: offsetArch(arch, opening.liningThickness("head") / 1000) }),
+    };
+  });
+  for (const { piece, bottom: claddingBottom, colour } of cladding) {
+    const geometry = claddingGeometry(piece, claddingBottom, height, claddingHoles);
+    if (!geometry) continue;
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colour }));
+    mesh.name = "cladding";
+    mesh.userData.item = target.item;
+    mesh.userData.target = target;
+    group.add(mesh);
   }
 
   for (const { opening, left, right, bottom: clearBottom, top } of openings) {
@@ -995,9 +1020,37 @@ thickSlabDepth.onBeforeCompile = (shader) => {
   );
 };
 
+// How far cladding comes down over the edge of a concrete slab, in metres
+const SLAB_OVERLAP_METRES = 0.05;
+
 /**
- * The environment, if given, is reflected in glass. Wall linings, ceilings and floor structures are drawn unless
- * `showWallLinings`, `showCeilings` or `showFloorStructures` is false, and skirting and cornices unless `showTrim` is
+ * The stretches of a level's cladding, each with how far below the level's floor it starts, which depends on the
+ * floor structure on the wall's other side: down over the joists, a little over a slab's edge, or to the floor. Each is
+ * in its paint, or else the cladding's own colour.
+ */
+const claddingStretches = (level: Level): CladdingStretch[] =>
+  wallCladdingPieces(level).map((piece) => {
+    const along = (piece.from + piece.to) / 2;
+    const inside = piece.wall.roomAgainst(piece.face === "A" ? "B" : "A", along);
+    const structure = inside ? inside.floorStructure : level.floorStructure;
+    const bottom =
+      structure === undefined
+        ? 0
+        : structure.type === "slab"
+          ? -Math.min(SLAB_OVERLAP_METRES, structure.thickness.metres)
+          : -floorStructureDepth(structure).metres;
+    const scopes = piece.room?.defaultsScopes() ?? level.defaultsScopes();
+    const paint = resolveDefault(scopes, "exteriorWall", "colour");
+    return {
+      piece,
+      bottom,
+      colour: hexColour(planColourValue(piece.wall, paint ?? piece.cladding.colour), FALLBACK_COLOUR),
+    };
+  });
+
+/**
+ * The environment, if given, is reflected in glass. Wall linings, cladding, ceilings and floor structures are drawn
+ * unless `showWallLinings`, `showWallCladding`, `showCeilings` or `showFloorStructures` is false, and skirting and cornices unless `showTrim` is
  * false; without its floor structure, a room's floor is
  * a plain surface.
  */
@@ -1006,12 +1059,14 @@ export const createPlanGeometry = (
   {
     environment,
     showWallLinings = true,
+    showWallCladding = true,
     showCeilings = true,
     showFloorStructures = true,
     showTrim = true,
   }: {
     environment?: THREE.Texture;
     showWallLinings?: boolean;
+    showWallCladding?: boolean;
     showCeilings?: boolean;
     showFloorStructures?: boolean;
     showTrim?: boolean;
@@ -1027,10 +1082,14 @@ export const createPlanGeometry = (
       const ceilings = new Map(level.rooms.map((room) => [room, level.drawnRoomCeilingHeight(room).metres]));
       const liningHeight = (piece: WallLiningPiece) => ceilings.get(piece.room) ?? height;
       const framed = level.walls.filter((wall) => !wall.virtual && !wall.attic);
+      const cladding = showWallCladding ? claddingStretches(level) : [];
       for (const wall of framed) {
         const own = linings.filter((piece) => piece.wall === wall);
         const ends = framingEnds(wall, framed);
-        group.add(wallGroup(wall, level.wallDrops(wall), height, elevation, own, liningHeight, ends, environment));
+        const clad = cladding.filter(({ piece }) => piece.wall === wall);
+        group.add(
+          wallGroup(wall, level.wallDrops(wall), height, elevation, own, liningHeight, ends, clad, environment),
+        );
       }
       if (showCeilings) {
         for (const piece of ceilingPieces(level)) {

@@ -1,4 +1,5 @@
 import { GREY, PINE } from "./builtInColours";
+import { claddingDepth, resolveWallCladding, type WallCladding } from "./cladding";
 import type { DefaultsScopes } from "./defaults";
 import { resolveDefault, resolveDefaultPath } from "./defaults";
 import { Distance } from "./geom/Distance";
@@ -138,6 +139,18 @@ export class Wall {
     return room === undefined || room.outdoor ? undefined : resolveWallLining(room.defaultsScopes());
   }
 
+  /**
+   * The cladding of a face at a distance along the wall in metres (by default its middle), where the face is exterior:
+   * that of the outdoor room or attic space against it there, or of the level's scopes where no room is. Faces against
+   * an indoor room, and virtual walls, have none.
+   */
+  claddingAt(face: WallFace, along?: number): WallCladding | undefined {
+    if (this.virtual) return undefined;
+    const room = this.roomAgainst(face, along);
+    if (room && !room.makesFacesExterior) return undefined;
+    return resolveWallCladding(room?.defaultsScopes() ?? this.level?.defaultsScopes() ?? []);
+  }
+
   /** The colour of the finish (paint) on a face at a distance along the wall in metres (by default its middle). */
   faceColour(face: WallFace, along?: number) {
     const room = this.roomAgainst(face, along);
@@ -151,7 +164,12 @@ export class Wall {
 
   /** How far a face's finished surface is from the wall's line at a distance along it, in metres. */
   finishedOffset(face: WallFace, along?: number) {
-    return this.width.metres / 2 + (this.liningAt(face, along)?.thickness.metres ?? 0);
+    const cladding = this.claddingAt(face, along);
+    return (
+      this.width.metres / 2 +
+      (this.liningAt(face, along)?.thickness.metres ?? 0) +
+      (cladding ? claddingDepth(cladding).metres : 0)
+    );
   }
 
   // The room against the face is the most specific scope for things on that face

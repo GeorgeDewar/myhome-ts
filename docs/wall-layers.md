@@ -35,5 +35,6 @@ Its walls used a made-up 100 mm default. The house has 90 mm framing and 10 mm p
 ## Order
 
 1. Wall linings (built 2026-12-06): the schema (approved first), model, format 3 upgrade and defaults editor; drawing in 2D and 3D with the Layers option; opening reveals to the finished faces. The test plan has 90 mm framing and 10 mm plasterboard, with the Shed unlined. Built as proposed under Drawing, Openings (reveals and hinges) and Junctions, with linings full height; see as-built.md.
-2. Faces split into surfaces by room.
-3. Paint on surfaces, with areas, replacing the wall face colours.
+2. Cladding (weatherboards built 2026-12-16): see cladding.md and as-built.md.
+3. Faces split into surfaces by room.
+4. Paint on surfaces, with areas, replacing the wall face colours.

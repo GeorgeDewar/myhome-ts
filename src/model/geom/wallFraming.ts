@@ -156,7 +156,7 @@ const PARALLEL_SINE = 0.01;
 const SQUARE_SINE = 0.9999;
 
 /** Whether no other wall in `walls` meets one end of a wall, at its end or along its side. */
-const isFreeEnd = (wall: FramingWall, atEnd: boolean, walls: readonly FramingWall[]) => {
+export const isFreeEnd = (wall: FramingWall, atEnd: boolean, walls: readonly FramingWall[]) => {
   const point = atEnd ? wall.to : wall.from;
   return walls.every((other) => {
     if (other === wall) return true;

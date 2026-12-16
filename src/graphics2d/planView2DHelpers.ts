@@ -15,6 +15,7 @@ import {
   wallLengthMillimetres,
 } from "../model/geom/openingPlacement";
 import { roomPolygon } from "../model/geom/roomPolygon";
+import type { WallCladdingPiece } from "../model/geom/wallCladding";
 import type { WallLiningPiece } from "../model/geom/wallLinings";
 import { planToGeographic, referenceAt } from "./georeference";
 import { drawMultiPolygon, slidingDoorLeaves, toPoint, toPolygon } from "./renderPolygons";
@@ -178,6 +179,23 @@ export const drawWallLinings = (context: CanvasRenderingContext2D, pieces: WallL
   if (pieces.length === 0) return;
   context.fillStyle = LINING_FILL;
   context.strokeStyle = LINING_STROKE;
+  context.lineWidth = 1 / scale;
+  drawMultiPolygon(
+    context,
+    pieces.map((piece) => piece.polygon),
+  );
+  context.fill("evenodd");
+  context.stroke();
+};
+
+// Weatherboards and other cladding, outside the framing
+const CLADDING_FILL = "#e2d4bc";
+const CLADDING_STROKE = "#8c7b5e";
+
+export const drawWallCladding = (context: CanvasRenderingContext2D, pieces: WallCladdingPiece[], scale: number) => {
+  if (pieces.length === 0) return;
+  context.fillStyle = CLADDING_FILL;
+  context.strokeStyle = CLADDING_STROKE;
   context.lineWidth = 1 / scale;
   drawMultiPolygon(
     context,

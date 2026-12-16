@@ -42,6 +42,7 @@ export const PlanView3D = ({
   onLightingSettingsChange,
   version,
   showWallLinings = true,
+  showWallCladding = true,
   showCeilings = true,
   showFloorStructures = true,
   showTrim = true,
@@ -60,6 +61,7 @@ export const PlanView3D = ({
   onLightingSettingsChange: (settings: LightingSettings) => void;
   version: number;
   showWallLinings?: boolean;
+  showWallCladding?: boolean;
   showCeilings?: boolean;
   showFloorStructures?: boolean;
   showTrim?: boolean;
@@ -486,6 +488,7 @@ export const PlanView3D = ({
     const geometry = createPlanGeometry(plan, {
       environment: environmentRef.current ?? undefined,
       showWallLinings,
+      showWallCladding,
       showCeilings,
       showFloorStructures,
       showTrim,
@@ -509,12 +512,12 @@ export const PlanView3D = ({
       group.remove(geometry);
       disposePlanGeometry(geometry);
     };
-  }, [plan, version, showWallLinings, showCeilings, showFloorStructures, showTrim]);
+  }, [plan, version, showWallLinings, showWallCladding, showCeilings, showFloorStructures, showTrim]);
 
   useEffect(() => {
     selectionRef.current = selection;
     if (planGroupRef.current) highlightSelection(planGroupRef.current, selection);
-  }, [selection, plan, version, showWallLinings, showCeilings, showFloorStructures, showTrim]);
+  }, [selection, plan, version, showWallLinings, showWallCladding, showCeilings, showFloorStructures, showTrim]);
 
   return (
     <div className="plan-view-3d-host">

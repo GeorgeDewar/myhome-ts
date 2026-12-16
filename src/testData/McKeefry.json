@@ -45,6 +45,7 @@
     {
       "name": "House",
       "defaults": {
+        "exteriorWall": { "colour": "white", "cladding": { "type": "weatherboard" } },
         "ceiling": { "lining": { "type": "plasterboard" }, "colour": "white" },
         "interiorTrim": {
           "skirting": {
@@ -1412,7 +1413,8 @@
               "defaults": {
                 "floor": { "structure": { "joists": { "depth": 90, "decking": { "type": "none" } } } },
                 "ceiling": { "lining": { "type": "none" } },
-                "interiorWall": { "lining": { "type": "none" } }
+                "interiorWall": { "lining": { "type": "none" } },
+                "exteriorWall": { "cladding": { "type": "none" } }
               },
               "walls": [
                 { "ref": "usWestExtWall" },
