@@ -9,7 +9,7 @@ export default mergeConfig(
   defineConfig({
     test: {
       include: ["src/visual/**/*.visual.tsx"],
-      testTimeout: 480_000,
+      testTimeout: 600_000,
       // One page at a time, as drawing in software is slow and pages would compete
       fileParallelism: false,
       browser: {
@@ -34,8 +34,9 @@ export default mergeConfig(
         screenshotFailures: false,
         expect: {
           toMatchScreenshot: {
-            // Frames with realistic lighting take a while to draw in software, and two the same are needed
-            timeout: 60_000,
+            // Frames with realistic lighting take a while to draw in software, and two the same are needed; a close view's
+            // frames take tens of seconds each on CI's runners
+            timeout: 180_000,
             comparatorName: "pixelmatch",
             // Any change in colour counts, as real changes can be slight: a fifth less sun changes colours by at most 11
             // levels, but over a third of the view. A few pixels may differ, as small text is smoothed slightly
