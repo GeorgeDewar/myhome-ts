@@ -40,6 +40,15 @@ test("3D, simple lighting, outside", async () => {
   await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-outside");
 });
 
+test("3D, simple lighting, the lower roof's gable end, cut by the upper storey", async () => {
+  const canvas = await show3D({
+    plan: testPlanWith(),
+    camera: cameraLooking([30, 5, 26], [24, 3.5, 15]),
+    lighting: lightingAt("simple"),
+  });
+  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-gable");
+});
+
 test("3D, simple lighting, inside the lounge", async () => {
   const canvas = await show3D({
     plan: testPlanWith(),

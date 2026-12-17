@@ -1,3 +1,4 @@
+import { defaultGhostLevel } from "./layerVisibility";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultLayerVisibility, loadSettings, saveSettings } from "./settingsStorage";
 
@@ -20,6 +21,7 @@ describe("local settings", () => {
       basemapEnabled: true,
       layerVisibility: { ...defaultLayerVisibility, fences: false, virtualWalls: true, compass: false },
       gridSpacing: 100 as const,
+      ghostLevel: { level: "below" as const, opacity: 0.5 },
     };
     saveSettings(settings);
     expect(loadSettings()).toEqual(settings);
@@ -57,6 +59,7 @@ describe("local settings", () => {
       basemapEnabled: true,
       layerVisibility: { ...defaultLayerVisibility, fences: false, virtualWalls: true },
       gridSpacing: "auto",
+      ghostLevel: defaultGhostLevel,
     });
   });
 
@@ -81,6 +84,7 @@ describe("local settings", () => {
             basemapEnabled: true,
             layerVisibility: { fences: "no" },
             gridSpacing: 1000,
+            ghostLevel: { level: "sideways", opacity: 0.5 },
           }),
       },
     });
@@ -89,6 +93,7 @@ describe("local settings", () => {
       basemapEnabled: true,
       layerVisibility: defaultLayerVisibility,
       gridSpacing: 1000,
+      ghostLevel: defaultGhostLevel,
     });
     expect(console.error).toHaveBeenCalled();
   });
@@ -111,6 +116,7 @@ describe("local settings", () => {
       basemapEnabled: false,
       layerVisibility: defaultLayerVisibility,
       gridSpacing: "auto",
+      ghostLevel: defaultGhostLevel,
     });
     saveSettings(settings);
     expect(console.error).toHaveBeenCalledTimes(2);

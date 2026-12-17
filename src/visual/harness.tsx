@@ -49,6 +49,7 @@ export const allLayers: LayerVisibility = {
   floorStructures: true,
   skirting: true,
   cornices: true,
+  roofs: true,
 };
 
 let root: Root | undefined;
@@ -189,6 +190,7 @@ export const show3D = async ({ plan, camera, lighting, layers }: View3D) => {
       showFloorStructures: shown.floorStructures,
       showSkirting: shown.skirting && shown.wallLinings,
       showCornices: shown.cornices && shown.wallLinings && shown.ceilings,
+      showRoofs: shown.roofs,
       // Drawing in software is slow, so the light is worked out in big steps rather than a little each frame
       lightingWorkBudget: 500,
     }),

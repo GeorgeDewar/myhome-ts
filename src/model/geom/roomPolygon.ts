@@ -33,10 +33,16 @@ export const pointInPolygon = (point: Point, polygon: readonly Point[]) => {
   return inside;
 };
 
-export const roomPolygon = (room: Room): Point[] =>
-  room.walls
-    .map((wall, index) => intersection(wall, room.walls[(index + 1) % room.walls.length]))
+/**
+ * The corners of an outline made of walls in order: where each wall meets the next, at their shared end or where their
+ * lines cross. Walls that meet neither way give no corner.
+ */
+export const wallsPolygon = (walls: readonly Wall[]): Point[] =>
+  walls
+    .map((wall, index) => intersection(wall, walls[(index + 1) % walls.length]))
     .filter((corner): corner is Point => corner !== undefined);
+
+export const roomPolygon = (room: Room): Point[] => wallsPolygon(room.walls);
 
 const SAMPLE_SPACING_METRES = 0.1;
 

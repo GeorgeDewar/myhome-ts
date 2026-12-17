@@ -97,6 +97,7 @@ const mount = async (
           floorStructures: true,
           skirting: true,
           cornices: true,
+          roofs: true,
         },
         onStatusChange,
         selection,

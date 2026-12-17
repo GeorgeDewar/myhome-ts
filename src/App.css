@@ -89,6 +89,15 @@
   pointer-events: none;
   transform: translateX(-50%);
 }
+.tool-hint.has-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 4px 12px;
+}
+.tool-hint button:disabled {
+  opacity: 0.5;
+}
 .view-panel[data-state="inactive"] {
   display: none;
 }
@@ -203,6 +212,8 @@
   width: 20px;
   height: 20px;
 }
+.is-phone .ghost-level input,
+.is-phone .ghost-level select,
 .is-phone .basemap-controls input:not([type="checkbox"]),
 .is-phone .basemap-controls select,
 .is-phone .basemap-controls button {

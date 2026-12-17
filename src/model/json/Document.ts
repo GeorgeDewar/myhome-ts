@@ -147,6 +147,19 @@ export type JsonWallCladdingDefaults = {
   weatherboard?: JsonWeatherboardDefaults;
   profiledMetal?: JsonProfiledMetalCladdingDefaults;
 };
+/** Profiled metal roofing, such as corrugated iron, with its corrugations running down the slope. */
+export type JsonProfiledMetalRoofingDefaults = JsonProfiledMetalSheet & { colour?: JsonColourRef };
+export type RoofingType = "none" | "profiledMetal";
+/** Roofing defaults: the type, and the other values grouped by type. */
+export type JsonRoofingDefaults = { type?: RoofingType; profiledMetal?: JsonProfiledMetalRoofingDefaults };
+export type JsonRoofProperties = {
+  colour?: JsonColourRef;
+  /** Degrees. */
+  pitch?: number;
+  eavesOverhang?: number;
+  gableOverhang?: number;
+  roofing?: JsonRoofingDefaults;
+};
 export type JsonExteriorWallProperties = { colour?: JsonColourRef; cladding?: JsonWallCladdingDefaults };
 export type JsonWindowProperties = { sash?: JsonSash; glazingBars?: JsonGlazingBars };
 
@@ -156,7 +169,7 @@ export type JsonDefaults = {
   wall?: JsonWallDefaults;
   ceiling?: JsonCeilingProperties;
   floor?: JsonFloorDefaults;
-  roof?: JsonColourProperties;
+  roof?: JsonRoofProperties;
   door?: JsonDoorDefaults;
   interiorTrim?: JsonInteriorTrimProperties;
   exteriorTrim?: JsonTrimProperties;
@@ -193,6 +206,19 @@ export type JsonBuilding = {
   /** Millimetres from the ground to the lowest level's structural floor surface. */
   heightAboveGround?: number;
   levels: JsonLevel[];
+  roofs?: JsonRoof[];
+};
+
+export type RoofEdgeType = "sloped" | "gable";
+export type JsonRoofEdge = { ref: string; type?: RoofEdgeType; pitch?: number; overhang?: number };
+export type JsonRoof = {
+  id: string;
+  name: string;
+  /** The number of the level whose walls it sits on. */
+  level: number;
+  pitch?: number;
+  overhang?: number;
+  edges: JsonRoofEdge[];
 };
 
 export type JsonLevel = {

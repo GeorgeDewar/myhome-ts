@@ -61,7 +61,8 @@
           }
         },
         "wall": { "timberFramed": { "studCentreSpacing": 400 } },
-        "exteriorWall": { "cladding": { "type": "weatherboard" }, "colour": "white" }
+        "exteriorWall": { "cladding": { "type": "weatherboard" }, "colour": "white" },
+        "roof": { "pitch": 20, "colour": "trim-green" }
       },
       "heightAboveGround": 100,
       "levels": [
@@ -1452,6 +1453,33 @@
           ]
         },
         { "number": 2, "name": "Floor 2" }
+      ],
+      "roofs": [
+        {
+          "id": "upperRoof",
+          "name": "Upper roof",
+          "level": 1,
+          "edges": [
+            { "ref": "usWestExtWall" },
+            { "ref": "usNorthExtWall" },
+            { "ref": "usEastExtWall" },
+            { "ref": "usSouthExtWall" }
+          ]
+        },
+        {
+          "id": "lowerRoof",
+          "name": "Lower roof",
+          "level": 0,
+          "edges": [
+            { "ref": "wall30" },
+            { "ref": "dsVirtualWall1" },
+            { "ref": "dsVirtualWall2" },
+            { "ref": "dsNorthExtWall", "type": "gable" },
+            { "ref": "dsVirtualWall3" },
+            { "ref": "wall26" },
+            { "ref": "dsSouthExtWall", "type": "gable" }
+          ]
+        }
       ]
     },
     {

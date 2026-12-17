@@ -1,7 +1,7 @@
 import type { Level } from "../Level";
 import { Room } from "../Room";
 import type { Wall } from "../Wall";
-import { polygonsOverlap, roomPolygon } from "./roomPolygon";
+import { pointInPolygon, polygonsOverlap, roomPolygon } from "./roomPolygon";
 
 type Point = { x: number; y: number };
 
@@ -33,6 +33,106 @@ const key = ({ x, y }: Point) => `${Math.round(x * 100)},${Math.round(y * 100)}`
  * wouldn't have its outline.
  */
 export const enclosedSpaces = (level: Level): EnclosedSpace[] => {
+  const rooms = level.rooms.map(roomPolygon).filter((points) => points.length >= 3);
+  return tracedAreas(level).flatMap(({ points, sides, area }) => {
+    if (area < MIN_AREA) return [];
+    return spaceAround(level, points, sides, area, rooms) ?? [];
+  });
+};
+
+/** One of the smallest areas a level's walls enclose, rooms or not; `id` stays the same while its walls do. */
+export type WallArea = { id: string; polygon: Point[]; area: number; group: number };
+
+type Piece = { from: string; to: string; point: Point; wall: Wall };
+
+/**
+ * The smallest areas a level's walls enclose, joined as for `enclosedSpaces`, whether or not rooms cover them, with the
+ * group of joined walls each is in, for picking the areas a roof covers. `outline` gives the walls round some of them,
+ * in order, or undefined unless they make one area without holes.
+ */
+export const wallAreas = (
+  level: Level,
+): { areas: WallArea[]; outline: (ids: ReadonlySet<string>) => EnclosedSpace | undefined } => {
+  const traced = tracedAreas(level);
+  // Groups of joined walls, by the vertices they share
+  const parent = new Map<string, string>();
+  const find = (key: string): string => {
+    const up = parent.get(key) ?? key;
+    if (up === key) return key;
+    const root = find(up);
+    parent.set(key, root);
+    return root;
+  };
+  for (const { keys } of traced) for (const key of keys.slice(1)) parent.set(find(key), find(keys[0]));
+  const roots: string[] = [];
+  const spaces = traced.filter(({ area }) => area >= MIN_AREA);
+  const areas = spaces.map(({ keys, points, area }): WallArea => {
+    const root = find(keys[0]);
+    if (!roots.includes(root)) roots.push(root);
+    return {
+      id: [...keys].sort().join(";"),
+      polygon: points.map(({ x, y }) => ({ x: x / 1000, y: y / 1000 })),
+      area,
+      group: roots.indexOf(root),
+    };
+  });
+  const outline = (ids: ReadonlySet<string>) => {
+    const picked = spaces.filter((_, index) => ids.has(areas[index].id));
+    if (picked.length === 0) return undefined;
+    // The pieces round the picked areas that no other picked area shares
+    const pieces = new Map<string, Piece>();
+    for (const { keys, points, sides } of picked) {
+      keys.forEach((from, index) => {
+        const to = keys[(index + 1) % keys.length];
+        pieces.set(`${from}>${to}`, { from, to, point: points[index], wall: sides[index] });
+      });
+    }
+    const boundary = [...pieces.values()].filter(({ from, to }) => !pieces.has(`${to}>${from}`));
+    const next = new Map<string, Piece>();
+    for (const piece of boundary) {
+      // Areas meeting only at a corner don't make one outline
+      if (next.has(piece.from)) return undefined;
+      next.set(piece.from, piece);
+    }
+    const points: Point[] = [];
+    const sides: Wall[] = [];
+    let piece: Piece | undefined = boundary[0];
+    while (piece && points.length < boundary.length) {
+      points.push(piece.point);
+      sides.push(piece.wall);
+      piece = next.get(piece.to);
+      if (piece === boundary[0]) break;
+    }
+    // A hole, or areas apart, leave pieces over
+    if (points.length !== boundary.length || piece !== boundary[0]) return undefined;
+    return spaceAround(level, points, sides, signedArea(points) / 1e6, []);
+  };
+  return { areas, outline };
+};
+
+/** The ids of the areas inside an outline in plan metres, as a roof's, judged by a point just inside each. */
+export const areasWithin = (areas: readonly WallArea[], outline: readonly Point[]) =>
+  areas
+    .filter(({ polygon }) => pointInside(polygon) && pointInPolygon(pointInside(polygon)!, outline))
+    .map(({ id }) => id);
+
+// A point 10mm inside a polygon in metres, beside the middle of its longest side
+const pointInside = (polygon: readonly Point[]) => {
+  const sides = polygon.map((a, index) => [a, polygon[(index + 1) % polygon.length]] as const);
+  const length = ([a, b]: readonly [Point, Point]) => Math.hypot(b.x - a.x, b.y - a.y);
+  const [a, b] = sides.reduce((longest, side) => (length(side) > length(longest) ? side : longest));
+  const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  return [1, -1]
+    .map((side) => ({
+      x: middle.x - (side * (b.y - a.y) * 0.01) / length([a, b]),
+      y: middle.y + (side * (b.x - a.x) * 0.01) / length([a, b]),
+    }))
+    .find((point) => pointInPolygon(point, polygon));
+};
+
+// Each area that the level's walls trace out, with it on the left of every piece: enclosed spaces have positive areas,
+// in square metres, and the outsides of groups of joined walls negative ones
+const tracedAreas = (level: Level) => {
   const walls = level.walls;
   // Ends that nearly meet are taken as at the first of them
   const joined: Point[] = [];
@@ -142,31 +242,29 @@ export const enclosedSpaces = (level: Level): EnclosedSpace[] => {
 
   // Trace each area with it on the left of every piece, turning as sharply left as possible at each vertex
   const visited = new Set<string>();
-  const rooms = level.rooms.map(roomPolygon).filter((points) => points.length >= 3);
-  const spaces: EnclosedSpace[] = [];
+  const areas: { points: Point[]; keys: string[]; sides: Wall[]; area: number }[] = [];
   for (const [start, list] of outgoing) {
     for (const first of list) {
       if (visited.has(`${start}>${first.to}`)) continue;
       const points: Point[] = [];
+      const keys: string[] = [];
       const sides: Wall[] = [];
       let from = start;
       let step = first;
       while (!visited.has(`${from}>${step.to}`)) {
         visited.add(`${from}>${step.to}`);
         points.push(vertices.get(from)!);
+        keys.push(from);
         sides.push(step.wall);
         const choices = outgoing.get(step.to)!;
         const back = choices.findIndex((choice) => choice.to === from);
         from = step.to;
         step = choices[(back - 1 + choices.length) % choices.length];
       }
-      const area = signedArea(points) / 1e6;
-      if (area < MIN_AREA) continue;
-      const space = spaceAround(level, points, sides, area, rooms);
-      if (space) spaces.push(space);
+      areas.push({ points, keys, sides, area: signedArea(points) / 1e6 });
     }
   }
-  return spaces;
+  return areas;
 };
 
 const spaceAround = (

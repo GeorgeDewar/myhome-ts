@@ -14,9 +14,12 @@ import { trimRuns, type TrimRun } from "../model/geom/trimRuns";
 import { trimProfile } from "../model/interiorTrim";
 import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
 import { wallCladdingPieces, type WallCladdingPiece } from "../model/geom/wallCladding";
-import { claddingGeometry, courseShadingTexture } from "./claddingGeometry";
+import { claddingGeometry, clipUnderTop, courseShadingTexture, type WallTop } from "./claddingGeometry";
+import { roofGeometry, roofProfileAlong } from "../model/geom/roofGeometry";
+import { roofingGeometry } from "./roofMeshes";
 import { claddingSection } from "../model/cladding";
 import {
+  FRAMING_MEMBER_METRES,
   framingEnds,
   loadBearingLintelDepth,
   junctionStuds,
@@ -660,6 +663,52 @@ const framingBox = (piece: FramingPiece, depth: number) => {
   return geometry.translate((piece.xMin + piece.xMax) / 2, (piece.yMin + piece.yMax) / 2, 0);
 };
 
+/**
+ * The framing of a gable over a wall's top plate, as outlines in the wall's plane: studs at the wall's stud centres
+ * (from its start) up to a raked top plate under the roof, which follows the roof's line along the wall (`stretch`, of
+ * points [along, height]).
+ */
+const gableFraming = (stretch: readonly (readonly [number, number])[], plate: number, spacing: number) => {
+  const member = FRAMING_MEMBER_METRES;
+  const at = (x: number) => {
+    for (let index = 0; index < stretch.length - 1; index++) {
+      const [x0, y0] = stretch[index];
+      const [x1, y1] = stretch[index + 1];
+      if (x >= x0 && x <= x1) return x1 > x0 ? y0 + ((y1 - y0) * (x - x0)) / (x1 - x0) : y0;
+    }
+    return plate;
+  };
+  const outlines: [number, number][][] = [];
+  // The raked top plate, a member deep, along each straight part of the line
+  for (let index = 0; index < stretch.length - 1; index++) {
+    const [x0, y0] = stretch[index];
+    const [x1, y1] = stretch[index + 1];
+    if (x1 - x0 < 1e-6) continue;
+    outlines.push([
+      [x0, Math.max(plate, y0 - member)],
+      [x1, Math.max(plate, y1 - member)],
+      [x1, Math.max(plate, y1)],
+      [x0, Math.max(plate, y0)],
+    ]);
+  }
+  const from = stretch[0][0];
+  const to = stretch[stretch.length - 1][0];
+  for (let centre = Math.ceil(from / spacing) * spacing; centre <= to; centre += spacing) {
+    const left = Math.max(from, centre - member / 2);
+    const right = Math.min(to, centre + member / 2);
+    const leftTop = at(left) - member;
+    const rightTop = at(right) - member;
+    if (right - left < 1e-6 || Math.min(leftTop, rightTop) <= plate) continue;
+    outlines.push([
+      [left, plate],
+      [right, plate],
+      [right, rightTop],
+      [left, leftTop],
+    ]);
+  }
+  return outlines;
+};
+
 /** A stretch of cladding to draw, from `bottom` (relative to the level's floor) up to the framing's top. */
 type CladdingStretch = { piece: WallCladdingPiece; bottom: number; colour: number };
 
@@ -680,6 +729,7 @@ const wallGroup = (
   extraStuds: readonly number[],
   cladding: readonly CladdingStretch[],
   environment?: THREE.Texture,
+  raised: WallTop["raised"] = [],
 ) => {
   const group = lineGroup(wall.from, wall.to, elevation);
   const length = Math.hypot(wall.to.x.metres - wall.from.x.metres, wall.to.y.metres - wall.from.y.metres);
@@ -733,6 +783,24 @@ const wallGroup = (
     framing.userData.target = target;
     group.add(framing);
   }
+  // Under a gable, the framing carries on up to the roof: studs at the wall's centres, under a raked top plate
+  const gablePieces = raised.flatMap((stretch) => gableFraming(stretch, height, wall.studCentreSpacing.metres));
+  if (gablePieces.length > 0) {
+    const geometries = gablePieces.map((outline) =>
+      new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), {
+        depth: 2 * half,
+        bevelEnabled: false,
+        curveSegments: 1,
+      }).translate(0, 0, -half),
+    );
+    const gable = new THREE.Mesh(mergeGeometries(geometries), new THREE.MeshStandardMaterial({ color: framingColour }));
+    for (const geometry of geometries) geometry.dispose();
+    gable.name = "framing";
+    spansWall(gable, half, -half);
+    gable.userData.item = target.item;
+    gable.userData.target = target;
+    group.add(gable);
+  }
   // The corners of arched holes above their arches are filled in
   for (const stretch of stretches(0, length)) {
     archSpandrels(group, holes, { ...stretch, height, zMin: -half, zMax: half }, framingColour, target);
@@ -766,9 +834,14 @@ const wallGroup = (
       ...(arch && { arch: offsetArch(arch, opening.liningThickness("head") / 1000) }),
     };
   });
+  const top: WallTop = { height, raised };
+  const peak = Math.max(height, ...raised.flatMap((stretch) => stretch.map(([, y]) => y)));
   for (const { piece, bottom: claddingBottom, colour } of cladding) {
-    const geometry = claddingGeometry(piece, claddingBottom, height, claddingHoles);
-    if (!geometry) continue;
+    // Up to the gable's peak, cut along its rake
+    const full = claddingGeometry(piece, claddingBottom, peak, claddingHoles);
+    if (!full) continue;
+    const geometry = peak > height ? clipUnderTop(full, top) : full;
+    if (geometry !== full) full.dispose();
     const mesh = new THREE.Mesh(
       geometry,
       new THREE.MeshStandardMaterial({
@@ -1138,6 +1211,7 @@ export const createPlanGeometry = (
     showFloorStructures = true,
     showSkirting = true,
     showCornices = true,
+    showRoofs = true,
   }: {
     environment?: THREE.Texture;
     showWallLinings?: boolean;
@@ -1146,11 +1220,46 @@ export const createPlanGeometry = (
     showFloorStructures?: boolean;
     showSkirting?: boolean;
     showCornices?: boolean;
+    showRoofs?: boolean;
   } = {},
 ) => {
   const group = new THREE.Group();
   for (const building of plan.buildings) {
     const elevations = levelElevations(building.levels);
+    const roofs = building.roofs.flatMap((roof) => roofGeometry(roof) ?? []);
+    // Walls under gables rise to the roof, whether or not roofs are shown
+    const raisedWalls = new Map<Wall, [number, number][][]>();
+    for (const geometry of roofs) {
+      for (const edge of geometry.gables) {
+        if (edge.wall.virtual || edge.wall.attic) continue;
+        const stretches = roofProfileAlong(geometry, edge.wall).filter((stretch) =>
+          stretch.some(([, height]) => height > geometry.base + 1e-3),
+        );
+        if (stretches.length > 0) raisedWalls.set(edge.wall, [...(raisedWalls.get(edge.wall) ?? []), ...stretches]);
+      }
+    }
+    if (showRoofs) {
+      for (const geometry of roofs) {
+        const roofing = geometry.roof.roofing();
+        if (!roofing) continue;
+        const elevation = elevations.get(geometry.roof.level) ?? 0;
+        const colour = hexColour(colourHex(plan.colours, geometry.roof.paint() ?? roofing.colour), FALLBACK_COLOUR);
+        const target: SelectionTarget = { kind: "roof", item: geometry.roof };
+        for (const face of geometry.faces) {
+          const { top, underside } = roofingGeometry(geometry, face, roofing, elevation);
+          for (const [part, side] of [
+            [top, "top"],
+            [underside, "underside"],
+          ] as const) {
+            const mesh = new THREE.Mesh(part, new THREE.MeshStandardMaterial({ color: colour }));
+            mesh.name = `roofing-${side}`;
+            mesh.userData.item = geometry.roof;
+            mesh.userData.target = target;
+            group.add(mesh);
+          }
+        }
+      }
+    }
     for (const level of building.levels) {
       const elevation = elevations.get(level)!;
       const height = level.framingHeight.metres;
@@ -1175,6 +1284,7 @@ export const createPlanGeometry = (
             junctionStuds(wall, framed),
             clad,
             environment,
+            raisedWalls.get(wall),
           ),
         );
       }

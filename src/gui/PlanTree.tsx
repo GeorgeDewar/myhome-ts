@@ -205,6 +205,27 @@ export const PlanTree = ({
                   </div>
                 ))}
               </details>
+              {building.roofs.some((roof) => roof.level === level) && (
+                <details className="tree-group tree-category">
+                  <summary className="tree-row">
+                    <span>Roofs</span>
+                    <span className="tree-count">{building.roofs.filter((roof) => roof.level === level).length}</span>
+                  </summary>
+                  {building.roofs
+                    .filter((roof) => roof.level === level)
+                    .map((roof) => (
+                      <div
+                        className={`${rowClassName({ kind: "roof", item: roof })} tree-room`}
+                        key={roof.id}
+                        onClick={() => select({ kind: "roof", item: roof })}
+                        onDoubleClick={() => edit({ kind: "roof", item: roof })}
+                        onContextMenu={(event) => contextMenu(event, { kind: "roof", item: roof })}
+                      >
+                        <span>{roof.name}</span>
+                      </div>
+                    ))}
+                </details>
+              )}
             </details>
           ))}
         </details>

@@ -1,9 +1,10 @@
-import type { EnclosedSpace } from "../model/geom/enclosedSpaces";
+import type { EnclosedSpace, WallArea } from "../model/geom/enclosedSpaces";
 import { difference, union } from "polygon-clipping";
 import type { LayerVisibility } from "../gui/Layers";
 import { isSelectionTarget, type SelectionState, type SelectionTarget } from "../gui/selection";
 import type { Fence } from "../model/Fence";
 import { Opening, type OpeningItem, type SlidingDoor, type StandardDoor } from "../model/Opening";
+import type { Roof } from "../model/Roof";
 import type { Room } from "../model/Room";
 import type { Wall } from "../model/Wall";
 import type { JsonGeoreference } from "../model/json/Document";
@@ -15,6 +16,7 @@ import {
   placeOpeningOnWall,
   wallLengthMillimetres,
 } from "../model/geom/openingPlacement";
+import { roofGeometry, type RoofGeometry } from "../model/geom/roofGeometry";
 import { roomPolygon } from "../model/geom/roomPolygon";
 import type { WallCladdingPiece } from "../model/geom/wallCladding";
 import type { WallLiningPiece } from "../model/geom/wallLinings";
@@ -146,6 +148,39 @@ export const drawEnclosedSpaces = (
   context.setLineDash([]);
 };
 
+/**
+ * The roof tool's areas: each lightly shaded, those picked more strongly, the one under the pointer outlined, and the
+ * outline of the roof the picked areas would make.
+ */
+export const drawRoofPick = (
+  context: CanvasRenderingContext2D,
+  areas: readonly WallArea[],
+  picked: ReadonlySet<string>,
+  outline: Point[] | undefined,
+  hovered: WallArea | undefined,
+  scale: number,
+) => {
+  for (const area of areas) {
+    drawPolygon(context, area.polygon);
+    context.fillStyle = picked.has(area.id) ? "rgba(38, 128, 194, 0.35)" : "rgba(38, 128, 194, 0.1)";
+    context.fill();
+  }
+  if (hovered) {
+    drawPolygon(context, hovered.polygon);
+    context.strokeStyle = "#2680c2";
+    context.lineWidth = 1.5 / scale;
+    context.setLineDash([5 / scale, 3 / scale]);
+    context.stroke();
+    context.setLineDash([]);
+  }
+  if (outline && outline.length >= 3) {
+    drawPolygon(context, outline);
+    context.strokeStyle = "#d64545";
+    context.lineWidth = 2.5 / scale;
+    context.stroke();
+  }
+};
+
 const drawPolygon = (context: CanvasRenderingContext2D, points: Point[]) => {
   context.beginPath();
   context.moveTo(points[0].x, points[0].y);
@@ -230,7 +265,17 @@ export const drawWallCladding = (context: CanvasRenderingContext2D, pieces: Wall
   context.stroke();
 };
 
-export const drawWalls = (context: CanvasRenderingContext2D, walls: Wall[], scale: number, virtual = false) => {
+/**
+ * Draws walls as one outline, with gaps for their openings: normal walls filled, virtual or attic walls dashed, and a
+ * ghost level's walls in grey-blue, to be drawn faded.
+ */
+export const drawWalls = (
+  context: CanvasRenderingContext2D,
+  walls: Wall[],
+  scale: number,
+  virtual = false,
+  ghost = false,
+) => {
   if (walls.length === 0) return;
   const wallGeometry = walls.map((wall) => toPolygon(wall.basicPolygon2D().map(toPoint)));
   const openingGeometry = walls.flatMap((wall) =>
@@ -248,8 +293,14 @@ export const drawWalls = (context: CanvasRenderingContext2D, walls: Wall[], scal
   const mergedWalls = union(wallGeometry[0], ...wallGeometry.slice(1));
   const wallArea = openingGeometry.length > 0 ? difference(mergedWalls, ...openingGeometry) : mergedWalls;
 
-  context.fillStyle = virtual ? "rgba(100, 100, 100, 0.12)" : "#ffd700";
-  context.strokeStyle = virtual ? "#666666" : "#1f2933";
+  context.fillStyle = ghost
+    ? virtual
+      ? "rgba(72, 101, 129, 0.15)"
+      : "#9fb3c8"
+    : virtual
+      ? "rgba(100, 100, 100, 0.12)"
+      : "#ffd700";
+  context.strokeStyle = ghost ? "#334e68" : virtual ? "#666666" : "#1f2933";
   context.lineWidth = 1 / scale;
   if (virtual) context.setLineDash([6 / scale, 4 / scale]);
   drawMultiPolygon(context, wallArea);
@@ -257,6 +308,37 @@ export const drawWalls = (context: CanvasRenderingContext2D, walls: Wall[], scal
   context.stroke();
   if (virtual) context.setLineDash([]);
 };
+
+/** The pieces of a roof's planes, whose edges are its outline, its hips, valleys and ridges, and where it is cut. */
+const roofPieces = (geometry: RoofGeometry) => geometry.faces.flatMap((face) => face.pieces);
+
+export const drawRoofs = (context: CanvasRenderingContext2D, geometries: readonly RoofGeometry[], scale: number) => {
+  context.strokeStyle = "#5b6b3a";
+  context.lineWidth = 1.5 / scale;
+  context.setLineDash([8 / scale, 4 / scale]);
+  for (const geometry of geometries) {
+    for (const piece of roofPieces(geometry)) {
+      drawPolygon(context, piece);
+      context.stroke();
+    }
+  }
+  context.setLineDash([]);
+};
+
+const segmentDistance = (point: Point, a: Point, b: Point) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSquared = dx * dx + dy * dy;
+  const t =
+    lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared));
+  return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
+};
+
+/** Whether a point is within `tolerance` of one of a roof's lines. */
+const nearRoof = (point: Point, geometry: RoofGeometry, tolerance: number) =>
+  roofPieces(geometry).some((piece) =>
+    piece.some((corner, index) => segmentDistance(point, corner, piece[(index + 1) % piece.length]) <= tolerance),
+  );
 
 export const drawFences = (context: CanvasRenderingContext2D, fences: Fence[], scale: number) => {
   const geometry = fences.map((fence) => toPolygon(fence.basicPolygon2D().map(toPoint)));
@@ -409,6 +491,8 @@ export const targetPoints = (target: SelectionTarget): Point[] => {
     case "room":
     case "roomLabel":
       return roomPolygon(target.item);
+    case "roof":
+      return roofGeometry(target.item)?.outline ?? [];
     default: {
       const opening = target.kind === "opening" ? target.item : target.opening;
       return opening.wall ? openingPolygon(opening.wall, opening) : [];
@@ -434,11 +518,23 @@ const finishedPolygon = (wall: Wall): Point[] => {
   return [at(-end, a), at(length + end, a), at(length + end, -b), at(-end, -b)];
 };
 
-export const targetsAtPoint = (point: Point, walls: Wall[], rooms: Room[], fences: Fence[]): SelectionTarget[] => {
+/** The roofs shown, and how near one of their lines, in metres, a point must be to pick a roof. */
+export type RoofHits = { geometries: readonly RoofGeometry[]; tolerance: number };
+
+export const targetsAtPoint = (
+  point: Point,
+  walls: Wall[],
+  rooms: Room[],
+  fences: Fence[],
+  roofs?: RoofHits,
+): SelectionTarget[] => {
   const targets: SelectionTarget[] = [];
   rooms.forEach((room) => {
     const corners = roomPolygon(room);
     if (corners.length >= 3 && isInsidePolygon(point, corners)) targets.push({ kind: "room", item: room });
+  });
+  roofs?.geometries.forEach((geometry) => {
+    if (nearRoof(point, geometry, roofs.tolerance)) targets.push({ kind: "roof", item: geometry.roof });
   });
   walls.forEach((wall) => {
     if (!isInsidePolygon(point, finishedPolygon(wall))) return;
@@ -462,8 +558,9 @@ export const selectionAtPoint = (
   fences: Fence[],
   showLabels: boolean,
   scale: number,
+  roofs: readonly RoofGeometry[] = [],
 ): SelectionState => {
-  const hits = targetsAtPoint(point, walls, rooms, fences);
+  const hits = targetsAtPoint(point, walls, rooms, fences, { geometries: roofs, tolerance: 6 / scale });
   const insideLabels: SelectionTarget[] = [];
   const outsideLabels: SelectionTarget[] = [];
   if (showLabels) {
@@ -510,11 +607,13 @@ export const isVisibleTarget = (
   rooms: Room[],
   fences: Fence[],
   showDoors: boolean,
+  roofs: readonly Roof[] = [],
 ) => {
   if (target.kind === "room") return rooms.includes(target.item);
   if (target.kind === "roomLabel" || target.kind === "building") return false;
   if (target.kind === "fence") return fences.includes(target.item);
   if (target.kind === "wall") return walls.includes(target.item);
+  if (target.kind === "roof") return roofs.includes(target.item);
   if ((target.kind === "door" || target.kind === "slidingDoor") && !showDoors) return false;
   const wall = target.kind === "opening" ? target.item.wall : target.opening.wall;
   return wall !== undefined && walls.includes(wall);
@@ -532,6 +631,7 @@ export const drawSelection = (
   targets: SelectionTarget[],
   activeTarget: SelectionTarget | undefined,
   scale: number,
+  roofs: readonly RoofGeometry[] = [],
 ) => {
   targets.forEach((target) => {
     const isActive = activeTarget !== undefined && isSelectionTarget(activeTarget, target);
@@ -549,6 +649,15 @@ export const drawSelection = (
     if (target.kind === "wall" || target.kind === "fence") {
       drawPolygon(context, target.item.basicPolygon2D().map(toPoint));
       context.stroke();
+      return;
+    }
+    if (target.kind === "roof") {
+      // Worked out already for drawing, as this is drawn on every frame while panning
+      const geometry = roofs.find((candidate) => candidate.roof === target.item) ?? roofGeometry(target.item);
+      for (const piece of geometry ? roofPieces(geometry) : []) {
+        drawPolygon(context, piece);
+        context.stroke();
+      }
       return;
     }
     const wall = target.kind === "opening" ? target.item.wall : target.opening.wall;

@@ -53,6 +53,7 @@ export const PlanView3D = ({
   showFloorStructures = true,
   showSkirting = true,
   showCornices = true,
+  showRoofs = true,
   lightingWorkBudget,
 }: {
   /** The camera to show, if one has been set; otherwise the view is fitted to the plan. */
@@ -74,6 +75,7 @@ export const PlanView3D = ({
   showFloorStructures?: boolean;
   showSkirting?: boolean;
   showCornices?: boolean;
+  showRoofs?: boolean;
   /** How long to spend working out the light each frame, in milliseconds, if not the usual. */
   lightingWorkBudget?: number;
 }) => {
@@ -524,6 +526,7 @@ export const PlanView3D = ({
       showFloorStructures,
       showSkirting,
       showCornices,
+      showRoofs,
     });
     group.add(geometry);
     lightingRef.current?.setPlan(plan, geometry);
@@ -544,7 +547,17 @@ export const PlanView3D = ({
       group.remove(geometry);
       disposePlanGeometry(geometry);
     };
-  }, [plan, version, showWallLinings, showWallCladding, showCeilings, showFloorStructures, showSkirting, showCornices]);
+  }, [
+    plan,
+    version,
+    showWallLinings,
+    showWallCladding,
+    showCeilings,
+    showFloorStructures,
+    showSkirting,
+    showCornices,
+    showRoofs,
+  ]);
 
   useEffect(() => {
     selectionRef.current = selection;
@@ -559,6 +572,7 @@ export const PlanView3D = ({
     showFloorStructures,
     showSkirting,
     showCornices,
+    showRoofs,
   ]);
 
   return (

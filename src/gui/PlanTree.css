@@ -33,6 +33,20 @@
   font-size: 0.72rem;
 }
 
+.ghost-level {
+  display: grid;
+  gap: 6px;
+  padding: 4px 16px 10px;
+  color: #334e68;
+  font-size: 0.8rem;
+}
+.ghost-level label {
+  display: grid;
+  gap: 3px;
+}
+.ghost-level .is-hidden-with {
+  color: #9fb3c8;
+}
 .basemap-controls {
   display: grid;
   gap: 6px;

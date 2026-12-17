@@ -1,9 +1,13 @@
+import { roofGeometry } from "../model/geom/roofGeometry";
 import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { PlanContext } from "../context/PlanContext";
 import type { LayerVisibility } from "../gui/Layers";
 import { wallCladdingPieces } from "../model/geom/wallCladding";
 import { wallLiningPieces } from "../model/geom/wallLinings";
-import { enclosedSpaces, type EnclosedSpace } from "../model/geom/enclosedSpaces";
+import { enclosedSpaces, wallAreas, type EnclosedSpace, type WallArea } from "../model/geom/enclosedSpaces";
+import type { Level } from "../model/Level";
+import type { Roof } from "../model/Roof";
+import type { GhostLevel } from "../gui/layerVisibility";
 import { pointInPolygon } from "../model/geom/roomPolygon";
 import {
   isSelectionTarget,
@@ -20,6 +24,8 @@ import type { Wall } from "../model/Wall";
 import {
   doubleClickSelection,
   drawFences,
+  drawRoofPick,
+  drawRoofs,
   drawGrid,
   type GridSpacing,
   drawOpenings,
@@ -85,7 +91,10 @@ import "./PlanView2D.css";
 type Point = { x: number; y: number };
 type Viewport = { offsetX: number; offsetY: number; scale: number };
 
-export type PlanTool = "wall" | "fence" | "opening" | "room";
+/** The areas picked with the roof tool, by `WallArea.id`, on a level; with `roof`, to change that roof's outline. */
+export type RoofPick = { level: Level; ids: readonly string[]; roof?: Roof };
+
+export type PlanTool = "wall" | "fence" | "opening" | "room" | "roof";
 /** `position` is where the view is looking, once it has been fitted to the plan or placed. */
 export type PlanView2DStatus = { cursor: Point; offset: Point; scale: number; position?: PlanView2DPosition };
 export type MapAlignment = {
@@ -127,6 +136,7 @@ export const PlanView2D = ({
   level,
   layerVisibility,
   gridSpacing = "auto",
+  ghostLevel,
   onStatusChange,
   selection,
   onSelectionChange,
@@ -138,6 +148,8 @@ export const PlanView2D = ({
   onDrawLine,
   onPlaceOpening,
   onPlaceRoom,
+  roofPick,
+  onRoofPickChange = () => {},
   editPlan,
   version,
   baseMap,
@@ -151,6 +163,8 @@ export const PlanView2D = ({
   level: number;
   layerVisibility: LayerVisibility;
   gridSpacing?: GridSpacing;
+  /** The level above or below whose walls are drawn faded under this level's, to line things up with. */
+  ghostLevel?: GhostLevel;
   onStatusChange: (status: PlanView2DStatus) => void;
   selection: SelectionState;
   onSelectionChange: (selection: SelectionState) => void;
@@ -163,6 +177,9 @@ export const PlanView2D = ({
   onPlaceOpening: (wall: Wall, distanceAlongWall: number) => boolean;
   /** Called with the space clicked with the room tool. */
   onPlaceRoom: (space: EnclosedSpace) => boolean;
+  /** With the roof tool, the areas picked for a roof, or to change an existing roof's outline to. */
+  roofPick?: RoofPick;
+  onRoofPickChange?: (pick: RoofPick | undefined) => void;
   editPlan: PlanEditor;
   version: number;
   baseMap?: { settings: BaseMapSettings; reference: JsonGeoreference; status: PlanView2DStatus };
@@ -225,7 +242,18 @@ export const PlanView2D = ({
     const allWalls = plan.getWallsOnLevel(level);
     const walls = visibleWalls(allWalls, layerVisibility);
     const fences = layerVisibility.fences ? plan.fences : [];
+    // Not hit or selected, but snapped to
+    const ghostWalls =
+      ghostLevel && ghostLevel.level !== "none"
+        ? visibleWalls(plan.getWallsOnLevel(level + (ghostLevel.level === "above" ? 1 : -1)), layerVisibility)
+        : [];
     const rooms = plan.getRoomsOnLevel(level);
+    // Roofs on this level or below it, as they are over it or seen from it
+    const roofs = layerVisibility.roofs
+      ? plan.buildings.flatMap((building) =>
+          building.roofs.filter((roof) => roof.level.number <= level).flatMap((roof) => roofGeometry(roof) ?? []),
+        )
+      : [];
     // With the room tool, the spaces on every building's level shown that a room can be added in
     const spaces =
       tool === "room"
@@ -234,6 +262,51 @@ export const PlanView2D = ({
           )
         : [];
     const spaceAt = (point: Point) => spaces.findLast((space) => pointInPolygon(point, space.polygon));
+    // With the roof tool, every area the walls enclose on the levels shown, to pick those a roof covers
+    const roofLevels =
+      tool === "roof"
+        ? plan.buildings.flatMap((building) =>
+            building.levels
+              .filter((candidate) => candidate.number === level)
+              .map((candidate) => ({ level: candidate, ...wallAreas(candidate) })),
+          )
+        : [];
+    const roofAreaAt = (point: Point) => {
+      let found: { level: Level; area: WallArea } | undefined;
+      for (const candidate of roofLevels) {
+        for (const area of candidate.areas) {
+          // The smallest, as an area can have a group of walls inside it
+          if (pointInPolygon(point, area.polygon) && (!found || area.area < found.area.area)) {
+            found = { level: candidate.level, area };
+          }
+        }
+      }
+      return found;
+    };
+    const pickedLevel = roofPick && roofLevels.find((candidate) => candidate.level === roofPick.level);
+    const pickedIds = new Set(roofPick?.ids ?? []);
+    const pickedGroups = new Set(
+      pickedLevel?.areas.filter((area) => pickedIds.has(area.id)).map((area) => area.group) ?? [],
+    );
+    const pickedOutline = pickedLevel?.outline(pickedIds);
+    const pickRoofArea = (point: Point) => {
+      const hit = roofAreaAt(point);
+      if (!hit) return;
+      if (roofPick && hit.level === roofPick.level && pickedGroups.has(hit.area.group)) {
+        const ids = pickedIds.has(hit.area.id)
+          ? roofPick.ids.filter((id) => id !== hit.area.id)
+          : [...roofPick.ids, hit.area.id];
+        onRoofPickChange({ ...roofPick, ids });
+        return;
+      }
+      // The whole outline of the group of walls clicked in
+      const areas = roofLevels.find((candidate) => candidate.level === hit.level)!.areas;
+      onRoofPickChange({
+        level: hit.level,
+        ids: areas.filter((area) => area.group === hit.area.group).map((area) => area.id),
+        roof: roofPick?.level === hit.level ? roofPick.roof : undefined,
+      });
+    };
     // Worked out once here rather than on every frame, as panning redraws often
     const liningPieces = layerVisibility.wallLinings
       ? wallLiningPieces({ walls: allWalls, rooms }, { cutOpenings: true }).filter((piece) =>
@@ -309,6 +382,7 @@ export const PlanView2D = ({
     let cursor = { x: 0, y: 0 };
     let openingHover: WallPosition | undefined;
     let roomHover: EnclosedSpace | undefined;
+    let roofHover: WallArea | undefined;
     const touches = (touchesRef.current ??= new TouchTracker());
     const press = (pressRef.current ??= new PressTracker());
     const isTouch = (event: MouseEvent) => "pointerType" in event && event.pointerType === "touch";
@@ -432,7 +506,36 @@ export const PlanView2D = ({
       );
       drawGrid(context, canvas, viewport, gridSpacing);
       drawFences(context, fences, viewport.scale);
+      if (ghostWalls.length > 0) {
+        context.save();
+        context.globalAlpha = ghostLevel!.opacity;
+        drawWalls(
+          context,
+          ghostWalls.filter((wall) => !wall.virtual && !wall.attic),
+          viewport.scale,
+          false,
+          true,
+        );
+        drawWalls(
+          context,
+          ghostWalls.filter((wall) => wall.virtual || wall.attic),
+          viewport.scale,
+          true,
+          true,
+        );
+        context.restore();
+      }
       if (tool === "room") drawEnclosedSpaces(context, spaces, roomHover, viewport.scale);
+      if (tool === "roof") {
+        drawRoofPick(
+          context,
+          roofLevels.flatMap((candidate) => candidate.areas),
+          pickedLevel ? pickedIds : new Set(),
+          pickedOutline?.polygon,
+          roofHover,
+          viewport.scale,
+        );
+      }
       drawWallLinings(context, liningPieces, viewport.scale);
       drawWallCladding(context, claddingPieces, viewport.scale);
       drawWalls(
@@ -447,13 +550,22 @@ export const PlanView2D = ({
         true,
       );
       drawOpenings(context, walls, viewport.scale, layerVisibility.doors);
+      drawRoofs(context, roofs, viewport.scale);
       drawSelection(
         context,
         selectedTargets(selection).filter((target) =>
-          isVisibleTarget(target, walls, rooms, fences, layerVisibility.doors),
+          isVisibleTarget(
+            target,
+            walls,
+            rooms,
+            fences,
+            layerVisibility.doors,
+            roofs.map((geometry) => geometry.roof),
+          ),
         ),
         selection.targets[selection.activeIndex],
         viewport.scale,
+        roofs,
       );
       if (activeLine && !alignmentRef.current) drawLineHandles(context, activeLine, viewport.scale);
       if (activeBuilding) drawBuildingOutline(context, buildingWalls, viewport.scale);
@@ -646,7 +758,11 @@ export const PlanView2D = ({
           start: worldPoint(event),
           startClient: { x: event.clientX, y: event.clientY },
           // Other buildings' walls on this level and the fences
-          targets: lineSnapTargets([...walls.filter((wall) => !buildingWalls.includes(wall)), ...fences]),
+          targets: lineSnapTargets([
+            ...walls.filter((wall) => !buildingWalls.includes(wall)),
+            ...fences,
+            ...ghostWalls,
+          ]),
           moved: false,
           free: false,
         };
@@ -667,7 +783,7 @@ export const PlanView2D = ({
             handle,
             start: point,
             startClient: { x: event.clientX, y: event.clientY },
-            targets: snapTargets([...walls, ...fences], activeLine, handle),
+            targets: snapTargets([...walls, ...fences, ...ghostWalls], activeLine, handle),
             moved: false,
             free: event.ctrlKey,
             detach: event.altKey,
@@ -828,6 +944,7 @@ export const PlanView2D = ({
       if (tool) {
         if (tool === "opening") openingHover = wallPositionAtPoint(walls, cursor, hoverTolerance());
         if (tool === "room") roomHover = spaceAt(cursor);
+        if (tool === "roof") roofHover = roofAreaAt(cursor)?.area;
         render();
         reportStatus();
         return;
@@ -1002,6 +1119,11 @@ export const PlanView2D = ({
             dragOrigin = undefined;
             return;
           }
+          if (tool === "roof") {
+            pickRoofArea(point);
+            dragOrigin = undefined;
+            return;
+          }
           if (tool === "room") {
             const space = spaceAt(point);
             if (space) onPlaceRoom(space);
@@ -1016,6 +1138,7 @@ export const PlanView2D = ({
             fences,
             layerVisibility.roomLabels,
             viewport.scale,
+            roofs,
           );
           const targets = next.targets;
           selectedLabelRef.current = undefined;
@@ -1177,6 +1300,7 @@ export const PlanView2D = ({
         fences,
         layerVisibility.roomLabels,
         viewport.scale,
+        roofs,
       );
       const top = hits.targets[hits.activeIndex];
       const otherLabelHasPriority = top?.kind === "roomLabel" && top.item !== priorActive?.item;
@@ -1206,9 +1330,10 @@ export const PlanView2D = ({
           return onContextMenu(activeTarget, clientX, clientY);
         }
       }
+      const roofHits = { geometries: roofs, tolerance: 6 / viewport.scale };
       const hits = [
-        ...(touch ? targetsAtPoint(touchPoint(point), walls, rooms, fences) : []),
-        ...targetsAtPoint(point, walls, rooms, fences),
+        ...(touch ? targetsAtPoint(touchPoint(point), walls, rooms, fences, roofHits) : []),
+        ...targetsAtPoint(point, walls, rooms, fences, roofHits),
       ];
       const target =
         hits.find((candidate) => activeTarget && isSelectionTarget(activeTarget, candidate)) ??
@@ -1287,11 +1412,14 @@ export const PlanView2D = ({
     editPlan,
     layerVisibility,
     gridSpacing,
+    ghostLevel,
     level,
     onContextMenu,
     onDrawLine,
     onPlaceOpening,
     onPlaceRoom,
+    roofPick,
+    onRoofPickChange,
     onEdit,
     onSelectionChange,
     onStatusChange,

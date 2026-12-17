@@ -316,3 +316,92 @@ export const claddingGeometry = (
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   return geometry;
 };
+
+/**
+ * A wall's top along it, in its coordinates (x along it, y up): `height`, but where `raised` has stretches of points
+ * [x, y], as under a gable, the line through them.
+ */
+export type WallTop = { height: number; raised: readonly (readonly [number, number])[][] };
+
+// The top's line between two breaks, as y = slope·x + offset
+const topLine = (top: WallTop, from: number, to: number) => {
+  const middle = (from + to) / 2;
+  for (const stretch of top.raised) {
+    for (let index = 0; index < stretch.length - 1; index++) {
+      const [x0, y0] = stretch[index];
+      const [x1, y1] = stretch[index + 1];
+      if (middle >= x0 && middle <= x1 && x1 > x0) {
+        const slope = (y1 - y0) / (x1 - x0);
+        return { slope, offset: y0 - slope * x0 };
+      }
+    }
+  }
+  return { slope: 0, offset: top.height };
+};
+
+type Corner = { position: THREE.Vector3; normal: THREE.Vector3; uv: THREE.Vector2 };
+
+const lerpCorner = (a: Corner, b: Corner, t: number): Corner => ({
+  position: a.position.clone().lerp(b.position, t),
+  normal: a.normal.clone().lerp(b.normal, t).normalize(),
+  uv: a.uv.clone().lerp(b.uv, t),
+});
+
+// Keeps the part of a convex polygon where `side` is at least 0
+const clipCorners = (corners: Corner[], side: (corner: Corner) => number): Corner[] => {
+  const result: Corner[] = [];
+  corners.forEach((corner, index) => {
+    const next = corners[(index + 1) % corners.length];
+    const here = side(corner);
+    const there = side(next);
+    if (here >= 0) result.push(corner);
+    if (here >= 0 !== there >= 0) result.push(lerpCorner(corner, next, here / (here - there)));
+  });
+  return result;
+};
+
+/**
+ * Cuts a wall's geometry, made in its coordinates without an index, off at its top (`WallTop`), keeping what is below
+ * it, as cladding under a gable's rake. Faces cut open aren't closed.
+ */
+export const clipUnderTop = (geometry: THREE.BufferGeometry, top: WallTop): THREE.BufferGeometry => {
+  const breaks = [...new Set(top.raised.flatMap((stretch) => stretch.map(([x]) => x)))].sort((a, b) => a - b);
+  const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+  const normal = geometry.getAttribute("normal") as THREE.BufferAttribute;
+  const uv = geometry.getAttribute("uv") as THREE.BufferAttribute | undefined;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const corner = (index: number): Corner => ({
+    position: new THREE.Vector3().fromBufferAttribute(position, index),
+    normal: new THREE.Vector3().fromBufferAttribute(normal, index),
+    uv: uv ? new THREE.Vector2().fromBufferAttribute(uv, index) : new THREE.Vector2(),
+  });
+  const bounds = [-Infinity, ...breaks, Infinity];
+  for (let first = 0; first < position.count; first += 3) {
+    const triangle = [corner(first), corner(first + 1), corner(first + 2)];
+    const xs = triangle.map(({ position: p }) => p.x);
+    for (let index = 0; index < bounds.length - 1; index++) {
+      const from = bounds[index];
+      const to = bounds[index + 1];
+      if (Math.max(...xs) <= from || Math.min(...xs) >= to) continue;
+      let piece = triangle;
+      if (Number.isFinite(from)) piece = clipCorners(piece, ({ position: p }) => p.x - from);
+      if (Number.isFinite(to)) piece = clipCorners(piece, ({ position: p }) => to - p.x);
+      const line = topLine(top, Number.isFinite(from) ? from : to - 1, Number.isFinite(to) ? to : from + 1);
+      piece = clipCorners(piece, ({ position: p }) => line.slope * p.x + line.offset - p.y);
+      for (let fan = 1; fan < piece.length - 1; fan++) {
+        for (const c of [piece[0], piece[fan], piece[fan + 1]]) {
+          positions.push(c.position.x, c.position.y, c.position.z);
+          normals.push(c.normal.x, c.normal.y, c.normal.z);
+          uvs.push(c.uv.x, c.uv.y);
+        }
+      }
+    }
+  }
+  const clipped = new THREE.BufferGeometry();
+  clipped.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  clipped.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  if (uv) clipped.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  return clipped;
+};

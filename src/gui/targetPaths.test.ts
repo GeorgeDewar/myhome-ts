@@ -35,7 +35,8 @@ describe("target paths", () => {
       const found = retarget(replacement, target);
       expect(found, target.kind).toBeDefined();
       expect(found!.kind).toBe(target.kind);
-      expect(found!.item).not.toBe(target.item);
+      // Compared by identity, as `not.toBe` compares the plans' objects deeply to explain itself, which is slow
+      expect(found!.item === target.item).toBe(false);
       expect(targetPath(found!)).toEqual(targetPath(target));
     }
   });

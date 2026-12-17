@@ -1,13 +1,25 @@
-import { hiddenBy, joined, layers, shownLayers, type LayerVisibility } from "./layerVisibility";
+import {
+  ghostOpacityRange,
+  hiddenBy,
+  joined,
+  layers,
+  shownLayers,
+  type GhostLevel,
+  type LayerVisibility,
+} from "./layerVisibility";
 
-export type { LayerVisibility } from "./layerVisibility";
+export type { GhostLevel, LayerVisibility } from "./layerVisibility";
 
 export const Layers = ({
   visibility,
   onChange,
+  ghost,
+  onGhostChange,
 }: {
   visibility: LayerVisibility;
   onChange: (visibility: LayerVisibility) => void;
+  ghost: GhostLevel;
+  onGhostChange: (ghost: GhostLevel) => void;
 }) => {
   const shown = shownLayers(visibility);
   return (
@@ -32,6 +44,31 @@ export const Layers = ({
             </label>
           );
         })}
+      </div>
+      <div className="ghost-level">
+        <label>
+          Ghost level (2D)
+          <select
+            value={ghost.level}
+            onChange={(event) => onGhostChange({ ...ghost, level: event.target.value as GhostLevel["level"] })}
+          >
+            <option value="none">None</option>
+            <option value="below">Level below</option>
+            <option value="above">Level above</option>
+          </select>
+        </label>
+        <label className={ghost.level === "none" ? "is-hidden-with" : undefined}>
+          Ghost opacity {Math.round(ghost.opacity * 100)}%
+          <input
+            type="range"
+            min={ghostOpacityRange.min}
+            max={ghostOpacityRange.max}
+            step="0.05"
+            value={ghost.opacity}
+            disabled={ghost.level === "none"}
+            onChange={(event) => onGhostChange({ ...ghost, opacity: Number(event.target.value) })}
+          />
+        </label>
       </div>
     </section>
   );

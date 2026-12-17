@@ -29,6 +29,12 @@ import { BUILT_IN_CORNICE_MM, BUILT_IN_SKIRTING_MM } from "./interiorTrim";
 import { BUILT_IN_PROFILED_METAL_CLADDING, BUILT_IN_WEATHERBOARD } from "./cladding";
 import { BUILT_IN_PROFILED_METAL_SHEET } from "./profiledMetal";
 import {
+  BUILT_IN_EAVES_OVERHANG_MM,
+  BUILT_IN_GABLE_OVERHANG_MM,
+  BUILT_IN_ROOF_PITCH_DEGREES,
+  BUILT_IN_ROOFING_COLOUR,
+} from "./Roof";
+import {
   BUILT_IN_LINING_COLOUR,
   BUILT_IN_LINING_THICKNESS_MM,
   BUILT_IN_BLOCKING_ROWS,
@@ -45,12 +51,13 @@ import {
 
 export type DefaultsPage = "general" | "windows";
 export type DefaultsSection =
-  "colours" | "walls" | "floor" | "trim" | "doors" | "sash" | "glazingBars" | "profiles" | "post" | "lining";
+  "colours" | "walls" | "floor" | "roofs" | "trim" | "doors" | "sash" | "glazingBars" | "profiles" | "post" | "lining";
 
 export const defaultsSectionNames: Record<DefaultsSection, string> = {
   colours: "Colours",
   walls: "Walls and ceilings",
   floor: "Floors",
+  roofs: "Roofs",
   trim: "Skirting and cornices",
   doors: "Doors",
   sash: "Sash",
@@ -61,7 +68,7 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
 };
 
 export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
-  general: ["colours", "walls", "floor", "trim", "doors"],
+  general: ["colours", "walls", "floor", "roofs", "trim", "doors"],
   windows: ["sash", "glazingBars", "profiles", "post", "lining"],
 };
 
@@ -136,8 +143,10 @@ export type DefaultsField = {
   kind: "colour" | "length" | "angle" | "count" | "choice";
   /** For a choice, its values and their names. */
   options?: readonly (readonly [string, string])[];
-  /** Whether zero is allowed for a length; lengths must be finite and not negative. */
+  /** Whether zero is allowed for a length or an angle; lengths must be finite and not negative. */
   minimum: "positive" | "zero";
+  /** For an angle, the degrees it must be less than, if not 180. */
+  maximumAngle?: number;
   /** Whether a room can set it; rooms only hold what can differ from room to room. */
   room: boolean;
   /** Whether a room can set it when it makes faces exterior: an outdoor room or an attic space. */
@@ -283,6 +292,12 @@ const windowSettings = inheritedSettings.filter(
 const doorGlazingSettings = inheritedSettings.filter(
   (setting) => setting.kind === "length" && setting.itemKind === "door" && setting.storage.kind !== "doorThickness",
 );
+
+/** The types of roofing, and their names. */
+export const roofingTypeOptions = [
+  ["none", "None"],
+  ["profiledMetal", "Profiled metal"],
+] as const;
 
 export const defaultsFields: readonly DefaultsField[] = [
   { ...colour("exteriorWall", "Exterior wall"), exteriorRoom: true },
@@ -436,6 +451,58 @@ export const defaultsFields: readonly DefaultsField[] = [
     exteriorRoom: true,
     description: "Seen where the sheet isn't painted.",
     builtIn: () => ({ colour: BUILT_IN_PROFILED_METAL_CLADDING.colour }),
+  }),
+  field(["roof", "pitch"], "roofs", "Pitch", {
+    kind: "angle",
+    maximumAngle: 90,
+    overrideLabel: "Roof pitch",
+    description: "Degrees above level, for sloped edges. A roof and each of its edges can set their own.",
+    builtIn: () => ({ value: BUILT_IN_ROOF_PITCH_DEGREES }),
+  }),
+  field(["roof", "eavesOverhang"], "roofs", "Eaves overhang", {
+    minimum: "zero",
+    description: "From the wall cladding's face out to the edge of the roof, along sloped edges.",
+    builtIn: () => ({ value: BUILT_IN_EAVES_OVERHANG_MM }),
+  }),
+  field(["roof", "gableOverhang"], "roofs", "Verge overhang", {
+    minimum: "zero",
+    overrideLabel: "Roof verge overhang",
+    description: "From the wall cladding's face out to the edge of the roof, along gable ends.",
+    builtIn: () => ({ value: BUILT_IN_GABLE_OVERHANG_MM }),
+  }),
+  field(["roof", "roofing", "type"], "roofs", "Type", {
+    group: "Roofing",
+    kind: "choice",
+    options: roofingTypeOptions,
+    overrideLabel: "Roofing",
+    builtIn: () => ({ name: "Profiled metal" }),
+  }),
+  field(["roof", "roofing", "profiledMetal", "profile"], "roofs", "Sheet profile", {
+    group: "Roofing",
+    kind: "choice",
+    options: profiledMetalProfileOptions,
+    overrideLabel: "Roofing sheet profile",
+    description: "The section of the sheet, whose corrugations run down the roof.",
+    builtIn: () => ({ name: "Corrugated" }),
+  }),
+  field(["roof", "roofing", "profiledMetal", "pitch"], "roofs", "Sheet pitch", {
+    group: "Roofing",
+    overrideLabel: "Roofing sheet pitch",
+    description: "The spacing of the crests.",
+    builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_SHEET.pitch }),
+  }),
+  field(["roof", "roofing", "profiledMetal", "depth"], "roofs", "Sheet depth", {
+    group: "Roofing",
+    overrideLabel: "Roofing sheet depth",
+    description: "From the bottom of a trough to the top of a crest.",
+    builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_SHEET.depth }),
+  }),
+  field(["roof", "roofing", "profiledMetal", "colour"], "roofs", "Sheet colour", {
+    group: "Roofing",
+    kind: "colour",
+    overrideLabel: "Roofing sheet colour",
+    description: "Seen where the roof isn't painted.",
+    builtIn: () => ({ colour: BUILT_IN_ROOFING_COLOUR }),
   }),
   // Without a ceiling height, what fits within the level's total height, or 2400, is used
   field(["ceiling", "height"], "walls", "Ceiling height", {

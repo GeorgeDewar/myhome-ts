@@ -2,6 +2,7 @@ import { knownColourIds } from "./builtInColours";
 import { Distance, isValidPositiveDistance, isValidPositionInMillimetres } from "./geom/Distance";
 import { Point2D } from "./geom/Point2D";
 import { mergeRoomWalls } from "./geom/mergeRoomWalls";
+import { roofGeometry } from "./geom/roofGeometry";
 import { roomPolygon } from "./geom/roomPolygon";
 import { renameColourReferences } from "./colourReferences";
 import type { DefaultsOwner } from "./defaults";
@@ -28,6 +29,7 @@ import type {
   JsonOpeningLiningSide,
   JsonPosition,
   JsonRoomLabel,
+  RoofEdgeType,
   LiningSide,
 } from "./json/Document";
 import { Building } from "./Building";
@@ -63,6 +65,7 @@ import {
   type ItemRectangle,
 } from "./geom/openingArrangement";
 import type { Plan } from "./Plan";
+import { Roof, RoofEdge } from "./Roof";
 import { Room } from "./Room";
 import { Wall, type WallFace } from "./Wall";
 import { isWindowType, windowTypes } from "./windowTypes";
@@ -78,6 +81,7 @@ import {
   fenceName,
   onLevel,
   openingItemName,
+  roofName,
   openingName,
   roomName,
   wallName,
@@ -97,6 +101,9 @@ type WallUpdate = {
   virtual?: boolean;
   attic?: boolean;
 };
+/** For `updateRoof`: null clears a value, so it is inherited; `type` is for an edge alone. */
+type RoofUpdate = { name?: string; type?: RoofEdgeType; pitch?: number | null; overhang?: number | null };
+
 type RoomUpdate = {
   name?: string;
   outdoor?: boolean;
@@ -382,8 +389,9 @@ export class PlanEditor {
     );
   }
 
-  contains(item: Building | Room | Wall | Opening | OpeningItem | Fence) {
+  contains(item: Building | Room | Wall | Opening | OpeningItem | Fence | Roof) {
     if (this.plan.fences.some((fence) => fence === item)) return true;
+    if (this.plan.buildings.some((building) => building.roofs.some((roof) => roof === item))) return true;
     if (this.plan.buildings.some((building) => building === item)) return true;
     return this.levels.some(
       (level) =>
@@ -752,9 +760,22 @@ export class PlanEditor {
       room.level = undefined;
       return false;
     });
+    const building = level.building;
+    const removedRoofs: string[] = [];
+    if (building) {
+      building.roofs = building.roofs.filter((roof) => {
+        if (!roof.edges.some((edge) => edge.wall === wall)) return true;
+        removedRoofs.push(roof.name);
+        return false;
+      });
+    }
     const rooms =
       removedRooms.length === 0 ? "" : `, and room${removedRooms.length === 1 ? "" : "s"} ${removedRooms.join(", ")}`;
-    this.onChange(change(`Delete ${listNames([wall.id, ...removedRooms])}`, `Delete ${name}${rooms}`));
+    const roofs =
+      removedRoofs.length === 0 ? "" : `, and roof${removedRoofs.length === 1 ? "" : "s"} ${removedRoofs.join(", ")}`;
+    this.onChange(
+      change(`Delete ${listNames([wall.id, ...removedRooms, ...removedRoofs])}`, `Delete ${name}${rooms}${roofs}`),
+    );
     return { ok: true };
   }
 
@@ -777,6 +798,118 @@ export class PlanEditor {
     level.rooms.push(room);
     this.onChange(change(`Add ${room.name}`, `Add ${roomName(room)}`));
     return { ok: true, item: room };
+  }
+
+  /**
+   * Adds a roof over the given walls of a level, in order round its outline, every edge sloped, as from the Roof tool.
+   * It is named "Roof" and the first number that no roof of the building has.
+   */
+  addRoof(level: Level, walls: readonly Wall[]): AddResult<Roof> {
+    const building = level.building;
+    if (!building || !this.levels.includes(level)) return { ok: false, error: "This level is no longer in the plan." };
+    if (walls.some((wall) => !level.walls.includes(wall))) return { ok: false, error: "These walls have changed." };
+    const roof = new Roof(
+      nextId(
+        "roof",
+        building.roofs.map((item) => item.id),
+      ),
+      nextId(
+        "Roof ",
+        building.roofs.map((item) => item.name),
+      ),
+      level,
+      walls.map((wall) => new RoofEdge(wall)),
+    );
+    roof.building = building;
+    if (!roofGeometry(roof)) return { ok: false, error: "These walls don't make a roof's outline." };
+    building.roofs.push(roof);
+    this.onChange(change(`Add ${roof.name}`, `Add ${roofName(roof)}`));
+    return { ok: true, item: roof };
+  }
+
+  /**
+   * Gives a roof a new outline, over the given walls of its level in order, as from the roof tool. Edges over walls it
+   * had keep their settings; the others are sloped.
+   */
+  setRoofOutline(roof: Roof, walls: readonly Wall[]): EditResult {
+    if (!this.plan.buildings.some((building) => building.roofs.includes(roof))) {
+      return { ok: false, error: "This roof is no longer in the plan." };
+    }
+    if (walls.some((wall) => !roof.level.walls.includes(wall)))
+      return { ok: false, error: "These walls have changed." };
+    const unused = [...roof.edges];
+    const edges = walls.map((wall) => {
+      const index = unused.findIndex((edge) => edge.wall === wall);
+      return index >= 0 ? unused.splice(index, 1)[0] : new RoofEdge(wall);
+    });
+    const before = roof.edges;
+    roof.edges = edges;
+    if (!roofGeometry(roof)) {
+      roof.edges = before;
+      return { ok: false, error: "These walls don't make a roof's outline." };
+    }
+    this.onChange(change(`Change ${roof.name} outline`, `Change the outline of ${roofName(roof)}`));
+    return { ok: true };
+  }
+
+  deleteRoof(roof: Roof): EditResult {
+    const building = this.plan.buildings.find((candidate) => candidate.roofs.includes(roof));
+    if (!building) return { ok: false, error: "This roof is no longer in the plan." };
+    const name = roofName(roof);
+    building.roofs = building.roofs.filter((candidate) => candidate !== roof);
+    this.onChange(change(`Delete ${roof.name}`, `Delete ${name}`));
+    return { ok: true };
+  }
+
+  /**
+   * Changes a roof's name, and the pitch (degrees) and overhang (millimetres) its edges take when they don't set their
+   * own; null clears them, so they come from the defaults. With `edge`, changes that edge's type, pitch and overhang.
+   */
+  updateRoof(roof: Roof, update: RoofUpdate, edge?: RoofEdge): EditResult<"name" | "pitch" | "overhang"> {
+    const building = this.plan.buildings.find((candidate) => candidate.roofs.includes(roof));
+    if (!building) return { ok: false, error: "This roof is no longer in the plan." };
+    if (edge && !roof.edges.includes(edge)) return { ok: false, error: "This edge is no longer in the roof." };
+    if (update.name !== undefined && update.name !== roof.name) {
+      const error = nameError(
+        update.name,
+        building.roofs.filter((other) => other !== roof),
+        "Another roof of this building already has this name.",
+      );
+      if (error) return { ok: false, field: "name", error };
+    }
+    if (update.pitch !== undefined && update.pitch !== null && !(update.pitch > 0 && update.pitch < 90)) {
+      return { ok: false, field: "pitch", error: "Enter a pitch of more than 0° and less than 90°." };
+    }
+    if (update.overhang !== undefined && update.overhang !== null) {
+      if (!(Number.isFinite(update.overhang) && update.overhang >= 0)) {
+        return { ok: false, field: "overhang", error: "Enter an overhang of 0mm or more." };
+      }
+      if (!isValidPositionInMillimetres(update.overhang)) {
+        return { ok: false, field: "overhang", error: "Enter a whole number of millimetres." };
+      }
+    }
+    const fields: string[] = [];
+    let rename: Rename | undefined;
+    if (update.name !== undefined && update.name !== roof.name) {
+      rename = { field: "name", from: roof.name, to: update.name };
+      roof.name = update.name;
+    }
+    const holder = edge ?? roof;
+    const label = edge ? `edge on ${edge.wall.id} ` : "";
+    if (edge && update.type !== undefined && update.type !== edge.type) {
+      edge.type = update.type;
+      fields.push(`${label}type`);
+    }
+    if (update.pitch !== undefined && (update.pitch ?? undefined) !== holder.explicitPitch) {
+      holder.explicitPitch = update.pitch ?? undefined;
+      fields.push(`${label}pitch`);
+    }
+    if (update.overhang !== undefined && !sameDistance(holder.explicitOverhang, update.overhang)) {
+      holder.explicitOverhang = update.overhang === null ? undefined : Distance.fromJson(update.overhang);
+      fields.push(`${label}overhang`);
+    }
+    if (rename || fields.length > 0) this.onChange(describeEdit("roof", roof.name, roofName(roof), fields, rename));
+    return { ok: true };
   }
 
   deleteRoom(room: Room): EditResult {

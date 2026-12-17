@@ -15,6 +15,7 @@ import type {
   JsonOpening,
   JsonOpeningItem,
   JsonPlan,
+  JsonRoof,
   JsonRoom,
   JsonRoomDefaults,
   JsonWall,
@@ -27,7 +28,11 @@ type PlanShell = Omit<JsonPlan, "buildings" | "fences" | "georeference" | "colou
   georeference?: unknown;
   defaults?: unknown;
 };
-type BuildingShell = Omit<JsonBuilding, "levels" | "defaults"> & { levels: unknown[]; defaults?: unknown };
+type BuildingShell = Omit<JsonBuilding, "levels" | "roofs" | "defaults"> & {
+  levels: unknown[];
+  roofs?: unknown[];
+  defaults?: unknown;
+};
 type LevelShell = Omit<JsonLevel, "walls" | "rooms" | "defaults"> & {
   walls?: unknown[];
   rooms?: unknown[];
@@ -68,7 +73,8 @@ const validateRoomDefaults = ajv.compile<JsonRoomDefaults>({ ...schema.$defs.roo
 const validateGeoreference = ajv.compile<JsonGeoreference>(schema.properties.georeference);
 const validateColour = ajv.compile<JsonColour>(schema.properties.colours.items);
 const validateFence = ajv.compile<JsonFence>({ ...schema.properties.fences.items, $defs: schema.$defs });
-const validateBuilding = ajv.compile<BuildingShell>(shallowSchema(buildingSchema, ["levels"]));
+const validateBuilding = ajv.compile<BuildingShell>(shallowSchema(buildingSchema, ["levels", "roofs"]));
+const validateRoof = ajv.compile<JsonRoof>({ ...schema.$defs.roof, $defs: schema.$defs });
 const validateLevel = ajv.compile<LevelShell>(shallowSchema(levelSchema, ["walls", "rooms"]));
 const validateWall = ajv.compile<WallShell>(shallowSchema(wallSchema, ["openings"]));
 const validateRoom = ajv.compile<RoomShell>(shallowSchema(roomSchema, []));
@@ -227,6 +233,8 @@ export const defaultsProblems = (
   const valid = validDefaults(validator, input, "defaults", colourIds, warnings);
   return valid === undefined && warnings.length === 0 ? ["These defaults can't be saved."] : warnings;
 };
+
+const withoutRoofs = ({ roofs: _unvalidated, ...rest }: BuildingShell) => rest;
 
 const withDefaults = <T extends object>(shell: T & { defaults?: unknown }, defaults: object | undefined) => {
   const { defaults: _unvalidated, ...rest } = shell;
@@ -422,9 +430,27 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
         ),
       );
     });
+    const roofs: JsonRoof[] = [];
+    const roofIds = new Set<string>();
+    (buildingValue.roofs ?? []).forEach((roofValue, roofIndex) => {
+      const roofPath = `${buildingPath}.roofs[${roofIndex}]`;
+      if (!isValid(validateRoof, roofValue, roofPath, warnings)) return;
+      const level = levels.find((candidate) => candidate.number === roofValue.level);
+      if (!level) {
+        warnings.push(`${roofPath}: references unknown level ${roofValue.level}; ignored.`);
+        return;
+      }
+      const missing = roofValue.edges.find(({ ref }) => !level.walls?.some((wall) => wall.id === ref));
+      if (missing) {
+        warnings.push(`${roofPath}: references unknown wall '${missing.ref}'; ignored.`);
+        return;
+      }
+      if (duplicate(roofIds, roofValue.id, "roof id", roofPath, warnings)) return;
+      roofs.push(roofValue);
+    });
     buildings.push(
       withDefaults(
-        { ...buildingValue, levels },
+        { ...withoutRoofs(buildingValue), levels, ...(buildingValue.roofs === undefined ? {} : { roofs }) },
         validDefaults(validateDefaults, buildingValue.defaults, `${buildingPath}.defaults`, colourIds, warnings),
       ),
     );

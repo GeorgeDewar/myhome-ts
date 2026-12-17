@@ -35,7 +35,7 @@ Agreed in outline; see plan-storage.md for the decisions, stages and open questi
 
 A wall's width is its framing, with lining and cladding outside it; walls and linings have types (decided, see wall-layers.md).
 
-- **Cladding:** weatherboards and corrugated iron are built (see cladding.md and as-built.md). Next: other types, such as fibre-cement sheets, each with its own section; trapezoidal metal profiles; roofing in the same profiled metal sheet (`src/model/profiledMetal.ts`); fading out the corrugations' moiré in the distance; other weatherboard profiles; overrides for a single wall or stretch, with surfaces; and gables, once roofs exist.
+- **Cladding:** weatherboards and corrugated iron are built (see cladding.md and as-built.md). Next: other types, such as fibre-cement sheets, each with its own section; trapezoidal metal profiles; fading out the corrugations' moiré in the distance; other weatherboard profiles; overrides for a single wall or stretch, with surfaces; and linings on the inside of gables.
 - **Framing:** the wall framing is a proof of concept with fixed member sizes (45mm members, and lintels sized by a simple rule from the opening's width, in walls with an exterior face, rather than from span tables or the load above); stud centres and rows of blocking are already settings. Make the member sizes settings of the timber-framed wall type too. Also make lintels configurable: whether a wall carries load (now assumed from having an exterior face beside the opening) and the lintel's depth, by a rule for the wall type or set on an opening. And make top plates configurable, single or double: a double top plate is usual in US practice for load-bearing walls, with its upper plate lapping onto the walls it meets at corners and junctions, while in New Zealand a load-bearing wall's plate is sized for the load, sometimes as two plates. Walls stop against each other at junctions, with extra studs at corners and partitions that give linings something to fix to, but walls meeting at an angle overlap a little rather than being mitred.
 - **Surfaces:** split wall faces by the rooms against them.
 - **Paint:** on surfaces, with areas, replacing the wall face colours.
@@ -66,13 +66,22 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 
 ## Drawing
 
-- Draw paint on unlined interior and unclad exterior faces, and ceiling and roof colours in 3D; they are resolved but not used. Interior paint shows on wall linings and exterior paint on cladding.
+- Draw paint on unlined interior and unclad exterior faces, and ceiling colours in 3D; they are resolved but not used. Interior paint shows on wall linings and exterior paint on cladding.
 - Linings in the 2D plan.
 
 ## Buildings and levels
 
 - Delete a building; add levels to a building.
 - A base height for a building, e.g. a shed on lower ground.
+
+## Roofs
+
+See `docs/roofs.md`. Phase 1 (sloped and gable edges, profiled metal roofing, gable walls) is built.
+
+- **Phase 2:** roof edges as walls on the level above, for attics; then the test plan's Lower Attic uses them.
+- **Phase 3:** fascia, barge boards, soffits and spouting, with how each is configured (material, colour, sizes) designed first. Next: the soffit and fascia that close the eaves, which are open since the roof rises from the eaves. **Phase 4:** rafters or trusses (which may set the roof's height above the plates), raked ceilings, attic faces cut at the roof line. **Phase 5:** dormers, Dutch gables, mansards, bullnose verandahs.
+- **Flat roofs:** the schema allows only pitches above 0°. Either allow low pitches (1–3°, as real flat roofs fall), or add a flat roof kind: a level deck with a fall and a parapet or fascia height, which needs new schema properties.
+- Concrete tiles and glazed roofing; a lean-to against a wall, for the conservatory; the Shed's roof once its shape is known.
 
 ## Floors and ceilings
 

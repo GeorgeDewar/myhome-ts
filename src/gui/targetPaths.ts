@@ -20,6 +20,7 @@ export type TargetPath =
   | { kind: "room" | "roomLabel"; level: LevelPath; index: number }
   | { kind: "wall"; wall: WallPath }
   | { kind: "fence"; id: string }
+  | { kind: "roof"; building: string; id: string }
   | { kind: "opening"; opening: OpeningPath }
   | { kind: "door" | "slidingDoor" | "window" | "post"; opening: OpeningPath; index: number };
 
@@ -64,6 +65,10 @@ export function targetPath(target: SelectionTarget): TargetPath | undefined {
     }
     case "fence":
       return { kind: "fence", id: target.item.id };
+    case "roof": {
+      const building = target.item.building;
+      return building && { kind: "roof", building: building.name, id: target.item.id };
+    }
     case "opening": {
       const opening = openingPath(target.item);
       return opening && { kind: "opening", opening };
@@ -112,6 +117,10 @@ export function findTarget(plan: Plan, path: TargetPath): SelectionTarget | unde
     case "fence": {
       const item = plan.fences.find((fence) => fence.id === path.id);
       return item && { kind: "fence", item };
+    }
+    case "roof": {
+      const item = findBuilding(plan, path.building)?.roofs.find((roof) => roof.id === path.id);
+      return item && { kind: "roof", item };
     }
     case "opening": {
       const item = findOpening(plan, path.opening);

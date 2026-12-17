@@ -3,9 +3,11 @@ import { Distance } from "./geom/Distance";
 import type { JsonBuilding, JsonDefaults } from "./json/Document";
 import { Level } from "./Level";
 import type { Plan } from "./Plan";
+import { Roof } from "./Roof";
 
 export class Building {
   public levels: Level[];
+  public roofs: Roof[] = [];
   public defaults?: JsonDefaults;
   /** How far the lowest level's structural floor surface is above the ground; none means it is on the ground. */
   public heightAboveGround?: Distance;
@@ -23,6 +25,8 @@ export class Building {
     if (json.heightAboveGround) building.heightAboveGround = Distance.fromJson(json.heightAboveGround);
     building.levels = json.levels.map(Level.fromJson);
     building.levels.forEach((level) => (level.building = building));
+    building.roofs = (json.roofs ?? []).map((roof) => Roof.fromJson(roof, building.levels));
+    building.roofs.forEach((roof) => (roof.building = building));
     return building;
   }
 
@@ -32,6 +36,7 @@ export class Building {
       ...(this.defaults === undefined ? {} : { defaults: structuredClone(this.defaults) }),
       ...(this.heightAboveGround ? { heightAboveGround: this.heightAboveGround.toJson() } : {}),
       levels: this.levels.map((level) => level.toJson()),
+      ...(this.roofs.length > 0 ? { roofs: this.roofs.map((roof) => roof.toJson()) } : {}),
     };
   }
 

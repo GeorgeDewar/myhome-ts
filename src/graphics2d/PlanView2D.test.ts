@@ -1,3 +1,4 @@
+import { defaultGhostLevel } from "../gui/layerVisibility";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -233,6 +234,7 @@ describe("drawFences", () => {
       floorStructures: true,
       skirting: true,
       cornices: true,
+      roofs: true,
     };
     const setup = () => {
       const plan = Plan.fromJson({
@@ -289,7 +291,9 @@ describe("drawFences", () => {
     };
 
     it("renders all layer controls with the supplied visibility", () => {
-      const markup = renderToStaticMarkup(createElement(Layers, { visibility, onChange: () => {} }));
+      const markup = renderToStaticMarkup(
+        createElement(Layers, { visibility, onChange: () => {}, ghost: defaultGhostLevel, onGhostChange: () => {} }),
+      );
       expect(markup).toContain('<input type="checkbox"/><span>Walls, virtual');
       expect(markup).toContain('<input type="checkbox"/><span>Walls, attic');
       for (const label of ["Fences", "Walls, normal", "Room labels", "Doors", "Compass"]) {

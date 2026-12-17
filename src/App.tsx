@@ -1,9 +1,11 @@
-import type { EnclosedSpace } from "./model/geom/enclosedSpaces";
+import { areasWithin, wallAreas, type EnclosedSpace } from "./model/geom/enclosedSpaces";
+import { roofWallCorners } from "./model/geom/roofGeometry";
+import type { Roof } from "./model/Roof";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import "./App.css";
 import { PlanContext } from "./context/PlanContext";
-import { PlanView2D, type PlanTool, type PlanView2DStatus } from "./graphics2d/PlanView2D";
+import { PlanView2D, type PlanTool, type PlanView2DStatus, type RoofPick } from "./graphics2d/PlanView2D";
 import type { BaseMapSettings } from "./graphics2d/BaseMap";
 import { automaticApiKey } from "./gui/linzApiKey";
 import { planToGeographic, referenceAt, type Point } from "./graphics2d/georeference";
@@ -89,6 +91,8 @@ const targetLevel = (target: SelectionTarget | undefined, number: number): Level
     case "roomLabel":
     case "wall":
       return target.item.level;
+    case "roof":
+      return target.item.level;
     case "opening":
       return target.item.wall?.level;
     default:
@@ -161,10 +165,12 @@ function Workspace({
   // What the views show, as layers are hidden with the layers they attach to
   const shown = useMemo(() => shownLayers(layerVisibility), [layerVisibility]);
   const [gridSpacing, setGridSpacing] = useState(storedSettings.gridSpacing);
+  const [ghostLevel, setGhostLevel] = useState(storedSettings.ghostLevel);
   const [editingTarget, setEditingTarget] = useState<SelectionTarget>();
   const [managingColours, setManagingColours] = useState(false);
   const [addingBuilding, setAddingBuilding] = useState(false);
   const [tool, setTool] = useState<PlanTool>();
+  const [roofPick, setRoofPick] = useState<RoofPick>();
   const [toolMessage, setToolMessage] = useState<string>();
   const [panelLayout, setPanelLayout] = useState(loadPanelLayout);
   useEffect(() => {
@@ -185,8 +191,9 @@ function Workspace({
       basemapEnabled: baseMapSettings.enabled,
       layerVisibility,
       gridSpacing,
+      ghostLevel,
     });
-  }, [baseMapSettings.key, baseMapSettings.enabled, layerVisibility, gridSpacing]);
+  }, [baseMapSettings.key, baseMapSettings.enabled, layerVisibility, gridSpacing, ghostLevel]);
   const [mapDraft, setMapDraft] = useState<JsonGeoreference>();
   const [mapPivot, setMapPivot] = useState<Point>({ x: 0, y: 0 });
   const [choosingMapPivot, setChoosingMapPivot] = useState(false);
@@ -246,6 +253,7 @@ function Workspace({
     setCurrentLevel((current) => findLevel(plan, levelPath(current)) ?? plan.buildings[0]?.levels[0]);
     setContextMenu(undefined);
     setTool(undefined);
+    setRoofPick(undefined);
     setToolMessage(undefined);
     setDefaultsRequest((current) => {
       const owner = current && retargetOwner(plan, current.owner);
@@ -345,10 +353,51 @@ function Workspace({
   const chooseTool = useCallback(
     (next?: PlanTool) => {
       setTool(next);
+      setRoofPick(undefined);
       setToolMessage(undefined);
     },
     [setTool, setToolMessage],
   );
+
+  const changeRoofPick = useCallback(
+    (pick: RoofPick | undefined) => {
+      setRoofPick(pick);
+      setToolMessage(undefined);
+    },
+    [setToolMessage],
+  );
+
+  // The outline the areas picked with the roof tool make, if they join up
+  const roofPickOutline = roofPick && wallAreas(roofPick.level).outline(new Set(roofPick.ids));
+  const confirmRoofPick = () => {
+    if (!roofPick || !roofPickOutline) return;
+    const { roof } = roofPick;
+    if (roof) {
+      const result = editPlan.setRoofOutline(roof, roofPickOutline.walls);
+      if (!result.ok) return failTool(result.error);
+      setSelection({ targets: [{ kind: "roof", item: roof }], activeIndex: 0 });
+      chooseTool();
+      return;
+    }
+    const result = editPlan.addRoof(roofPick.level, roofPickOutline.walls);
+    if (!result.ok) return failTool(result.error);
+    setSelection({ targets: [{ kind: "roof", item: result.item }], activeIndex: 0 });
+    setRoofPick(undefined);
+    setToolMessage(undefined);
+  };
+  const confirmRoofPickRef = useRef(confirmRoofPick);
+  useLayoutEffect(() => {
+    confirmRoofPickRef.current = confirmRoofPick;
+  });
+
+  /** Picks a roof's areas with the roof tool in the 2D plan, to change its outline. */
+  const changeRoofOutline = (roof: Roof) => {
+    setEditingTarget(undefined);
+    setCurrentLevel(roof.level);
+    setActiveViewId("plan-2d");
+    chooseTool("roof");
+    setRoofPick({ level: roof.level, ids: areasWithin(wallAreas(roof.level).areas, roofWallCorners(roof)), roof });
+  };
 
   // From the hierarchy, `select` selects an unselected item first; elsewhere only selected items have a menu
   const openContextMenu = useCallback(
@@ -377,9 +426,11 @@ function Workspace({
             ? editPlan.deleteFence(target.item)
             : target.kind === "room"
               ? editPlan.deleteRoom(target.item)
-              : target.kind === "opening"
-                ? editPlan.deleteOpening(target.item)
-                : editPlan.deleteOpeningItem(target.item);
+              : target.kind === "roof"
+                ? editPlan.deleteRoof(target.item)
+                : target.kind === "opening"
+                  ? editPlan.deleteOpening(target.item)
+                  : editPlan.deleteOpeningItem(target.item);
       setContextMenu(undefined);
       if (!result.ok) {
         window.alert(result.error);
@@ -458,6 +509,11 @@ function Workspace({
       if (tool && event.key === "Escape") {
         event.preventDefault();
         chooseTool();
+        return;
+      }
+      if (tool === "roof" && event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
+        event.preventDefault();
+        confirmRoofPickRef.current();
         return;
       }
       if (
@@ -598,13 +654,19 @@ function Workspace({
       ? `Add opening — ${click} the wall where its centre should go${finish}`
       : tool === "room"
         ? `Add room — ${click} a shaded space enclosed by walls${finish}`
-        : tool
-          ? `Add ${tool} — ${click} the start point, then the end point${finish}`
-          : phone && mapDraft && activeView.kind === "2d"
-            ? choosingMapPivot
-              ? "Tap the point to rotate the map about"
-              : "Drag the map to align it — open the panels to apply"
-            : undefined;
+        : tool === "roof"
+          ? !roofPick
+            ? `Add roof — ${click} inside walls to pick their outline${finish}`
+            : roofPickOutline
+              ? `${roofPick.roof ? `Change ${roofPick.roof.name}` : "Add roof"} — ${click} areas to leave out or put back`
+              : "The areas picked must join up, without holes"
+          : tool
+            ? `Add ${tool} — ${click} the start point, then the end point${finish}`
+            : phone && mapDraft && activeView.kind === "2d"
+              ? choosingMapPivot
+                ? "Tap the point to rotate the map about"
+                : "Drag the map to align it — open the panels to apply"
+              : undefined;
 
   const menuTarget = contextMenu?.target;
   const selectionMenuTarget = menuTarget && menuTarget.kind !== "level" ? menuTarget : undefined;
@@ -646,6 +708,7 @@ function Workspace({
             fence: toolsUnavailable,
             opening: toolsUnavailable || !currentLevel,
             room: toolsUnavailable,
+            roof: toolsUnavailable,
           }}
           onToolChange={chooseTool}
           layout={panelLayout}
@@ -711,7 +774,14 @@ function Workspace({
               onLayoutChange={setPanelLayout}
               locked={lockedPanels}
               panels={{
-                layers: <Layers visibility={layerVisibility} onChange={setLayerVisibility} />,
+                layers: (
+                  <Layers
+                    visibility={layerVisibility}
+                    onChange={setLayerVisibility}
+                    ghost={ghostLevel}
+                    onGhostChange={setGhostLevel}
+                  />
+                ),
                 basemap: (
                   <BaseMapControls
                     settings={baseMapSettings}
@@ -800,6 +870,7 @@ function Workspace({
                 level={activeLevel}
                 layerVisibility={shown}
                 gridSpacing={gridSpacing}
+                ghostLevel={ghostLevel}
                 onStatusChange={changeTwoDStatus}
                 initialPosition={plan2DPosition}
                 fitRequest={fitRequest}
@@ -813,6 +884,8 @@ function Workspace({
                 onDrawLine={drawLine}
                 onPlaceOpening={placeOpening}
                 onPlaceRoom={placeRoom}
+                roofPick={roofPick}
+                onRoofPickChange={changeRoofPick}
                 editPlan={editPlan}
                 version={planVersion}
                 camera={planCamera}
@@ -842,8 +915,13 @@ function Workspace({
                 }
               />
               {toolHint && (
-                <div className="tool-hint" role="status">
+                <div className={`tool-hint${roofPick ? " has-actions" : ""}`} role="status">
                   {toolMessage ?? toolHint}
+                  {roofPick && (
+                    <button type="button" disabled={!roofPickOutline} onClick={confirmRoofPick}>
+                      {roofPick.roof ? "Change outline" : "Add roof"}
+                    </button>
+                  )}
                   {phone && tool && (
                     <button type="button" onClick={() => chooseTool()}>
                       Done
@@ -872,6 +950,7 @@ function Workspace({
                 showFloorStructures={shown.floorStructures}
                 showSkirting={shown.skirting}
                 showCornices={shown.cornices}
+                showRoofs={shown.roofs}
               />
             </Tabs.Content>
           </Tabs.Root>
@@ -1006,6 +1085,7 @@ function Workspace({
               onClose={() => setEditingTarget(undefined)}
               onSheetTop={setSheetTop}
               onOpenDefaults={openDefaults}
+              onChangeRoofOutline={changeRoofOutline}
             />
           )
         )}

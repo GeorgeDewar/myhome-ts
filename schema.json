@@ -109,7 +109,8 @@
                 "rooms": { "type": "array", "items": { "$ref": "#/$defs/room" } }
               }
             }
-          }
+          },
+          "roofs": { "type": "array", "items": { "$ref": "#/$defs/roof" } }
         }
       }
     }
@@ -338,6 +339,91 @@
             "unevaluatedProperties": false,
             "properties": { "ref": { "type": "string" } }
           }
+        }
+      }
+    },
+    "roof": {
+      "type": "object",
+      "description": "A roof, described by its outline: the walls it sits on, in order round it, each giving one edge. The roof's planes, ridges, hips and valleys are worked out from the edges, and it is cut away where walls of the levels above rise through it.",
+      "required": ["id", "name", "level", "edges"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "id": { "type": "string", "description": "Unique within the building" },
+        "name": { "type": "string" },
+        "level": {
+          "type": "integer",
+          "description": "Number of the level whose walls the roof sits on: its planes rise from the outside faces of that level's walls, at the height of the level above's floor, over the joists on the walls' plates"
+        },
+        "pitch": {
+          "$ref": "#/$defs/roofPitch",
+          "description": "Pitch of the roof's sloped edges that don't set their own, in degrees. Missing means the defaults' roof pitch."
+        },
+        "overhang": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Overhang of the roof's edges that don't set their own, in millimetres. Missing means the defaults' eaves overhang for sloped edges and gable overhang for gable edges."
+        },
+        "edges": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "type": "object",
+            "required": ["ref"],
+            "unevaluatedProperties": false,
+            "properties": {
+              "ref": { "type": "string", "description": "ID of a wall of the roof's level" },
+              "type": {
+                "enum": ["sloped", "gable"],
+                "description": "A sloped edge has eaves, and the roof rises from it at its pitch; a gable edge has a verge, with a gable wall under it",
+                "default": "sloped"
+              },
+              "pitch": { "$ref": "#/$defs/roofPitch", "description": "Pitch of a sloped edge, in degrees" },
+              "overhang": {
+                "type": "number",
+                "minimum": 0,
+                "description": "How far the roof reaches out past the wall, in millimetres, measured horizontally from the outside face of its cladding: the eaves of a sloped edge, the verge of a gable"
+              }
+            }
+          }
+        }
+      }
+    },
+    "roofPitch": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 90 },
+    "roofProperties": {
+      "type": "object",
+      "properties": {
+        "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the finish (paint) on the roofing" },
+        "pitch": {
+          "$ref": "#/$defs/roofPitch",
+          "description": "Pitch of sloped roof edges, in degrees",
+          "default": 25
+        },
+        "eavesOverhang": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How far a roof reaches out past a wall under a sloped edge, in millimetres, measured horizontally from the outside face of its cladding",
+          "default": 600
+        },
+        "gableOverhang": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How far a roof reaches out past a gable wall, in millimetres, measured horizontally from the outside face of its cladding",
+          "default": 300
+        },
+        "roofing": { "$ref": "#/$defs/roofingDefaults" }
+      }
+    },
+    "roofingDefaults": {
+      "type": "object",
+      "description": "Defaults for what covers a roof. Its type is inherited like any other value; the other values are grouped by the roofing's type.",
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "enum": ["none", "profiledMetal"], "default": "profiledMetal" },
+        "profiledMetal": {
+          "$ref": "#/$defs/profiledMetalSheet",
+          "description": "Profiled metal sheet, such as corrugated iron, described as measured from outside, with its corrugations running down the slope",
+          "unevaluatedProperties": false,
+          "properties": { "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the bare metal" } }
         }
       }
     },
@@ -916,7 +1002,7 @@
     },
     "profiledMetalSheet": {
       "type": "object",
-      "description": "The shape of profiled metal sheet, as measured from outside. Shared by the things that can be made of it, such as wall cladding and, later, roofing.",
+      "description": "The shape of profiled metal sheet, as measured from outside. Shared by the things that can be made of it: wall cladding and roofing.",
       "properties": {
         "profile": { "$ref": "#/$defs/profiledMetalProfile", "default": "corrugate" },
         "pitch": {
@@ -963,7 +1049,7 @@
         "wall": { "$ref": "#/$defs/wallDefaults", "unevaluatedProperties": false },
         "ceiling": { "$ref": "#/$defs/ceilingProperties", "unevaluatedProperties": false },
         "floor": { "$ref": "#/$defs/floorDefaults", "unevaluatedProperties": false },
-        "roof": { "$ref": "#/$defs/colourProperties", "unevaluatedProperties": false },
+        "roof": { "$ref": "#/$defs/roofProperties", "unevaluatedProperties": false },
         "door": { "$ref": "#/$defs/doorDefaults", "unevaluatedProperties": false },
         "interiorTrim": { "$ref": "#/$defs/interiorTrimProperties", "unevaluatedProperties": false },
         "exteriorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },

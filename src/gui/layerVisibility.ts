@@ -14,6 +14,7 @@ export const layers = [
   { id: "cornices", label: "Cornices", views: "3D", attachesTo: ["wallLinings", "ceilings"] },
   { id: "wallCladding", label: "Wall cladding", views: "2D and 3D" },
   { id: "floorStructures", label: "Floor structure", views: "3D" },
+  { id: "roofs", label: "Roofs", views: "2D and 3D" },
   { id: "roomLabels", label: "Room labels" },
   { id: "doors", label: "Doors" },
   { id: "compass", label: "Compass" },
@@ -46,3 +47,8 @@ export const hiddenBy = (id: LayerId, shown: LayerVisibility) =>
 
 export const joined = (labels: string[]) =>
   labels.length < 2 ? labels.join("") : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
+
+/** A faded copy of the walls of the level above or below the one shown in the 2D plan, to line things up with. */
+export type GhostLevel = { level: "none" | "below" | "above"; opacity: number };
+export const defaultGhostLevel: GhostLevel = { level: "none", opacity: 0.35 };
+export const ghostOpacityRange = { min: 0.1, max: 0.8 };

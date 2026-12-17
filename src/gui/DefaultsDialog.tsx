@@ -147,9 +147,13 @@ const parse = (field: DefaultsField, text: string): { value?: string | number; e
       : { error: "Enter a whole number from 0, or leave it blank to inherit." };
   }
   if (field.kind === "angle") {
-    return Number.isFinite(number) && number >= 0 && number < 180
+    const maximum = field.maximumAngle ?? 180;
+    const positive = field.minimum === "positive";
+    return Number.isFinite(number) && (positive ? number > 0 : number >= 0) && number < maximum
       ? { value: number }
-      : { error: "Enter an angle from 0 up to, but not including, 180 degrees, or leave it blank to inherit." };
+      : {
+          error: `Enter an angle ${positive ? "over" : "from"} 0 up to, but not including, ${maximum} degrees, or leave it blank to inherit.`,
+        };
   }
   if (!Number.isFinite(number) || (field.minimum === "zero" ? number < 0 : number <= 0)) {
     return {
