@@ -8,27 +8,30 @@ export type CladdingHole = { left: number; right: number; bottom: number; top: n
 
 type Point = readonly [number, number];
 
-// Keeps the part of a convex outline (x out from the cladding's back, y up) between two heights
-const clipBetween = (outline: readonly Point[], low: number, high: number): Point[] => {
-  const clip = (points: readonly Point[], keep: (y: number) => boolean, at: number) => {
-    const result: Point[] = [];
-    for (let index = 0; index < points.length; index++) {
-      const a = points[index];
-      const b = points[(index + 1) % points.length];
-      if (keep(a[1])) result.push(a);
-      if (keep(a[1]) !== keep(b[1])) {
-        const t = (at - a[1]) / (b[1] - a[1]);
-        result.push([a[0] + (b[0] - a[0]) * t, at]);
-      }
+// Keeps the part of an outline (x out from the cladding's back, y along its section) where `a·x + b·y + c >= 0`. An
+// open outline, a sheet's face, isn't joined from its last point back to its first. The outlines here cross such a
+// line at most twice, so what is left is one outline
+const clipHalf = (outline: readonly Point[], a: number, b: number, c: number, open = false): Point[] => {
+  const side = ([x, y]: Point) => a * x + b * y + c;
+  const result: Point[] = [];
+  for (let index = 0; index < outline.length; index++) {
+    const p = outline[index];
+    if (side(p) >= 0) result.push(p);
+    if (open && index === outline.length - 1) break;
+    const q = outline[(index + 1) % outline.length];
+    const sp = side(p);
+    const sq = side(q);
+    if (sp >= 0 !== sq >= 0) {
+      const t = sp / (sp - sq);
+      result.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
     }
-    return result;
-  };
-  return clip(
-    clip(outline, (y) => y >= low, low),
-    (y) => y <= high,
-    high,
-  );
+  }
+  return result;
 };
+
+// Keeps the part of an outline between two values of y
+const clipBetween = (outline: readonly Point[], low: number, high: number, open = false): Point[] =>
+  clipHalf(clipHalf(outline, 0, 1, -low, open), 0, -1, high, open);
 
 /**
  * How far along the wall a piece's outline reaches at a distance across it, as [first, last], from where its edges
@@ -63,6 +66,30 @@ const holeSpan = (hole: CladdingHole, y: number): [number, number] => {
   const half = arch.radiusX * Math.sqrt(1 - t * t);
   return [Math.max(hole.left, arch.centre - half), Math.min(hole.right, arch.centre + half)];
 };
+
+// The highest a hole reaches anywhere between two points along the wall: an arch is highest nearest its centre
+const holeTop = (hole: CladdingHole, from: number, to: number) => {
+  const { arch } = hole;
+  if (!arch) return hole.top;
+  const offset = (Math.min(to, Math.max(from, arch.centre)) - arch.centre) / arch.radiusX;
+  if (Math.abs(offset) >= 1) return Math.min(hole.top, arch.spring);
+  return Math.min(hole.top, arch.spring + arch.radiusY * Math.sqrt(1 - offset * offset));
+};
+
+// Up a range of the wall, the parts that none of the ranges `taken` covers
+const freeBetween = (low: number, high: number, taken: (readonly [number, number])[]) => {
+  const free: [number, number][] = [];
+  let from = low;
+  for (const [takenLow, takenHigh] of [...taken].sort((p, q) => p[0] - q[0])) {
+    if (takenLow > from) free.push([from, Math.min(high, takenLow)]);
+    from = Math.max(from, takenHigh);
+  }
+  if (from < high) free.push([from, high]);
+  return free.filter(([p, q]) => q - p > 1e-9);
+};
+
+// Neighbouring faces of a section meeting at less than this are shaded as one smooth surface, as across corrugations
+const SMOOTH_RADIANS = (50 * Math.PI) / 180;
 
 // The shading of a course from its bottom (0) to its top (1), where it goes under the course above. Light from the sky
 // is cut off under the bottom edge of the course above, which leaves a dark line between courses, as on a house; the
@@ -99,9 +126,12 @@ export const courseShadingTexture = () => {
 /**
  * The geometry of a stretch of cladding, in its wall's coordinates (x along the wall, y up, z across it towards face
  * A), from `bottom` to `top`, less `holes`. Courses are set out up from `bottom`, each the cladding's section run
- * along the stretch, and the top course is cut to fit. Where the stretch is mitred, at a corner, each course is cut on
- * the same line; at holes, courses end square. Its `uv` runs up each course for `courseShadingTexture`, with the
- * undersides of courses as at the top of a course, in the shade. Undefined if nothing is left.
+ * along the stretch, and the top course is cut to fit; where the stretch is mitred, at a corner, each course is cut on
+ * the same line, and at holes, courses end square. Ribs are set out along the stretch from its start, each the section
+ * run up the wall, cut on the mitre lines and square beside holes, and stopping square under and over them (an arch
+ * by its highest across each rib). Faces of the section meeting at a shallow angle are shaded smoothly. Its `uv` runs
+ * up each course for `courseShadingTexture`, with the undersides of courses as at the top of a course, in the shade.
+ * Undefined if nothing is left.
  */
 export const claddingGeometry = (
   piece: WallCladdingPiece,
@@ -114,96 +144,175 @@ export const claddingGeometry = (
   const back = piece.near + sign * piece.cladding.cavity.metres;
   const outer = piece.near + sign * claddingDepth(piece.cladding).metres;
   const thickness = Math.abs(outer - back);
-  // The ends of the stretch at its back and its outer face, so that a course's ends can follow a mitre
+  // The ends of the stretch at its back and its outer face, so that the cladding's ends can follow a mitre
   const margin = 1e-6;
   const atBack = extentAcross(piece, back + sign * margin);
   const atOuter = extentAcross(piece, outer - sign * margin);
   if (!atBack || !atOuter || thickness <= 0) return undefined;
-  const end = (side: 0 | 1, out: number) => atBack[side] + ((atOuter[side] - atBack[side]) * out) / thickness;
+  // Each end along the wall, as `start + slope·out`
+  const slope = (side: 0 | 1) => (atOuter[side] - atBack[side]) / thickness;
+  const end = (side: 0 | 1, out: number) => atBack[side] + slope(side) * out;
 
   const positions: number[] = [];
+  const normals: number[] = [];
   const uvs: number[] = [];
-  const centre = new THREE.Vector3();
-  // The bottom of the course being made
+  const ribs = section.kind === "ribs";
+  // The bottom of the course being made, for its texture
   let base = bottom;
-  const triangle = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
-    // Facing away from the middle of the block, which is convex
-    const normal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
-    const outwards = normal.dot(new THREE.Vector3().subVectors(a, centre)) >= 0;
-    normal.normalize().multiplyScalar(outwards ? 1 : -1);
-    for (const point of outwards ? [a, b, c] : [a, c, b]) {
-      positions.push(point.x, point.y, point.z);
-      const up = normal.y < -0.7 ? 1 : normal.y > 0.7 ? 0 : (point.y - base) / section.pitch;
-      uvs.push(0.5, Math.min(1, Math.max(0, up)));
-    }
+  const emit = (point: THREE.Vector3, normal: THREE.Vector3) => {
+    positions.push(point.x, point.y, point.z);
+    normals.push(normal.x, normal.y, normal.z);
+    const up = ribs ? 0.5 : normal.y < -0.7 ? 1 : normal.y > 0.7 ? 0 : (point.y - base) / section.pitch;
+    uvs.push(0.5, Math.min(1, Math.max(0, up)));
   };
-  // A block with the outline (out, up) as its section, from `left` to `right` along the wall, each given as a function
-  // of how far out from the back
-  const block = (outline: readonly Point[], left: (out: number) => number, right: (out: number) => number) => {
-    if (outline.length < 3) return;
-    const at = (x: number, [out, y]: Point) => new THREE.Vector3(x, y, back + sign * out);
-    const lefts = outline.map((point) => at(left(point[0]), point));
-    const rights = outline.map((point) => at(Math.max(left(point[0]), right(point[0])), point));
-    if (lefts.every((point, index) => rights[index].x - point.x < 1e-6)) return;
-    centre.set(0, 0, 0);
-    for (const point of [...lefts, ...rights]) centre.add(point);
-    centre.divideScalar(lefts.length * 2);
-    for (let index = 1; index < outline.length - 1; index++) {
-      triangle(lefts[0], lefts[index], lefts[index + 1]);
-      triangle(rights[0], rights[index], rights[index + 1]);
+  // A triangle, turned to face along `facing`, with a normal at each corner
+  const triangle = (points: THREE.Vector3[], pointNormals: THREE.Vector3[], facing: THREE.Vector3) => {
+    const [a, b, c] = points;
+    const normal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+    if (normal.lengthSq() < 1e-24) return;
+    const order = normal.dot(facing) >= 0 ? [0, 1, 2] : [0, 2, 1];
+    for (const index of order) emit(points[index], pointNormals[index]);
+  };
+  // A direction in the section (out, along it) in the wall's coordinates
+  const sectionDirection = (out: number, along: number) =>
+    ribs ? new THREE.Vector3(along, 0, sign * out) : new THREE.Vector3(0, along, sign * out);
+
+  /**
+   * A prism with the outline (out, along the section) as its section, run from one end to the other. `at` gives a
+   * point of the outline at an end, and `run` the way from the first end to the second. For a sheet, the outline is
+   * open, its face alone, and only that face is made, facing out.
+   */
+  const prism = (outline: readonly Point[], at: (point: Point, end: 0 | 1) => THREE.Vector3, run: THREE.Vector3) => {
+    const open = section.sheet;
+    const points = outline.filter((point, index) => {
+      if (open && index === outline.length - 1) return true;
+      const next = outline[(index + 1) % outline.length];
+      return Math.hypot(next[0] - point[0], next[1] - point[1]) > 1e-9;
+    });
+    if (points.length < (open ? 2 : 3)) return;
+    const firsts = points.map((point) => at(point, 0));
+    const seconds = points.map((point) => at(point, 1));
+    if (firsts.every((point, index) => seconds[index].clone().sub(point).dot(run) < 1e-6)) return;
+    const sides = open ? points.length - 1 : points.length;
+    // Which way round the outline goes, so that each side's normal points out of it; a sheet's face looks out
+    let area = 0;
+    points.forEach(([x, y], index) => {
+      const [nextX, nextY] = points[(index + 1) % points.length];
+      area += x * nextY - nextX * y;
+    });
+    const sideNormals = points.slice(0, sides).map(([x, y], index) => {
+      const [nextX, nextY] = points[(index + 1) % points.length];
+      const turn = open ? (nextY - y >= 0 ? 1 : -1) : area >= 0 ? 1 : -1;
+      return sectionDirection(turn * (nextY - y), turn * -(nextX - x)).normalize();
+    });
+    // The normal at each end of each side: shared with the neighbouring side across a shallow angle
+    const cornerNormal = (side: number, corner: number) => {
+      const neighbour = corner === side ? side - 1 : side + 1;
+      if (open && (neighbour < 0 || neighbour >= sides)) return sideNormals[side];
+      const other = sideNormals[(neighbour + sides) % sides];
+      const own = sideNormals[side];
+      return own.angleTo(other) < SMOOTH_RADIANS ? own.clone().add(other).normalize() : own;
+    };
+    for (let index = 0; index < sides; index++) {
+      const next = (index + 1) % points.length;
+      const atIndex = cornerNormal(index, index);
+      const atNext = cornerNormal(index, next);
+      const facing = sideNormals[index];
+      triangle([firsts[index], firsts[next], seconds[next]], [atIndex, atNext, atNext], facing);
+      triangle([firsts[index], seconds[next], seconds[index]], [atIndex, atNext, atIndex], facing);
     }
-    for (let index = 0; index < outline.length; index++) {
-      const next = (index + 1) % outline.length;
-      triangle(lefts[index], lefts[next], rights[next]);
-      triangle(lefts[index], rights[next], rights[index]);
+    if (open) return;
+    const caps = THREE.ShapeUtils.triangulateShape(
+      points.map(([x, y]) => new THREE.Vector2(x, y)),
+      [],
+    );
+    const backwards = run.clone().negate();
+    for (const [a, b, c] of caps) {
+      const cap = (ends: THREE.Vector3[], facing: THREE.Vector3) => {
+        const corners = [ends[a], ends[b], ends[c]];
+        const normal = new THREE.Vector3()
+          .subVectors(corners[1], corners[0])
+          .cross(new THREE.Vector3().subVectors(corners[2], corners[0]))
+          .normalize();
+        if (normal.dot(facing) < 0) normal.negate();
+        triangle(corners, [normal, normal, normal], facing);
+      };
+      cap(firsts, backwards);
+      cap(seconds, run);
     }
   };
 
   const first = Math.min(atBack[0], atOuter[0]);
   const last = Math.max(atBack[1], atOuter[1]);
   const near = holes.filter((hole) => hole.right > first && hole.left < last && hole.top > bottom);
-  for (; base < top - 1e-9; base += section.pitch) {
-    const ceiling = Math.min(base + section.pitch, top);
-    const crossing = near.filter((hole) => hole.bottom < ceiling && hole.top > base);
-    // Each hole's widest span within the course
-    const spans = crossing.map((hole) => ({ hole, span: holeSpan(hole, Math.max(base, hole.bottom)) }));
-    // Split along the course only beside holes, so that the boards run whole between them
-    const cuts = [...new Set(spans.flatMap(({ span }) => span))].sort((a, b) => a - b);
-    const edges = [-Infinity, ...cuts, Infinity];
-    for (let index = 0; index < edges.length - 1; index++) {
-      const from = edges[index];
-      const to = edges[index + 1];
-      const middle = Number.isFinite(from) ? (Number.isFinite(to) ? (from + to) / 2 : from + 1e-6) : to - 1e-6;
-      // Up the course, the parts that no hole across this stretch takes
-      const taken = spans
-        .filter(({ span: [left, right] }) => left <= middle && right >= middle)
-        .map(({ hole }) => [Math.max(base, hole.bottom), Math.min(ceiling, hole.top)] as const)
-        .sort((a, b) => a[0] - b[0]);
-      let low = base;
-      const free: [number, number][] = [];
-      for (const [holeBottom, holeTop] of taken) {
-        if (holeBottom > low) free.push([low, holeBottom]);
-        low = Math.max(low, holeTop);
+
+  if (ribs) {
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let start = first; start < last - 1e-9; start += section.pitch) {
+      const finish = start + section.pitch;
+      const crossing = near.filter((hole) => hole.left < finish && hole.right > start);
+      // Split across the rib only beside holes
+      const cuts = crossing.flatMap((hole) => [hole.left, hole.right]).filter((x) => x > start && x < finish);
+      const edges = [start, ...new Set(cuts.sort((a, b) => a - b)), finish];
+      for (let index = 0; index < edges.length - 1; index++) {
+        const from = edges[index];
+        const to = edges[index + 1];
+        const middle = (from + to) / 2;
+        const taken = crossing
+          .filter((hole) => hole.left <= middle && hole.right >= middle)
+          .map((hole) => [Math.max(bottom, hole.bottom), Math.min(top, holeTop(hole, from, to))] as const);
+        // The rib's part between the cuts, and within the ends of the stretch, which follow its mitres
+        let outline = section.profile.map(([out, along]): Point => [out, along + start]);
+        const open = section.sheet;
+        outline = clipHalf(outline, 0, 1, -from, open);
+        outline = clipHalf(outline, 0, -1, to, open);
+        outline = clipHalf(outline, -slope(0), 1, -atBack[0], open);
+        outline = clipHalf(outline, slope(1), -1, atBack[1], open);
+        for (const [low, high] of freeBetween(bottom, top, taken)) {
+          prism(outline, ([out, along], side) => new THREE.Vector3(along, side ? high : low, back + sign * out), up);
+        }
       }
-      if (low < ceiling) free.push([low, ceiling]);
-      for (const [freeBottom, freeTop] of free) {
-        const outline = clipBetween(
-          section.profile.map(([x, y]): Point => [x, y + base]),
-          freeBottom,
-          freeTop,
-        );
-        block(
-          outline,
-          (out) => Math.max(from, end(0, out)),
-          (out) => Math.min(to, end(1, out)),
-        );
+    }
+  } else {
+    const along = new THREE.Vector3(1, 0, 0);
+    for (; base < top - 1e-9; base += section.pitch) {
+      const ceiling = Math.min(base + section.pitch, top);
+      const crossing = near.filter((hole) => hole.bottom < ceiling && hole.top > base);
+      // Each hole's widest span within the course
+      const spans = crossing.map((hole) => ({ hole, span: holeSpan(hole, Math.max(base, hole.bottom)) }));
+      // Split along the course only beside holes, so that the boards run whole between them
+      const cuts = [...new Set(spans.flatMap(({ span }) => span))].sort((a, b) => a - b);
+      const edges = [-Infinity, ...cuts, Infinity];
+      for (let index = 0; index < edges.length - 1; index++) {
+        const from = edges[index];
+        const to = edges[index + 1];
+        const middle = Number.isFinite(from) ? (Number.isFinite(to) ? (from + to) / 2 : from + 1e-6) : to - 1e-6;
+        // Up the course, the parts that no hole across this stretch takes
+        const taken = spans
+          .filter(({ span: [left, right] }) => left <= middle && right >= middle)
+          .map(({ hole }) => [Math.max(base, hole.bottom), Math.min(ceiling, hole.top)] as const);
+        for (const [freeBottom, freeTop] of freeBetween(base, ceiling, taken)) {
+          const outline = clipBetween(
+            section.profile.map(([out, y]): Point => [out, y + base]),
+            freeBottom,
+            freeTop,
+            section.sheet,
+          );
+          const left = (out: number) => Math.max(from, end(0, out));
+          const right = (out: number) => Math.max(left(out), Math.min(to, end(1, out)));
+          prism(
+            outline,
+            ([out, y], side) => new THREE.Vector3(side ? right(out) : left(out), y, back + sign * out),
+            along,
+          );
+        }
       }
     }
   }
   if (positions.length === 0) return undefined;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.computeVertexNormals();
   return geometry;
 };

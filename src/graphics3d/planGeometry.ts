@@ -15,6 +15,7 @@ import { trimProfile } from "../model/interiorTrim";
 import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
 import { wallCladdingPieces, type WallCladdingPiece } from "../model/geom/wallCladding";
 import { claddingGeometry, courseShadingTexture } from "./claddingGeometry";
+import { claddingSection } from "../model/cladding";
 import {
   framingEnds,
   loadBearingLintelDepth,
@@ -770,7 +771,12 @@ const wallGroup = (
     if (!geometry) continue;
     const mesh = new THREE.Mesh(
       geometry,
-      new THREE.MeshStandardMaterial({ color: colour, map: courseShadingTexture() }),
+      new THREE.MeshStandardMaterial({
+        color: colour,
+        ...(claddingSection(piece.cladding).shaded && { map: courseShadingTexture() }),
+        // A thin sheet is seen from behind too, as beside an opening
+        ...(claddingSection(piece.cladding).sheet && { side: THREE.DoubleSide }),
+      }),
     );
     mesh.name = "cladding";
     mesh.userData.item = target.item;

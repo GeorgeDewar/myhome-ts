@@ -1457,8 +1457,8 @@
     {
       "name": "Shed",
       "defaults": {
-        "exteriorWall": { "colour": "trim-green" },
-        "interiorWall": { "colour": "trim-green" },
+        "exteriorWall": { "cladding": { "type": "profiledMetal" }, "colour": "trim-green" },
+        "interiorWall": { "lining": { "type": "none" }, "colour": "trim-green" },
         "ceiling": { "colour": "trim-green" },
         "roof": { "colour": "trim-green" },
         "door": { "colour": "trim-green" }
@@ -1472,6 +1472,12 @@
             { "id": "wall2", "type": "timberFramed", "start": [9995, 10510], "end": [9995, 12575] },
             { "id": "wall3", "type": "timberFramed", "start": [9995, 12575], "end": [8599, 12559] },
             { "id": "wall4", "type": "timberFramed", "start": [8599, 12559], "end": [8636, 10491] }
+          ],
+          "rooms": [
+            {
+              "name": "Shed",
+              "walls": [{ "ref": "wall1" }, { "ref": "wall2" }, { "ref": "wall3" }, { "ref": "wall4" }]
+            }
           ]
         }
       ]

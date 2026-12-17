@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { claddingSection, resolveWallCladding } from "../cladding";
+import {
+  claddingDepth,
+  claddingSection,
+  resolveWallCladding,
+  type ProfiledMetalCladding,
+  type Weatherboard,
+} from "../cladding";
 import { Plan } from "../Plan";
 import { ringArea as area, wallCladdingPieces } from "./wallCladding";
 
@@ -74,7 +80,7 @@ describe("cladding resolution", () => {
     const cladding = resolveWallCladding([
       { exteriorWall: { cladding: { weatherboard: { cover: 170 } } } },
       { exteriorWall: { cladding: { type: "weatherboard", weatherboard: { cover: 120, cavity: 20 } } } },
-    ])!;
+    ]) as Weatherboard;
     expect(cladding.type).toBe("weatherboard");
     expect(cladding.cover.toJson()).toBe(170);
     expect(cladding.cavity.toJson()).toBe(20);
@@ -86,7 +92,7 @@ describe("cladding resolution", () => {
   it("keeps the top thickness within the thickness", () => {
     const cladding = resolveWallCladding([
       { exteriorWall: { cladding: { type: "weatherboard", weatherboard: { thickness: 12, topThickness: 20 } } } },
-    ])!;
+    ]) as Weatherboard;
     expect(cladding.topThickness.toJson()).toBe(12);
   });
 
@@ -101,7 +107,43 @@ describe("cladding resolution", () => {
         [0.01, 0.15],
         [0, 0.15],
       ],
+      sheet: false,
+      shaded: true,
     });
+  });
+});
+
+describe("profiled metal cladding resolution", () => {
+  it("takes the sheet's values and its own, then standard corrugate, vertical, on no cavity", () => {
+    const cladding = resolveWallCladding([
+      { exteriorWall: { cladding: { profiledMetal: { depth: 19 } } } },
+      { exteriorWall: { cladding: { type: "profiledMetal", profiledMetal: { cavity: 20, direction: "horizontal" } } } },
+    ]) as ProfiledMetalCladding;
+    expect(cladding.type).toBe("profiledMetal");
+    expect(cladding.profile).toBe("corrugate");
+    expect(cladding.pitch.toJson()).toBe(76);
+    expect(cladding.depth.toJson()).toBe(19);
+    expect(cladding.direction).toBe("horizontal");
+    expect(cladding.cavity.toJson()).toBe(20);
+    expect(cladding.colour).toBe("grey");
+    expect(claddingDepth(cladding).toJson()).toBe(39);
+  });
+
+  it("gives vertical sheets ribs and horizontal ones courses of a wave from trough to trough, one pitch long", () => {
+    const section = (direction: "vertical" | "horizontal") =>
+      claddingSection(
+        resolveWallCladding([{ exteriorWall: { cladding: { type: "profiledMetal", profiledMetal: { direction } } } }])!,
+      );
+    expect(section("vertical").kind).toBe("ribs");
+    expect(section("horizontal").kind).toBe("courses");
+    const { pitch, profile, shaded } = section("vertical");
+    expect(pitch).toBeCloseTo(0.076);
+    expect(shaded).toBe(false);
+    expect(section("vertical").sheet).toBe(true);
+    expect(profile[0]).toEqual([0, 0]);
+    expect(profile.at(-1)![0]).toBeCloseTo(0);
+    expect(profile.at(-1)![1]).toBeCloseTo(0.076);
+    expect(Math.max(...profile.map(([out]) => out))).toBeCloseTo(0.017);
   });
 });
 

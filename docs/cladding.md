@@ -22,6 +22,19 @@ Weatherboards are described by what can be measured from outside, as an existing
 
 Profile-specific values, if a later profile needs them (a rusticated board's groove, say), go under the profile's name, as the trim's `bevelled` values do.
 
+Profiled metal (`profiledMetal`, built 2026-12-17) is described the same way, by what can be measured from outside. The sheet's shape is a separate definition in the schema (`$defs/profiledMetalSheet`) and the model (`src/model/profiledMetal.ts`), as roofs will use the same sheet:
+
+| Value       | Meaning                                                                                    | Built-in    |
+| ----------- | ------------------------------------------------------------------------------------------ | ----------- |
+| `profile`   | The sheet's section: `corrugate` (a sine wave) first; trapezoidal profiles later           | `corrugate` |
+| `pitch`     | The spacing of the crests                                                                  | 76 mm       |
+| `depth`     | From the bottom of a trough to the top of a crest, on the outside of the sheet             | 17 mm       |
+| `direction` | Wall cladding only: `vertical`, with the corrugations running up the wall, or `horizontal` | `vertical`  |
+| `cavity`    | Wall cladding only: as above, to the bottoms of the troughs                                | 0 mm        |
+| `colour`    | Wall cladding only: the bare metal                                                         | Grey        |
+
+The built-in sizes are standard New Zealand corrugate. The sheet's thickness (about 0.5 mm) isn't a setting, as it can't be seen and the sheet is drawn as its face alone.
+
 An illustration of the JSON, not yet the schema:
 
 ```json
@@ -42,7 +55,7 @@ No format version change is needed: the values are optional and the built-in typ
 - **Overall depth:** each type says how far its outermost face is from the framing (cavity plus thickness). `Wall.finishedOffset` adds it on exterior faces, as it adds the lining on interior ones. Opening linings (reveals), door hinges, sash and post setbacks, and exterior lining projections then reach the cladding's face without further changes.
 - **A type-independent section:** each type gives the geometry code a repeating section, so that the drawing code never needs to know about weatherboards:
   - _courses:_ a profile repeated up the wall and run along it (weatherboards; brick veneer later, with recessed mortar joints);
-  - _ribs:_ a profile repeated along the wall and run up it (corrugated iron, approximated by a polyline; vertical boards and battens later);
+  - _ribs:_ a profile repeated along the wall and run up it (vertical corrugated iron, approximated by a polyline; vertical boards and battens later). Horizontal corrugated iron is courses of the same profile;
   - _flat:_ a plain slab (fibre-cement sheets and plaster, with sheet joints added later as shallow ribs).
 
   A new type then only needs its settings, its resolution and its section. The same sections could later serve wall linings, such as tongue-and-groove boards inside.
@@ -60,7 +73,7 @@ No format version change is needed: the values are optional and the built-in typ
 
 ## Editing
 
-The defaults editor's Walls and ceilings section gains Cladding below Wall lining: a type drop-down (None, Weatherboards), then the type's fields, with the usual inherited placeholders and sources. A room shows it only when it is outdoors or an attic space; other rooms leave it out. Overrides for a single wall or stretch come with surfaces (wall-layers.md, Order step 2), as for linings.
+The defaults editor's Walls and ceilings section gains Cladding below Wall lining: a type drop-down (None, Weatherboards, Profiled metal), then each type's fields, prefixed with what they belong to ("Weatherboard cover", "Sheet pitch") as all types' fields are shown, as for linings, with the usual inherited placeholders and sources. A room shows it only when it is outdoors or an attic space; other rooms leave it out. Overrides for a single wall or stretch come with surfaces (wall-layers.md, Order step 2), as for linings.
 
 ## The test plan
 
@@ -75,9 +88,12 @@ The House's defaults set weatherboards, painted white as the photos show, with t
 
 ## Order
 
-Built 2026-12-16: the schema (approved first), the model, the pieces and 2D plan with the layer, the 3D view with courses, the defaults editor and the test plan's values. Only the courses kind of section exists so far; ribs and flat sections come with the types that need them.
+Built 2026-12-16: the schema (approved first), the model, the pieces and 2D plan with the layer, the 3D view with courses, the defaults editor and the test plan's values. Built 2026-12-17: profiled metal (corrugated iron), vertical as ribs and horizontal as courses, with its schema approved first. Flat sections come with the types that need them.
+
+**Sheets are drawn as their face alone** (decided 2026-12-17). Corrugated iron was first drawn solid, back to the bottoms of its troughs, which closes the outline as a board's is. That gave vertical sheets about 30 triangles for every crest, all the way up the wall: 62,000 for the test plan, half again its whole scene. Drawing the face alone, seen from both sides, halves that, and is closer to the real thing, whose edges are wavy and as thin as the sheet. The faces of a section that meet at a shallow angle are shaded smoothly, so the wave looks round with 8 points to each crest.
 
 ## Known limits
 
 - Room outlines meet at wall centrelines, so where an outdoor room with a different cladding (or none) meets a corner of the house, a sliver at the corner, up to half a wall's width plus the cladding's depth long, takes the cladding of the outside.
-- A wall's courses are set out from its own bottom, so walls whose cladding starts at different heights (over different floor structures) don't line up.
+- A wall's courses are set out from its own bottom, so walls whose cladding starts at different heights (over different floor structures) don't line up. Vertical sheets are set out from the start of each stretch, so their crests don't line up across walls in line either.
+- Corrugations far from the camera can show a moiré pattern, as each is much finer than a pixel there.

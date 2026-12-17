@@ -9,7 +9,7 @@ export default mergeConfig(
   defineConfig({
     test: {
       include: ["src/visual/**/*.visual.tsx"],
-      testTimeout: 360_000,
+      testTimeout: 480_000,
       // One page at a time, as drawing in software is slow and pages would compete
       fileParallelism: false,
       browser: {

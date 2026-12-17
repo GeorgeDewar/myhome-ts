@@ -884,16 +884,58 @@
             },
             "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the bare boards" }
           }
+        },
+        "profiledMetal": {
+          "$ref": "#/$defs/profiledMetalSheet",
+          "description": "Profiled metal sheet, such as corrugated iron, described as measured from outside",
+          "unevaluatedProperties": false,
+          "properties": {
+            "direction": {
+              "enum": ["vertical", "horizontal"],
+              "description": "Which way the corrugations run: vertical sheets have them running up the wall, horizontal ones along it",
+              "default": "vertical"
+            },
+            "cavity": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Depth of the gap between the framing and the back of the sheet, made by battens, in millimetres",
+              "default": 0
+            },
+            "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the bare metal" }
+          }
         }
       }
     },
     "wallCladdingType": {
-      "enum": ["none", "weatherboard"],
+      "enum": ["none", "weatherboard", "profiledMetal"],
       "description": "What clads an exterior wall face, which decides its other properties; none leaves the core exposed"
     },
     "weatherboardProfile": {
       "enum": ["bevelBack"],
       "description": "The section of each weatherboard. A bevel-back board's face slopes from its thickness at its bottom edge to its top thickness where it goes under the board above."
+    },
+    "profiledMetalSheet": {
+      "type": "object",
+      "description": "The shape of profiled metal sheet, as measured from outside. Shared by the things that can be made of it, such as wall cladding and, later, roofing.",
+      "properties": {
+        "profile": { "$ref": "#/$defs/profiledMetalProfile", "default": "corrugate" },
+        "pitch": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Spacing of the crests, in millimetres",
+          "default": 76
+        },
+        "depth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Height from the bottom of a trough to the top of a crest, in millimetres, measured on the outside of the sheet",
+          "default": 17
+        }
+      }
+    },
+    "profiledMetalProfile": {
+      "enum": ["corrugate"],
+      "description": "The section of profiled metal sheet. Corrugate is a wave of rounded crests and troughs, drawn as a sine wave."
     },
     "defaults": {
       "$ref": "#/$defs/defaultsProperties",

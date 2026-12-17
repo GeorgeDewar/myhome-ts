@@ -121,7 +121,7 @@ export type JsonWallLiningDefaults = {
   plasterboard?: { thickness?: number; colour?: JsonColourRef };
 };
 export type JsonInteriorWallProperties = { colour?: JsonColourRef; lining?: JsonWallLiningDefaults };
-export type WallCladdingType = "none" | "weatherboard";
+export type WallCladdingType = "none" | "weatherboard" | "profiledMetal";
 export type WeatherboardProfile = "bevelBack";
 /** Weatherboards, as measured from outside. */
 export type JsonWeatherboardDefaults = {
@@ -132,8 +132,21 @@ export type JsonWeatherboardDefaults = {
   cavity?: number;
   colour?: JsonColourRef;
 };
+export type ProfiledMetalProfile = "corrugate";
+/** The shape of profiled metal sheet, as measured from outside, wherever it is used. */
+export type JsonProfiledMetalSheet = { profile?: ProfiledMetalProfile; pitch?: number; depth?: number };
+/** Profiled metal wall cladding, such as corrugated iron. */
+export type JsonProfiledMetalCladdingDefaults = JsonProfiledMetalSheet & {
+  direction?: "vertical" | "horizontal";
+  cavity?: number;
+  colour?: JsonColourRef;
+};
 /** Wall cladding defaults: the type, and the other values grouped by type. */
-export type JsonWallCladdingDefaults = { type?: WallCladdingType; weatherboard?: JsonWeatherboardDefaults };
+export type JsonWallCladdingDefaults = {
+  type?: WallCladdingType;
+  weatherboard?: JsonWeatherboardDefaults;
+  profiledMetal?: JsonProfiledMetalCladdingDefaults;
+};
 export type JsonExteriorWallProperties = { colour?: JsonColourRef; cladding?: JsonWallCladdingDefaults };
 export type JsonWindowProperties = { sash?: JsonSash; glazingBars?: JsonGlazingBars };
 

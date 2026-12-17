@@ -26,7 +26,8 @@ import { Room } from "./Room";
 import { Plan } from "./Plan";
 import { BUILT_IN_FENCE_COLOUR } from "./Fence";
 import { BUILT_IN_CORNICE_MM, BUILT_IN_SKIRTING_MM } from "./interiorTrim";
-import { BUILT_IN_WEATHERBOARD } from "./cladding";
+import { BUILT_IN_PROFILED_METAL_CLADDING, BUILT_IN_WEATHERBOARD } from "./cladding";
+import { BUILT_IN_PROFILED_METAL_SHEET } from "./profiledMetal";
 import {
   BUILT_IN_LINING_COLOUR,
   BUILT_IN_LINING_THICKNESS_MM,
@@ -74,10 +75,20 @@ export const wallLiningTypeOptions = [
 export const wallCladdingTypeOptions = [
   ["none", "None"],
   ["weatherboard", "Weatherboards"],
+  ["profiledMetal", "Profiled metal"],
 ] as const;
 
 /** The sections of weatherboards, and their names. */
 export const weatherboardProfileOptions = [["bevelBack", "Bevel-back"]] as const;
+
+/** The sections of profiled metal sheet, and their names. */
+export const profiledMetalProfileOptions = [["corrugate", "Corrugated"]] as const;
+
+/** The ways profiled metal cladding can run, and their names. */
+export const profiledMetalDirectionOptions = [
+  ["vertical", "Vertical"],
+  ["horizontal", "Horizontal"],
+] as const;
 
 /** The types of ceiling lining, and their names. */
 export const ceilingLiningTypeOptions = [
@@ -383,6 +394,48 @@ export const defaultsFields: readonly DefaultsField[] = [
     exteriorRoom: true,
     description: "Seen where the boards aren't painted.",
     builtIn: () => ({ colour: BUILT_IN_WEATHERBOARD.colour }),
+  }),
+  field(["exteriorWall", "cladding", "profiledMetal", "profile"], "walls", "Sheet profile", {
+    group: "Exterior wall cladding",
+    kind: "choice",
+    options: profiledMetalProfileOptions,
+    exteriorRoom: true,
+    description: "The section of the sheet.",
+    builtIn: () => ({ name: "Corrugated" }),
+  }),
+  field(["exteriorWall", "cladding", "profiledMetal", "direction"], "walls", "Sheet direction", {
+    group: "Exterior wall cladding",
+    kind: "choice",
+    options: profiledMetalDirectionOptions,
+    exteriorRoom: true,
+    description: "Which way the corrugations run: up the wall or along it.",
+    builtIn: () => ({ name: "Vertical" }),
+  }),
+  field(["exteriorWall", "cladding", "profiledMetal", "pitch"], "walls", "Sheet pitch", {
+    group: "Exterior wall cladding",
+    exteriorRoom: true,
+    description: "The spacing of the crests.",
+    builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_SHEET.pitch }),
+  }),
+  field(["exteriorWall", "cladding", "profiledMetal", "depth"], "walls", "Sheet depth", {
+    group: "Exterior wall cladding",
+    exteriorRoom: true,
+    description: "From the bottom of a trough to the top of a crest.",
+    builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_SHEET.depth }),
+  }),
+  field(["exteriorWall", "cladding", "profiledMetal", "cavity"], "walls", "Sheet cavity", {
+    group: "Exterior wall cladding",
+    minimum: "zero",
+    exteriorRoom: true,
+    description: "The gap behind the sheet, made by battens; 0 when fixed directly to the framing.",
+    builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_CLADDING.cavity }),
+  }),
+  field(["exteriorWall", "cladding", "profiledMetal", "colour"], "walls", "Sheet colour", {
+    group: "Exterior wall cladding",
+    kind: "colour",
+    exteriorRoom: true,
+    description: "Seen where the sheet isn't painted.",
+    builtIn: () => ({ colour: BUILT_IN_PROFILED_METAL_CLADDING.colour }),
   }),
   // Without a ceiling height, what fits within the level's total height, or 2400, is used
   field(["ceiling", "height"], "walls", "Ceiling height", {
