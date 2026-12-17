@@ -6,6 +6,7 @@ import { PlanContext } from "../context/PlanContext";
 import type { SelectionState } from "../gui/selection";
 import { Plan } from "../model/Plan";
 import { PlanEditor } from "../model/PlanEditor";
+import type { JsonWall } from "../model/json/Document";
 import { PlanView2D, type PlanTool } from "./PlanView2D";
 
 afterEach(() => {
@@ -21,7 +22,15 @@ const mount = async (
   {
     onPlaceCamera = () => {},
     onContextMenu = () => false,
-  }: { onPlaceCamera?: (...args: unknown[]) => void; onContextMenu?: (...args: unknown[]) => boolean } = {},
+    onPlaceRoom = () => false,
+    enclosed = false,
+  }: {
+    onPlaceCamera?: (...args: unknown[]) => void;
+    onContextMenu?: (...args: unknown[]) => boolean;
+    onPlaceRoom?: (...args: unknown[]) => boolean;
+    /** Adds walls that close the first one into a 4m by 3m box */
+    enclosed?: boolean;
+  } = {},
 ) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
@@ -41,7 +50,22 @@ const mount = async (
     buildings: [
       {
         name: "House",
-        levels: [{ number: 0, name: "Ground", walls: [{ id: "wall", start: [0, 0], end: [4000, 0], width: 100 }] }],
+        levels: [
+          {
+            number: 0,
+            name: "Ground",
+            walls: [
+              { id: "wall", start: [0, 0], end: [4000, 0], width: 100 },
+              ...(enclosed
+                ? [
+                    { id: "east", start: [4000, 0], end: [4000, 3000] },
+                    { id: "north", start: [4000, 3000], end: [0, 3000] },
+                    { id: "west", start: [0, 3000], end: [0, 0] },
+                  ]
+                : []),
+            ] as JsonWall[],
+          },
+        ],
       },
     ],
   });
@@ -87,6 +111,7 @@ const mount = async (
         tool,
         onDrawLine: () => false,
         onPlaceOpening,
+        onPlaceRoom,
         editPlan: new PlanEditor(plan, () => {}),
         version: 0,
         onPlaceCamera,
@@ -312,6 +337,25 @@ describe("plan pointer gestures", () => {
       pointer("pointerup", 200, 100);
     });
     expect(onPlaceOpening).toHaveBeenCalledOnce();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    await act(() => root.unmount());
+  });
+
+  it("places a room in the space clicked with the room tool, and only inside one", async () => {
+    const onPlaceRoom = vi.fn(() => true);
+    const { onSelectionChange, pointer, root } = await mount("room", undefined, { onPlaceRoom, enclosed: true });
+    await act(() => {
+      pointer("pointerdown", 200, 200);
+      pointer("pointerup", 200, 200);
+    });
+    expect(onPlaceRoom).toHaveBeenCalledOnce();
+    const [space] = onPlaceRoom.mock.calls[0] as unknown as [{ walls: { id: string }[] }];
+    expect(space.walls.map(({ id }) => id).sort()).toEqual(["east", "north", "wall", "west"]);
+    await act(() => {
+      pointer("pointerdown", 2, 2);
+      pointer("pointerup", 2, 2);
+    });
+    expect(onPlaceRoom).toHaveBeenCalledOnce();
     expect(onSelectionChange).not.toHaveBeenCalled();
     await act(() => root.unmount());
   });

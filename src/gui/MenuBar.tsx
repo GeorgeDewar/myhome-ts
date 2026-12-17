@@ -18,6 +18,7 @@ import {
   Redo2,
   RotateCcw,
   SlidersHorizontal,
+  SquareDashedMousePointer,
   Trash2,
   Undo2,
 } from "lucide-react";
@@ -225,6 +226,7 @@ export const MenuBar = ({
       {toolItem("wall", "Wall", "click start, end", BrickWall)}
       {toolItem("fence", "Fence", "click start, end", Minus)}
       {toolItem("opening", "Opening", "click on a wall", DoorOpen)}
+      {toolItem("room", "Room", "click inside walls", SquareDashedMousePointer)}
       <Menubar.Separator className="menu-separator" />
       <Item onSelect={onAddBuilding} icon={House}>
         Building…

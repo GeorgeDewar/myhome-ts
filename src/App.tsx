@@ -1,3 +1,4 @@
+import type { EnclosedSpace } from "./model/geom/enclosedSpaces";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import "./App.css";
@@ -330,6 +331,17 @@ function Workspace({
     [editPlan, failTool, setSelection, setToolMessage],
   );
 
+  const placeRoom = useCallback(
+    (space: EnclosedSpace) => {
+      const result = editPlan.addRoom(space.level, space.walls);
+      if (!result.ok) return failTool(result.error);
+      setSelection({ targets: [{ kind: "room", item: result.item }], activeIndex: 0 });
+      setToolMessage(undefined);
+      return true;
+    },
+    [editPlan, failTool, setSelection, setToolMessage],
+  );
+
   const chooseTool = useCallback(
     (next?: PlanTool) => {
       setTool(next);
@@ -584,13 +596,15 @@ function Workspace({
   const toolHint =
     tool === "opening"
       ? `Add opening — ${click} the wall where its centre should go${finish}`
-      : tool
-        ? `Add ${tool} — ${click} the start point, then the end point${finish}`
-        : phone && mapDraft && activeView.kind === "2d"
-          ? choosingMapPivot
-            ? "Tap the point to rotate the map about"
-            : "Drag the map to align it — open the panels to apply"
-          : undefined;
+      : tool === "room"
+        ? `Add room — ${click} a shaded space enclosed by walls${finish}`
+        : tool
+          ? `Add ${tool} — ${click} the start point, then the end point${finish}`
+          : phone && mapDraft && activeView.kind === "2d"
+            ? choosingMapPivot
+              ? "Tap the point to rotate the map about"
+              : "Drag the map to align it — open the panels to apply"
+            : undefined;
 
   const menuTarget = contextMenu?.target;
   const selectionMenuTarget = menuTarget && menuTarget.kind !== "level" ? menuTarget : undefined;
@@ -631,6 +645,7 @@ function Workspace({
             wall: toolsUnavailable || !currentLevel,
             fence: toolsUnavailable,
             opening: toolsUnavailable || !currentLevel,
+            room: toolsUnavailable,
           }}
           onToolChange={chooseTool}
           layout={panelLayout}
@@ -797,6 +812,7 @@ function Workspace({
                 tool={tool}
                 onDrawLine={drawLine}
                 onPlaceOpening={placeOpening}
+                onPlaceRoom={placeRoom}
                 editPlan={editPlan}
                 version={planVersion}
                 camera={planCamera}

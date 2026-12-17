@@ -3,6 +3,8 @@ import { PlanContext } from "../context/PlanContext";
 import type { LayerVisibility } from "../gui/Layers";
 import { wallCladdingPieces } from "../model/geom/wallCladding";
 import { wallLiningPieces } from "../model/geom/wallLinings";
+import { enclosedSpaces, type EnclosedSpace } from "../model/geom/enclosedSpaces";
+import { pointInPolygon } from "../model/geom/roomPolygon";
 import {
   isSelectionTarget,
   selectedTargets,
@@ -26,6 +28,7 @@ import {
   drawWallLinings,
   drawWalls,
   drawOpeningPreview,
+  drawEnclosedSpaces,
   isVisibleTarget,
   mapRotationHandle,
   rotateMapFromDrag,
@@ -82,7 +85,7 @@ import "./PlanView2D.css";
 type Point = { x: number; y: number };
 type Viewport = { offsetX: number; offsetY: number; scale: number };
 
-export type PlanTool = "wall" | "fence" | "opening";
+export type PlanTool = "wall" | "fence" | "opening" | "room";
 /** `position` is where the view is looking, once it has been fitted to the plan or placed. */
 export type PlanView2DStatus = { cursor: Point; offset: Point; scale: number; position?: PlanView2DPosition };
 export type MapAlignment = {
@@ -134,6 +137,7 @@ export const PlanView2D = ({
   tool,
   onDrawLine,
   onPlaceOpening,
+  onPlaceRoom,
   editPlan,
   version,
   baseMap,
@@ -157,6 +161,8 @@ export const PlanView2D = ({
   tool?: PlanTool;
   onDrawLine: (tool: "wall" | "fence", start: JsonPosition, end: JsonPosition) => boolean;
   onPlaceOpening: (wall: Wall, distanceAlongWall: number) => boolean;
+  /** Called with the space clicked with the room tool. */
+  onPlaceRoom: (space: EnclosedSpace) => boolean;
   editPlan: PlanEditor;
   version: number;
   baseMap?: { settings: BaseMapSettings; reference: JsonGeoreference; status: PlanView2DStatus };
@@ -220,6 +226,14 @@ export const PlanView2D = ({
     const walls = visibleWalls(allWalls, layerVisibility);
     const fences = layerVisibility.fences ? plan.fences : [];
     const rooms = plan.getRoomsOnLevel(level);
+    // With the room tool, the spaces on every building's level shown that a room can be added in
+    const spaces =
+      tool === "room"
+        ? plan.buildings.flatMap((building) =>
+            building.levels.filter((candidate) => candidate.number === level).flatMap(enclosedSpaces),
+          )
+        : [];
+    const spaceAt = (point: Point) => spaces.findLast((space) => pointInPolygon(point, space.polygon));
     // Worked out once here rather than on every frame, as panning redraws often
     const liningPieces = layerVisibility.wallLinings
       ? wallLiningPieces({ walls: allWalls, rooms }, { cutOpenings: true }).filter((piece) =>
@@ -294,6 +308,7 @@ export const PlanView2D = ({
     let suppressContextMenu = false;
     let cursor = { x: 0, y: 0 };
     let openingHover: WallPosition | undefined;
+    let roomHover: EnclosedSpace | undefined;
     const touches = (touchesRef.current ??= new TouchTracker());
     const press = (pressRef.current ??= new PressTracker());
     const isTouch = (event: MouseEvent) => "pointerType" in event && event.pointerType === "touch";
@@ -417,6 +432,7 @@ export const PlanView2D = ({
       );
       drawGrid(context, canvas, viewport, gridSpacing);
       drawFences(context, fences, viewport.scale);
+      if (tool === "room") drawEnclosedSpaces(context, spaces, roomHover, viewport.scale);
       drawWallLinings(context, liningPieces, viewport.scale);
       drawWallCladding(context, claddingPieces, viewport.scale);
       drawWalls(
@@ -811,6 +827,7 @@ export const PlanView2D = ({
       }
       if (tool) {
         if (tool === "opening") openingHover = wallPositionAtPoint(walls, cursor, hoverTolerance());
+        if (tool === "room") roomHover = spaceAt(cursor);
         render();
         reportStatus();
         return;
@@ -982,6 +999,12 @@ export const PlanView2D = ({
           if (tool === "opening") {
             const hit = wallPositionAtPoint(walls, point, hoverTolerance());
             if (hit) onPlaceOpening(hit.wall, hit.distance);
+            dragOrigin = undefined;
+            return;
+          }
+          if (tool === "room") {
+            const space = spaceAt(point);
+            if (space) onPlaceRoom(space);
             dragOrigin = undefined;
             return;
           }
@@ -1268,6 +1291,7 @@ export const PlanView2D = ({
     onContextMenu,
     onDrawLine,
     onPlaceOpening,
+    onPlaceRoom,
     onEdit,
     onSelectionChange,
     onStatusChange,

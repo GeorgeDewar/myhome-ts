@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Plan } from "./Plan";
 import { PlanEditor } from "./PlanEditor";
+import { enclosedSpaces } from "./geom/enclosedSpaces";
 
 const setup = () => {
   const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground" }] }] });
@@ -74,5 +75,46 @@ describe("creating plan objects", () => {
     expect(editor.deleteFence(fence.item).ok).toBe(true);
     expect(editor.deleteFence(fence.item).ok).toBe(false);
     expect(notify).toHaveBeenCalledTimes(3);
+  });
+
+  it("adds rooms in the spaces walls enclose, numbering their names", () => {
+    const { plan, level, editor, notify } = setup();
+    const corners: [number, number][] = [
+      [0, 0],
+      [4000, 0],
+      [4000, 3000],
+      [0, 3000],
+    ];
+    corners.forEach((corner, index) => editor.addWall(level, corner, corners[(index + 1) % corners.length]));
+    editor.addWall(level, [2000, 0], [2000, 3000]);
+    notify.mockClear();
+    const spaces = enclosedSpaces(level);
+    expect(spaces).toHaveLength(2);
+    const first = editor.addRoom(level, spaces[0].walls);
+    if (!first.ok) throw new Error(first.error);
+    expect(first.item.name).toBe("Room 1");
+    expect(enclosedSpaces(level)).toHaveLength(1);
+    const second = editor.addRoom(level, enclosedSpaces(level)[0].walls);
+    if (!second.ok) throw new Error(second.error);
+    expect(second.item.name).toBe("Room 2");
+    expect(enclosedSpaces(level)).toEqual([]);
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(Plan.fromJson(plan.toJson()).buildings[0].levels[0].rooms.map(({ name }) => name)).toEqual([
+      "Room 1",
+      "Room 2",
+    ]);
+  });
+
+  it("refuses a room whose walls aren't on its level or don't enclose it", () => {
+    const { level, editor, notify } = setup();
+    editor.addWall(level, [0, 0], [4000, 0]);
+    editor.addWall(level, [4000, 0], [4000, 3000]);
+    notify.mockClear();
+    expect(editor.addRoom(level, level.walls).ok).toBe(false);
+    const other = setup();
+    other.editor.addWall(other.level, [0, 0], [0, 3000]);
+    expect(editor.addRoom(level, [...level.walls, other.level.walls[0]]).ok).toBe(false);
+    expect(level.rooms).toEqual([]);
+    expect(notify).not.toHaveBeenCalled();
   });
 });

@@ -107,6 +107,7 @@ export const show2D = async ({ plan, level, layers, selection = noSelection, zoo
       onContextMenu: () => false,
       onDrawLine: () => false,
       onPlaceOpening: () => false,
+      onPlaceRoom: () => false,
       editPlan: new PlanEditor(plan, ignore),
       version: 0,
       onPlaceCamera: ignore,

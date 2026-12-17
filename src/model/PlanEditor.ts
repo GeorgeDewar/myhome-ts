@@ -2,6 +2,7 @@ import { knownColourIds } from "./builtInColours";
 import { Distance, isValidPositiveDistance, isValidPositionInMillimetres } from "./geom/Distance";
 import { Point2D } from "./geom/Point2D";
 import { mergeRoomWalls } from "./geom/mergeRoomWalls";
+import { roomPolygon } from "./geom/roomPolygon";
 import { renameColourReferences } from "./colourReferences";
 import type { DefaultsOwner } from "./defaults";
 import { isRoomOwner } from "./defaultsFields";
@@ -62,7 +63,7 @@ import {
   type ItemRectangle,
 } from "./geom/openingArrangement";
 import type { Plan } from "./Plan";
-import type { Room } from "./Room";
+import { Room } from "./Room";
 import { Wall, type WallFace } from "./Wall";
 import { isWindowType, windowTypes } from "./windowTypes";
 import {
@@ -755,6 +756,27 @@ export class PlanEditor {
       removedRooms.length === 0 ? "" : `, and room${removedRooms.length === 1 ? "" : "s"} ${removedRooms.join(", ")}`;
     this.onChange(change(`Delete ${listNames([wall.id, ...removedRooms])}`, `Delete ${name}${rooms}`));
     return { ok: true };
+  }
+
+  /**
+   * Adds a room bounded by the given walls of a level, in order, as from `enclosedSpaces`. It is named "Room" and the
+   * first number that no room on the level has.
+   */
+  addRoom(level: Level, walls: readonly Wall[]): AddResult<Room> {
+    if (!this.levels.includes(level)) return { ok: false, error: "This level is no longer in the plan." };
+    if (walls.some((wall) => !level.walls.includes(wall))) return { ok: false, error: "These walls have changed." };
+    const room = new Room(
+      nextId(
+        "Room ",
+        level.rooms.map((item) => item.name),
+      ),
+      [...walls],
+    );
+    if (roomPolygon(room).length < 3) return { ok: false, error: "These walls don't enclose a room." };
+    room.level = level;
+    level.rooms.push(room);
+    this.onChange(change(`Add ${room.name}`, `Add ${roomName(room)}`));
+    return { ok: true, item: room };
   }
 
   deleteRoom(room: Room): EditResult {
