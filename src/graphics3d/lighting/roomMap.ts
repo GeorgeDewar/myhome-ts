@@ -26,8 +26,9 @@ export const MAX_ROOMS = 255;
 export const MAX_LEVELS = 8;
 const CELL_METRES = 0.05;
 const MAX_CELLS = 1024;
-// Points this far under a floor still count as on it
-const FLOOR_MARGIN_METRES = 0.05;
+// Points this far under a floor still count as on it, for surfaces at the floor; less than the thinnest decking, so
+// that the joists under it are lit as in the space below, rather than their tops as in the room above
+const FLOOR_MARGIN_METRES = 0.01;
 // Light is blended through an opening from points up to a cell of the sky's grid, or of the grid bounce light is spread
 // over, past its wall, so openings are looked up this far around them, which is more
 const OPEN_REACH_METRES = 0.3;

@@ -1,3 +1,4 @@
+import { deckingUnderWalls, floorStructurePieces } from "../model/geom/floorStructures";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { Plan } from "../model/Plan";
@@ -227,15 +228,34 @@ describe("3D plan geometry", () => {
     expect(meshesFor(hidden, room).map((mesh) => mesh.geometry.type)).toEqual(["ShapeGeometry"]);
     disposePlanGeometry(hidden);
 
-    // Without the decking, the joists alone, to be seen from above
+    // Without the decking, the joists, to be seen from above, and the decking under the walls alone, so that they
+    // don't float over the joists
     const bare = createPlanGeometry(plan, { showDecking: false });
     bare.updateMatrixWorld(true);
     expect(
       meshesFor(bare, room)
         .map((mesh) => new THREE.Box3().setFromObject(mesh))
         .map((bounds) => [bounds.min.y - elevation, bounds.max.y - elevation]),
-    ).toEqual([[expect.closeTo(-0.26), expect.closeTo(-0.02)]]);
+    ).toEqual([
+      [expect.closeTo(-0.02), expect.closeTo(0)],
+      [expect.closeTo(-0.26), expect.closeTo(-0.02)],
+    ]);
     disposePlanGeometry(bare);
+    // The 90mm walls' framing, out to their far faces: 4.09m by 3.09m, less 3.91m by 2.91m
+    const level = plan.buildings[0].levels[1];
+    const ringArea = (ring: [number, number][]) =>
+      Math.abs(
+        ring.reduce(
+          (sum, [x, y], index) => sum + x * ring[(index + 1) % ring.length][1] - ring[(index + 1) % ring.length][0] * y,
+          0,
+        ),
+      ) / 2;
+    const under = deckingUnderWalls(level, floorStructurePieces(level)).get(room)!;
+    const area = under.reduce(
+      (sum, [outer, ...holes]) => sum + ringArea(outer) - holes.reduce((total, hole) => total + ringArea(hole), 0),
+      0,
+    );
+    expect(area).toBeCloseTo(4.09 * 3.09 - 3.91 * 2.91, 2);
   });
 
   it("sweeps a room's skirting along the foot of its walls and its cornice under its ceiling", () => {

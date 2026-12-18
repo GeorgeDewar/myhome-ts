@@ -10,7 +10,7 @@ import { roomPolygon } from "../model/geom/roomPolygon";
 import type { Polygon } from "polygon-clipping";
 import { ceilingPieces } from "../model/geom/ceilings";
 import { floatingJoists, type FloatingJoist } from "../model/geom/joistSupport";
-import { floorStructurePieces } from "../model/geom/floorStructures";
+import { deckingUnderWalls, floorStructurePieces } from "../model/geom/floorStructures";
 import { trimRuns, type TrimRun } from "../model/geom/trimRuns";
 import { trimProfile } from "../model/interiorTrim";
 import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
@@ -1328,7 +1328,12 @@ export const createPlanGeometry = (
           (joists) => joists.map(({ polygon }) => polygon),
         ),
       );
+      // With the decking hidden, the decking under the walls is drawn all the same, so that they don't float
+      const underWalls = showDecking ? new Map<Room, Polygon[]>() : deckingUnderWalls(level, structures);
       for (const piece of structures) {
+        const under = underWalls.get(piece.room);
+        if (piece.decking && under)
+          group.add(slabMesh(under, piece.decking, piece.decking.colour, piece.room, plan, elevation));
         // All of a room's joists are one mesh, and so are its footing and its raised strip
         for (const layer of [showDecking ? piece.decking : undefined, piece.slab]) {
           if (layer) group.add(slabMesh(layer.outline, layer, layer.colour, piece.room, plan, elevation));

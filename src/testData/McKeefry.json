@@ -10,7 +10,7 @@
   "defaults": {
     "interiorTrim": { "colour": "white" },
     "exteriorTrim": { "colour": "white" },
-    "openingLining": { "colour": "white", "thickness": 31, "interiorProjection": 6, "exteriorProjection": 0 },
+    "openingLining": { "colour": "white", "thickness": 31, "interiorProjection": 6, "exteriorProjection": 20 },
     "window": {
       "sash": {
         "colour": "white",
@@ -30,7 +30,7 @@
       "exterior": { "colour": "trim-green" },
       "glazing": { "widthBottom": 170, "widthRight": 87, "widthLeft": 87, "widthTop": 95 }
     },
-    "interiorWall": { "lining": { "type": "plasterboard", "plasterboard": { "thickness": 10 } } },
+    "interiorWall": { "lining": { "plasterboard": { "thickness": 10 } } },
     "wall": { "timberFramed": { "width": 90 } }
   },
   "fences": [
@@ -62,7 +62,8 @@
         },
         "wall": { "timberFramed": { "studCentreSpacing": 400 } },
         "exteriorWall": { "cladding": { "type": "weatherboard" }, "colour": "white" },
-        "roof": { "pitch": 20, "colour": "trim-green" }
+        "interiorWall": { "lining": { "type": "plasterboard" } },
+        "roof": { "colour": "trim-green" }
       },
       "heightAboveGround": 100,
       "levels": [
@@ -543,7 +544,7 @@
               "id": "wall27",
               "type": "timberFramed",
               "start": [21773, 4725],
-              "end": [25177, 4725],
+              "end": [25134, 4725],
               "openings": [
                 {
                   "id": "window14",
@@ -558,8 +559,8 @@
             {
               "id": "wall28",
               "type": "timberFramed",
-              "start": [25177, 4725],
-              "end": [25177, 7357],
+              "start": [25134, 4725],
+              "end": [25134, 7357],
               "openings": [
                 {
                   "id": "window17",
@@ -575,7 +576,7 @@
               "id": "wall29",
               "type": "timberFramed",
               "start": [18145, 7357],
-              "end": [25177, 7357],
+              "end": [25134, 7357],
               "openings": [
                 {
                   "id": "conservatoryDblDoors",
@@ -728,7 +729,7 @@
               "id": "dsVirtualWall2",
               "type": "timberFramed",
               "start": [21773, 6250],
-              "end": [25177, 6250],
+              "end": [25134, 6250],
               "virtual": true
             },
             {
@@ -1305,7 +1306,14 @@
             { "id": "wall64", "type": "timberFramed", "start": [25129, 16497], "end": [10786, 16497], "virtual": true },
             { "id": "wall65", "type": "timberFramed", "start": [25129, 15913], "end": [25129, 16497], "attic": true },
             { "id": "wall66", "type": "timberFramed", "start": [10786, 8027], "end": [10786, 6340], "attic": true },
-            { "id": "wall67", "type": "timberFramed", "start": [10786, 16497], "end": [10786, 15416], "attic": true }
+            { "id": "wall67", "type": "timberFramed", "start": [10786, 16497], "end": [10786, 15416], "attic": true },
+            {
+              "id": "garageLowerAtticBoundary",
+              "type": "timberFramed",
+              "start": [17002, 15416],
+              "end": [16995, 16497],
+              "virtual": true
+            }
           ],
           "rooms": [
             {
@@ -1419,20 +1427,20 @@
               "name": "Lower Attic",
               "attic": true,
               "defaults": {
-                "floor": { "structure": { "joists": { "depth": 90, "decking": { "type": "none" } } } },
+                "floor": { "structure": { "joists": { "depth": 90, "decking": { "type": "none" } }, "type": "none" } },
                 "ceiling": { "lining": { "type": "none" } },
                 "interiorWall": { "lining": { "type": "none" } }
               },
               "walls": [
-                { "ref": "usWestExtWall" },
                 { "ref": "wall66" },
                 { "ref": "wall62" },
                 { "ref": "wall50" },
                 { "ref": "wall65" },
                 { "ref": "wall64" },
-                { "ref": "wall67" },
+                { "ref": "garageLowerAtticBoundary" },
                 { "ref": "usEastExtWall" },
-                { "ref": "usNorthExtWall" }
+                { "ref": "usNorthExtWall" },
+                { "ref": "usWestExtWall" }
               ],
               "label": { "position": [24022, 11498] }
             },
@@ -1456,7 +1464,7 @@
       ],
       "roofs": [
         {
-          "id": "upperRoof",
+          "id": "roof1",
           "name": "Upper roof",
           "level": 1,
           "edges": [
@@ -1467,17 +1475,20 @@
           ]
         },
         {
-          "id": "lowerRoof",
+          "id": "roof2",
           "name": "Lower roof",
           "level": 0,
+          "pitch": 18,
           "edges": [
+            { "ref": "dsNorthExtWall", "type": "gable" },
+            { "ref": "dsVirtualWall4" },
+            { "ref": "dsVirtualWall3" },
+            { "ref": "wall26" },
+            { "ref": "dsSouthExtWall", "type": "gable" },
             { "ref": "wall30" },
             { "ref": "dsVirtualWall1" },
             { "ref": "dsVirtualWall2" },
-            { "ref": "dsNorthExtWall", "type": "gable" },
-            { "ref": "dsVirtualWall3" },
-            { "ref": "wall26" },
-            { "ref": "dsSouthExtWall", "type": "gable" }
+            { "ref": "wall28" }
           ]
         }
       ]
@@ -1485,8 +1496,8 @@
     {
       "name": "Shed",
       "defaults": {
-        "exteriorWall": { "cladding": { "type": "profiledMetal" }, "colour": "trim-green" },
-        "interiorWall": { "lining": { "type": "none" }, "colour": "trim-green" },
+        "exteriorWall": { "colour": "trim-green", "cladding": { "type": "profiledMetal" } },
+        "interiorWall": { "colour": "trim-green" },
         "ceiling": { "colour": "trim-green" },
         "roof": { "colour": "trim-green" },
         "door": { "colour": "trim-green" }
@@ -1496,10 +1507,10 @@
           "number": 0,
           "name": "Ground",
           "walls": [
-            { "id": "wall1", "type": "timberFramed", "start": [8636, 10491], "end": [9995, 10510] },
-            { "id": "wall2", "type": "timberFramed", "start": [9995, 10510], "end": [9995, 12575] },
-            { "id": "wall3", "type": "timberFramed", "start": [9995, 12575], "end": [8599, 12559] },
-            { "id": "wall4", "type": "timberFramed", "start": [8599, 12559], "end": [8636, 10491] }
+            { "id": "wall1", "type": "timberFramed", "start": [8666, 10491], "end": [10025, 10510] },
+            { "id": "wall2", "type": "timberFramed", "start": [10025, 10510], "end": [10025, 12575] },
+            { "id": "wall3", "type": "timberFramed", "start": [10025, 12575], "end": [8629, 12559] },
+            { "id": "wall4", "type": "timberFramed", "start": [8629, 12559], "end": [8666, 10491] }
           ],
           "rooms": [
             {

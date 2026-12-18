@@ -250,6 +250,27 @@ export const floorStructurePieces = (level: Level): FloorStructurePiece[] => {
 };
 
 /**
+ * The parts of each room's decking under the framing of the level's walls (not virtual or attic walls, which aren't
+ * drawn in 3D), by room: what the walls' bottom plates stand on, for drawing when the decking is otherwise hidden, so
+ * that the walls don't float over the joists.
+ */
+export const deckingUnderWalls = (level: Level, pieces: readonly FloorStructurePiece[]): Map<Room, Polygon[]> => {
+  const result = new Map<Room, Polygon[]>();
+  const framing = framingOutline(level.walls.filter((wall) => !wall.attic));
+  if (!framing) return result;
+  for (const piece of pieces) {
+    if (!piece.decking) continue;
+    try {
+      const under = intersection(piece.decking.outline.map(snap), framing.map(snap));
+      if (under.length > 0) result.set(piece.room, under);
+    } catch {
+      // Without it the walls float over the joists, as before
+    }
+  }
+  return result;
+};
+
+/**
  * Extends each joist end that reaches more than `JOIST_END_ALLOWANCE` past the last wall below it, along its line, to
  * the far side of the next wall below, however far that is, as joists run on past the room above to the wall that
  * carries them; a long way may mean there's really a beam, which isn't modelled yet. Deeper joists take the space: an end isn't extended if another room's joists at least

@@ -190,6 +190,7 @@ export const show3D = async ({ plan, camera, lighting, layers }: View3D) => {
       showWallCladding: shown.wallCladding,
       showCeilings: shown.ceilings,
       showFloorStructures: shown.floorStructures,
+      showDecking: shown.decking,
       showSkirting: shown.skirting && shown.wallLinings,
       showCornices: shown.cornices && shown.wallLinings && shown.ceilings,
       showRoofs: shown.roofs,

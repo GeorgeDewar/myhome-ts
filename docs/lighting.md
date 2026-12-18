@@ -22,6 +22,7 @@ The panel has controls for finding the right settings by eye. Exposure can be au
 
 ## Decisions
 
+- **Points only 10mm under a floor count as on it** (`FLOOR_MARGIN_METRES` in `roomMap.ts`, 2026-12-18), less than the thinnest decking, so a floor's surfaces are in its room, but the joists under it are lit as in the space below. With 50mm, the top 30mm of each joist's side was lit as the room above, a light band along every joist.
 - **Light carries on through doorways.** Giving each room one value for bounce light made a hard line across the floor where rooms meet. Fading between the two values near the doorway still looked wrong, as light reaches both sides of the line alike. Spreading it as a field has no line to hide. A closed room keeps exactly its own estimate, and rooms joined by an opening share light, falling off over about 1.5m (`SPREAD_METRES`, chosen by eye).
 - **Points in another room count only if the way to them goes through an opening** (`roomWay` in `surfaceLight.ts`), for both sky and bounce. Openings down to the floor and virtual walls are ways through. An earlier version faded this out near an opening's sides, which left a line at each jamb. Points under the floor never count, as they made a dark line across doorways.
 - **The sky's points are smoothed once they are all in:** each is averaged twice with those around it that it has a way to. A point far from a window sees few of the directions, so neighbours differed enough to look blotchy. Points that see nothing at all are inside walls, and are left out.
