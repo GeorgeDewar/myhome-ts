@@ -1204,8 +1204,8 @@ const claddingStretches = (level: Level): CladdingStretch[] =>
 /**
  * The environment, if given, is reflected in glass. Wall linings, cladding, ceilings and floor structures are drawn
  * unless `showWallLinings`, `showWallCladding`, `showCeilings` or `showFloorStructures` is false, and skirting and cornices unless
- * `showSkirting` or `showCornices` is false; without its floor structure, a room's floor is
- * a plain surface.
+ * `showSkirting` or `showCornices` is false; with its floor structure hidden, a room's floor is a plain surface,
+ * and a room with no floor structure has no floor.
  */
 export const createPlanGeometry = (
   plan: Plan,
@@ -1215,6 +1215,7 @@ export const createPlanGeometry = (
     showWallCladding = true,
     showCeilings = true,
     showFloorStructures = true,
+    showDecking = true,
     showSkirting = true,
     showCornices = true,
     showRoofs = true,
@@ -1225,6 +1226,8 @@ export const createPlanGeometry = (
     showWallCladding?: boolean;
     showCeilings?: boolean;
     showFloorStructures?: boolean;
+    /** Whether floor structures' decking is drawn, which hides the joists from above. */
+    showDecking?: boolean;
     showSkirting?: boolean;
     showCornices?: boolean;
     showRoofs?: boolean;
@@ -1327,7 +1330,7 @@ export const createPlanGeometry = (
       );
       for (const piece of structures) {
         // All of a room's joists are one mesh, and so are its footing and its raised strip
-        for (const layer of [piece.decking, piece.slab]) {
+        for (const layer of [showDecking ? piece.decking : undefined, piece.slab]) {
           if (layer) group.add(slabMesh(layer.outline, layer, layer.colour, piece.room, plan, elevation));
         }
         for (const layer of [piece.joists, piece.footing, piece.raised]) {
@@ -1342,7 +1345,8 @@ export const createPlanGeometry = (
       }
       const structured = new Set(structures.map((piece) => piece.room));
       for (const room of level.rooms) {
-        if (structured.has(room)) continue;
+        // With no floor structure there's no floor to draw, as over an attic's ceiling between trusses
+        if (structured.has(room) || !room.floorStructure) continue;
         const corners = roomPolygon(room);
         if (corners.length < 3 || corners.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) continue;
         // Drawn with plan y negated, then turned so that it faces up, with plan y along z; facing down, it would

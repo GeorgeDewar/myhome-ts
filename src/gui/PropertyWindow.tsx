@@ -44,6 +44,8 @@ type PropertyWindowProps = {
   onOpenDefaults?: OpenDefaults;
   /** Picks a roof's areas again with the roof tool, closing this window. */
   onChangeRoofOutline?: (roof: Roof) => void;
+  /** Picks a room's areas again with the outline tool, closing this window. */
+  onChangeRoomOutline?: (room: Room) => void;
   /** Whether to say how many of a room's joists float: the Unsupported joists plan integrity check. */
   checkJoists?: boolean;
 };
@@ -460,6 +462,7 @@ export const PropertyWindow = ({
   onSheetTop,
   onOpenDefaults,
   onChangeRoofOutline,
+  onChangeRoomOutline,
   checkJoists = false,
 }: PropertyWindowProps) => {
   const [position, setPosition] = useState({
@@ -636,6 +639,11 @@ export const PropertyWindow = ({
               roof.
             </span>
             {checkJoists && <FloatingJoistsWarning room={target.item} />}
+            {onChangeRoomOutline && (
+              <button type="button" className="property-wide-button" onClick={() => onChangeRoomOutline(target.item)}>
+                Change outline…
+              </button>
+            )}
           </>
         )}
         {target.kind === "roof" && (

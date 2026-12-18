@@ -3,6 +3,15 @@ import type { JsonColourRef } from "../json/Document";
 import type { Level } from "../Level";
 import type { FloorStructure, Joists } from "../levelStructure";
 import type { Room } from "../Room";
+import {
+  floatingEnds,
+  joistRuns,
+  pointAlong,
+  stretchesOver,
+  SUPPORT_TOLERANCE,
+  supportWalls,
+  type JoistSpan,
+} from "./joistBearing";
 import { pointInPolygon, roomPolygon } from "./roomPolygon";
 import { framingOutline } from "./wallLinings";
 
@@ -226,12 +235,118 @@ const footingBands = (corners: readonly Point[], widths: readonly number[], foot
  * a wall, inwards from the wall's far face.
  */
 export const floorStructurePieces = (level: Level): FloorStructurePiece[] => {
+  let pieces: FloorStructurePiece[];
   try {
-    return layOutFloors(level, framingOutline(level.walls));
+    pieces = layOutFloors(level, framingOutline(level.walls));
   } catch {
     // If clipping fails all the same, floors cover their rooms' outlines alone, rather than not being drawn
-    return layOutFloors(level, undefined);
+    pieces = layOutFloors(level, undefined);
   }
+  try {
+    return extendJoists(level, pieces);
+  } catch {
+    return pieces;
+  }
+};
+
+/**
+ * Extends each joist end that reaches more than `JOIST_END_ALLOWANCE` past the last wall below it, along its line, to
+ * the far side of the next wall below, however far that is, as joists run on past the room above to the wall that
+ * carries them; a long way may mean there's really a beam, which isn't modelled yet. Deeper joists take the space: an end isn't extended if another room's joists at least
+ * as deep are in the way, and an extended joist cuts back other rooms' shallower joists, across the whole of its
+ * spacing, as an upper floor's joists do an attic's on the strip between the upper storey's wall and the wall below.
+ * Decking stays within its room.
+ */
+const extendJoists = (level: Level, pieces: FloorStructurePiece[]): FloorStructurePiece[] => {
+  const supports = supportWalls(level);
+  if (!supports) return pieces;
+  const runs = joistRuns(pieces);
+  const depth = (piece: FloorStructurePiece) => (piece.joists ? piece.joists.top - piece.joists.bottom : 0);
+  const spans = runs.flatMap((run) => run.spans);
+  const grown = new Map<Polygon, Polygon>();
+  const cuts: { room: Room; depth: number; region: Polygon }[] = [];
+  for (const run of runs) {
+    const floats = floatingEnds(run, supports);
+    for (const end of ["start", "end"] as const) {
+      if (!floats[end]) continue;
+      const at = end === "start" ? run.start : run.end;
+      // The pieces that reach the end, as a joist along a room's edge is split lengthwise between the rooms
+      const ending = run.spans.filter(
+        (span) => Math.abs((end === "start" ? span.start : span.end) - at) <= SUPPORT_TOLERANCE,
+      );
+      const { along, across, spacing } = run.spans[0];
+      const sign = end === "start" ? -1 : 1;
+      const direction = { x: along.x * sign, y: along.y * sign };
+      const from = pointAlong(run, at);
+      // The far side of the first wall below the line beyond the end, less the tolerance for walls that miss
+      const reached = stretchesOver(from, direction, Infinity, supports).sort(
+        (first, second) => first[0] - second[0],
+      )[0];
+      if (!reached) continue;
+      const mine = Math.max(...ending.map((span) => depth(span.piece)));
+      const blocked = spans.some(
+        (other) =>
+          !run.spans.includes(other) &&
+          !ending.some((span) => span.piece.room === other.piece.room) &&
+          depth(other.piece) >= mine - 1e-9 &&
+          crossesStrip(from, direction, reached[0], other),
+      );
+      if (blocked) continue;
+      const to = at + sign * Math.max(reached[0], reached[1] - SUPPORT_TOLERANCE);
+      const strip = (centre: number, half: number) =>
+        snap(
+          toPolygon(
+            [
+              [at, centre - half],
+              [to, centre - half],
+              [to, centre + half],
+              [at, centre + half],
+            ].map(([a, c]) => ({ x: a * along.x + c * across.x, y: a * along.y + c * across.y })),
+          ),
+        );
+      for (const span of ending) {
+        const polygon = grown.get(span.polygon) ?? span.polygon;
+        grown.set(span.polygon, union(snap(polygon), strip(span.centre, span.width / 2))[0] ?? polygon);
+        cuts.push({ room: span.piece.room, depth: mine, region: strip(run.centre, spacing / 2) });
+      }
+    }
+  }
+  if (grown.size === 0) return pieces;
+  return pieces.map((piece) => {
+    if (!piece.joists) return piece;
+    const others = cuts
+      .filter(({ room, depth: other }) => room !== piece.room && other > depth(piece) + 1e-9)
+      .map(({ region }) => region);
+    const polygons = piece.joists.polygons.flatMap((polygon) => {
+      const kept = grown.get(polygon) ?? polygon;
+      return others.length > 0 ? difference(snap(kept), ...others) : [kept];
+    });
+    return { ...piece, joists: { ...piece.joists, polygons } };
+  });
+};
+
+// Whether the line from `from` along `direction` crosses another joist's strip, its length by its spacing, between just
+// past its start and `length`
+const crossesStrip = (from: Point, direction: Point, length: number, other: JoistSpan) => {
+  let low = SUPPORT_TOLERANCE;
+  let high = length;
+  for (const [axis, min, max] of [
+    [other.along, other.start, other.end],
+    [other.across, other.centre - other.spacing / 2, other.centre + other.spacing / 2],
+  ] as const) {
+    const position = from.x * axis.x + from.y * axis.y;
+    const rate = direction.x * axis.x + direction.y * axis.y;
+    if (Math.abs(rate) < 1e-12) {
+      if (position <= min || position >= max) return false;
+      continue;
+    }
+    const t1 = (min - position) / rate;
+    const t2 = (max - position) / rate;
+    low = Math.max(low, Math.min(t1, t2));
+    high = Math.min(high, Math.max(t1, t2));
+    if (low >= high) return false;
+  }
+  return true;
 };
 
 const hasSurface = (structure: FloorStructure) => structure.type === "slab" || structure.decking !== undefined;

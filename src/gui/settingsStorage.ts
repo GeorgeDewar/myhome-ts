@@ -14,6 +14,7 @@ export const defaultLayerVisibility: LayerVisibility = {
   ceilings: true,
   floorStructures: true,
   joists: false,
+  decking: true,
   skirting: true,
   cornices: true,
   roofs: true,
@@ -35,6 +36,7 @@ const laterLayers: ReadonlySet<string> = new Set<keyof LayerVisibility>([
   "cornices",
   "roofs",
   "joists",
+  "decking",
 ]);
 
 /**

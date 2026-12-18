@@ -6,6 +6,7 @@ import { wallCladdingPieces } from "../model/geom/wallCladding";
 import { wallLiningPieces } from "../model/geom/wallLinings";
 import { floorStructurePieces } from "../model/geom/floorStructures";
 import { floatingJoists } from "../model/geom/joistSupport";
+import { joistEnds } from "../model/geom/joistBearing";
 import { enclosedSpaces, wallAreas, type EnclosedSpace, type WallArea } from "../model/geom/enclosedSpaces";
 import type { Level } from "../model/Level";
 import type { Roof } from "../model/Roof";
@@ -27,6 +28,7 @@ import {
   doubleClickSelection,
   drawFences,
   drawFloatingJoists,
+  drawJoistEnds,
   drawJoists,
   drawRoofPick,
   drawRoofs,
@@ -95,10 +97,14 @@ import "./PlanView2D.css";
 type Point = { x: number; y: number };
 type Viewport = { offsetX: number; offsetY: number; scale: number };
 
-/** The areas picked with the roof tool, by `WallArea.id`, on a level; with `roof`, to change that roof's outline. */
-export type RoofPick = { level: Level; ids: readonly string[]; roof?: Roof };
+/**
+ * The areas picked with the roof tool, by `WallArea.id`, on a level; with `roof`, to change that roof's outline, and
+ * with `room`, with the outline tool, to change that room's.
+ */
+export type RoofPick = { level: Level; ids: readonly string[]; roof?: Roof; room?: Room };
 
-export type PlanTool = "wall" | "fence" | "opening" | "room" | "roof";
+/** The tools; `outline` picks areas for a room's outline, from its properties window, and isn't in the Add menu. */
+export type PlanTool = "wall" | "fence" | "opening" | "room" | "roof" | "outline";
 /** `position` is where the view is looking, once it has been fitted to the plan or placed. */
 export type PlanView2DStatus = { cursor: Point; offset: Point; scale: number; position?: PlanView2DPosition };
 export type MapAlignment = {
@@ -239,7 +245,11 @@ export const PlanView2D = ({
   // The joists of the level shown, when the Joists layer is on, and those with a floating end by room, when that check
   // is on, worked out again only when the plan changes
   const showJoists = layerVisibility.joists;
-  const { joists, floating } = useMemo(
+  const {
+    joists,
+    joistEnds: ends,
+    floating,
+  } = useMemo(
     () => {
       const levels =
         (showJoists || checkJoists) && plan
@@ -248,8 +258,16 @@ export const PlanView2D = ({
       const laidOut = levels.map((candidate) => ({ level: candidate, pieces: floorStructurePieces(candidate) }));
       return {
         joists: showJoists
-          ? laidOut.flatMap(({ pieces }) => pieces.flatMap((piece) => piece.joists?.polygons ?? []))
+          ? laidOut.flatMap(({ pieces }) =>
+              pieces.flatMap((piece) =>
+                (piece.joists?.polygons ?? []).map((polygon) => ({
+                  polygon,
+                  depth: piece.joists!.top - piece.joists!.bottom,
+                })),
+              ),
+            )
           : [],
+        joistEnds: showJoists ? laidOut.flatMap(({ pieces }) => joistEnds(pieces)) : [],
         floating: new Map(
           checkJoists ? laidOut.flatMap(({ level: candidate, pieces }) => [...floatingJoists(candidate, pieces)]) : [],
         ),
@@ -293,15 +311,16 @@ export const PlanView2D = ({
           )
         : [];
     const spaceAt = (point: Point) => spaces.findLast((space) => pointInPolygon(point, space.polygon));
-    // With the roof tool, every area the walls enclose on the levels shown, to pick those a roof covers
-    const roofLevels =
-      tool === "roof"
-        ? plan.buildings.flatMap((building) =>
-            building.levels
-              .filter((candidate) => candidate.number === level)
-              .map((candidate) => ({ level: candidate, ...wallAreas(candidate) })),
-          )
-        : [];
+    // With the roof or outline tool, every area the walls enclose on the levels shown, to pick those a roof or room
+    // covers
+    const picking = tool === "roof" || tool === "outline";
+    const roofLevels = picking
+      ? plan.buildings.flatMap((building) =>
+          building.levels
+            .filter((candidate) => candidate.number === level)
+            .map((candidate) => ({ level: candidate, ...wallAreas(candidate) })),
+        )
+      : [];
     const roofAreaAt = (point: Point) => {
       let found: { level: Level; area: WallArea } | undefined;
       for (const candidate of roofLevels) {
@@ -336,6 +355,7 @@ export const PlanView2D = ({
         level: hit.level,
         ids: areas.filter((area) => area.group === hit.area.group).map((area) => area.id),
         roof: roofPick?.level === hit.level ? roofPick.roof : undefined,
+        room: roofPick?.level === hit.level ? roofPick.room : undefined,
       });
     };
     // Worked out once here rather than on every frame, as panning redraws often
@@ -557,7 +577,7 @@ export const PlanView2D = ({
         context.restore();
       }
       if (tool === "room") drawEnclosedSpaces(context, spaces, roomHover, viewport.scale);
-      if (tool === "roof") {
+      if (picking) {
         drawRoofPick(
           context,
           roofLevels.flatMap((candidate) => candidate.areas),
@@ -570,6 +590,7 @@ export const PlanView2D = ({
       if (joists.length > 0) {
         drawJoists(context, joists, viewport.scale);
         drawFloatingJoists(context, [...floating.values()].flat(), viewport.scale);
+        drawJoistEnds(context, ends, viewport.scale);
       }
       drawWallLinings(context, liningPieces, viewport.scale);
       drawWallCladding(context, claddingPieces, viewport.scale);
@@ -984,7 +1005,7 @@ export const PlanView2D = ({
       if (tool) {
         if (tool === "opening") openingHover = wallPositionAtPoint(walls, cursor, hoverTolerance());
         if (tool === "room") roomHover = spaceAt(cursor);
-        if (tool === "roof") roofHover = roofAreaAt(cursor)?.area;
+        if (picking) roofHover = roofAreaAt(cursor)?.area;
         render();
         reportStatus();
         return;
@@ -1159,7 +1180,7 @@ export const PlanView2D = ({
             dragOrigin = undefined;
             return;
           }
-          if (tool === "roof") {
+          if (picking) {
             pickRoofArea(point);
             dragOrigin = undefined;
             return;
@@ -1470,6 +1491,7 @@ export const PlanView2D = ({
     version,
     floating,
     joists,
+    ends,
   ]);
 
   const fittedRequestRef = useRef(fitRequest);

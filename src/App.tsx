@@ -73,6 +73,7 @@ import type { GitHubSync, SyncStatus } from "./storage/github/GitHubSync";
 import { claimPlan, type PlanLock } from "./storage/planLock";
 import type { Level } from "./model/Level";
 import type { Room } from "./model/Room";
+import { roomPolygon } from "./model/geom/roomPolygon";
 import type { Opening } from "./model/Opening";
 import type { Wall } from "./model/Wall";
 
@@ -373,7 +374,14 @@ function Workspace({
   const roofPickOutline = roofPick && wallAreas(roofPick.level).outline(new Set(roofPick.ids));
   const confirmRoofPick = () => {
     if (!roofPick || !roofPickOutline) return;
-    const { roof } = roofPick;
+    const { roof, room } = roofPick;
+    if (room) {
+      const result = editPlan.setRoomOutline(room, roofPickOutline.walls);
+      if (!result.ok) return failTool(result.error);
+      setSelection({ targets: [{ kind: "room", item: room }], activeIndex: 0 });
+      chooseTool();
+      return;
+    }
     if (roof) {
       const result = editPlan.setRoofOutline(roof, roofPickOutline.walls);
       if (!result.ok) return failTool(result.error);
@@ -391,6 +399,16 @@ function Workspace({
   useLayoutEffect(() => {
     confirmRoofPickRef.current = confirmRoofPick;
   });
+
+  /** Picks a room's areas with the outline tool in the 2D plan, to change its outline. */
+  const changeRoomOutline = (room: Room) => {
+    if (!room.level) return;
+    setEditingTarget(undefined);
+    setCurrentLevel(room.level);
+    setActiveViewId("plan-2d");
+    chooseTool("outline");
+    setRoofPick({ level: room.level, ids: areasWithin(wallAreas(room.level).areas, roomPolygon(room)), room });
+  };
 
   /** Picks a roof's areas with the roof tool in the 2D plan, to change its outline. */
   const changeRoofOutline = (roof: Roof) => {
@@ -513,7 +531,11 @@ function Workspace({
         chooseTool();
         return;
       }
-      if (tool === "roof" && event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
+      if (
+        (tool === "roof" || tool === "outline") &&
+        event.key === "Enter" &&
+        !(event.target instanceof HTMLButtonElement)
+      ) {
         event.preventDefault();
         confirmRoofPickRef.current();
         return;
@@ -656,12 +678,14 @@ function Workspace({
       ? `Add opening — ${click} the wall where its centre should go${finish}`
       : tool === "room"
         ? `Add room — ${click} a shaded space enclosed by walls${finish}`
-        : tool === "roof"
+        : tool === "roof" || tool === "outline"
           ? !roofPick
             ? `Add roof — ${click} inside walls to pick their outline${finish}`
             : roofPickOutline
-              ? `${roofPick.roof ? `Change ${roofPick.roof.name}` : "Add roof"} — ${click} areas to leave out or put back`
-              : "The areas picked must join up, without holes"
+              ? `${roofPick.room ? `Change ${roofPick.room.name}` : roofPick.roof ? `Change ${roofPick.roof.name}` : "Add roof"} — ${click} areas to leave out or put back${finish}`
+              : roofPick.ids.length === 0
+                ? `${click[0].toUpperCase()}${click.slice(1)} an area to pick it`
+                : "The areas picked must join up, without holes"
           : tool
             ? `Add ${tool} — ${click} the start point, then the end point${finish}`
             : phone && mapDraft && activeView.kind === "2d"
@@ -924,7 +948,7 @@ function Workspace({
                   {toolMessage ?? toolHint}
                   {roofPick && (
                     <button type="button" disabled={!roofPickOutline} onClick={confirmRoofPick}>
-                      {roofPick.roof ? "Change outline" : "Add roof"}
+                      {roofPick.roof || roofPick.room ? "Change outline" : "Add roof"}
                     </button>
                   )}
                   {phone && tool && (
@@ -953,6 +977,7 @@ function Workspace({
                 showWallCladding={shown.wallCladding}
                 showCeilings={shown.ceilings}
                 showFloorStructures={shown.floorStructures}
+                showDecking={shown.decking}
                 showSkirting={shown.skirting}
                 showCornices={shown.cornices}
                 showRoofs={shown.roofs}
@@ -1092,6 +1117,7 @@ function Workspace({
               onSheetTop={setSheetTop}
               onOpenDefaults={openDefaults}
               onChangeRoofOutline={changeRoofOutline}
+              onChangeRoomOutline={changeRoomOutline}
               checkJoists={integrityChecks.unsupportedJoists}
             />
           )

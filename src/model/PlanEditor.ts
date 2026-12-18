@@ -3,7 +3,7 @@ import { Distance, isValidPositiveDistance, isValidPositionInMillimetres } from 
 import { Point2D } from "./geom/Point2D";
 import { mergeRoomWalls } from "./geom/mergeRoomWalls";
 import { roofGeometry } from "./geom/roofGeometry";
-import { roomPolygon } from "./geom/roomPolygon";
+import { polygonsOverlap, roomPolygon } from "./geom/roomPolygon";
 import { renameColourReferences } from "./colourReferences";
 import type { DefaultsOwner } from "./defaults";
 import { isRoomOwner } from "./defaultsFields";
@@ -798,6 +798,31 @@ export class PlanEditor {
     level.rooms.push(room);
     this.onChange(change(`Add ${room.name}`, `Add ${roomName(room)}`));
     return { ok: true, item: room };
+  }
+
+  /**
+   * Gives a room a new outline, over the given walls of its level in order, as from Change outline…, keeping everything
+   * else about it. Fails if the walls don't enclose it, or it would overlap another room on the level.
+   */
+  setRoomOutline(room: Room, walls: readonly Wall[]): EditResult {
+    const level = room.level;
+    if (!level || !this.levels.includes(level) || !level.rooms.includes(room)) {
+      return { ok: false, error: "This room is no longer in the plan." };
+    }
+    if (walls.some((wall) => !level.walls.includes(wall))) return { ok: false, error: "These walls have changed." };
+    const before = room.walls;
+    room.walls = [...walls];
+    const polygon = roomPolygon(room);
+    const error =
+      polygon.length < 3
+        ? "These walls don't enclose a room."
+        : level.rooms.find((other) => other !== room && polygonsOverlap(polygon, roomPolygon(other)))?.name;
+    if (error !== undefined) {
+      room.walls = before;
+      return { ok: false, error: polygon.length < 3 ? error : `This outline would overlap ${error}.` };
+    }
+    this.onChange(change(`Change ${room.name} outline`, `Change the outline of ${roomName(room)}`));
+    return { ok: true };
   }
 
   /**

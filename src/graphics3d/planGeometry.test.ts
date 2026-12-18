@@ -184,7 +184,7 @@ describe("3D plan geometry", () => {
     disposePlanGeometry(hidden);
   });
 
-  it("draws a room's decking and joists below its floor, or a plain floor when they are hidden", () => {
+  it("draws a room's decking and joists below its floor, the joists alone without decking, or a plain floor", () => {
     const corners: [number, number][] = [
       [0, 0],
       [4000, 0],
@@ -226,6 +226,16 @@ describe("3D plan geometry", () => {
     const hidden = createPlanGeometry(plan, { showFloorStructures: false });
     expect(meshesFor(hidden, room).map((mesh) => mesh.geometry.type)).toEqual(["ShapeGeometry"]);
     disposePlanGeometry(hidden);
+
+    // Without the decking, the joists alone, to be seen from above
+    const bare = createPlanGeometry(plan, { showDecking: false });
+    bare.updateMatrixWorld(true);
+    expect(
+      meshesFor(bare, room)
+        .map((mesh) => new THREE.Box3().setFromObject(mesh))
+        .map((bounds) => [bounds.min.y - elevation, bounds.max.y - elevation]),
+    ).toEqual([[expect.closeTo(-0.26), expect.closeTo(-0.02)]]);
+    disposePlanGeometry(bare);
   });
 
   it("sweeps a room's skirting along the foot of its walls and its cornice under its ceiling", () => {
@@ -1295,6 +1305,8 @@ describe("3D plan geometry", () => {
             {
               number: 1,
               name: "Ground",
+              // A room with no floor structure has no floor, so plain floors need one, hidden
+              defaults: { floor: { structure: { type: "slab" } } },
               walls: [
                 { id: "a", start: [0, 0], end: [2000, 0] },
                 { id: "b", start: [2000, 0], end: [2000, 2000] },
@@ -1322,7 +1334,7 @@ describe("3D plan geometry", () => {
       ],
     });
     const level = plan.buildings[0].levels[0];
-    const group = createPlanGeometry(plan);
+    const group = createPlanGeometry(plan, { showFloorStructures: false });
     group.updateMatrixWorld(true);
     expect(meshesFor(group, level.rooms[0])).toHaveLength(1);
     expect(meshesFor(group, level.walls[3])).toHaveLength(0);
@@ -1416,6 +1428,8 @@ describe("3D plan geometry", () => {
             {
               number: 0,
               name: "Ground",
+              // A room with no floor structure has no floor, so plain floors need one, hidden
+              defaults: { floor: { structure: { type: "slab" } } },
               walls: [
                 { id: "a", start: [0, 0], end: [1000, 0] },
                 { id: "b", start: [1000, 0], end: [1000, 1000] },
@@ -1432,7 +1446,7 @@ describe("3D plan geometry", () => {
       ],
     });
     const [first, second] = plan.buildings[0].levels[0].rooms;
-    const group = createPlanGeometry(plan);
+    const group = createPlanGeometry(plan, { showFloorStructures: false });
     highlightSelection(group, { targets: [{ kind: "room", item: second }], activeIndex: 0, rooms: [first, second] });
     const firstMaterial = meshesFor(group, first)[0].material;
     const secondMaterial = meshesFor(group, second)[0].material;

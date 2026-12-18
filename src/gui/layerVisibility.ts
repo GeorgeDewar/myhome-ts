@@ -14,6 +14,7 @@ export const layers = [
   { id: "cornices", label: "Cornices", views: "3D", attachesTo: ["wallLinings", "ceilings"] },
   { id: "wallCladding", label: "Wall cladding", views: "2D and 3D" },
   { id: "floorStructures", label: "Floor structure", views: "3D" },
+  { id: "decking", label: "Floor decking", views: "3D", attachesTo: ["floorStructures"] },
   { id: "joists", label: "Joists", views: "2D" },
   { id: "roofs", label: "Roofs", views: "2D and 3D" },
   { id: "roomLabels", label: "Room labels" },

@@ -150,11 +150,17 @@ export const drawEnclosedSpaces = (
 };
 
 /** Joists under the level's floors, with the Joists (2D) layer: outlined, in a pale timber colour. */
-export const drawJoists = (context: CanvasRenderingContext2D, joists: readonly Polygon[], scale: number) => {
-  context.fillStyle = "rgba(193, 154, 107, 0.3)";
+export const drawJoists = (
+  context: CanvasRenderingContext2D,
+  joists: readonly { polygon: Polygon; depth: number }[],
+  scale: number,
+) => {
   context.strokeStyle = "#a07850";
   context.lineWidth = 0.75 / scale;
-  for (const polygon of joists) {
+  for (const { polygon, depth } of joists) {
+    // Deeper joists are shaded more strongly, so where one kind gives way to another shows
+    const strength = Math.min(0.6, Math.max(0.12, (depth / 0.24) * 0.45));
+    context.fillStyle = `rgba(160, 110, 60, ${strength.toFixed(3)})`;
     drawPolygon(
       context,
       polygon[0].slice(0, -1).map(([x, y]) => ({ x, y })),
@@ -162,6 +168,28 @@ export const drawJoists = (context: CanvasRenderingContext2D, joists: readonly P
     context.fill();
     context.stroke();
   }
+};
+
+/**
+ * The ends of whole joists, as heavy lines across them, over any floating joists' red, so where joists stop shows apart
+ * from where they merely pass from one room into the next.
+ */
+export const drawJoistEnds = (context: CanvasRenderingContext2D, ends: readonly [Point, Point][], scale: number) => {
+  context.strokeStyle = "#5a3a1a";
+  context.lineWidth = 2 / scale;
+  context.lineCap = "butt";
+  context.beginPath();
+  for (const [from, to] of ends) {
+    // At least 10px across, so ends show however far out the view is
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    const half = Math.max(length, 10 / scale) / 2;
+    if (length === 0) continue;
+    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    const unit = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+    context.moveTo(middle.x - unit.x * half, middle.y - unit.y * half);
+    context.lineTo(middle.x + unit.x * half, middle.y + unit.y * half);
+  }
+  context.stroke();
 };
 
 /**
@@ -173,7 +201,7 @@ export const drawFloatingJoists = (
   joists: readonly FloatingJoist[],
   scale: number,
 ) => {
-  context.fillStyle = "rgba(214, 69, 69, 0.25)";
+  context.fillStyle = "rgba(214, 69, 69, 0.15)";
   context.strokeStyle = "#d64545";
   context.lineWidth = 1 / scale;
   for (const { polygon } of joists) {

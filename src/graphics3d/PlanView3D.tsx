@@ -51,6 +51,7 @@ export const PlanView3D = ({
   showWallCladding = true,
   showCeilings = true,
   showFloorStructures = true,
+  showDecking = true,
   showSkirting = true,
   showCornices = true,
   showRoofs = true,
@@ -74,6 +75,7 @@ export const PlanView3D = ({
   showWallCladding?: boolean;
   showCeilings?: boolean;
   showFloorStructures?: boolean;
+  showDecking?: boolean;
   showSkirting?: boolean;
   showCornices?: boolean;
   showRoofs?: boolean;
@@ -527,6 +529,7 @@ export const PlanView3D = ({
       showWallCladding,
       showCeilings,
       showFloorStructures,
+      showDecking,
       showSkirting,
       showCornices,
       showRoofs,
@@ -558,6 +561,7 @@ export const PlanView3D = ({
     showWallCladding,
     showCeilings,
     showFloorStructures,
+    showDecking,
     showSkirting,
     showCornices,
     showRoofs,
@@ -575,6 +579,7 @@ export const PlanView3D = ({
     showWallCladding,
     showCeilings,
     showFloorStructures,
+    showDecking,
     showSkirting,
     showCornices,
     showRoofs,

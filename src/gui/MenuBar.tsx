@@ -49,7 +49,7 @@ export type MenuBarProps = {
   onManageColours: () => void;
   onPlanDefaults: () => void;
   tool?: PlanTool;
-  disabledTools: Record<PlanTool, boolean>;
+  disabledTools: Record<Exclude<PlanTool, "outline">, boolean>;
   onToolChange: (tool?: PlanTool) => void;
   layout: PanelLayout;
   onLayoutChange: (layout: PanelLayout) => void;
@@ -173,7 +173,7 @@ export const MenuBar = ({
 }: MenuBarProps) => {
   const activeBuilding = activeLevel?.building;
   const levels = activeBuilding?.levels ?? [];
-  const toolItem = (kind: PlanTool, label: string, hint: string, icon: LucideIcon) => (
+  const toolItem = (kind: Exclude<PlanTool, "outline">, label: string, hint: string, icon: LucideIcon) => (
     <CheckItem
       checked={tool === kind}
       disabled={disabledTools[kind]}

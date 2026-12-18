@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { Plan } from "./Plan";
 import { PlanEditor } from "./PlanEditor";
-import { enclosedSpaces } from "./geom/enclosedSpaces";
+import { areasWithin, enclosedSpaces, wallAreas } from "./geom/enclosedSpaces";
+import { roomPolygon } from "./geom/roomPolygon";
 
 const setup = () => {
   const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground" }] }] });
@@ -116,5 +117,40 @@ describe("creating plan objects", () => {
     expect(editor.addRoom(level, [...level.walls, other.level.walls[0]]).ok).toBe(false);
     expect(level.rooms).toEqual([]);
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("changes a room's outline to the areas picked, keeping the room, and refuses overlapping another", () => {
+    const { level, editor, notify } = setup();
+    const corners: [number, number][] = [
+      [0, 0],
+      [4000, 0],
+      [4000, 3000],
+      [0, 3000],
+    ];
+    corners.forEach((corner, index) => editor.addWall(level, corner, corners[(index + 1) % corners.length]));
+    editor.addWall(level, [2000, 0], [2000, 3000]);
+    const { areas, outline } = wallAreas(level);
+    const whole = editor.addRoom(level, outline(new Set(areas.map(({ id }) => id)))!.walls);
+    if (!whole.ok) throw new Error(whole.error);
+    const room = whole.item;
+    room.name = "Attic";
+    notify.mockClear();
+    // Both halves to start with; then the west one only
+    expect(areasWithin(areas, roomPolygon(room))).toHaveLength(2);
+    const west = areas.find((area) => Math.min(...area.polygon.map(({ x }) => x)) === 0)!;
+    expect(editor.setRoomOutline(room, outline(new Set([west.id]))!.walls)).toEqual({ ok: true });
+    expect(level.rooms).toEqual([room]);
+    expect(room.name).toBe("Attic");
+    expect(Math.max(...roomPolygon(room).map(({ x }) => x))).toBeCloseTo(2);
+    expect(notify).toHaveBeenLastCalledWith({
+      summary: "Change Attic outline",
+      detail: "Change the outline of room Attic on Ground",
+    });
+    // With a room in the east half, the room can't take it back
+    const east = editor.addRoom(level, enclosedSpaces(level)[0].walls);
+    if (!east.ok) throw new Error(east.error);
+    const result = editor.setRoomOutline(room, outline(new Set(areas.map(({ id }) => id)))!.walls);
+    expect(result).toEqual({ ok: false, error: `This outline would overlap ${east.item.name}.` });
+    expect(Math.max(...roomPolygon(room).map(({ x }) => x))).toBeCloseTo(2);
   });
 });
