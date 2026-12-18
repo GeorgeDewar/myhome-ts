@@ -1229,8 +1229,8 @@ const claddingStretches = (level: Level): CladdingStretch[] =>
 const ROOF_PROBE_METRES = 0.01;
 
 /**
- * Fits a level's cladding to its building's roofs. The outside face of a wall under a sloped edge of a roof on its level
- * is clad up to the eaves soffit, and under a gable edge up to the verge soffit, along its rake, but not below the eaves
+ * Fits a level's cladding to its building's roofs. The outside face of a wall under a sloped edge of a roof on its level,
+ * or against an outdoor room under it, across which the soffit carries on, is clad up to the eaves soffit, and under a gable edge up to the verge soffit, along its rake, but not below the eaves
  * soffit. Where a wall rises out of a lower roof, its cladding starts a little above the roofing, which is flashed
  * against the wall, and below that the wall is inside the roof space, and bare.
  */
@@ -1267,6 +1267,20 @@ const fitCladdingToRoofs = (
               ),
             }
           : { height: soffit, raised: [] };
+    }
+    // A face against an outdoor room under the roof, such as a verandah's back wall, up to the soffit carried across it
+    if (!fitted.top && piece.room?.outdoor) {
+      const corners = roomPolygon(piece.room);
+      const middle = {
+        x: corners.reduce((sum, point) => sum + point.x, 0) / corners.length,
+        y: corners.reduce((sum, point) => sum + point.y, 0) / corners.length,
+      };
+      for (const geometry of own) {
+        const soffit = eavesSoffitHeight(geometry);
+        if (soffit !== undefined && corners.length >= 3 && pointInPolygon(middle, geometry.outline)) {
+          fitted.top = { height: soffit, raised: [] };
+        }
+      }
     }
     // Past the wall's ends too, where its cladding reaches round corners
     const length = Math.hypot(

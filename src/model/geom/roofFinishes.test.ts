@@ -3,6 +3,7 @@ import type { Polygon } from "polygon-clipping";
 import { Plan } from "../Plan";
 import type { JsonPlan, JsonRoof, JsonWall } from "../json/Document";
 import { faceHeight, roofGeometry } from "./roofGeometry";
+import { pointInPolygon } from "./roomPolygon";
 import {
   FLASHING_UPSTAND_METRES,
   heightAt,
@@ -143,6 +144,64 @@ describe("roofEdgeFinishes", () => {
     expect(west).toHaveLength(0);
     const [soffit] = ofKind(parts, "eavesSoffit");
     expect(area(soffit.polygons)).toBeLessThan(11.04 * 5.04 - 10.09 * 4.09);
+  });
+});
+
+describe("roofEdgeFinishes under a verandah", () => {
+  it("carries the eaves soffit back across a verandah to the wall behind it", () => {
+    // A verandah 2m deep along the box's south wall, behind virtual walls that the roof's outline follows
+    const plan = Plan.fromJson({
+      defaults: { roof: { eavesOverhang: 500 } },
+      buildings: [
+        {
+          name: "Test",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              totalHeight: 2400,
+              walls: [
+                ...box,
+                { ...wall("vWest", [0, 0], [0, -2000]), virtual: true },
+                { ...wall("vSouth", [0, -2000], [10000, -2000]), virtual: true },
+                { ...wall("vEast", [10000, -2000], [10000, 0]), virtual: true },
+              ],
+              rooms: [
+                { name: "House", walls: ["south", "east", "north", "west"].map((ref) => ({ ref })) },
+                {
+                  name: "Verandah",
+                  outdoor: true,
+                  walls: ["south", "vEast", "vSouth", "vWest"].map((ref) => ({ ref })),
+                },
+              ],
+            },
+          ],
+          roofs: [
+            {
+              id: "r",
+              name: "Roof",
+              level: 0,
+              pitch: 20,
+              edges: edges(["vSouth", "vEast", "east", "north", "west", "vWest"]),
+            },
+          ],
+        },
+      ],
+    } as JsonPlan);
+    const [soffit] = ofKind(roofEdgeFinishes(roofGeometry(plan.buildings[0].roofs[0])!), "eavesSoffit");
+    const inRing = (x: number, y: number, ring: [number, number][]) =>
+      pointInPolygon(
+        { x, y },
+        ring.slice(0, -1).map(([px, py]) => ({ x: px, y: py })),
+      );
+    const covers = (x: number, y: number) =>
+      soffit.polygons.some(([outer, ...holes]) => inRing(x, y, outer) && !holes.some((hole) => inRing(x, y, hole)));
+    // Under the eaves, across the verandah, and back to the south wall's face, but not over the house
+    expect(covers(5, -2.3)).toBe(true);
+    expect(covers(5, -2)).toBe(true);
+    expect(covers(5, -1)).toBe(true);
+    expect(covers(5, -0.06)).toBe(true);
+    expect(covers(5, 1)).toBe(false);
   });
 });
 

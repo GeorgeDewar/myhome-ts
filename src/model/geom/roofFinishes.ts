@@ -9,7 +9,8 @@ import {
   type RoofOutlineLine,
 } from "./roofGeometry";
 import type { Vec } from "./roofSkeleton";
-import { pointInPolygon } from "./roomPolygon";
+import { pointInPolygon, roomPolygon } from "./roomPolygon";
+import { framingOutline, strip } from "./wallLinings";
 
 /**
  * The finishes round a roof's edges, worked out from its planes and its settings: the fascia along the eaves, barge
@@ -187,7 +188,8 @@ const across = (from: Vec, to: Vec, a: number, b: number, far: number): Polygon[
  * the fascia's bottom edge, from the outside face of the walls' cladding (virtual walls' included) out to the back of
  * the fascia. Under each verge, from the gable wall's cladding out to the back of the barge and between the outline's
  * corners, the verge soffit follows the rake instead, the lip above the barge's bottom edge, and a soffit end closes the
- * step between it and the level eaves soffit beside it. Without a soffit, only the boards.
+ * step between it and the level eaves soffit beside it. The eaves soffit carries on back across the outdoor rooms under
+ * the roof, such as verandahs, as their ceiling, to their walls. Without a soffit, only the boards.
  */
 export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
   const { roof, outlineLines: lines, base } = geometry;
@@ -300,6 +302,30 @@ export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
       }
     }
   });
+  // Carried back across the outdoor rooms under the roof, such as verandahs, to their walls: from each room's outline
+  // out past its virtual walls to the eaves soffit, less the framing
+  const outdoor: Polygon[] = [];
+  for (const room of roof.level.rooms) {
+    if (!room.outdoor) continue;
+    const corners = roomPolygon(room);
+    if (corners.length < 3) continue;
+    outdoor.push([ring(corners)]);
+    for (const wall of room.walls) {
+      if (!wall.virtual) continue;
+      const half = wall.width.metres / 2 + cladding + 0.01;
+      outdoor.push([strip(wall, -half, half, 0)]);
+    }
+  }
+  if (outdoor.length > 0) {
+    const framing = framingOutline(roof.level.walls);
+    let across = meet(
+      safely(() => union(outdoor[0], ...outdoor.slice(1))),
+      [[ring(inner.points)]],
+    );
+    if (framing) across = minus(across, snapPolygons(framing));
+    across = cutAway(across);
+    if (across.length > 0) eaves = eaves.length > 0 ? safely(() => union(eaves, across)) : across;
+  }
   const polygons = kept(eaves);
   if (polygons.length > 0) {
     parts.push({
