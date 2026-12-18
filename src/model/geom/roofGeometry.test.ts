@@ -123,6 +123,50 @@ describe("roofGeometry", () => {
     expect(roofGeometry(building.roofs[1])!.cuts).toHaveLength(0);
   });
 
+  it("carries the cut out through the eaves only beside walls in line with the walls below, however wide the eaves", () => {
+    // The upper storey stands back 1.2m from the south wall, and in line with the north wall
+    const building = Plan.fromJson({
+      buildings: [
+        {
+          name: "Test",
+          levels: [
+            { number: 0, name: "Ground", totalHeight: 2400, walls: box },
+            {
+              number: 1,
+              name: "Upper",
+              totalHeight: 2400,
+              walls: [
+                wall("uSouth", [0, 1200], [6000, 1200]),
+                wall("uEast", [6000, 1200], [6000, 4000]),
+                wall("uNorth", [6000, 4000], [0, 4000]),
+                wall("uWest", [0, 4000], [0, 1200]),
+              ],
+            },
+          ],
+          roofs: [
+            {
+              id: "lower",
+              name: "Lower",
+              level: 0,
+              pitch: 20,
+              overhang: 400,
+              edges: [{ ref: "south", overhang: 1300 }, { ref: "east" }, { ref: "north" }, { ref: "west" }],
+            },
+            { id: "upper", name: "Upper", level: 1, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
+          ],
+        },
+      ],
+    } as JsonPlan).buildings[0];
+    const geometry = roofGeometry(building.roofs[0])!;
+    const covered = (point: { x: number; y: number }) =>
+      geometry.faces.some((face) => face.pieces.some((piece) => pointInPolygon(point, piece)));
+    // Just outside the south wall, under the wide eaves, more than the eaves' width from the storey's wall: still roof
+    expect(covered({ x: 3, y: -0.12 })).toBe(true);
+    // Beside the storey's north wall, in line with the wall below: cut away through the eaves
+    expect(covered({ x: 3, y: 4.2 })).toBe(false);
+    expect(covered({ x: 8, y: 4.2 })).toBe(true);
+  });
+
   it("takes walls in line whose ends nearly meet, as plans drawn by hand have, as one edge", () => {
     const building = Plan.fromJson({
       buildings: [

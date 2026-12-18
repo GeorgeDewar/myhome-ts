@@ -177,6 +177,23 @@ export const polygonOf = (lines: readonly { n: Vec; c: number; joint: Vec }[]) =
 const facePolygon = (lines: readonly EdgeLine[]) =>
   polygonOf(lines.map((line) => ({ n: line.n, c: line.face, joint: line.joint })));
 
+// How far in from the edge of a roof's walls a wall of a higher roof can stand and still be taken as at the edge, as in
+// line with the wall below, so that the cut carries out through the overhang beside it
+const EDGE_METRES = 0.05;
+
+/** How far a point is from the nearest side of a polygon. */
+const distanceToOutline = (point: Vec, polygon: readonly Vec[]) =>
+  Math.min(
+    ...polygon.map((a, index) => {
+      const b = polygon[(index + 1) % polygon.length];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = dx * dx + dy * dy;
+      const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length));
+      return Math.hypot(point.x - (a.x + dx * t), point.y - (a.y + dy * t));
+    }),
+  );
+
 /**
  * Where a roof is cut away: inside the outside faces of the walls of higher roofs, which rise through it. Where those
  * walls stand at the edge of this roof's walls, as an upper storey's wall in line with a gable below, the cut carries
@@ -192,22 +209,31 @@ const cutsFor = (roof: Roof, lines: readonly EdgeLine[]): Vec[][] => {
       if (!otherLines) return [];
       const polygon = facePolygon(otherLines);
       if (polygon.length < 3) return [];
-      // Each side of the walls carried straight out by the overhang, beyond this roof's walls
+      // Each side of the walls that stands at the edge of this roof's walls carried straight out by the overhang,
+      // beyond them; a side further in, under the roof, isn't, however wide the eaves in front of it
       const sign = area(polygon) > 0 ? 1 : -1;
-      const bands = polygon.map((a, index): Polygon => {
+      const atEdge = (a: Vec, b: Vec) =>
+        [a, b, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }].every(
+          (point) => distanceToOutline(point, footprint) < EDGE_METRES || !pointInPolygon(point, footprint),
+        );
+      const bands = polygon.flatMap((a, index): Polygon[] => {
         const b = polygon[(index + 1) % polygon.length];
+        if (!atEdge(a, b)) return [];
         const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
         const out = { x: (sign * (b.y - a.y)) / length, y: (sign * -(b.x - a.x)) / length };
         return [
-          toRing([
-            a,
-            b,
-            { x: b.x + out.x * reach, y: b.y + out.y * reach },
-            { x: a.x + out.x * reach, y: a.y + out.y * reach },
-          ]),
+          [
+            toRing([
+              a,
+              b,
+              { x: b.x + out.x * reach, y: b.y + out.y * reach },
+              { x: a.x + out.x * reach, y: a.y + out.y * reach },
+            ]),
+          ],
         ];
       });
       try {
+        if (bands.length === 0) return [polygon];
         const beyond = difference(union(bands[0], ...bands.slice(1)), [toRing(footprint)]);
         const kept = union([toRing(polygon)], ...beyond);
         return kept.map((part) => fromRing(part[0]));
