@@ -9,6 +9,7 @@ import {
 import { roomPolygon } from "../model/geom/roomPolygon";
 import type { Polygon } from "polygon-clipping";
 import { ceilingPieces } from "../model/geom/ceilings";
+import { floatingJoists, type FloatingJoist } from "../model/geom/joistSupport";
 import { floorStructurePieces } from "../model/geom/floorStructures";
 import { trimRuns, type TrimRun } from "../model/geom/trimRuns";
 import { trimProfile } from "../model/interiorTrim";
@@ -1126,10 +1127,13 @@ const trimMesh = (runs: readonly TrimRun[], plan: Plan, elevation: number) => {
  * A flat slab of plan outlines, from `bottom` to `top` metres above the level's elevation, which selects its room. The
  * outlines may have holes.
  */
+/** The colour of joists with an end that nothing carries (`floatingJoists`), as a value rather than a reference. */
+export const FLOATING_JOIST_COLOUR = { value: 0xd64545 };
+
 const slabMesh = (
   polygons: readonly Polygon[],
   { bottom, top }: { bottom: number; top: number },
-  colour: string,
+  colour: string | { value: number },
   room: Room,
   plan: Plan,
   elevation: number,
@@ -1142,7 +1146,9 @@ const slabMesh = (
   const geometry = new THREE.ExtrudeGeometry(shapes, { depth: top - bottom, bevelEnabled: false });
   const mesh = new THREE.Mesh(
     geometry,
-    new THREE.MeshStandardMaterial({ color: hexColour(colourHex(plan.colours, colour), FALLBACK_COLOUR) }),
+    new THREE.MeshStandardMaterial({
+      color: typeof colour === "string" ? hexColour(colourHex(plan.colours, colour), FALLBACK_COLOUR) : colour.value,
+    }),
   );
   // The outlines are in plan x and y, which become x and z once turned to lie flat; they extrude downwards, so the
   // slab is placed at its top
@@ -1212,6 +1218,7 @@ export const createPlanGeometry = (
     showSkirting = true,
     showCornices = true,
     showRoofs = true,
+    checkJoists = false,
   }: {
     environment?: THREE.Texture;
     showWallLinings?: boolean;
@@ -1221,6 +1228,8 @@ export const createPlanGeometry = (
     showSkirting?: boolean;
     showCornices?: boolean;
     showRoofs?: boolean;
+    /** Whether joists with a floating end are drawn red: the Unsupported joists plan integrity check. */
+    checkJoists?: boolean;
   } = {},
 ) => {
   const group = new THREE.Group();
@@ -1310,14 +1319,24 @@ export const createPlanGeometry = (
         for (const runs of groups.values()) group.add(trimMesh(runs, plan, elevation));
       }
       const structures = showFloorStructures ? floorStructurePieces(level) : [];
+      // Joists with a floating end are drawn in warning red
+      const floating = new Set(
+        [...(checkJoists ? floatingJoists(level, structures) : new Map<Room, FloatingJoist[]>()).values()].flatMap(
+          (joists) => joists.map(({ polygon }) => polygon),
+        ),
+      );
       for (const piece of structures) {
         // All of a room's joists are one mesh, and so are its footing and its raised strip
         for (const layer of [piece.decking, piece.slab]) {
           if (layer) group.add(slabMesh(layer.outline, layer, layer.colour, piece.room, plan, elevation));
         }
         for (const layer of [piece.joists, piece.footing, piece.raised]) {
-          if (layer && layer.polygons.length > 0) {
-            group.add(slabMesh(layer.polygons, layer, layer.colour, piece.room, plan, elevation));
+          if (!layer) continue;
+          const kept = layer.polygons.filter((polygon) => !floating.has(polygon));
+          const unsupported = layer.polygons.filter((polygon) => floating.has(polygon));
+          if (kept.length > 0) group.add(slabMesh(kept, layer, layer.colour, piece.room, plan, elevation));
+          if (unsupported.length > 0) {
+            group.add(slabMesh(unsupported, layer, FLOATING_JOIST_COLOUR, piece.room, plan, elevation));
           }
         }
       }

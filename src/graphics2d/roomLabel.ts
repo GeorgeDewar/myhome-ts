@@ -166,6 +166,7 @@ export const drawRoomLabel = (
   layout: LabelLayout,
   selected: boolean,
   scale: number,
+  warning = false,
 ) => {
   context.save();
   context.translate(layout.position.x, layout.position.y);
@@ -175,6 +176,7 @@ export const drawRoomLabel = (
   layout.lines.forEach((line, index) => {
     context.fillText(line, 0, (index - (layout.lines.length - 1) / 2) * layout.fontSize * 1.2);
   });
+  if (warning) drawWarningSign(context, layout);
   if (selected) {
     const { left, top, right, bottom } = layout.bounds;
     const handles = labelHandles(layout, scale);
@@ -194,4 +196,21 @@ export const drawRoomLabel = (
     }
   }
   context.restore();
+};
+
+// A red warning triangle with an exclamation mark, before the label's first line, as for floating joists
+const drawWarningSign = (context: CanvasRenderingContext2D, layout: LabelLayout) => {
+  const size = layout.fontSize * 1.1;
+  const firstLine = (-(layout.lines.length - 1) / 2) * layout.fontSize * 1.2;
+  const x = layout.bounds.left - size;
+  context.beginPath();
+  context.moveTo(x, firstLine - size / 2);
+  context.lineTo(x + size / 2, firstLine + size / 2);
+  context.lineTo(x - size / 2, firstLine + size / 2);
+  context.closePath();
+  context.fillStyle = "#d64545";
+  context.fill();
+  setFont(context, layout.fontSize * 0.8);
+  context.fillStyle = "#ffffff";
+  context.fillText("!", x, firstLine + size * 0.12);
 };

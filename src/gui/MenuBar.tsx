@@ -27,6 +27,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PlanTool } from "../graphics2d/PlanView2D";
 import { gridSpacings, type GridSpacing } from "../graphics2d/planView2DHelpers";
+import type { IntegrityChecks } from "./layerVisibility";
 import type { Building } from "../model/Building";
 import type { Level } from "../model/Level";
 import { panelIds, panelTitles, defaultPanelLayout, type PanelId, type PanelLayout } from "./panelLayout";
@@ -59,6 +60,8 @@ export type MenuBarProps = {
   onAddBuilding: () => void;
   gridSpacing: GridSpacing;
   onGridSpacingChange: (spacing: GridSpacing) => void;
+  integrityChecks: IntegrityChecks;
+  onIntegrityChecksChange: (checks: IntegrityChecks) => void;
   /** Puts the view shown back to how it starts: the 2D plan fitted to the view, or the 3D camera above a corner. */
   onResetView: () => void;
   /** On a phone, the bar is compact: one menu, a button for the panels, a drop-down for the floor and a view switch. */
@@ -162,6 +165,8 @@ export const MenuBar = ({
   onAddBuilding,
   gridSpacing,
   onGridSpacingChange,
+  integrityChecks,
+  onIntegrityChecksChange,
   onResetView,
   phone,
   sync,
@@ -263,6 +268,18 @@ export const MenuBar = ({
       </Menubar.RadioGroup>
     </>
   );
+  const checkItems = (
+    <>
+      <Menubar.Label className="menu-label">Plan integrity checks</Menubar.Label>
+      <CheckItem
+        checked={integrityChecks.unsupportedJoists}
+        hint="shown red"
+        onCheckedChange={(unsupportedJoists) => onIntegrityChecksChange({ ...integrityChecks, unsupportedJoists })}
+      >
+        Unsupported joists
+      </CheckItem>
+    </>
+  );
   const allLevels = buildings.flatMap((building) => building.levels);
   if (phone) {
     const section = (label: string, items: ReactNode) => (
@@ -288,6 +305,7 @@ export const MenuBar = ({
                 <Menubar.Separator className="menu-separator" />
                 {section("View", resetViewItem)}
                 {gridItems}
+                {checkItems}
               </Menubar.Content>
             </Menubar.Portal>
           </Menubar.Menu>
@@ -363,6 +381,8 @@ export const MenuBar = ({
           ))}
           <Menubar.Separator className="menu-separator" />
           {gridItems}
+          <Menubar.Separator className="menu-separator" />
+          {checkItems}
           <Menubar.Separator className="menu-separator" />
           <Item onSelect={() => onLayoutChange(defaultPanelLayout())} icon={RotateCcw}>
             Reset panel layout

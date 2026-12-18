@@ -50,6 +50,7 @@ export const allLayers: LayerVisibility = {
   skirting: true,
   cornices: true,
   roofs: true,
+  joists: false,
 };
 
 let root: Root | undefined;

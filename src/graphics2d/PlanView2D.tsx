@@ -1,9 +1,11 @@
 import { roofGeometry } from "../model/geom/roofGeometry";
-import { useContext, useEffect, useLayoutEffect, useRef } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { PlanContext } from "../context/PlanContext";
 import type { LayerVisibility } from "../gui/Layers";
 import { wallCladdingPieces } from "../model/geom/wallCladding";
 import { wallLiningPieces } from "../model/geom/wallLinings";
+import { floorStructurePieces } from "../model/geom/floorStructures";
+import { floatingJoists } from "../model/geom/joistSupport";
 import { enclosedSpaces, wallAreas, type EnclosedSpace, type WallArea } from "../model/geom/enclosedSpaces";
 import type { Level } from "../model/Level";
 import type { Roof } from "../model/Roof";
@@ -24,6 +26,8 @@ import type { Wall } from "../model/Wall";
 import {
   doubleClickSelection,
   drawFences,
+  drawFloatingJoists,
+  drawJoists,
   drawRoofPick,
   drawRoofs,
   drawGrid,
@@ -137,6 +141,7 @@ export const PlanView2D = ({
   layerVisibility,
   gridSpacing = "auto",
   ghostLevel,
+  checkJoists = false,
   onStatusChange,
   selection,
   onSelectionChange,
@@ -165,6 +170,8 @@ export const PlanView2D = ({
   gridSpacing?: GridSpacing;
   /** The level above or below whose walls are drawn faded under this level's, to line things up with. */
   ghostLevel?: GhostLevel;
+  /** Whether joists with a floating end are shown: the Unsupported joists plan integrity check. */
+  checkJoists?: boolean;
   onStatusChange: (status: PlanView2DStatus) => void;
   selection: SelectionState;
   onSelectionChange: (selection: SelectionState) => void;
@@ -228,6 +235,30 @@ export const PlanView2D = ({
   }, [alignment, camera]);
 
   useEffect(() => () => pressRef.current?.cancel(), []);
+
+  // The joists of the level shown, when the Joists layer is on, and those with a floating end by room, when that check
+  // is on, worked out again only when the plan changes
+  const showJoists = layerVisibility.joists;
+  const { joists, floating } = useMemo(
+    () => {
+      const levels =
+        (showJoists || checkJoists) && plan
+          ? plan.buildings.flatMap((building) => building.levels.filter((candidate) => candidate.number === level))
+          : [];
+      const laidOut = levels.map((candidate) => ({ level: candidate, pieces: floorStructurePieces(candidate) }));
+      return {
+        joists: showJoists
+          ? laidOut.flatMap(({ pieces }) => pieces.flatMap((piece) => piece.joists?.polygons ?? []))
+          : [],
+        floating: new Map(
+          checkJoists ? laidOut.flatMap(({ level: candidate, pieces }) => [...floatingJoists(candidate, pieces)]) : [],
+        ),
+      };
+    },
+    // The version changes with every edit, as the plan's objects change in place
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [plan, level, version, checkJoists, showJoists],
+  );
 
   const drawingLine = tool === "wall" || tool === "fence";
   useEffect(() => {
@@ -536,6 +567,10 @@ export const PlanView2D = ({
           viewport.scale,
         );
       }
+      if (joists.length > 0) {
+        drawJoists(context, joists, viewport.scale);
+        drawFloatingJoists(context, [...floating.values()].flat(), viewport.scale);
+      }
       drawWallLinings(context, liningPieces, viewport.scale);
       drawWallCladding(context, claddingPieces, viewport.scale);
       drawWalls(
@@ -551,6 +586,9 @@ export const PlanView2D = ({
       );
       drawOpenings(context, walls, viewport.scale, layerVisibility.doors);
       drawRoofs(context, roofs, viewport.scale);
+      for (const target of selectedTargets(selection)) {
+        if (target.kind === "room") drawFloatingJoists(context, floating.get(target.item) ?? [], viewport.scale);
+      }
       drawSelection(
         context,
         selectedTargets(selection).filter((target) =>
@@ -574,7 +612,9 @@ export const PlanView2D = ({
           const label =
             labelDrag?.room === room && labelDrag.update ? { ...room.label, ...labelDrag.update } : room.label;
           const layout = labelLayout(context, room, label);
-          if (layout) drawRoomLabel(context, layout, selectedLabelRef.current === room, viewport.scale);
+          if (layout) {
+            drawRoomLabel(context, layout, selectedLabelRef.current === room, viewport.scale, floating.has(room));
+          }
         }
       }
       if (tool === "opening" && openingHover) drawOpeningPreview(context, openingHover, viewport.scale);
@@ -1428,6 +1468,8 @@ export const PlanView2D = ({
     plan,
     selection,
     version,
+    floating,
+    joists,
   ]);
 
   const fittedRequestRef = useRef(fitRequest);

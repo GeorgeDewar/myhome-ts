@@ -54,6 +54,7 @@ export const PlanView3D = ({
   showSkirting = true,
   showCornices = true,
   showRoofs = true,
+  checkJoists = false,
   lightingWorkBudget,
 }: {
   /** The camera to show, if one has been set; otherwise the view is fitted to the plan. */
@@ -76,6 +77,8 @@ export const PlanView3D = ({
   showSkirting?: boolean;
   showCornices?: boolean;
   showRoofs?: boolean;
+  /** The Unsupported joists plan integrity check. */
+  checkJoists?: boolean;
   /** How long to spend working out the light each frame, in milliseconds, if not the usual. */
   lightingWorkBudget?: number;
 }) => {
@@ -527,6 +530,7 @@ export const PlanView3D = ({
       showSkirting,
       showCornices,
       showRoofs,
+      checkJoists,
     });
     group.add(geometry);
     lightingRef.current?.setPlan(plan, geometry);
@@ -557,6 +561,7 @@ export const PlanView3D = ({
     showSkirting,
     showCornices,
     showRoofs,
+    checkJoists,
   ]);
 
   useEffect(() => {
@@ -573,6 +578,7 @@ export const PlanView3D = ({
     showSkirting,
     showCornices,
     showRoofs,
+    checkJoists,
   ]);
 
   return (

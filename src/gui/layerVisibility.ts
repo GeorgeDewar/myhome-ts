@@ -14,6 +14,7 @@ export const layers = [
   { id: "cornices", label: "Cornices", views: "3D", attachesTo: ["wallLinings", "ceilings"] },
   { id: "wallCladding", label: "Wall cladding", views: "2D and 3D" },
   { id: "floorStructures", label: "Floor structure", views: "3D" },
+  { id: "joists", label: "Joists", views: "2D" },
   { id: "roofs", label: "Roofs", views: "2D and 3D" },
   { id: "roomLabels", label: "Room labels" },
   { id: "doors", label: "Doors" },
@@ -47,6 +48,11 @@ export const hiddenBy = (id: LayerId, shown: LayerVisibility) =>
 
 export const joined = (labels: string[]) =>
   labels.length < 2 ? labels.join("") : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
+
+/** Checks of the plan that are shown in the views when on, as for joists that nothing carries at one end. */
+export type IntegrityChecks = { unsupportedJoists: boolean };
+// Off, as not everyone cares about them, and some can't be fixed until beams are modelled
+export const defaultIntegrityChecks: IntegrityChecks = { unsupportedJoists: false };
 
 /** A faded copy of the walls of the level above or below the one shown in the 2D plan, to line things up with. */
 export type GhostLevel = { level: "none" | "below" | "above"; opacity: number };

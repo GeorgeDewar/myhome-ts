@@ -166,6 +166,7 @@ function Workspace({
   const shown = useMemo(() => shownLayers(layerVisibility), [layerVisibility]);
   const [gridSpacing, setGridSpacing] = useState(storedSettings.gridSpacing);
   const [ghostLevel, setGhostLevel] = useState(storedSettings.ghostLevel);
+  const [integrityChecks, setIntegrityChecks] = useState(storedSettings.integrityChecks);
   const [editingTarget, setEditingTarget] = useState<SelectionTarget>();
   const [managingColours, setManagingColours] = useState(false);
   const [addingBuilding, setAddingBuilding] = useState(false);
@@ -192,8 +193,9 @@ function Workspace({
       layerVisibility,
       gridSpacing,
       ghostLevel,
+      integrityChecks,
     });
-  }, [baseMapSettings.key, baseMapSettings.enabled, layerVisibility, gridSpacing, ghostLevel]);
+  }, [baseMapSettings.key, baseMapSettings.enabled, layerVisibility, gridSpacing, ghostLevel, integrityChecks]);
   const [mapDraft, setMapDraft] = useState<JsonGeoreference>();
   const [mapPivot, setMapPivot] = useState<Point>({ x: 0, y: 0 });
   const [choosingMapPivot, setChoosingMapPivot] = useState(false);
@@ -720,6 +722,8 @@ function Workspace({
           onAddBuilding={() => setAddingBuilding(true)}
           gridSpacing={gridSpacing}
           onGridSpacingChange={setGridSpacing}
+          integrityChecks={integrityChecks}
+          onIntegrityChecksChange={setIntegrityChecks}
           onResetView={resetView}
           phone={
             phone
@@ -871,6 +875,7 @@ function Workspace({
                 layerVisibility={shown}
                 gridSpacing={gridSpacing}
                 ghostLevel={ghostLevel}
+                checkJoists={integrityChecks.unsupportedJoists}
                 onStatusChange={changeTwoDStatus}
                 initialPosition={plan2DPosition}
                 fitRequest={fitRequest}
@@ -951,6 +956,7 @@ function Workspace({
                 showSkirting={shown.skirting}
                 showCornices={shown.cornices}
                 showRoofs={shown.roofs}
+                checkJoists={integrityChecks.unsupportedJoists}
               />
             </Tabs.Content>
           </Tabs.Root>
@@ -1086,6 +1092,7 @@ function Workspace({
               onSheetTop={setSheetTop}
               onOpenDefaults={openDefaults}
               onChangeRoofOutline={changeRoofOutline}
+              checkJoists={integrityChecks.unsupportedJoists}
             />
           )
         )}

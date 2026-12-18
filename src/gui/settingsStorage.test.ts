@@ -1,4 +1,4 @@
-import { defaultGhostLevel } from "./layerVisibility";
+import { defaultGhostLevel, defaultIntegrityChecks } from "./layerVisibility";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultLayerVisibility, loadSettings, saveSettings } from "./settingsStorage";
 
@@ -22,6 +22,7 @@ describe("local settings", () => {
       layerVisibility: { ...defaultLayerVisibility, fences: false, virtualWalls: true, compass: false },
       gridSpacing: 100 as const,
       ghostLevel: { level: "below" as const, opacity: 0.5 },
+      integrityChecks: { unsupportedJoists: true },
     };
     saveSettings(settings);
     expect(loadSettings()).toEqual(settings);
@@ -60,6 +61,7 @@ describe("local settings", () => {
       layerVisibility: { ...defaultLayerVisibility, fences: false, virtualWalls: true },
       gridSpacing: "auto",
       ghostLevel: defaultGhostLevel,
+      integrityChecks: defaultIntegrityChecks,
     });
   });
 
@@ -94,6 +96,7 @@ describe("local settings", () => {
       layerVisibility: defaultLayerVisibility,
       gridSpacing: 1000,
       ghostLevel: defaultGhostLevel,
+      integrityChecks: defaultIntegrityChecks,
     });
     expect(console.error).toHaveBeenCalled();
   });
@@ -117,6 +120,7 @@ describe("local settings", () => {
       layerVisibility: defaultLayerVisibility,
       gridSpacing: "auto",
       ghostLevel: defaultGhostLevel,
+      integrityChecks: defaultIntegrityChecks,
     });
     saveSettings(settings);
     expect(console.error).toHaveBeenCalledTimes(2);

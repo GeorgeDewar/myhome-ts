@@ -87,6 +87,7 @@ See `docs/roofs.md`. Phase 1 (sloped and gable edges, profiled metal roofing, ga
 
 See `docs/floors.md`.
 
+- Beams, so joists can be carried other than by walls below, and the Unsupported joists check can count them.
 - Ceilings face down, away from the light, so they look dark grey; the lighting may need to light them from below too.
 - Floor coverings by room; correct the user's opening heights, which were measured from the finished floor.
 - **Partial decking above 0 (later):** decking laid on part of a level's floor, owned by the level it is on, such as boards added to part of an attic that had none. It sits above that level's 0 and doesn't move anything else up, whereas the decking of a floor structure is below 0.

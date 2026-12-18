@@ -1,5 +1,7 @@
 import { GripVertical, X } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { floatingJoists, JOIST_END_ALLOWANCE } from "../model/geom/joistSupport";
+import type { Room } from "../model/Room";
 import { availableColours, colourChoiceName, findColour } from "../model/builtInColours";
 import { WALL_WIDTH_DESCRIPTION } from "../model/defaultsFields";
 import { resolveDefault } from "../model/defaults";
@@ -42,6 +44,8 @@ type PropertyWindowProps = {
   onOpenDefaults?: OpenDefaults;
   /** Picks a roof's areas again with the roof tool, closing this window. */
   onChangeRoofOutline?: (roof: Roof) => void;
+  /** Whether to say how many of a room's joists float: the Unsupported joists plan integrity check. */
+  checkJoists?: boolean;
 };
 type Values = PropertyDraft["values"];
 
@@ -312,6 +316,18 @@ const roofDefaults = (roof: Roof) => {
   };
 };
 
+/** How many of a room's joists have an end that nothing carries, shown red in the plan and the 3D view. */
+const FloatingJoistsWarning = ({ room }: { room: Room }) => {
+  const count = useMemo(() => (room.level ? (floatingJoists(room.level).get(room)?.length ?? 0) : 0), [room]);
+  if (count === 0) return null;
+  return (
+    <p className="property-warning" role="note">
+      {count === 1 ? "1 joist has" : `${count} joists have`} a floating end: no wall below carries it within{" "}
+      {JOIST_END_ALLOWANCE * 1000} mm of the end.
+    </p>
+  );
+};
+
 const RoofFields = ({
   roof,
   values,
@@ -444,6 +460,7 @@ export const PropertyWindow = ({
   onSheetTop,
   onOpenDefaults,
   onChangeRoofOutline,
+  checkJoists = false,
 }: PropertyWindowProps) => {
   const [position, setPosition] = useState({
     x: Math.max(12, Math.min(288, (globalThis.innerWidth ?? 1024) - 292)),
@@ -618,6 +635,7 @@ export const PropertyWindow = ({
               Inside the roof: the faces of walls against it count as exterior, as windows in them look out above the
               roof.
             </span>
+            {checkJoists && <FloatingJoistsWarning room={target.item} />}
           </>
         )}
         {target.kind === "roof" && (

@@ -235,6 +235,7 @@ describe("drawFences", () => {
       skirting: true,
       cornices: true,
       roofs: true,
+      joists: false,
     };
     const setup = () => {
       const plan = Plan.fromJson({

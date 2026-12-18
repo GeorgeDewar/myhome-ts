@@ -1,5 +1,6 @@
 import type { EnclosedSpace, WallArea } from "../model/geom/enclosedSpaces";
-import { difference, union } from "polygon-clipping";
+import type { FloatingJoist } from "../model/geom/joistSupport";
+import { difference, union, type Polygon } from "polygon-clipping";
 import type { LayerVisibility } from "../gui/Layers";
 import { isSelectionTarget, type SelectionState, type SelectionTarget } from "../gui/selection";
 import type { Fence } from "../model/Fence";
@@ -146,6 +147,43 @@ export const drawEnclosedSpaces = (
   context.setLineDash([5 / scale, 3 / scale]);
   context.stroke();
   context.setLineDash([]);
+};
+
+/** Joists under the level's floors, with the Joists (2D) layer: outlined, in a pale timber colour. */
+export const drawJoists = (context: CanvasRenderingContext2D, joists: readonly Polygon[], scale: number) => {
+  context.fillStyle = "rgba(193, 154, 107, 0.3)";
+  context.strokeStyle = "#a07850";
+  context.lineWidth = 0.75 / scale;
+  for (const polygon of joists) {
+    drawPolygon(
+      context,
+      polygon[0].slice(0, -1).map(([x, y]) => ({ x, y })),
+    );
+    context.fill();
+    context.stroke();
+  }
+};
+
+/**
+ * Joists with an end that nothing carries, outlined in red over the plan: a selected room's, or all of them with the
+ * Joists (2D) layer.
+ */
+export const drawFloatingJoists = (
+  context: CanvasRenderingContext2D,
+  joists: readonly FloatingJoist[],
+  scale: number,
+) => {
+  context.fillStyle = "rgba(214, 69, 69, 0.25)";
+  context.strokeStyle = "#d64545";
+  context.lineWidth = 1 / scale;
+  for (const { polygon } of joists) {
+    drawPolygon(
+      context,
+      polygon[0].slice(0, -1).map(([x, y]) => ({ x, y })),
+    );
+    context.fill();
+    context.stroke();
+  }
 };
 
 /**

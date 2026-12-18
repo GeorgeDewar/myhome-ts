@@ -1,6 +1,6 @@
 import { gridSpacings, type GridSpacing } from "../graphics2d/planView2DHelpers";
 import type { GhostLevel, LayerVisibility } from "./Layers";
-import { defaultGhostLevel, ghostOpacityRange } from "./layerVisibility";
+import { defaultGhostLevel, defaultIntegrityChecks, ghostOpacityRange, type IntegrityChecks } from "./layerVisibility";
 
 const storageKey = "myhome.settings";
 
@@ -13,6 +13,7 @@ export const defaultLayerVisibility: LayerVisibility = {
   wallCladding: true,
   ceilings: true,
   floorStructures: true,
+  joists: false,
   skirting: true,
   cornices: true,
   roofs: true,
@@ -33,6 +34,7 @@ const laterLayers: ReadonlySet<string> = new Set<keyof LayerVisibility>([
   "skirting",
   "cornices",
   "roofs",
+  "joists",
 ]);
 
 /**
@@ -51,6 +53,7 @@ export type StoredSettings = {
   basemapEnabled: boolean;
   gridSpacing: GridSpacing;
   ghostLevel: GhostLevel;
+  integrityChecks: IntegrityChecks;
 };
 
 const isGhostLevel = (value: unknown): value is GhostLevel => {
@@ -63,6 +66,11 @@ const isGhostLevel = (value: unknown): value is GhostLevel => {
     opacity <= ghostOpacityRange.max
   );
 };
+
+const isIntegrityChecks = (value: unknown): value is IntegrityChecks =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as Record<string, unknown>).unsupportedJoists === "boolean";
 
 const isGridSpacing = (value: unknown): value is GridSpacing => gridSpacings.includes(value as GridSpacing);
 
@@ -81,6 +89,7 @@ export const loadSettings = (): StoredSettings => {
     basemapEnabled: false,
     gridSpacing: "auto",
     ghostLevel: defaultGhostLevel,
+    integrityChecks: defaultIntegrityChecks,
   };
   try {
     const stored = window.localStorage.getItem(storageKey);
@@ -98,7 +107,9 @@ export const loadSettings = (): StoredSettings => {
       // Settings saved before the grid could be chosen have no spacing
       (settings.gridSpacing !== undefined && !isGridSpacing(settings.gridSpacing)) ||
       // Nor a ghost level
-      (settings.ghostLevel !== undefined && !isGhostLevel(settings.ghostLevel))
+      (settings.ghostLevel !== undefined && !isGhostLevel(settings.ghostLevel)) ||
+      // Nor integrity checks
+      (settings.integrityChecks !== undefined && !isIntegrityChecks(settings.integrityChecks))
     ) {
       console.error("Some saved settings have an invalid format.");
     }
@@ -110,6 +121,9 @@ export const loadSettings = (): StoredSettings => {
         : defaults.layerVisibility,
       gridSpacing: isGridSpacing(settings.gridSpacing) ? settings.gridSpacing : defaults.gridSpacing,
       ghostLevel: isGhostLevel(settings.ghostLevel) ? settings.ghostLevel : defaults.ghostLevel,
+      integrityChecks: isIntegrityChecks(settings.integrityChecks)
+        ? settings.integrityChecks
+        : defaults.integrityChecks,
     };
   } catch (error) {
     console.error("Could not load saved settings.", error);
