@@ -8,8 +8,8 @@ import { isFreeEnd } from "./wallFraming";
 import { boundsOf, frame, framingOutline, MIN_AREA, overlaps, roomInterior, strip } from "./wallLinings";
 
 /**
- * A stretch of wall cladding: where one face of a wall is exterior and clad. `room` is the outdoor room or attic
- * space against it, whose cladding it is, or undefined outside every room, where the level's scopes give it. Its
+ * A stretch of wall cladding: where one face of a wall is exterior and clad. `room` is the outdoor room against it,
+ * whose cladding it is, or undefined outside every room or against an attic space, where the level's scopes give it. Its
  * outline is in plan metres. `from` and `to` are how far along the wall it reaches, in metres from the wall's start,
  * and `near` and `far` how far its faces are from the wall's line (positive towards face A): `near` is the framing's
  * face and `far` the cladding's outermost face.
@@ -105,7 +105,8 @@ const outFromFraming = (band: Band) => {
 
 /**
  * The cladding of a level's walls. Each non-virtual wall face is clad where it is exterior: outside every room, by the
- * level's cladding, or against an outdoor room or attic space, by that room's. The band is as deep as the cladding
+ * level's cladding, against an outdoor room, by that room's, or against an attic space, by the level's, as it shows
+ * only above the roof. The band is as deep as the cladding
  * (its cavity and thickness) beside the framing, clipped to where the face is exterior, less the framing of every wall.
  * Each face's band runs beside its framing; past an end joined to another wall, it fills in only where no face's band
  * beside its framing reaches, as at an outside corner. Where two bands meet, at outside and inside corners, they are
@@ -133,6 +134,7 @@ const levelCladdingPieces = (walls: readonly Wall[], rooms: readonly Room[], cut
   const framing = framingOutline(walls)?.map(snap);
   if (!framing) return [];
   const framed = walls.filter((wall) => !wall.virtual);
+  const levelScopes = framed[0]?.level?.defaultsScopes() ?? [];
   const regions: Region[] = [];
   const outlines: Polygon[] = [];
   for (const room of rooms) {
@@ -140,10 +142,14 @@ const levelCladdingPieces = (walls: readonly Wall[], rooms: readonly Room[], cut
     if (corners.length < 3) continue;
     outlines.push([[...corners.map(({ x, y }): [number, number] => [x, y]), [corners[0].x, corners[0].y]]]);
     if (!room.makesFacesExterior) continue;
-    const cladding = resolveWallCladding(room.defaultsScopes());
-    if (cladding) regions.push({ room, cladding, area: roomInterior(room, framing).map(snap) });
+    // A face against an attic space is clad above the roof, which is outside it, so by the level's cladding; below the
+    // roof it is bare, which is worked out where the roofs are
+    const cladding = resolveWallCladding(room.attic ? levelScopes : room.defaultsScopes());
+    if (cladding) {
+      regions.push({ ...(room.attic ? {} : { room }), cladding, area: roomInterior(room, framing).map(snap) });
+    }
   }
-  const levelCladding = resolveWallCladding(framed[0].level?.defaultsScopes() ?? []);
+  const levelCladding = resolveWallCladding(levelScopes);
   const deepest = Math.max(0, ...regions.map(({ cladding }) => claddingDepth(cladding).metres));
   const widest = Math.max(...framed.map((wall) => wall.width.metres / 2));
   if (levelCladding) {

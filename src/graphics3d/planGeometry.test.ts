@@ -1480,3 +1480,86 @@ describe("3D plan geometry", () => {
     disposePlanGeometry(group);
   });
 });
+
+describe("cladding under roofs", () => {
+  const wall = (id: string, start: [number, number], end: [number, number]) => ({
+    id,
+    type: "timberFramed",
+    start,
+    end,
+  });
+  const box = [
+    wall("south", [0, 0], [10000, 0]),
+    wall("east", [10000, 0], [10000, 4000]),
+    wall("north", [10000, 4000], [0, 4000]),
+    wall("west", [0, 4000], [0, 0]),
+  ];
+  const upper = [
+    wall("uSouth", [0, 0], [6000, 0]),
+    wall("uEast", [6000, 0], [6000, 4000]),
+    wall("uNorth", [6000, 4000], [0, 4000]),
+    wall("uWest", [0, 4000], [0, 0]),
+  ];
+  const refs = (walls: { id: string }[]) => walls.map(({ id }) => ({ ref: id }));
+  const plan = Plan.fromJson({
+    defaults: { exteriorWall: { cladding: { type: "weatherboard" } }, roof: { eavesOverhang: 500, pitch: 30 } },
+    buildings: [
+      {
+        name: "Test",
+        levels: [
+          { number: 0, name: "Ground", totalHeight: 2400, walls: box, rooms: [{ name: "Room", walls: refs(box) }] },
+          { number: 1, name: "Upper", totalHeight: 2400, walls: upper, rooms: [{ name: "Room", walls: refs(upper) }] },
+        ],
+        roofs: [
+          { id: "lower", name: "Lower", level: 0, edges: box.map(({ id }) => ({ ref: id })) },
+          { id: "upper", name: "Upper", level: 1, edges: upper.map(({ id }) => ({ ref: id })) },
+        ],
+      },
+    ],
+  });
+  const group = createPlanGeometry(plan, { showRoofs: true, showWallCladding: true });
+  group.updateMatrixWorld(true);
+  const [ground, first] = plan.buildings[0].levels;
+  const claddingOf = (id: string, level: typeof ground) => {
+    const target = level.walls.find((candidate) => candidate.id === id)!;
+    const meshes = meshesFor(group, target).filter((mesh) => mesh.name === "cladding");
+    return meshes.reduce((box, mesh) => box.union(new THREE.Box3().setFromObject(mesh)), new THREE.Box3());
+  };
+
+  // The lowest point of a wall's cladding between two plan y values
+  const lowestBetween = (id: string, level: typeof ground, from: number, to: number) => {
+    const target = level.walls.find((candidate) => candidate.id === id)!;
+    let lowest = Infinity;
+    for (const mesh of meshesFor(group, target).filter((candidate) => candidate.name === "cladding")) {
+      const position = mesh.geometry.getAttribute("position");
+      for (let i = 0; i < position.count; i++) {
+        const point = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+        if (point.z > from && point.z < to) lowest = Math.min(lowest, point.y);
+      }
+    }
+    return lowest;
+  };
+
+  it("runs up to the eaves soffit, the lip above the fascia's bottom edge", () => {
+    expect(claddingOf("south", ground).max.y).toBeCloseTo(2.4 - 0.2 + 0.02, 3);
+  });
+
+  it("starts above a lower roof that a wall rises out of, and keeps it where the roof is cut away beside it", () => {
+    const elevation = levelElevations(plan.buildings[0].levels).get(first)!;
+    // The lower roof against the upper storey's east wall rises from the eaves at the upper floor, at 30°: half a metre
+    // in from its south wall, it is 1.07m from the eaves, and in the middle, 2.57m
+    const eaves = 0.045 + 0.025 + 0.5;
+    const roofAt = (y: number) => elevation + (y + eaves) * Math.tan(Math.PI / 6);
+    expect(lowestBetween("uEast", first, 0.5, 3.5)).toBeGreaterThan(roofAt(0.5));
+    expect(lowestBetween("uEast", first, 1.9, 2.1)).toBeGreaterThan(roofAt(1.9));
+    expect(lowestBetween("uEast", first, 1.9, 2.1)).toBeLessThan(roofAt(2) + 0.1);
+    // The upper storey's west wall is in line with the west wall below, where the roof is cut away beside it
+    expect(claddingOf("uWest", first).min.y).toBeLessThan(elevation + 0.01);
+  });
+
+  it("draws the fascia, soffit and flashings with the roof", () => {
+    const names = new Set(meshesFor(group, plan.buildings[0].roofs[0]).map((mesh) => mesh.name));
+    for (const name of ["fascia", "eavesSoffit", "flashing"]) expect(names.has(name)).toBe(true);
+    disposePlanGeometry(group);
+  });
+});

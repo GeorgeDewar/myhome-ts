@@ -6,18 +6,33 @@ import {
   type SelectionState,
   type SelectionTarget,
 } from "../gui/selection";
-import { roomPolygon } from "../model/geom/roomPolygon";
+import { pointInPolygon, roomPolygon } from "../model/geom/roomPolygon";
 import type { Polygon } from "polygon-clipping";
 import { ceilingPieces } from "../model/geom/ceilings";
 import { floatingJoists, type FloatingJoist } from "../model/geom/joistSupport";
 import { deckingUnderWalls, floorStructurePieces } from "../model/geom/floorStructures";
 import { trimRuns, type TrimRun } from "../model/geom/trimRuns";
 import { trimProfile } from "../model/interiorTrim";
-import { wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
+import { frame, wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
 import { wallCladdingPieces, type WallCladdingPiece } from "../model/geom/wallCladding";
-import { claddingGeometry, clipUnderTop, courseShadingTexture, type WallTop } from "./claddingGeometry";
-import { roofGeometry, roofProfileAlong } from "../model/geom/roofGeometry";
-import { roofingGeometry } from "./roofMeshes";
+import {
+  claddingGeometry,
+  clipAboveBottom,
+  clipUnderTop,
+  courseShadingTexture,
+  type WallTop,
+} from "./claddingGeometry";
+import { roofGeometry, roofProfileAlong, roofWallCorners, type RoofGeometry } from "../model/geom/roofGeometry";
+import {
+  CLADDING_ROOF_CLEARANCE_METRES,
+  eavesSoffitHeight,
+  roofEdgeFinishes,
+  roofFlashings,
+  roofingProfileAlong,
+  vergeSoffitDrop,
+  type RoofFinishKind,
+} from "../model/geom/roofFinishes";
+import { roofFinishGeometry, roofingGeometry } from "./roofMeshes";
 import { claddingSection } from "../model/cladding";
 import {
   FRAMING_MEMBER_METRES,
@@ -710,8 +725,11 @@ const gableFraming = (stretch: readonly (readonly [number, number])[], plate: nu
   return outlines;
 };
 
-/** A stretch of cladding to draw, from `bottom` (relative to the level's floor) up to the framing's top. */
-type CladdingStretch = { piece: WallCladdingPiece; bottom: number; colour: number };
+/**
+ * A stretch of cladding to draw, from `bottom` (relative to the level's floor) up to `top`, or else the framing's top or
+ * a gable's rake, and only above `roofBelow`, where the wall rises out of a lower roof.
+ */
+type CladdingStretch = { piece: WallCladdingPiece; bottom: number; colour: number; top?: WallTop; roofBelow?: WallTop };
 
 /**
  * A wall: its framing up to `height`, the given stretches of lining, each up to the ceiling of its room
@@ -835,14 +853,20 @@ const wallGroup = (
       ...(arch && { arch: offsetArch(arch, opening.liningThickness("head") / 1000) }),
     };
   });
-  const top: WallTop = { height, raised };
-  const peak = Math.max(height, ...raised.flatMap((stretch) => stretch.map(([, y]) => y)));
-  for (const { piece, bottom: claddingBottom, colour } of cladding) {
-    // Up to the gable's peak, cut along its rake
+  for (const { piece, bottom: claddingBottom, colour, top: own, roofBelow } of cladding) {
+    // Up to the top of the framing, or the soffit, or a gable's peak, cut along its rake
+    const top: WallTop = own ?? { height, raised };
+    const peak = Math.max(top.height, ...top.raised.flatMap((stretch) => stretch.map(([, y]) => y)));
     const full = claddingGeometry(piece, claddingBottom, peak, claddingHoles);
     if (!full) continue;
-    const geometry = peak > height ? clipUnderTop(full, top) : full;
+    let geometry = top.raised.length > 0 ? clipUnderTop(full, top) : full;
     if (geometry !== full) full.dispose();
+    // Only above a lower roof that the wall rises out of
+    if (roofBelow) {
+      const above = clipAboveBottom(geometry, roofBelow);
+      geometry.dispose();
+      geometry = above;
+    }
     const mesh = new THREE.Mesh(
       geometry,
       new THREE.MeshStandardMaterial({
@@ -1201,6 +1225,72 @@ const claddingStretches = (level: Level): CladdingStretch[] =>
     };
   });
 
+// How far out from a wall's cladding a lower roof is looked for, past where it is cut away round the wall
+const ROOF_PROBE_METRES = 0.01;
+
+/**
+ * Fits a level's cladding to its building's roofs. The outside face of a wall under a sloped edge of a roof on its level
+ * is clad up to the eaves soffit, and under a gable edge up to the verge soffit, along its rake, but not below the eaves
+ * soffit. Where a wall rises out of a lower roof, its cladding starts a little above the roofing, which is flashed
+ * against the wall, and below that the wall is inside the roof space, and bare.
+ */
+const fitCladdingToRoofs = (
+  stretches: readonly CladdingStretch[],
+  level: Level,
+  roofs: readonly RoofGeometry[],
+  elevations: ReadonlyMap<Level, number>,
+): CladdingStretch[] => {
+  const own = roofs.filter((geometry) => geometry.roof.level === level);
+  const lower = roofs.filter((geometry) => geometry.roof.level.number < level.number);
+  if (own.length === 0 && lower.length === 0) return [...stretches];
+  const elevation = elevations.get(level) ?? 0;
+  const corners = new Map(own.map((geometry) => [geometry, roofWallCorners(geometry.roof)]));
+  return stretches.map((stretch) => {
+    const { piece } = stretch;
+    const { direction, at } = frame(piece.wall);
+    const normal = { x: -direction.y, y: direction.x };
+    const fitted: CladdingStretch = { ...stretch };
+    for (const geometry of own) {
+      const edge = geometry.roof.edges.find((candidate) => candidate.wall === piece.wall);
+      const soffit = eavesSoffitHeight(geometry);
+      const drop = vergeSoffitDrop(geometry);
+      if (!edge || soffit === undefined || drop === undefined) continue;
+      // Only the face outside the roof's walls
+      const [x, y] = at((piece.from + piece.to) / 2, piece.far);
+      if (pointInPolygon({ x, y }, corners.get(geometry) ?? [])) continue;
+      fitted.top =
+        edge.type === "gable"
+          ? {
+              height: soffit,
+              raised: roofProfileAlong(geometry, piece.wall).map((points) =>
+                points.map(([along, height]): [number, number] => [along, Math.max(soffit, height - drop)]),
+              ),
+            }
+          : { height: soffit, raised: [] };
+    }
+    // Past the wall's ends too, where its cladding reaches round corners
+    const length = Math.hypot(
+      piece.wall.to.x.metres - piece.wall.from.x.metres,
+      piece.wall.to.y.metres - piece.wall.from.y.metres,
+    );
+    const past = Math.abs(piece.far) + ROOF_PROBE_METRES;
+    const [fromX, fromY] = at(-past, piece.far);
+    const [toX, toY] = at(length + past, piece.far);
+    const out = Math.sign(piece.far) * ROOF_PROBE_METRES;
+    const below = lower.flatMap((geometry) => {
+      const shift = (elevations.get(geometry.roof.level) ?? 0) - elevation + CLADDING_ROOF_CLEARANCE_METRES;
+      return roofingProfileAlong(
+        geometry,
+        { x: fromX, y: fromY },
+        { x: toX, y: toY },
+        { x: normal.x * out, y: normal.y * out },
+      ).map((points) => points.map(([along, height]): [number, number] => [along - past, height + shift]));
+    });
+    if (below.length > 0) fitted.roofBelow = { height: -Infinity, raised: below };
+    return fitted;
+  });
+};
+
 /**
  * The environment, if given, is reflected in glass. Wall linings, cladding, ceilings and floor structures are drawn
  * unless `showWallLinings`, `showWallCladding`, `showCeilings` or `showFloorStructures` is false, and skirting and cornices unless
@@ -1253,10 +1343,33 @@ export const createPlanGeometry = (
     if (showRoofs) {
       for (const geometry of roofs) {
         const roofing = geometry.roof.roofing();
-        if (!roofing) continue;
         const elevation = elevations.get(geometry.roof.level) ?? 0;
-        const colour = hexColour(colourHex(plan.colours, geometry.roof.paint() ?? roofing.colour), FALLBACK_COLOUR);
         const target: SelectionTarget = { kind: "roof", item: geometry.roof };
+        // Fascia, barge boards, soffits and flashings, with or without roofing
+        const colourOf = (colour: string) => hexColour(colourHex(plan.colours, colour), FALLBACK_COLOUR);
+        const fasciaColour = colourOf(geometry.roof.fascia().colour);
+        const soffitColour = colourOf(geometry.roof.soffit()?.colour ?? geometry.roof.fascia().colour);
+        const roofingColour = roofing ? colourOf(geometry.roof.paint() ?? roofing.colour) : fasciaColour;
+        const finishColours: Record<RoofFinishKind, number> = {
+          fascia: fasciaColour,
+          barge: fasciaColour,
+          eavesSoffit: soffitColour,
+          vergeSoffit: soffitColour,
+          soffitEnd: soffitColour,
+          flashing: roofingColour,
+        };
+        for (const part of [...roofEdgeFinishes(geometry), ...roofFlashings(geometry)]) {
+          const mesh = new THREE.Mesh(
+            roofFinishGeometry(part, elevation),
+            new THREE.MeshStandardMaterial({ color: finishColours[part.kind], side: THREE.DoubleSide }),
+          );
+          mesh.name = part.kind;
+          mesh.userData.item = geometry.roof;
+          mesh.userData.target = target;
+          group.add(mesh);
+        }
+        if (!roofing) continue;
+        const colour = roofingColour;
         for (const face of geometry.faces) {
           const { top, underside } = roofingGeometry(geometry, face, roofing, elevation);
           for (const [part, side] of [
@@ -1279,7 +1392,7 @@ export const createPlanGeometry = (
       const ceilings = new Map(level.rooms.map((room) => [room, level.drawnRoomCeilingHeight(room).metres]));
       const liningHeight = (piece: WallLiningPiece) => ceilings.get(piece.room) ?? height;
       const framed = level.walls.filter((wall) => !wall.virtual && !wall.attic);
-      const cladding = showWallCladding ? claddingStretches(level) : [];
+      const cladding = showWallCladding ? fitCladdingToRoofs(claddingStretches(level), level, roofs, elevations) : [];
       for (const wall of framed) {
         const own = linings.filter((piece) => piece.wall === wall);
         const ends = framingEnds(wall, framed);

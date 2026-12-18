@@ -1,9 +1,9 @@
-import { GREY } from "./builtInColours";
+import { GREY, WHITE } from "./builtInColours";
 import { claddingDepth, resolveWallCladding } from "./cladding";
 import type { DefaultsScopes } from "./defaults";
 import { resolveDefault, resolveDefaultPath } from "./defaults";
 import { Distance } from "./geom/Distance";
-import type { JsonColourRef, JsonRoof, JsonRoofEdge, RoofEdgeType, RoofingType } from "./json/Document";
+import type { JsonColourRef, JsonRoof, JsonRoofEdge, RoofEdgeType, RoofingType, SoffitType } from "./json/Document";
 import type { Building } from "./Building";
 import type { Level } from "./Level";
 import { resolveProfiledMetalSheet, type ProfiledMetalSheet } from "./profiledMetal";
@@ -15,6 +15,50 @@ export const BUILT_IN_EAVES_OVERHANG_MM = 600;
 export const BUILT_IN_GABLE_OVERHANG_MM = 300;
 export const BUILT_IN_ROOFING_TYPE: RoofingType = "profiledMetal";
 export const BUILT_IN_ROOFING_COLOUR = GREY;
+export const BUILT_IN_FASCIA_DEPTH_MM = 200;
+export const BUILT_IN_FASCIA_THICKNESS_MM = 25;
+export const BUILT_IN_SOFFIT_TYPE: SoffitType = "level";
+export const BUILT_IN_SOFFIT_LIP_MM = 20;
+/** Fascia and soffits fall back to the exterior trim colour, and then to this. */
+export const BUILT_IN_ROOF_TRIM_COLOUR = WHITE;
+
+/** The fascia along the eaves, and the barge boards along the verges, which take the same board. */
+export type Fascia = { depth: Distance; thickness: Distance; colour: JsonColourRef };
+/** The level lining under the eaves, and along the rake under the verges. */
+export type Soffit = { lip: Distance; colour: JsonColourRef };
+
+// Within each scope, the element's own colour, or else the exterior trim's, as for a side of an opening's lining
+const trimColour = (scopes: DefaultsScopes, element: "fascia" | "soffit"): JsonColourRef => {
+  for (const scope of scopes) {
+    const colour = scope?.roof?.[element]?.colour ?? scope?.exteriorTrim?.colour;
+    if (colour !== undefined) return colour;
+  }
+  return BUILT_IN_ROOF_TRIM_COLOUR;
+};
+
+/** The fascia that scopes of defaults give, nearest first. */
+export const resolveFascia = (scopes: DefaultsScopes): Fascia => ({
+  depth: Distance.fromJson(
+    (resolveDefaultPath(scopes, ["roof", "fascia", "depth"]) as number | undefined) ?? BUILT_IN_FASCIA_DEPTH_MM,
+  ),
+  thickness: Distance.fromJson(
+    (resolveDefaultPath(scopes, ["roof", "fascia", "thickness"]) as number | undefined) ?? BUILT_IN_FASCIA_THICKNESS_MM,
+  ),
+  colour: trimColour(scopes, "fascia"),
+});
+
+/** The soffit that scopes of defaults give, nearest first, or undefined where the eaves are left open. */
+export const resolveSoffit = (scopes: DefaultsScopes): Soffit | undefined => {
+  const type =
+    (resolveDefaultPath(scopes, ["roof", "soffit", "type"]) as SoffitType | undefined) ?? BUILT_IN_SOFFIT_TYPE;
+  if (type === "none") return undefined;
+  return {
+    lip: Distance.fromJson(
+      (resolveDefaultPath(scopes, ["roof", "soffit", "lip"]) as number | undefined) ?? BUILT_IN_SOFFIT_LIP_MM,
+    ),
+    colour: trimColour(scopes, "soffit"),
+  };
+};
 
 /** Profiled metal roofing, with its corrugations running down the slope. */
 export type Roofing = ProfiledMetalSheet & { type: "profiledMetal"; colour: JsonColourRef };
@@ -139,6 +183,14 @@ export class Roof {
 
   roofing(): Roofing | undefined {
     return resolveRoofing(this.defaultsScopes());
+  }
+
+  fascia(): Fascia {
+    return resolveFascia(this.defaultsScopes());
+  }
+
+  soffit(): Soffit | undefined {
+    return resolveSoffit(this.defaultsScopes());
   }
 
   /** The colour of the finish (paint) on the roofing. */

@@ -22,7 +22,7 @@ Not yet agreed:
 - **Ceilings** stay flat, with a room option to follow the roof (raked) later.
 - **Build-up,** as for walls: roofing (profiled metal first, sharing `src/model/profiledMetal.ts`; tiles and membranes later), purlins or battens, rafters or trusses. Fascia, barge boards, soffits and spouting belong to the roof. Roofing settings go in `defaults.roof`, beside its colour.
 - **2D:** the outline with ridge, hip and valley lines, on its own layer.
-- **Phases:** (1) hip, gable and skillion surfaces, gable walls, the 2D outline and corrugated roofing; (2) roof edge walls, for attics; (3) fascia, barge boards, soffits, spouting; (4) rafters or trusses, raked ceilings, attic faces exact; (5) dormers, Dutch gables, mansards, curved (bullnose) verandah roofs.
+- **Phases:** (1) hip, gable and skillion surfaces, gable walls, the 2D outline and corrugated roofing; (2) roof edge walls, for attics; (3) fascia, barge boards, soffits, flashings, walls bare below the roof (spouting later); (4) rafters or trusses, raked ceilings, attic faces exact; (5) dormers, Dutch gables, mansards, curved (bullnose) verandah roofs.
 
 ## Phase 1 (approved and built 2026-12-17)
 
@@ -82,6 +82,37 @@ Schema, approved 2026-12-18. Roofs are added to a building; plans without them d
 - **Loading:** rooms are read after roofs, so that their references resolve. A room that references an edge its roof no longer has is reported, as one referencing an unknown wall is now.
 - **The test plan's Lower Attic** then uses them in place of its attic walls (wall50, wall65, wall66, wall67) and the virtual walls along the eaves (wall62, wall64), which are removed.
 - Its floor structure stops at the outside faces of the walls below; the floor of the space under the eaves is the soffit, which belongs to the roof (Phase 3).
+
+## Phase 3: fascia, soffits and flashings (approved and built 2026-12-18)
+
+As built; where building it changed the plan, the change and its reason are given. Closes the eaves and verges, which are open from below now, and finishes where roofs meet walls. Spouting and downpipes come later.
+
+**Before trusses** (decided 2026-12-18): these finishes are placed from the roof's planes and a few settings, not from its framing, as walls' finishes are placed from the wall. So they don't wait for trusses (Phase 4). If trusses later change how high the roof sits, these move with the planes. The user's photos (2026-12-18) show how the house is built. The roofs are trusses whose top chords carry on past the heel to form the eaves. The fascia is fixed to the chord ends, and the soffit lining is fixed under soffit joists. Those joists run level from the wall and are fixed to the sides of the chord tails. So the soffit's height isn't set by the truss chords, which is why it's a setting here.
+
+### What is drawn
+
+- **Fascia:** a board along each sloped edge's eaves. It's plumb, with its outer face on the roof's outline and its top at the roof's plane there, under the roofing. Fascias meet at hips and valleys with mitres at the outline's corners. Where the roof is cut by a storey above, the fascia stops at the cut.
+- **Barge board:** the same board along each gable edge's verge, following the rake up to the ridge, where the two barges meet. It is plumb, with its top at the roof's plane. At the eaves it runs down to the fascia, and stops where the barge meets a wall of the storey above, as on the test plan's lower roof.
+- **Eaves soffit:** a level lining under each sloped edge's eaves. It runs from the outside face of the walls' cladding out to the back of the fascia, and its underside is the soffit's lip above the fascia's bottom edge, so the fascia comes down past it and hides its edge. Its plan shape is the roof's outline, less the fascia, less the outline of the walls the roof sits on, with virtual walls included. So a verandah's roof has a soffit outside its posts' line. A verandah's own ceiling, inside that line, is the room's ceiling, as now.
+- **Verge soffit:** a raked lining under each verge. It runs from the gable wall's cladding out to the back of the barge, parallel to the roof, with its underside the same lip above the barge's bottom edge. It reaches along the verge from corner to corner of the outline, so at a corner where eaves meet a verge it rises from the eaves soffit's height, and a soffit end, a thin upright piece along the gable wall's line carried out to the fascia, closes the step between the two. Changed while building from keeping the corner square level, as the verge soffit would then have hung below the barge further up.
+- **Cladding meets the soffit:** a wall under the eaves is clad up to the soffit's underside. That can be above the top of its framing, filling the gap, or below it. A gable wall is clad up to the verge soffit, cut along its rake, but not below the eaves soffit, rather than up to the roof. Only the face outside the roof's walls is fitted.
+- **Flashing:** an L of thin sheet along every line where a roof meets a wall that rises through it, the lines of the roof's cuts. That is an apron along the top of a skirt roof, and a raking flashing where the roof slopes along a wall, as where a barge runs up to the storey above. One leg goes up the wall, and the other lies on the roofing, clear of its corrugations.
+- **Walls below the roof are left bare:** a wall face that a roof rises against (the storey above's walls, inside the Lower Attic) is clad only above the roof. Its cladding stops a little above the roofing (35 mm, fixed for now, as NZ practice leaves), with the flashing's upstand behind it. The roof is looked for 10 mm out from the cladding's face, where it hasn't been cut away, so a wall of the storey above in line with a gable below, where the roof is cut away beside it, keeps its cladding. Below the roof the face is inside the roof space and has no cladding. Its lining is the attic room's, as now: none for the Lower Attic, but an attic used as a room could be lined. Above the roof the face takes the level's cladding, not the attic room's. Cladding on a face against an attic space is then always set by the level, so attic rooms no longer show a cladding setting.
+
+### Settings
+
+Schema changes, approved 2026-12-18. Each one adds optional properties, so existing plans don't change, and the format version stays as it is.
+
+- **`defaults.roof.fascia`:** `depth` (built in 200 mm) and `thickness` (built in 25 mm), for the barge boards too, with a `colour` that falls back to `exteriorTrim.colour` within each scope, as a side of an opening's lining does to the lining's, as todo.md's trim notes planned, and then to white.
+- **`defaults.roof.soffit`:** `type`, either `level` (built in) or `none`, which leaves the eaves open. `lip` (built in 20 mm, as on the user's house; 0 for a soffit flush with the fascia's bottom edge) is how far the fascia and barge boards come down below the soffit's underside. A `colour` falls back to `exteriorTrim.colour`, then white. The lining's thickness is fixed (6 mm) until there's a reason to set it.
+- **Flashings** have no settings yet. They're 0.55 mm sheet, with a 100 mm upstand and a 150 mm cover, in the roofing's colour.
+- As with `defaults.roof.roofing`, these are set by the plan, building and level scopes, not by a roof or an edge. The defaults dialog's Roofs section gets Fascia depth, Fascia thickness, Fascia colour, Soffit, Soffit lip and Soffit colour.
+
+### Drawing and checks
+
+- **3D:** fascias, barges, soffits and flashings belong to their roof. They are on the Roofs layer, clicking one selects the roof, and they're drawn whether or not the roof has roofing. Raised gable walls stay when roofs are hidden, as now, and so does the cladding change.
+- **2D:** nothing new. The roof's outline already shows the fascia line.
+- **Test plan:** the house's roofs get the built-in fascia and level soffits. Unit tests cover the boards and soffit outlines (a hip roof, gables, no soffit, the cut skirt roof), the flashings and the cladding's heights; the existing visual tests show the eaves, and their reference images changed where eaves show.
 
 ## The test plan's roofs
 

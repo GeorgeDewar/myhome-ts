@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { heightAt, type Linear, type RoofFinishPart } from "../model/geom/roofFinishes";
 import { faceHeight, type RoofFace, type RoofGeometry } from "../model/geom/roofGeometry";
 import type { Vec } from "../model/geom/roofSkeleton";
 import { sheetWave, type ProfiledMetalSheet } from "../model/profiledMetal";
@@ -119,4 +120,45 @@ export const roofingGeometry = (
     return built;
   };
   return { top: build(topPositions, topNormals), underside: build(underPositions, underNormals) };
+};
+
+/**
+ * A roof finish (`RoofFinishPart`) as a prism, in the 3D view's coordinates, with `elevation` the level's: its plan
+ * outlines, with their holes, from its bottom up to its top, which may slope, and upright sides. Its faces are flat
+ * shaded, and drawn from both sides, as the outlines may wind either way.
+ */
+export const roofFinishGeometry = (part: RoofFinishPart, elevation: number): THREE.BufferGeometry => {
+  const positions: number[] = [];
+  const at = (x: number, y: number, height: Linear) =>
+    [x, elevation + heightAt(height, { x, y }), y] as [number, number, number];
+  const triangle = (a: number[], b: number[], c: number[]) => positions.push(...a, ...b, ...c);
+  for (const [outer, ...holes] of part.polygons) {
+    const contour = outer.slice(0, -1).map(([x, y]) => new THREE.Vector2(x, y));
+    const holePoints = holes.map((ring) => ring.slice(0, -1).map(([x, y]) => new THREE.Vector2(x, y)));
+    if (contour.length < 3) continue;
+    const all = [...contour, ...holePoints.flat()];
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(contour, holePoints)) {
+      for (const height of [part.top, part.bottom]) {
+        const [a, b, c] = [all[i], all[j], all[k]].map((p) => at(p.x, p.y, height));
+        triangle(a, b, c);
+      }
+    }
+    for (const ring of [contour, ...holePoints]) {
+      ring.forEach((p, index) => {
+        const q = ring[(index + 1) % ring.length];
+        const [pt, qt, pb, qb] = [
+          at(p.x, p.y, part.top),
+          at(q.x, q.y, part.top),
+          at(p.x, p.y, part.bottom),
+          at(q.x, q.y, part.bottom),
+        ];
+        triangle(pb, qb, qt);
+        triangle(pb, qt, pt);
+      });
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
 };

@@ -1,0 +1,403 @@
+import { difference, intersection, union, type Polygon, type Ring } from "polygon-clipping";
+import type { Roofing } from "../Roof";
+import {
+  faceHeight,
+  polygonOf,
+  segmentParts,
+  type RoofFace,
+  type RoofGeometry,
+  type RoofOutlineLine,
+} from "./roofGeometry";
+import type { Vec } from "./roofSkeleton";
+import { pointInPolygon } from "./roomPolygon";
+
+/**
+ * The finishes round a roof's edges, worked out from its planes and its settings: the fascia along the eaves, barge
+ * boards along the verges, the soffit lining under them, and flashings where the roof meets a wall that rises through
+ * it. Each is a set of plan outlines in metres, with heights above the roof's level's floor that vary linearly across
+ * them, so that they can be drawn as prisms with sloping tops and bottoms. They don't depend on the roof's framing,
+ * which isn't modelled yet: if that later changes how high the roof sits, they move with its planes.
+ */
+
+/** A height that varies linearly in plan: `a + x·p.x + y·p.y`, in metres above the roof's level's floor. */
+export type Linear = { a: number; x: number; y: number };
+
+export const heightAt = (linear: Linear, point: Vec) => linear.a + linear.x * point.x + linear.y * point.y;
+
+const level = (a: number): Linear => ({ a, x: 0, y: 0 });
+const raise = (linear: Linear, by: number): Linear => ({ ...linear, a: linear.a + by });
+
+export type RoofFinishKind = "fascia" | "barge" | "eavesSoffit" | "vergeSoffit" | "soffitEnd" | "flashing";
+
+/** A finish: plan outlines, which may have holes, between a bottom and a top. */
+export type RoofFinishPart = { kind: RoofFinishKind; polygons: Polygon[]; bottom: Linear; top: Linear };
+
+/** How thick the soffit lining is drawn, in metres. Fixed until there's a reason to set it. */
+export const SOFFIT_THICKNESS_METRES = 0.006;
+/** Flashings: the sheet's thickness, how far up the wall it goes, and how far it reaches out over the roofing. */
+export const FLASHING_THICKNESS_METRES = 0.00055;
+export const FLASHING_UPSTAND_METRES = 0.1;
+export const FLASHING_COVER_METRES = 0.15;
+/** How far above the roofing cladding stops, where a roof meets the wall, as is usual in New Zealand. */
+export const CLADDING_ROOF_CLEARANCE_METRES = 0.035;
+
+const snapValue = (value: number) => Math.round(value * 1e6) / 1e6;
+const ring = (points: readonly Vec[]): Ring => {
+  const result = points.map(({ x, y }): [number, number] => [snapValue(x), snapValue(y)]);
+  return [...result, result[0]];
+};
+const snapPolygons = (polygons: Polygon[]): Polygon[] =>
+  polygons.map((polygon) => polygon.map((r) => r.map(([x, y]): [number, number] => [snapValue(x), snapValue(y)])));
+const signedArea = (points: readonly Vec[]) =>
+  points.reduce(
+    (sum, p, i) => sum + p.x * points[(i + 1) % points.length].y - points[(i + 1) % points.length].x * p.y,
+    0,
+  ) / 2;
+const polygonArea = (polygons: Polygon[]) =>
+  polygons.reduce(
+    (sum, polygon) =>
+      sum +
+      polygon.reduce((inner, r, index) => {
+        const area = Math.abs(signedArea(r.slice(0, -1).map(([x, y]) => ({ x, y }))));
+        return inner + (index === 0 ? area : -area);
+      }, 0),
+    0,
+  );
+
+// Clipping can fail on nearly touching edges; a failed step leaves nothing rather than something wrong
+const safely = (operation: () => Polygon[]): Polygon[] => {
+  try {
+    return snapPolygons(operation());
+  } catch {
+    return [];
+  }
+};
+const meet = (a: Polygon[], b: Polygon[]) => (a.length === 0 || b.length === 0 ? [] : safely(() => intersection(a, b)));
+const minus = (a: Polygon[], b: Polygon[]) => (a.length === 0 || b.length === 0 ? a : safely(() => difference(a, b)));
+const MIN_AREA = 1e-8;
+const kept = (polygons: Polygon[]) => (polygonArea(polygons) > MIN_AREA ? polygons : []);
+
+/** The plane of a face, as a linear height. */
+export const facePlane = (geometry: RoofGeometry, face: RoofFace): Linear => ({
+  a: geometry.base - face.c / face.speed,
+  x: face.n.x / face.speed,
+  y: face.n.y / face.speed,
+});
+
+/** How far a roof's roofing stands above its plane, measured upright, on a face: the sheet's depth, on the slope. */
+const crestHeight = (roofing: Roofing | undefined, face: RoofFace) =>
+  roofing ? (roofing.depth.metres * Math.hypot(face.speed, 1)) / face.speed : 0;
+
+/**
+ * The stretches of a segment over each of a roof's faces, before the roof is cut away, as distances in metres along it
+ * from `from`, with the face over each.
+ */
+export const faceSpansAlong = (
+  geometry: RoofGeometry,
+  from: Vec,
+  to: Vec,
+  { cut = false } = {},
+): { a: number; b: number; face: RoofFace }[] => {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const spans: { a: number; b: number; face: RoofFace }[] = [];
+  for (const face of geometry.faces) {
+    for (const piece of cut ? face.pieces : face.whole) {
+      for (const [a, b] of segmentParts(from, to, [piece], (point) => pointInPolygon(point, piece))) {
+        if ((b - a) * length > 1e-9) spans.push({ a: a * length, b: b * length, face });
+      }
+    }
+  }
+  return spans.sort((p, q) => p.a - q.a);
+};
+
+/**
+ * The height of a roof's roofing above its level's floor along a segment, as stretches of points [along, height]: its
+ * planes, raised by the roofing's crests. Where it is, is found along the segment moved by `probe`, and only where the
+ * roof hasn't been cut away, as just outside a wall that rises through it.
+ */
+export const roofingProfileAlong = (
+  geometry: RoofGeometry,
+  from: Vec,
+  to: Vec,
+  probe: Vec = { x: 0, y: 0 },
+): [number, number][][] => {
+  const roofing = geometry.roof.roofing();
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const at = (along: number) => ({
+    x: from.x + ((to.x - from.x) * along) / length,
+    y: from.y + ((to.y - from.y) * along) / length,
+  });
+  const moved = (point: Vec) => ({ x: point.x + probe.x, y: point.y + probe.y });
+  const stretches: [number, number][][] = [];
+  for (const { a, b, face } of faceSpansAlong(geometry, moved(from), moved(to), { cut: true })) {
+    const crest = crestHeight(roofing, face);
+    const ha = faceHeight(geometry, face, at(a)) + crest;
+    const hb = faceHeight(geometry, face, at(b)) + crest;
+    const last = stretches.at(-1);
+    const end = last?.at(-1);
+    if (last && end && Math.abs(end[0] - a) < 1e-6) {
+      if (Math.abs(end[1] - ha) > 1e-6) last.push([a, ha]);
+      last.push([b, hb]);
+    } else {
+      stretches.push([
+        [a, ha],
+        [b, hb],
+      ]);
+    }
+  }
+  return stretches;
+};
+
+type Segment = { line: RoofOutlineLine; from: Vec; to: Vec };
+
+/**
+ * The polygon where a roof's outline lines meet, each moved in by `offset(line)` from its eaves or verge, with which
+ * line each of its sides lies on; sides that step between parallel lines lie on none.
+ */
+const outlineAt = (lines: readonly RoofOutlineLine[], offset: (line: RoofOutlineLine) => number) => {
+  const moved = lines.map((line) => ({ ...line, c: line.c + offset(line) }));
+  const points = polygonOf(moved);
+  const sides = points.map((from, index): Segment | undefined => {
+    const to = points[(index + 1) % points.length];
+    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    const line = moved.findIndex(
+      (candidate) => Math.abs(candidate.n.x * middle.x + candidate.n.y * middle.y - candidate.c) < 1e-6,
+    );
+    return line < 0 ? undefined : { line: lines[line], from, to };
+  });
+  return { points, sides };
+};
+
+/** A quadrilateral between two parallel lines across a segment, at `a` and `b` along it, reaching `far` either side. */
+const across = (from: Vec, to: Vec, a: number, b: number, far: number): Polygon[] => {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const d = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  const n = { x: -d.y, y: d.x };
+  const at = (along: number, out: number) => ({
+    x: from.x + d.x * along + n.x * out,
+    y: from.y + d.y * along + n.y * out,
+  });
+  return [[ring([at(a, -far), at(b, -far), at(b, far), at(a, far)])]];
+};
+
+/**
+ * A roof's fascia, barge boards and soffits. The fascia runs along each sloped edge's eaves, plumb, with its outer face
+ * on the outline and its top at the plane; the barge boards do the same along the verges, following the rake. They meet
+ * with mitres at the outline's corners, and stop where the roof is cut away. The eaves soffit is level, the lip above
+ * the fascia's bottom edge, from the outside face of the walls' cladding (virtual walls' included) out to the back of
+ * the fascia. Under each verge, from the gable wall's cladding out to the back of the barge and between the outline's
+ * corners, the verge soffit follows the rake instead, the lip above the barge's bottom edge, and a soffit end closes the
+ * step between it and the level eaves soffit beside it. Without a soffit, only the boards.
+ */
+export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
+  const { roof, outlineLines: lines, base } = geometry;
+  const fascia = roof.fascia();
+  const soffit = roof.soffit();
+  const depth = fascia.depth.metres;
+  const thickness = fascia.thickness.metres;
+  const cladding = roof.claddingDepth().metres;
+  const parts: RoofFinishPart[] = [];
+  const outer = outlineAt(lines, () => 0);
+  const inner = outlineAt(lines, () => thickness);
+  if (outer.points.length !== inner.points.length || outer.points.length < 3) return parts;
+  const cuts: Polygon[] = geometry.cuts.map((cut) => [ring(cut)]);
+  const cutAway = (polygons: Polygon[]) =>
+    cuts.length > 0 ? minus(polygons, union(cuts[0], ...cuts.slice(1))) : polygons;
+  // How far a line's verge is from its wall's cladding
+  const reach = (line: RoofOutlineLine) => line.face - cladding - line.c;
+  const far = Math.max(...lines.map(reach)) * 2 + 1;
+
+  // Each verge's stretches over the faces next to it, and the plane over each
+  const vergeSpans = new Map<RoofOutlineLine, { a: number; b: number; plane: Linear }[]>();
+  outer.sides.forEach((side) => {
+    if (!side || side.line.speed !== 0) return;
+    // Just inside the verge, where the faces are
+    const nudge = { x: side.line.n.x * 1e-4, y: side.line.n.y * 1e-4 };
+    const from = { x: side.from.x + nudge.x, y: side.from.y + nudge.y };
+    const to = { x: side.to.x + nudge.x, y: side.to.y + nudge.y };
+    vergeSpans.set(
+      side.line,
+      faceSpansAlong(geometry, from, to).map(({ a, b, face }) => ({ a, b, plane: facePlane(geometry, face) })),
+    );
+  });
+
+  // The boards, between the outline and the outline moved in by their thickness
+  outer.sides.forEach((side, index) => {
+    if (!side) return;
+    const next = (index + 1) % outer.points.length;
+    const board = cutAway([[ring([outer.points[index], outer.points[next], inner.points[next], inner.points[index]])]]);
+    if (side.line.speed > 0) {
+      const polygons = kept(board);
+      if (polygons.length > 0) parts.push({ kind: "fascia", polygons, bottom: level(base - depth), top: level(base) });
+      return;
+    }
+    for (const { a, b, plane } of vergeSpans.get(side.line) ?? []) {
+      const polygons = kept(meet(board, across(side.from, side.to, a, b, far)));
+      if (polygons.length > 0) parts.push({ kind: "barge", polygons, bottom: raise(plane, -depth), top: plane });
+    }
+  });
+  if (!soffit) return parts;
+
+  // Between the walls' cladding and the backs of the boards, less where the roof is cut away
+  const walls = outlineAt(lines, (line) => line.face - cladding - line.c);
+  if (walls.points.length < 3) return parts;
+  const under = cutAway(minus([[ring(inner.points)]], [[ring(walls.points)]]));
+  const lip = soffit.lip.metres;
+  const eavesUnderside = base - depth + lip;
+  let eaves = under;
+  outer.sides.forEach((side) => {
+    if (!side || side.line.speed !== 0) return;
+    const { n } = side.line;
+    const r = reach(side.line);
+    // Between the verge's corners, out from the gable wall's cladding
+    const strip: Polygon[] = [
+      [
+        ring([
+          side.from,
+          side.to,
+          { x: side.to.x + n.x * r, y: side.to.y + n.y * r },
+          { x: side.from.x + n.x * r, y: side.from.y + n.y * r },
+        ]),
+      ],
+    ];
+    const verge = meet(under, strip);
+    eaves = minus(eaves, strip);
+    // The step up from the eaves soffit to the verge soffit, along the gable wall's line carried out to the fascia
+    const step: Polygon[] = [
+      [
+        ring([
+          { x: side.from.x + n.x * r, y: side.from.y + n.y * r },
+          { x: side.to.x + n.x * r, y: side.to.y + n.y * r },
+          { x: side.to.x + n.x * (r + SOFFIT_THICKNESS_METRES), y: side.to.y + n.y * (r + SOFFIT_THICKNESS_METRES) },
+          {
+            x: side.from.x + n.x * (r + SOFFIT_THICKNESS_METRES),
+            y: side.from.y + n.y * (r + SOFFIT_THICKNESS_METRES),
+          },
+        ]),
+      ],
+    ];
+    const end = meet(under, step);
+    for (const { a, b, plane } of vergeSpans.get(side.line) ?? []) {
+      const slab = across(side.from, side.to, a, b, far);
+      const underside = raise(plane, -depth + lip);
+      const polygons = kept(meet(verge, slab));
+      if (polygons.length > 0) {
+        parts.push({
+          kind: "vergeSoffit",
+          polygons,
+          bottom: underside,
+          top: raise(underside, SOFFIT_THICKNESS_METRES),
+        });
+      }
+      const closing = kept(meet(end, slab));
+      if (closing.length > 0) {
+        parts.push({
+          kind: "soffitEnd",
+          polygons: closing,
+          bottom: level(eavesUnderside),
+          top: raise(underside, SOFFIT_THICKNESS_METRES),
+        });
+      }
+    }
+  });
+  const polygons = kept(eaves);
+  if (polygons.length > 0) {
+    parts.push({
+      kind: "eavesSoffit",
+      polygons,
+      bottom: level(eavesUnderside),
+      top: level(eavesUnderside + SOFFIT_THICKNESS_METRES),
+    });
+  }
+  return parts;
+};
+
+/**
+ * The height of the eaves soffit's underside above the roof's level's floor, which the cladding of the walls under the
+ * eaves runs up to, or undefined if the roof has no soffit.
+ */
+export const eavesSoffitHeight = (geometry: RoofGeometry): number | undefined => {
+  const soffit = geometry.roof.soffit();
+  if (!soffit) return undefined;
+  return geometry.base - geometry.roof.fascia().depth.metres + soffit.lip.metres;
+};
+
+/**
+ * How far below the roof's plane the verge soffit's underside is, which the cladding of a gable wall runs up to, or
+ * undefined if the roof has no soffit.
+ */
+export const vergeSoffitDrop = (geometry: RoofGeometry): number | undefined => {
+  const soffit = geometry.roof.soffit();
+  if (!soffit) return undefined;
+  return geometry.roof.fascia().depth.metres - soffit.lip.metres;
+};
+
+/**
+ * A roof's flashings: along every line where it is cut away by a wall rising through it, an upstand up the wall's
+ * framing face and a cover lying on the roofing, clear of its crests, in the roofing's colour. None without roofing.
+ */
+export const roofFlashings = (geometry: RoofGeometry): RoofFinishPart[] => {
+  const roofing = geometry.roof.roofing();
+  if (!roofing) return [];
+  const parts: RoofFinishPart[] = [];
+  const outline = geometry.outline;
+  for (const [index, cut] of geometry.cuts.entries()) {
+    const others = geometry.cuts.filter((_, other) => other !== index);
+    const sign = signedArea(cut) > 0 ? 1 : -1;
+    const inside = (point: Vec) =>
+      pointInPolygon(point, outline) && !others.some((other) => pointInPolygon(point, other));
+    cut.forEach((start, corner) => {
+      const end = cut[(corner + 1) % cut.length];
+      const length = Math.hypot(end.x - start.x, end.y - start.y);
+      if (length < 1e-9) return;
+      // Away from the cut, onto the roof
+      const out = { x: (sign * (end.y - start.y)) / length, y: (sign * -(end.x - start.x)) / length };
+      for (const [p, q] of segmentParts(start, end, [outline, ...others], inside)) {
+        const from = { x: start.x + (end.x - start.x) * p, y: start.y + (end.y - start.y) * p };
+        const to = { x: start.x + (end.x - start.x) * q, y: start.y + (end.y - start.y) * q };
+        const nudged = (point: Vec) => ({ x: point.x + out.x * 1e-4, y: point.y + out.y * 1e-4 });
+        const partLength = Math.hypot(to.x - from.x, to.y - from.y);
+        for (const { a, b, face } of faceSpansAlong(geometry, nudged(from), nudged(to))) {
+          const at = (along: number) => ({
+            x: from.x + ((to.x - from.x) * along) / partLength,
+            y: from.y + ((to.y - from.y) * along) / partLength,
+          });
+          const pa = at(a);
+          const pb = at(b);
+          const offset = (point: Vec, distance: number) => ({
+            x: point.x + out.x * distance,
+            y: point.y + out.y * distance,
+          });
+          const onRoof = raise(facePlane(geometry, face), crestHeight(roofing, face));
+          const faceArea: Polygon[] = face.whole.map((piece) => [ring(piece)]);
+          const cover = kept(
+            meet(
+              [[ring([pa, pb, offset(pb, FLASHING_COVER_METRES), offset(pa, FLASHING_COVER_METRES)])]],
+              faceArea.length > 1 ? safely(() => union(faceArea[0], ...faceArea.slice(1))) : faceArea,
+            ),
+          );
+          if (cover.length > 0) {
+            parts.push({
+              kind: "flashing",
+              polygons: cover,
+              bottom: onRoof,
+              top: raise(onRoof, FLASHING_THICKNESS_METRES),
+            });
+          }
+          const upstand = kept([
+            [ring([pa, pb, offset(pb, FLASHING_THICKNESS_METRES), offset(pa, FLASHING_THICKNESS_METRES)])],
+          ]);
+          if (upstand.length > 0) {
+            parts.push({
+              kind: "flashing",
+              polygons: upstand,
+              bottom: onRoof,
+              top: raise(onRoof, FLASHING_UPSTAND_METRES),
+            });
+          }
+        }
+      }
+    });
+  }
+  return parts;
+};

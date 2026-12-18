@@ -410,7 +410,52 @@
           "description": "How far a roof reaches out past a gable wall, in millimetres, measured horizontally from the outside face of its cladding",
           "default": 300
         },
-        "roofing": { "$ref": "#/$defs/roofingDefaults" }
+        "roofing": { "$ref": "#/$defs/roofingDefaults" },
+        "fascia": {
+          "type": "object",
+          "description": "The fascia along the eaves, and the barge boards along the verges, which take the same board",
+          "unevaluatedProperties": false,
+          "properties": {
+            "depth": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Height of the fascia and barge boards, in millimetres",
+              "default": 200
+            },
+            "thickness": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Thickness of the fascia and barge boards, in millimetres",
+              "default": 25
+            },
+            "colour": {
+              "$ref": "#/$defs/colourRef",
+              "description": "Colour of the fascia and barge boards. Missing means the exterior trim colour."
+            }
+          }
+        },
+        "soffit": {
+          "type": "object",
+          "description": "The lining under the eaves and verges",
+          "unevaluatedProperties": false,
+          "properties": {
+            "type": {
+              "enum": ["level", "none"],
+              "description": "level lines the eaves level, and the verges along their rake; none leaves them open",
+              "default": "level"
+            },
+            "lip": {
+              "type": "number",
+              "minimum": 0,
+              "description": "How far the fascia and barge boards come down below the soffit's underside, in millimetres",
+              "default": 20
+            },
+            "colour": {
+              "$ref": "#/$defs/colourRef",
+              "description": "Colour of the soffit lining. Missing means the exterior trim colour."
+            }
+          }
+        }
       }
     },
     "roofingDefaults": {

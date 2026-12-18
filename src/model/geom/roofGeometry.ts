@@ -21,7 +21,16 @@ export type RoofFace = {
   c: number;
   speed: number;
   pieces: Vec[][];
+  /** The plane's pieces before the roof is cut away by the walls of higher roofs. */
+  whole: Vec[][];
 };
+
+/**
+ * One line of a roof's outline, as the roof takes it: its edges (several where they lie on one line), the inward normal
+ * `n`, with the eaves or verge where `n·p = c` and the outside face of its wall's framing where `n·p = face`, and the
+ * speed its plane rises at, 0 for a gable.
+ */
+export type RoofOutlineLine = { edges: RoofEdge[]; n: Vec; c: number; face: number; speed: number; joint: Vec };
 
 export type RoofLineKind = "hip" | "valley" | "ridge";
 /** A line where planes meet, with heights above the level's floor. */
@@ -42,6 +51,8 @@ export type RoofGeometry = {
   outline: Vec[];
   /** Where the roof is cut away, inside the walls of higher roofs. */
   cuts: Vec[][];
+  /** The lines of the outline, in order round it. */
+  outlineLines: RoofOutlineLine[];
 };
 
 /** The height above the level's floor of a face's plane at a point. */
@@ -149,7 +160,7 @@ const meet = (a: { n: Vec; c: number }, b: { n: Vec; c: number }): Vec | undefin
 };
 
 /** The polygon where lines, in order, meet their neighbours. */
-const polygonOf = (lines: readonly { n: Vec; c: number; joint: Vec }[]) =>
+export const polygonOf = (lines: readonly { n: Vec; c: number; joint: Vec }[]) =>
   lines.flatMap((line, index) => {
     const previous = lines[(index - 1 + lines.length) % lines.length];
     const met = meet(previous, line);
@@ -207,7 +218,7 @@ const cutsFor = (roof: Roof, lines: readonly EdgeLine[]): Vec[][] => {
 };
 
 /** The parts of a segment inside a polygon set by `inside`, as fractions along it. */
-const segmentParts = (from: Vec, to: Vec, polygons: readonly Vec[][], inside: (point: Vec) => boolean) => {
+export const segmentParts = (from: Vec, to: Vec, polygons: readonly Vec[][], inside: (point: Vec) => boolean) => {
   const cuts = [0, 1];
   const dx = to.x - from.x;
   const dy = to.y - from.y;
@@ -267,7 +278,8 @@ export const roofGeometry = (roof: Roof): RoofGeometry | undefined => {
       .filter((quad) => quad.edge === index)
       .flatMap((quad) => keep(quad.points))
       .filter((piece) => Math.abs(area(piece)) > 1e-9);
-    if (pieces.length > 0) faces.push({ edges: line.edges, n: line.n, c: line.c, speed: line.speed, pieces });
+    const whole = skeleton.quads.filter((quad) => quad.edge === index).map((quad) => quad.points);
+    if (pieces.length > 0) faces.push({ edges: line.edges, n: line.n, c: line.c, speed: line.speed, pieces, whole });
   });
   const inside = (point: Vec) => !cuts.some((cut) => pointInPolygon(point, cut));
   const roofLines: RoofLine[] = [];
@@ -289,7 +301,8 @@ export const roofGeometry = (roof: Roof): RoofGeometry | undefined => {
   }
   for (const ridge of skeleton.ridges) addLine("ridge", ridge.from, ridge.to, ridge.time, ridge.time);
   const gables = lines.filter((line) => line.speed === 0).flatMap((line) => line.edges);
-  return { roof, base, faces, gables, lines: roofLines, outline, cuts };
+  const outlineLines = lines.map(({ edges, n, c, face, speed, joint }) => ({ edges, n, c, face, speed, joint }));
+  return { roof, base, faces, gables, lines: roofLines, outline, cuts, outlineLines };
 };
 
 /**

@@ -82,7 +82,7 @@ The House's defaults set weatherboards, painted white as the photos show, with t
 ## Decided (2026-12-16)
 
 - **Setbacks are from the finished surface,** as they already are, so sash and post setbacks move out with the cladding's face. The user's setbacks were measured from the finished surface, so they need no change.
-- **Attics define their own cladding,** with no extra logic. Some walls are clad above the roof line and unclad below it, inside the attic. Modelling that needs roofs; until then, the attic room's setting applies to the whole of each face against it.
+- **Attics define their own cladding,** with no extra logic (changed 2026-12-18, when roofs could do it). A face against an attic space is clad above the roof, by its level's cladding, as that part is outside, and bare below the roof, inside the roof space (roofs.md, Phase 3). Attic rooms no longer show cladding settings.
 - **Separate layers** for wall linings and cladding.
 - **Weatherboards are described as measured from outside:** cover, thickness at a board's bottom edge, and thickness where its face goes under the next board. These can be measured without removing anything and are what the drawing needs, with no profile-specific calculation. Describing the board as sold (width, butt and tip thickness, lap) was rejected: its hidden dimensions can't be measured on an existing house, and each profile would need its own calculation of the visible shape. If quantities are wanted later, an optional board width can be added for counting boards alone, without a second source for the shape.
 

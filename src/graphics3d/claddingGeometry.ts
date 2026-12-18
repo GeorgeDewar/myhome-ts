@@ -364,7 +364,18 @@ const clipCorners = (corners: Corner[], side: (corner: Corner) => number): Corne
  * Cuts a wall's geometry, made in its coordinates without an index, off at its top (`WallTop`), keeping what is below
  * it, as cladding under a gable's rake. Faces cut open aren't closed.
  */
-export const clipUnderTop = (geometry: THREE.BufferGeometry, top: WallTop): THREE.BufferGeometry => {
+export const clipUnderTop = (geometry: THREE.BufferGeometry, top: WallTop): THREE.BufferGeometry =>
+  clipAtLine(geometry, top, -1);
+
+/**
+ * Cuts a wall's geometry off at a line along it below (`WallTop`), keeping what is above it, as cladding over a lower
+ * roof. Faces cut open aren't closed.
+ */
+export const clipAboveBottom = (geometry: THREE.BufferGeometry, bottom: WallTop): THREE.BufferGeometry =>
+  clipAtLine(geometry, bottom, 1);
+
+// Keeps what is below the line (`keep` -1) or above it (1)
+const clipAtLine = (geometry: THREE.BufferGeometry, top: WallTop, keep: 1 | -1): THREE.BufferGeometry => {
   const breaks = [...new Set(top.raised.flatMap((stretch) => stretch.map(([x]) => x)))].sort((a, b) => a - b);
   const position = geometry.getAttribute("position") as THREE.BufferAttribute;
   const normal = geometry.getAttribute("normal") as THREE.BufferAttribute;
@@ -389,7 +400,11 @@ export const clipUnderTop = (geometry: THREE.BufferGeometry, top: WallTop): THRE
       if (Number.isFinite(from)) piece = clipCorners(piece, ({ position: p }) => p.x - from);
       if (Number.isFinite(to)) piece = clipCorners(piece, ({ position: p }) => to - p.x);
       const line = topLine(top, Number.isFinite(from) ? from : to - 1, Number.isFinite(to) ? to : from + 1);
-      piece = clipCorners(piece, ({ position: p }) => line.slope * p.x + line.offset - p.y);
+      if (Number.isFinite(line.offset)) {
+        piece = clipCorners(piece, ({ position: p }) => keep * (p.y - line.slope * p.x - line.offset));
+      } else if (keep * line.offset > 0) {
+        piece = [];
+      }
       for (let fan = 1; fan < piece.length - 1; fan++) {
         for (const c of [piece[0], piece[fan], piece[fan + 1]]) {
           positions.push(c.position.x, c.position.y, c.position.z);

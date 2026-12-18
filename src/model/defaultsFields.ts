@@ -33,6 +33,10 @@ import {
   BUILT_IN_GABLE_OVERHANG_MM,
   BUILT_IN_ROOF_PITCH_DEGREES,
   BUILT_IN_ROOFING_COLOUR,
+  BUILT_IN_FASCIA_DEPTH_MM,
+  BUILT_IN_FASCIA_THICKNESS_MM,
+  BUILT_IN_ROOF_TRIM_COLOUR,
+  BUILT_IN_SOFFIT_LIP_MM,
 } from "./Roof";
 import {
   BUILT_IN_LINING_COLOUR,
@@ -293,6 +297,12 @@ const doorGlazingSettings = inheritedSettings.filter(
   (setting) => setting.kind === "length" && setting.itemKind === "door" && setting.storage.kind !== "doorThickness",
 );
 
+/** The types of soffit, and their names. */
+export const soffitTypeOptions = [
+  ["level", "Level"],
+  ["none", "None"],
+] as const;
+
 /** The types of roofing, and their names. */
 export const roofingTypeOptions = [
   ["none", "None"],
@@ -503,6 +513,43 @@ export const defaultsFields: readonly DefaultsField[] = [
     overrideLabel: "Roofing sheet colour",
     description: "Seen where the roof isn't painted.",
     builtIn: () => ({ colour: BUILT_IN_ROOFING_COLOUR }),
+  }),
+  field(["roof", "fascia", "depth"], "roofs", "Fascia depth", {
+    group: "Fascia and soffits",
+    description: "The height of the fascia along the eaves, and of the barge boards along the verges.",
+    builtIn: () => ({ value: BUILT_IN_FASCIA_DEPTH_MM }),
+  }),
+  field(["roof", "fascia", "thickness"], "roofs", "Fascia thickness", {
+    group: "Fascia and soffits",
+    builtIn: () => ({ value: BUILT_IN_FASCIA_THICKNESS_MM }),
+  }),
+  field(["roof", "fascia", "colour"], "roofs", "Fascia colour", {
+    group: "Fascia and soffits",
+    kind: "colour",
+    description: "Of the fascia and barge boards.",
+    allSides: ["exteriorTrim", "colour"],
+    allSidesName: "exterior trim",
+    builtIn: () => ({ colour: BUILT_IN_ROOF_TRIM_COLOUR }),
+  }),
+  field(["roof", "soffit", "type"], "roofs", "Soffit", {
+    group: "Fascia and soffits",
+    kind: "choice",
+    options: soffitTypeOptions,
+    description: "Level lines the eaves level, and the verges along their rake; none leaves them open.",
+    builtIn: () => ({ name: "Level" }),
+  }),
+  field(["roof", "soffit", "lip"], "roofs", "Soffit lip", {
+    group: "Fascia and soffits",
+    minimum: "zero",
+    description: "How far the fascia and barge boards come down below the soffit.",
+    builtIn: () => ({ value: BUILT_IN_SOFFIT_LIP_MM }),
+  }),
+  field(["roof", "soffit", "colour"], "roofs", "Soffit colour", {
+    group: "Fascia and soffits",
+    kind: "colour",
+    allSides: ["exteriorTrim", "colour"],
+    allSidesName: "exterior trim",
+    builtIn: () => ({ colour: BUILT_IN_ROOF_TRIM_COLOUR }),
   }),
   // Without a ceiling height, what fits within the level's total height, or 2400, is used
   field(["ceiling", "height"], "walls", "Ceiling height", {
@@ -739,12 +786,13 @@ export const isRoomOwner = (owner: DefaultsOwner): owner is Room => owner instan
 
 /**
  * The fields a scope can hold: everything, or for a room only what can differ between rooms, with exterior wall
- * settings only in a room that makes faces exterior.
+ * settings only in an outdoor room. An attic space doesn't hold them: a face against it is clad above the roof by its
+ * level's settings, and bare below the roof.
  */
 export const ownerFields = (owner: DefaultsOwner) =>
   isRoomOwner(owner)
     ? defaultsFields.filter(
-        (candidate) => candidate.room || (candidate.exteriorRoom === true && owner.makesFacesExterior),
+        (candidate) => candidate.room || (candidate.exteriorRoom === true && owner.outdoor === true),
       )
     : owner instanceof Plan
       ? defaultsFields.filter((candidate) => !candidate.roomOnly)
