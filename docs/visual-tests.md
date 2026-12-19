@@ -6,7 +6,7 @@ Requested and agreed by the user on 2026-12-16.
 
 ## Running them
 
-- `pnpm test:visual` runs them; `pnpm test` leaves them out, as they take about two and a half minutes (`vitest.visual.config.ts`).
+- `pnpm test:visual` runs them; `pnpm test` leaves them out, as they take about five minutes (`vitest.visual.config.ts`).
 - `pnpm test:visual -u` accepts changed images, writing new references. Only images that no longer match are rewritten.
 - A new view's first run writes its reference and fails, so that it is looked at before it is relied on.
 - A failure writes the actual image and an image of the differences to `.vitest/attachments/` (not committed). CI keeps them as the `visual-test-images` artifact of the run.
@@ -23,7 +23,7 @@ Requested and agreed by the user on 2026-12-16.
 
 - **Fixed settings:** the date and time (given with its offset, so the sun doesn't depend on the time zone), the box's size, a device pixel ratio of 1, layer visibility and the camera. The lighting panel's button is hidden.
 - **Exposure:** manual, set per view, as automatic exposure adapts over time.
-- **Waiting for the lighting:** realistic lighting is worked out a little each frame. The 3D canvas's `data-lighting` attribute becomes `finished` once the view has its plan and the sky light and room light shadows are done (`finished` in `createLighting`), and the harness waits for it. The tests pass `lightingWorkBudget` so that it is worked out in big steps; a realistic view still takes 30 to 75 seconds in software, and three or four times as long on CI's runners, so the harness waits up to seven minutes. A close view takes longer than a distant one, whatever is in it, and each of its frames can take tens of seconds there, so taking the screenshot, which needs two frames the same, may take up to three minutes.
+- **Waiting for the lighting:** realistic lighting is worked out a little each frame. The 3D canvas's `data-lighting` attribute becomes `finished` once the view has its plan and the sky light and room light shadows are done (`finished` in `createLighting`), and the harness waits for it. The tests pass `lightingWorkBudget` so that it is worked out in big steps; a realistic view still takes about 40 seconds in software, nearly all of it the sky light, and three or four times as long on CI's runners, so the harness waits up to seven minutes. A close view takes longer than a distant one, whatever is in it, and each of its frames can take tens of seconds there, so taking the screenshot, which needs two frames the same, may take up to three minutes.
 - **Fonts:** room labels use IBM Plex Sans, which the app doesn't bundle, so a machine without it draws another font. The harness loads a bundled copy (`@fontsource/ibm-plex-sans`) before drawing, as the 2D plan doesn't draw its labels again once a font arrives. It waits until the font can be loaded, as its styles may not be in the page yet for the first test. Bundling it for the app too would make labels look the same everywhere, but is a separate decision.
 - **Tolerance:** colours must match exactly (pixelmatch's `threshold` 0), with up to 0.05% of pixels (128) allowed to differ. 3D views come out identical from run to run. Small text in the 2D plan is smoothed slightly differently depending on what was drawn before, which changed 33 pixels of one view. A colour tolerance was rejected because real changes can be slight: a fifth less sun changed colours by at most 11 levels out of 255, which pixelmatch's default tolerance let through, but over a third of the view.
 

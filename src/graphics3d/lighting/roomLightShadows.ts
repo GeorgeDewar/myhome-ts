@@ -120,6 +120,7 @@ export const createRoomLightShadows = () => {
     /** Starts working out the shadows of lights in the plan's geometry, which is in the scene. */
     start(renderer: THREE.WebGLRenderer, geometry: THREE.Object3D, lamps: ShownRoomLight[]) {
       clear();
+      depthScene.forget();
       if (lamps.length === 0) return;
       if (!target) {
         const size = Math.min(TEXTURE_SIZE, renderer.capabilities.maxTextureSize);
