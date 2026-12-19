@@ -215,6 +215,17 @@ export const show3D = async ({ camera, lighting, layers }: View3D) => {
   return stillCopy(canvas);
 };
 
+/** Has the 3D view draw a frame, which it otherwise does only when something changes, and waits for it. */
+const nextDrawn = (canvas: HTMLCanvasElement, onDrawn = () => {}) =>
+  new Promise<void>((resolve) => {
+    const drawn = () => {
+      onDrawn();
+      resolve();
+    };
+    canvas.addEventListener("drawn", drawn, { once: true });
+    canvas.dispatchEvent(new Event("redraw"));
+  });
+
 let lastCopy: HTMLCanvasElement | undefined;
 
 /**
@@ -226,18 +237,12 @@ const stillCopy = async (canvas: HTMLCanvasElement) => {
   copy.width = canvas.width;
   copy.height = canvas.height;
   copy.style.cssText = "position: absolute; left: 0; top: 0";
-  // Each frame is copied as soon as it is drawn, as what is drawn is kept only until it is shown. The last one before
-  // the view is finished is the one to keep, and whether it is finished is known only once a frame has been drawn.
-  let drawn = false;
-  const copyDrawn = () => {
-    drawn = true;
-    copy.getContext("2d")!.drawImage(canvas, 0, 0);
-  };
-  canvas.addEventListener("drawn", copyDrawn);
-  // In case nothing changed since the last copy, when nothing would be drawn
-  canvas.dispatchEvent(new Event("redraw"));
-  while (!drawn || canvas.dataset.lighting !== "finished") await frames(1);
-  canvas.removeEventListener("drawn", copyDrawn);
+  // Whether it is finished is known only from a frame drawn since the view was last changed
+  await nextDrawn(canvas);
+  while (canvas.dataset.lighting !== "finished") await frames(1);
+  // Copied as soon as it is drawn, as what is drawn is kept only until it is shown. Only this one frame, as copying each
+  // one while the light is worked out is slow.
+  await nextDrawn(canvas, () => copy.getContext("2d")!.drawImage(canvas, 0, 0));
   lastCopy?.remove();
   lastCopy = copy;
   document.body.appendChild(copy);

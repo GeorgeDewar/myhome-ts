@@ -25,6 +25,8 @@ export default mergeConfig(
               "--force-color-profile=srgb",
               "--font-render-hinting=none",
               "--disable-lcd-text",
+              // Or lines in the 2D plan are now and then smoothed slightly differently, when the machine is busy
+              "--disable-accelerated-2d-canvas",
             ],
           },
           contextOptions: { deviceScaleFactor: 1, timezoneId: "Pacific/Auckland", locale: "en-NZ" },

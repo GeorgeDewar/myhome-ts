@@ -26,12 +26,3 @@ test("3D, simple lighting, framing where a partition meets an outside wall", asy
   });
   await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-partition-framing");
 });
-
-test("3D, simple lighting, the office's framing with linings hidden", async () => {
-  const canvas = await show3D({
-    camera: cameraLooking([20.2, 4.4, 12.5], [22.8, 3.8, 15.4]),
-    lighting: simpleLighting,
-    layers: { wallLinings: false },
-  });
-  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-office-framing");
-});

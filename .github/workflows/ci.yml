@@ -39,9 +39,9 @@ jobs:
       # Every job runs to the end, so that all the changed images are kept
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     env:
-      SHARDS: 4
+      SHARDS: 5
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
