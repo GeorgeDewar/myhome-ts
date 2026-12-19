@@ -125,8 +125,8 @@ export const courseShadingTexture = () => {
 
 /**
  * The geometry of a stretch of cladding, in its wall's coordinates (x along the wall, y up, z across it towards face
- * A), from `bottom` to `top`, less `holes`. Courses are set out up from `bottom`, each the cladding's section run
- * along the stretch, and the top course is cut to fit; where the stretch is mitred, at a corner, each course is cut on
+ * A), from `bottom` to `top`, less `holes`. Courses are set out from `courses`, a height where one starts, each the
+ * cladding's section run along the stretch, and the bottom and top courses are cut to fit; where the stretch is mitred, at a corner, each course is cut on
  * the same line, and at holes, courses end square. Ribs are set out along the stretch from its start, each the section
  * run up the wall, cut on the mitre lines and square beside holes, and stopping square under and over them (an arch
  * by its highest across each rib). Faces of the section meeting at a shallow angle are shaded smoothly. Its `uv` runs
@@ -138,6 +138,7 @@ export const claddingGeometry = (
   bottom: number,
   top: number,
   holes: readonly CladdingHole[],
+  courses = bottom,
 ): THREE.BufferGeometry | undefined => {
   const section = claddingSection(piece.cladding);
   const sign = Math.sign(piece.far - piece.near);
@@ -275,11 +276,14 @@ export const claddingGeometry = (
     }
   } else {
     const along = new THREE.Vector3(1, 0, 0);
+    // The course that the bottom is in
+    base = courses + Math.floor((bottom - courses) / section.pitch + 1e-6) * section.pitch;
     for (; base < top - 1e-9; base += section.pitch) {
+      const floor = Math.max(base, bottom);
       const ceiling = Math.min(base + section.pitch, top);
-      const crossing = near.filter((hole) => hole.bottom < ceiling && hole.top > base);
+      const crossing = near.filter((hole) => hole.bottom < ceiling && hole.top > floor);
       // Each hole's widest span within the course
-      const spans = crossing.map((hole) => ({ hole, span: holeSpan(hole, Math.max(base, hole.bottom)) }));
+      const spans = crossing.map((hole) => ({ hole, span: holeSpan(hole, Math.max(floor, hole.bottom)) }));
       // Split along the course only beside holes, so that the boards run whole between them
       const cuts = [...new Set(spans.flatMap(({ span }) => span))].sort((a, b) => a - b);
       const edges = [-Infinity, ...cuts, Infinity];
@@ -290,8 +294,8 @@ export const claddingGeometry = (
         // Up the course, the parts that no hole across this stretch takes
         const taken = spans
           .filter(({ span: [left, right] }) => left <= middle && right >= middle)
-          .map(({ hole }) => [Math.max(base, hole.bottom), Math.min(ceiling, hole.top)] as const);
-        for (const [freeBottom, freeTop] of freeBetween(base, ceiling, taken)) {
+          .map(({ hole }) => [Math.max(floor, hole.bottom), Math.min(ceiling, hole.top)] as const);
+        for (const [freeBottom, freeTop] of freeBetween(floor, ceiling, taken)) {
           const outline = clipBetween(
             section.profile.map(([out, y]): Point => [out, y + base]),
             freeBottom,

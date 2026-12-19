@@ -26,6 +26,7 @@ import { roofGeometry, roofProfileAlong, roofWallCorners, type RoofGeometry } fr
 import {
   CLADDING_ROOF_CLEARANCE_METRES,
   eavesSoffitHeight,
+  gableGaps,
   roofEdgeFinishes,
   roofFlashings,
   roofingProfileAlong,
@@ -33,7 +34,7 @@ import {
   type RoofFinishKind,
 } from "../model/geom/roofFinishes";
 import { roofFinishGeometry, roofingGeometry } from "./roofMeshes";
-import { claddingSection } from "../model/cladding";
+import { claddingDepth, claddingSection, resolveWallCladding } from "../model/cladding";
 import {
   FRAMING_MEMBER_METRES,
   framingEnds,
@@ -727,9 +728,51 @@ const gableFraming = (stretch: readonly (readonly [number, number])[], plate: nu
 
 /**
  * A stretch of cladding to draw, from `bottom` (relative to the level's floor) up to `top`, or else the framing's top or
- * a gable's rake, and only above `roofBelow`, where the wall rises out of a lower roof.
+ * a gable's rake, and only above `roofBelow`, where the wall rises out of a lower roof. Its courses are set out from
+ * `courses`, also relative to the level's floor, or else its bottom.
  */
-type CladdingStretch = { piece: WallCladdingPiece; bottom: number; colour: number; top?: WallTop; roofBelow?: WallTop };
+type CladdingStretch = {
+  piece: WallCladdingPiece;
+  bottom: number;
+  colour: number;
+  top?: WallTop;
+  roofBelow?: WallTop;
+  courses?: number;
+};
+
+/** A stretch of cladding as a mesh in its wall's coordinates, or undefined if nothing is left of it. */
+const claddingMesh = (
+  { piece, bottom, colour, top, roofBelow, courses }: CladdingStretch & { top: WallTop },
+  holes: Parameters<typeof claddingGeometry>[3],
+  target: SelectionTarget,
+) => {
+  // Up to the top of the framing, or the soffit, or a gable's peak, cut along its rake
+  const peak = Math.max(top.height, ...top.raised.flatMap((stretch) => stretch.map(([, y]) => y)));
+  const full = claddingGeometry(piece, bottom, peak, holes, courses);
+  if (!full) return undefined;
+  let geometry = top.raised.length > 0 ? clipUnderTop(full, top) : full;
+  if (geometry !== full) full.dispose();
+  // Only above a lower roof that the wall rises out of
+  if (roofBelow) {
+    const above = clipAboveBottom(geometry, roofBelow);
+    geometry.dispose();
+    geometry = above;
+  }
+  const section = claddingSection(piece.cladding);
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({
+      color: colour,
+      ...(section.shaded && { map: courseShadingTexture() }),
+      // A thin sheet is seen from behind too, as beside an opening
+      ...(section.sheet && { side: THREE.DoubleSide }),
+    }),
+  );
+  mesh.name = "cladding";
+  mesh.userData.item = target.item;
+  mesh.userData.target = target;
+  return mesh;
+};
 
 /**
  * A wall: its framing up to `height`, the given stretches of lining, each up to the ceiling of its room
@@ -853,33 +896,9 @@ const wallGroup = (
       ...(arch && { arch: offsetArch(arch, opening.liningThickness("head") / 1000) }),
     };
   });
-  for (const { piece, bottom: claddingBottom, colour, top: own, roofBelow } of cladding) {
-    // Up to the top of the framing, or the soffit, or a gable's peak, cut along its rake
-    const top: WallTop = own ?? { height, raised };
-    const peak = Math.max(top.height, ...top.raised.flatMap((stretch) => stretch.map(([, y]) => y)));
-    const full = claddingGeometry(piece, claddingBottom, peak, claddingHoles);
-    if (!full) continue;
-    let geometry = top.raised.length > 0 ? clipUnderTop(full, top) : full;
-    if (geometry !== full) full.dispose();
-    // Only above a lower roof that the wall rises out of
-    if (roofBelow) {
-      const above = clipAboveBottom(geometry, roofBelow);
-      geometry.dispose();
-      geometry = above;
-    }
-    const mesh = new THREE.Mesh(
-      geometry,
-      new THREE.MeshStandardMaterial({
-        color: colour,
-        ...(claddingSection(piece.cladding).shaded && { map: courseShadingTexture() }),
-        // A thin sheet is seen from behind too, as beside an opening
-        ...(claddingSection(piece.cladding).sheet && { side: THREE.DoubleSide }),
-      }),
-    );
-    mesh.name = "cladding";
-    mesh.userData.item = target.item;
-    mesh.userData.target = target;
-    group.add(mesh);
+  for (const stretch of cladding) {
+    const mesh = claddingMesh({ ...stretch, top: stretch.top ?? { height, raised } }, claddingHoles, target);
+    if (mesh) group.add(mesh);
   }
 
   for (const { opening, left, right, bottom: clearBottom, top } of openings) {
@@ -1200,13 +1219,24 @@ thickSlabDepth.onBeforeCompile = (shader) => {
 // How far cladding comes down over the edge of a concrete slab, in metres
 const SLAB_OVERLAP_METRES = 0.05;
 
+/** A stretch of cladding's paint, or else its own colour. */
+const claddingColour = ({ wall, room, cladding }: WallCladdingPiece, level: Level) => {
+  const scopes = room?.defaultsScopes() ?? level.defaultsScopes();
+  const paint = resolveDefault(scopes, "exteriorWall", "colour");
+  return hexColour(planColourValue(wall, paint ?? cladding.colour), FALLBACK_COLOUR);
+};
+
 /**
  * The stretches of a level's cladding, each with how far below the level's floor it starts, which depends on the
  * floor structure on the wall's other side: down over the joists, a little over a slab's edge, or to the floor. Each is
- * in its paint, or else the cladding's own colour.
+ * in its paint, or else the cladding's own colour. Attic walls aren't drawn, so the rest is clad as if they and their
+ * rooms weren't there, which closes corners where one carries on from a wall of the storey.
  */
 const claddingStretches = (level: Level): CladdingStretch[] =>
-  wallCladdingPieces(level).map((piece) => {
+  wallCladdingPieces({
+    walls: level.walls.filter((wall) => !wall.attic),
+    rooms: level.rooms.filter((room) => !room.attic),
+  }).map((piece) => {
     const along = (piece.from + piece.to) / 2;
     const inside = piece.wall.roomAgainst(piece.face === "A" ? "B" : "A", along);
     const structure = inside ? inside.floorStructure : level.floorStructure;
@@ -1216,17 +1246,60 @@ const claddingStretches = (level: Level): CladdingStretch[] =>
         : structure.type === "slab"
           ? -Math.min(SLAB_OVERLAP_METRES, structure.thickness.metres)
           : -floorStructureDepth(structure).metres;
-    const scopes = piece.room?.defaultsScopes() ?? level.defaultsScopes();
-    const paint = resolveDefault(scopes, "exteriorWall", "colour");
-    return {
-      piece,
-      bottom,
-      colour: hexColour(planColourValue(piece.wall, paint ?? piece.cladding.colour), FALLBACK_COLOUR),
-    };
+    return { piece, bottom, colour: claddingColour(piece, level) };
   });
 
 // How far out from a wall's cladding a lower roof is looked for, past where it is cut away round the wall
 const ROOF_PROBE_METRES = 0.01;
+
+/**
+ * The line up to which cladding in line with a gable goes, along its wall and as far past its ends as it reaches: `drop`
+ * below the roof, but no lower than `lowest`.
+ */
+const gableTop = (
+  geometry: RoofGeometry,
+  { wall, from, to }: WallCladdingPiece,
+  lowest: number,
+  drop: number,
+): WallTop["raised"] =>
+  roofProfileAlong(geometry, wall, Math.max(0, -from, to - frame(wall).length) + ROOF_PROBE_METRES).map((points) =>
+    points.map(([along, height]): [number, number] => [along, Math.max(lowest, height - drop)]),
+  );
+
+/**
+ * The cladding that closes a roof's gables where no wall stands under them, over a verandah or the eaves, from the eaves
+ * soffit up to the verge soffit, in line with the gable's own cladding. Empty without cladding or a soffit.
+ */
+const gableGapCladding = (geometry: RoofGeometry): (CladdingStretch & { top: WallTop })[] => {
+  const { level } = geometry.roof;
+  const cladding = resolveWallCladding(level.defaultsScopes());
+  const soffit = eavesSoffitHeight(geometry);
+  const drop = vergeSoffitDrop(geometry);
+  if (!cladding || soffit === undefined || drop === undefined) return [];
+  return gableGaps(geometry).map(({ wall, sign, ...gap }) => {
+    const near = (sign * wall.width.metres) / 2;
+    const far = near + sign * claddingDepth(cladding).metres;
+    const { at } = frame(wall);
+    const [from, to] = [Math.min(gap.from, gap.fromBack), Math.max(gap.to, gap.toBack)];
+    const start = at(gap.fromBack, near);
+    const piece: WallCladdingPiece = {
+      wall,
+      face: sign > 0 ? "A" : "B",
+      cladding,
+      polygon: [[start, at(gap.toBack, near), at(gap.to, far), at(gap.from, far), start]],
+      from,
+      to,
+      near,
+      far,
+    };
+    return {
+      piece,
+      bottom: soffit,
+      colour: claddingColour(piece, level),
+      top: { height: soffit, raised: gableTop(geometry, piece, soffit, drop) },
+    };
+  });
+};
 
 /**
  * Fits a level's cladding to its building's roofs. The outside face of a wall under a sloped edge of a roof on its level,
@@ -1254,19 +1327,16 @@ const fitCladdingToRoofs = (
       const edge = geometry.roof.edges.find((candidate) => candidate.wall === piece.wall);
       const soffit = eavesSoffitHeight(geometry);
       const drop = vergeSoffitDrop(geometry);
-      if (!edge || soffit === undefined || drop === undefined) continue;
+      if (!edge) continue;
       // Only the face outside the roof's walls
       const [x, y] = at((piece.from + piece.to) / 2, piece.far);
       if (pointInPolygon({ x, y }, corners.get(geometry) ?? [])) continue;
-      fitted.top =
-        edge.type === "gable"
-          ? {
-              height: soffit,
-              raised: roofProfileAlong(geometry, piece.wall).map((points) =>
-                points.map(([along, height]): [number, number] => [along, Math.max(soffit, height - drop)]),
-              ),
-            }
-          : { height: soffit, raised: [] };
+      // An edge in line with a longer gable is part of it, whatever its own type
+      const gable = geometry.gables.includes(edge);
+      if (!gable && soffit === undefined) continue;
+      // Without a soffit, up to the framing's top, or the roof
+      const height = soffit ?? level.framingHeight.metres;
+      fitted.top = { height, raised: gable ? gableTop(geometry, piece, height, drop ?? 0) : [] };
     }
     // A face against an outdoor room under the roof, such as a verandah's back wall, up to the soffit carried across it
     if (!fitted.top && piece.room?.outdoor) {
@@ -1354,6 +1424,17 @@ export const createPlanGeometry = (
         if (stretches.length > 0) raisedWalls.set(edge.wall, [...(raisedWalls.get(edge.wall) ?? []), ...stretches]);
       }
     }
+    const claddings = new Map(
+      building.levels.map((level) => [level, showWallCladding ? claddingStretches(level) : []] as const),
+    );
+    // Courses are set out from the lowest cladding on the building's lowest clad level, so that they line up all round
+    // it, and where one storey's cladding meets another's
+    const lowestClad = building.levels
+      .filter((level) => claddings.get(level)!.length > 0)
+      .reduce<Level | undefined>((low, level) => (low && low.number < level.number ? low : level), undefined);
+    const firstCourse = lowestClad
+      ? elevations.get(lowestClad)! + Math.min(...claddings.get(lowestClad)!.map(({ bottom }) => bottom))
+      : 0;
     if (showRoofs) {
       for (const geometry of roofs) {
         const roofing = geometry.roof.roofing();
@@ -1372,7 +1453,15 @@ export const createPlanGeometry = (
           soffitEnd: soffitColour,
           flashing: roofingColour,
         };
+        // The gables' cladding carried on where no wall stands under them, or else plain soffit ends
+        const gapCladding = showWallCladding ? gableGapCladding(geometry) : [];
+        for (const stretch of gapCladding) {
+          const { wall } = stretch.piece;
+          const mesh = claddingMesh({ ...stretch, courses: firstCourse - elevation }, [], target);
+          if (mesh) group.add(lineGroup(wall.from, wall.to, elevation).add(mesh));
+        }
         for (const part of [...roofEdgeFinishes(geometry), ...roofFlashings(geometry)]) {
+          if (part.kind === "soffitEnd" && gapCladding.length > 0) continue;
           const mesh = new THREE.Mesh(
             roofFinishGeometry(part, elevation),
             new THREE.MeshStandardMaterial({ color: finishColours[part.kind], side: THREE.DoubleSide }),
@@ -1406,7 +1495,10 @@ export const createPlanGeometry = (
       const ceilings = new Map(level.rooms.map((room) => [room, level.drawnRoomCeilingHeight(room).metres]));
       const liningHeight = (piece: WallLiningPiece) => ceilings.get(piece.room) ?? height;
       const framed = level.walls.filter((wall) => !wall.virtual && !wall.attic);
-      const cladding = showWallCladding ? fitCladdingToRoofs(claddingStretches(level), level, roofs, elevations) : [];
+      const cladding = fitCladdingToRoofs(claddings.get(level)!, level, roofs, elevations).map((stretch) => ({
+        ...stretch,
+        courses: firstCourse - elevation,
+      }));
       for (const wall of framed) {
         const own = linings.filter((piece) => piece.wall === wall);
         const ends = framingEnds(wall, framed);

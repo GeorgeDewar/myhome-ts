@@ -1,6 +1,7 @@
 import { deckingUnderWalls, floorStructurePieces } from "../model/geom/floorStructures";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
+import { roofGeometry } from "../model/geom/roofGeometry";
 import { Plan } from "../model/Plan";
 import { createPlanGeometry, disposePlanGeometry, highlightSelection, levelElevations } from "./planGeometry";
 
@@ -1477,6 +1478,113 @@ describe("3D plan geometry", () => {
       throw new Error("Unexpected room material");
     expect(firstMaterial.emissive.getHex()).toBe(0x155177);
     expect(secondMaterial.emissive.getHex()).toBe(0x8b1111);
+    disposePlanGeometry(group);
+  });
+});
+
+describe("cladding of gables", () => {
+  const wall = (id: string, start: [number, number], end: [number, number], virtual = false) => ({
+    id,
+    type: "timberFramed",
+    start,
+    end,
+    ...(virtual && { virtual }),
+  });
+  // A room with a verandah along its north side, whose east end is a virtual wall in line with the room's, under one
+  // roof with gables at both ends, and a storey above the west end
+  const room = [
+    wall("south", [0, 0], [10000, 0]),
+    wall("east", [10000, 0], [10000, 4000]),
+    wall("north", [10000, 4000], [0, 4000]),
+    wall("west", [0, 4000], [0, 0]),
+  ];
+  const verandah = [
+    wall("postsEast", [10000, 4000], [10000, 5000], true),
+    wall("postsNorth", [10000, 5000], [0, 5000], true),
+    wall("postsWest", [0, 5000], [0, 4000], true),
+  ];
+  const upper = [
+    wall("uSouth", [0, 1000], [6000, 1000]),
+    wall("uEast", [6000, 1000], [6000, 3000]),
+    wall("uNorth", [6000, 3000], [0, 3000]),
+    wall("uWest", [0, 3000], [0, 1000]),
+  ];
+  const refs = (walls: { id: string }[]) => walls.map(({ id }) => ({ ref: id }));
+  const plan = Plan.fromJson({
+    defaults: { exteriorWall: { cladding: { type: "weatherboard" } }, roof: { eavesOverhang: 500, pitch: 30 } },
+    buildings: [
+      {
+        name: "Test",
+        levels: [
+          {
+            number: 0,
+            name: "Ground",
+            // Its cladding starts below its floor, so it isn't a whole number of courses high
+            defaults: { floor: { structure: { type: "slab" } } },
+            walls: [...room, ...verandah],
+            rooms: [
+              { name: "Room", walls: refs(room) },
+              { name: "Verandah", outdoor: true, walls: refs([room[2], ...verandah]) },
+            ],
+          },
+          { number: 1, name: "Upper", walls: upper, rooms: [{ name: "Room", walls: refs(upper) }] },
+        ],
+        roofs: [
+          {
+            id: "lower",
+            name: "Lower",
+            level: 0,
+            edges: [
+              { ref: "south" },
+              { ref: "east", type: "gable" },
+              { ref: "postsEast" },
+              { ref: "postsNorth" },
+              { ref: "postsWest" },
+              { ref: "west", type: "gable" },
+            ],
+          },
+          { id: "upper", name: "Upper", level: 1, edges: refs(upper) },
+        ],
+      },
+    ],
+  });
+  const group = createPlanGeometry(plan);
+  group.updateMatrixWorld(true);
+  const cladding: THREE.Mesh[] = [];
+  group.traverse((object) => {
+    if (object instanceof THREE.Mesh && object.name === "cladding") cladding.push(object);
+  });
+
+  it("closes a gable over a verandah, round its corner and out over the eaves", () => {
+    const roof = roofGeometry(plan.buildings[0].roofs[0])!;
+    const soffit = roof.base - 0.2 + 0.02;
+    const raycaster = new THREE.Raycaster();
+    // Along the gable from the middle of the room to near the fascia, between the eaves soffit and the verge soffit
+    for (const y of [3, 3.9, 4.03, 4.05, 4.06, 4.069, 4.08, 4.5, 4.99, 5.04, 5.06, 5.1, 5.3]) {
+      const height = roof.base + (5.57 - y) * Math.tan(Math.PI / 6) - 0.18;
+      raycaster.set(new THREE.Vector3(12, (soffit + height) / 2, y), new THREE.Vector3(-1, 0, 0));
+      const hits = raycaster.intersectObjects(cladding);
+      expect(hits[0]?.point.x, `at ${y}`).toBeGreaterThan(10.045);
+    }
+  });
+
+  it("sets out courses in line where a storey's cladding meets the one below", () => {
+    // The undersides of the boards on the west faces, where the storeys' walls are in line
+    const undersides = new Set<string>();
+    const pitch = 0.15;
+    for (const mesh of cladding) {
+      const position = mesh.geometry.getAttribute("position");
+      const normal = mesh.geometry.getAttribute("normal");
+      for (let i = 0; i < position.count; i++) {
+        const point = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+        if (point.x > -0.0699 || normal.getY(i) > -0.99) continue;
+        undersides.add((((point.y % pitch) + pitch + 1e-4) % pitch).toFixed(3));
+      }
+    }
+    // One offset within a course, apart from where the gable's boards start at the soffit
+    const soffit = roofGeometry(plan.buildings[0].roofs[0])!.base - 0.2 + 0.02;
+    undersides.delete((((soffit % pitch) + 1e-4) % pitch).toFixed(3));
+    expect([...undersides]).toHaveLength(1);
     disposePlanGeometry(group);
   });
 });

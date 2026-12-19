@@ -80,7 +80,7 @@ See `docs/roofs.md`. Phase 1 (sloped and gable edges, profiled metal roofing, ga
 
 - **Phase 2:** roof edges as walls on the level above, for attics; then the test plan's Lower Attic uses them.
 - **Phase 3:** fascia, barge boards, soffits, flashings and walls bare below the roof are built. Next: spouting and downpipes, with how they're configured designed first. **Phase 4:** rafters or trusses (which may set the roof's height above the plates), raked ceilings, attic faces cut at the roof line. The user's house has trusses whose top chords carry on past the heel to form the eaves, with soffit joists fixed to their sides, and binders across the trusses; the lower roof's trusses stop against the upper storey's walls. **Phase 5:** dormers, Dutch gables, mansards, bullnose verandahs.
-- **Cladding corners against attics:** where a face against an attic space meets one outside every room at an outside corner, as at the test plan's upper storey's corners over the lower roof, a strip of the framing shows down the corner, as the bands of the two regions don't meet. It was there before roofs fitted the cladding.
+- **Gable framing at the eaves:** the raked top plate of a gable wall that carries on past the eaves, as the test plan's conservatory's, runs out to the roof's edge, and its end shows in the fascia. It should stop at the soffit.
 - **Flat roofs:** the schema allows only pitches above 0°. Either allow low pitches (1–3°, as real flat roofs fall), or add a flat roof kind: a level deck with a fall and a parapet or fascia height, which needs new schema properties.
 - Concrete tiles and glazed roofing; a lean-to against a wall, for the conservatory; the Shed's roof once its shape is known.
 

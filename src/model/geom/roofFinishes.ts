@@ -10,7 +10,9 @@ import {
 } from "./roofGeometry";
 import type { Vec } from "./roofSkeleton";
 import { pointInPolygon, roomPolygon } from "./roomPolygon";
-import { framingOutline, strip } from "./wallLinings";
+import type { Wall } from "../Wall";
+import { isFreeEnd } from "./wallFraming";
+import { frame, framingOutline, strip } from "./wallLinings";
 
 /**
  * The finishes round a roof's edges, worked out from its planes and its settings: the fascia along the eaves, barge
@@ -182,13 +184,85 @@ const across = (from: Vec, to: Vec, a: number, b: number, far: number): Polygon[
 };
 
 /**
+ * A stretch of a gable, in the plane of its wall, where no wall stands under it: over a verandah's virtual wall, or
+ * past the corner of the building, over the eaves. It is between `from` and `to`, in metres along `wall` from its start
+ * and past its ends, and needs closing from the eaves soffit up to the verge soffit. `wall` is the longest of the
+ * gable's walls, or of its virtual walls if it has no others, and `sign` is 1 where its face A is outside, or else -1.
+ * `from` and `to` are at the outside of the cladding, and `fromBack` and `toBack` at its back, which differ where it
+ * meets cladding mitred round a corner.
+ */
+export type GableGap = {
+  line: RoofOutlineLine;
+  wall: Wall;
+  sign: 1 | -1;
+  from: number;
+  to: number;
+  fromBack: number;
+  toBack: number;
+};
+
+/** The stretches of a roof's gables, out to the backs of the fascias, that its walls and their cladding don't close. */
+export const gableGaps = (geometry: RoofGeometry): GableGap[] => {
+  const { roof, outlineLines: lines } = geometry;
+  const thickness = roof.fascia().thickness.metres;
+  const cladding = roof.claddingDepth().metres;
+  const framed = roof.level.walls.filter((wall) => !wall.virtual);
+  return outlineAt(lines, () => thickness).sides.flatMap((side): GableGap[] => {
+    if (!side || side.line.speed !== 0) return [];
+    const { line } = side;
+    const walls = line.edges.map((edge) => edge.wall);
+    const standing = walls.filter((wall) => !wall.virtual);
+    const wall = (standing.length > 0 ? standing : walls).reduce((longest, candidate) =>
+      frame(candidate).length > frame(longest).length ? candidate : longest,
+    );
+    const { direction, fromX, fromY } = frame(wall);
+    const along = (x: number, y: number) => (x - fromX) * direction.x + (y - fromY) * direction.y;
+    const ends = [along(side.from.x, side.from.y), along(side.to.x, side.to.y)];
+    const last = Math.max(...ends);
+    // What the walls and their cladding close, round the corners they meet other walls at
+    const closed = standing
+      .map((other) => {
+        const { length, at } = frame(other);
+        const half = other.width.metres / 2;
+        const mitre = (atEnd: boolean) => (isFreeEnd(other, atEnd, framed) ? 0 : cladding);
+        const start = { at: along(...at(-half - mitre(false), 0)), mitre: mitre(false) };
+        const end = { at: along(...at(length + half + mitre(true), 0)), mitre: mitre(true) };
+        return start.at < end.at ? { start, end } : { start: end, end: start };
+      })
+      .sort((a, b) => a.start.at - b.start.at);
+    // Face A is on the side of the wall's normal, and the line's normal is inwards
+    const sign = -direction.y * line.n.x + direction.x * line.n.y < 0 ? 1 : -1;
+    const gaps: GableGap[] = [];
+    const edge = { at: last, mitre: 0 };
+    let from = { at: Math.min(...ends), mitre: 0 };
+    for (const { start, end } of [...closed, { start: edge, end: edge }]) {
+      const to = start.at < last ? start : edge;
+      if (to.at - from.at > 1e-6) {
+        gaps.push({
+          line,
+          wall,
+          sign,
+          from: from.at,
+          to: to.at,
+          fromBack: from.at - from.mitre,
+          toBack: to.at + to.mitre,
+        });
+      }
+      if (end.at > from.at) from = end;
+      if (from.at >= last) break;
+    }
+    return gaps;
+  });
+};
+
+/**
  * A roof's fascia, barge boards and soffits. The fascia runs along each sloped edge's eaves, plumb, with its outer face
  * on the outline and its top at the plane; the barge boards do the same along the verges, following the rake. They meet
  * with mitres at the outline's corners, and stop where the roof is cut away. The eaves soffit is level, the lip above
  * the fascia's bottom edge, from the outside face of the walls' cladding (virtual walls' included) out to the back of
  * the fascia. Under each verge, from the gable wall's cladding out to the back of the barge and between the outline's
- * corners, the verge soffit follows the rake instead, the lip above the barge's bottom edge, and a soffit end closes the
- * step between it and the level eaves soffit beside it. The eaves soffit carries on back across the outdoor rooms under
+ * corners, the verge soffit follows the rake instead, the lip above the barge's bottom edge, and soffit ends close the
+ * step between it and the level eaves soffit where no wall stands under the gable (`gableGaps`). The eaves soffit carries on back across the outdoor rooms under
  * the roof, such as verandahs, as their ceiling, to their walls. Without a soffit, only the boards.
  */
 export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
@@ -246,7 +320,10 @@ export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
   const under = cutAway(minus([[ring(inner.points)]], [[ring(walls.points)]]));
   const lip = soffit.lip.metres;
   const eavesUnderside = base - depth + lip;
+  const gaps = gableGaps(geometry);
   let eaves = under;
+  // Under the verges, out from the gable walls' cladding
+  const verges: Polygon[][] = [];
   outer.sides.forEach((side) => {
     if (!side || side.line.speed !== 0) return;
     const { n } = side.line;
@@ -262,23 +339,24 @@ export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
         ]),
       ],
     ];
+    verges.push(strip);
     const verge = meet(under, strip);
     eaves = minus(eaves, strip);
-    // The step up from the eaves soffit to the verge soffit, along the gable wall's line carried out to the fascia
-    const step: Polygon[] = [
-      [
-        ring([
-          { x: side.from.x + n.x * r, y: side.from.y + n.y * r },
-          { x: side.to.x + n.x * r, y: side.to.y + n.y * r },
-          { x: side.to.x + n.x * (r + SOFFIT_THICKNESS_METRES), y: side.to.y + n.y * (r + SOFFIT_THICKNESS_METRES) },
-          {
-            x: side.from.x + n.x * (r + SOFFIT_THICKNESS_METRES),
-            y: side.from.y + n.y * (r + SOFFIT_THICKNESS_METRES),
-          },
-        ]),
-      ],
-    ];
-    const end = meet(under, step);
+    // The step up from the eaves soffit to the verge soffit, in line with the outside of the gable wall's cladding
+    const ends = cutAway(
+      gaps
+        .filter(({ line }) => line === side.line)
+        .map(({ wall, from, to }): Polygon => {
+          const { at } = frame(wall);
+          const corner = (along: number, inwards: number) => {
+            const [x, y] = at(along, 0);
+            const out = side.line.face - cladding + inwards - (n.x * x + n.y * y);
+            return { x: x + n.x * out, y: y + n.y * out };
+          };
+          const thickness = SOFFIT_THICKNESS_METRES;
+          return [ring([corner(from, 0), corner(to, 0), corner(to, thickness), corner(from, thickness)])];
+        }),
+    );
     for (const { a, b, plane } of vergeSpans.get(side.line) ?? []) {
       const slab = across(side.from, side.to, a, b, far);
       const underside = raise(plane, -depth + lip);
@@ -291,7 +369,7 @@ export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
           top: raise(underside, SOFFIT_THICKNESS_METRES),
         });
       }
-      const closing = kept(meet(end, slab));
+      const closing = kept(meet(ends, slab));
       if (closing.length > 0) {
         parts.push({
           kind: "soffitEnd",
@@ -313,7 +391,10 @@ export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
     for (const wall of room.walls) {
       if (!wall.virtual) continue;
       const half = wall.width.metres / 2 + cladding + 0.01;
-      outdoor.push([strip(wall, -half, half, 0)]);
+      // Round the corners where virtual walls meet
+      const past = (atEnd: boolean) =>
+        room.walls.some((other) => other !== wall && other.virtual && !isFreeEnd(wall, atEnd, [other])) ? half : 0;
+      outdoor.push([strip(wall, -half, half, 0, -past(false), frame(wall).length + past(true))]);
     }
   }
   if (outdoor.length > 0) {
@@ -323,6 +404,7 @@ export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
       [[ring(inner.points)]],
     );
     if (framing) across = minus(across, snapPolygons(framing));
+    for (const verge of verges) across = minus(across, verge);
     across = cutAway(across);
     if (across.length > 0) eaves = eaves.length > 0 ? safely(() => union(eaves, across)) : across;
   }

@@ -2,6 +2,7 @@ import { difference, union, type Polygon, type Ring } from "polygon-clipping";
 import type { Roof, RoofEdge } from "../Roof";
 import type { Wall } from "../Wall";
 import { pointInPolygon, wallsPolygon } from "./roomPolygon";
+import { frame } from "./wallLinings";
 import { straightSkeleton, type SkeletonLine, type Vec } from "./roofSkeleton";
 
 /**
@@ -333,20 +334,22 @@ export const roofGeometry = (roof: Roof): RoofGeometry | undefined => {
 
 /**
  * The roof's height above the level's floor along a wall's line, from its start, as stretches of points [along,
- * height], where the roof is over it; nothing where it is cut away or not over the wall.
+ * height], where the roof is over it; nothing where it is cut away or not over the wall. The line carries on `past`
+ * metres beyond each end of the wall.
  */
-export const roofProfileAlong = (geometry: RoofGeometry, wall: Wall): [number, number][][] => {
-  const from = { x: wall.from.x.metres, y: wall.from.y.metres };
-  const to = { x: wall.to.x.metres, y: wall.to.y.metres };
-  const length = Math.hypot(to.x - from.x, to.y - from.y);
+export const roofProfileAlong = (geometry: RoofGeometry, wall: Wall, past = 0): [number, number][][] => {
+  const { length: wallLength, direction } = frame(wall);
+  const from = { x: wall.from.x.metres - direction.x * past, y: wall.from.y.metres - direction.y * past };
+  const to = { x: wall.to.x.metres + direction.x * past, y: wall.to.y.metres + direction.y * past };
+  const length = wallLength + 2 * past;
   const spans: { a: number; b: number; ha: number; hb: number }[] = [];
   for (const face of geometry.faces) {
     for (const piece of face.pieces) {
       for (const [a, b] of segmentParts(from, to, [piece], (point) => pointInPolygon(point, piece))) {
         const at = (t: number) => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t });
         spans.push({
-          a: a * length,
-          b: b * length,
+          a: a * length - past,
+          b: b * length - past,
           ha: faceHeight(geometry, face, at(a)),
           hb: faceHeight(geometry, face, at(b)),
         });
