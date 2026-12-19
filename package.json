@@ -15,6 +15,8 @@
     "test:visual": "vitest run --config vitest.visual.config.ts",
     "perf:3d": "vitest run --config vitest.perf.config.ts",
     "perf:3d:browser": "vite build && node scripts/perf3dBrowser.mjs",
+    "render:serve": "node scripts/renderServer.mjs",
+    "render": "node scripts/render.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"

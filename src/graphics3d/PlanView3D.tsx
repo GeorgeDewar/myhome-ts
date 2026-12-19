@@ -473,6 +473,9 @@ export const PlanView3D = ({
       // For the visual tests, which wait until the view has the plan and its light, and so won't change
       const state = lighting.finished && planGroupRef.current?.children.length ? "finished" : "working";
       if (canvas.dataset.lighting !== state) canvas.dataset.lighting = state;
+      // For the render page, which waits for an adapting exposure to settle
+      const exposure = lighting.exposure.toFixed(2);
+      if (canvas.dataset.exposure !== exposure) canvas.dataset.exposure = exposure;
     }
     renderer.setAnimationLoop(animate);
 

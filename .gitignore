@@ -32,3 +32,6 @@ dist-ssr
 
 # Visual tests' actual and difference images when they fail
 .vitest
+
+# Images from pnpm render (docs/rendering.md)
+.renders
