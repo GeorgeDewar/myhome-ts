@@ -136,13 +136,13 @@
   box-shadow: inset 3px 0 #2680c2;
 }
 
-.tree-level > summary:hover {
+.tree-level > summary:not(.is-selected):hover {
   background: #f0f4f8;
 }
 
 .tree-level > summary.is-level-active {
   color: #102a43;
-  background: #d9eafd;
+  box-shadow: inset 3px 0 #2680c2;
   font-weight: 600;
 }
 

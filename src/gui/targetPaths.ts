@@ -17,6 +17,7 @@ type OpeningPath = WallPath & { opening: string };
 
 export type TargetPath =
   | { kind: "building"; building: string }
+  | { kind: "level"; level: LevelPath }
   | { kind: "room" | "roomLabel"; level: LevelPath; index: number }
   | { kind: "wall"; wall: WallPath }
   | { kind: "fence"; id: string }
@@ -53,6 +54,10 @@ export function targetPath(target: SelectionTarget): TargetPath | undefined {
   switch (target.kind) {
     case "building":
       return { kind: "building", building: target.item.name };
+    case "level": {
+      const level = levelPath(target.item);
+      return level && { kind: "level", level };
+    }
     case "room":
     case "roomLabel": {
       const level = levelPath(target.item.level);
@@ -104,6 +109,10 @@ export function findTarget(plan: Plan, path: TargetPath): SelectionTarget | unde
     case "building": {
       const item = findBuilding(plan, path.building);
       return item && { kind: "building", item };
+    }
+    case "level": {
+      const item = findLevel(plan, path.level);
+      return item && { kind: "level", item };
     }
     case "room":
     case "roomLabel": {

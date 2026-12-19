@@ -20,7 +20,7 @@ const itemTypeNames: Record<OpeningItem["type"], string> = {
 };
 
 /** "Floor 0", naming the building too when the plan has more than one. */
-const levelName = (level: Level) => {
+export const levelName = (level: Level) => {
   const buildings = level.building?.plan?.buildings.length ?? 1;
   return buildings > 1 && level.building ? `${level.name} of ${level.building.name}` : level.name;
 };

@@ -554,8 +554,8 @@ export const drawReadout = (
   context.restore();
 };
 
-/** Outlines the walls of a selected building, which can be dragged to move it. */
-export const drawBuildingOutline = (context: CanvasRenderingContext2D, walls: readonly LineItem[], scale: number) => {
+/** Outlines the walls of a selected building or level, which can be dragged to move it. */
+export const drawGroupOutline = (context: CanvasRenderingContext2D, walls: readonly LineItem[], scale: number) => {
   context.save();
   context.strokeStyle = HANDLE_COLOUR;
   context.lineWidth = 2 / scale;

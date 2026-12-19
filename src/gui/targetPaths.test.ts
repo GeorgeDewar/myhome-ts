@@ -23,6 +23,7 @@ function samples(plan: Plan) {
     { kind: "fence", item: plan.fences[1] },
     { kind: "opening", item: opening },
     selectionTargetForOpeningItem(item, opening),
+    { kind: "level", item: level },
   ];
   return { building, level, wall, opening, room, item, targets };
 }

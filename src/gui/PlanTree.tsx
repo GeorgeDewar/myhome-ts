@@ -10,19 +10,17 @@ import {
 import { PressTracker } from "./touchGestures";
 import "./PlanTree.css";
 
-// The row's left padding and its arrow, in pixels
-const BUILDING_ARROW_WIDTH = 30;
+// The left padding and the arrow of a building's or level's row, in pixels
+const ARROW_WIDTH = 30;
 
 type PlanTreeProps = {
   plan: Plan;
   activeLevel?: Level;
   selectedTargets: SelectionTarget[];
   activeTarget?: SelectionTarget;
-  onLevelSelect: (level: Level) => void;
   onSelect: (target: SelectionTarget, toggle?: boolean) => void;
   onEdit: (target: SelectionTarget) => void;
   onDeselect: () => void;
-  onLevelContextMenu: (level: Level, x: number, y: number) => void;
   onContextMenu: (target: SelectionTarget, x: number, y: number, select: boolean) => boolean;
 };
 
@@ -31,12 +29,10 @@ export const PlanTree = ({
   activeLevel,
   selectedTargets = [],
   activeTarget,
-  onLevelSelect,
   onSelect,
   onEdit,
   onContextMenu,
   onDeselect,
-  onLevelContextMenu,
 }: PlanTreeProps) => {
   const rowClassName = (target?: SelectionTarget) =>
     `tree-row${target && selectedTargets.some((selectedTarget) => isSelectionTarget(selectedTarget, target)) ? " is-selected" : ""}${target && activeTarget && isSelectionTarget(activeTarget, target) ? " is-active" : ""}`;
@@ -50,6 +46,15 @@ export const PlanTree = ({
       event.preventDefault();
       event.stopPropagation();
     }
+  };
+
+  // Only the arrow of a building or level opens and closes it; clicking it again deselects it
+  const selectParent = (event: MouseEvent, target: SelectionTarget, deselect = true) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (event.clientX - bounds.left <= ARROW_WIDTH) return;
+    event.preventDefault();
+    if (deselect && activeTarget && isSelectionTarget(activeTarget, target)) onDeselect();
+    else select(target);
   };
 
   // Not all browsers send a context menu event for a long press, so one is sent here. Any sent by the browser as well
@@ -116,14 +121,7 @@ export const PlanTree = ({
         <details className="tree-group tree-building" key={buildingIndex} open>
           <summary
             className={`${rowClassName({ kind: "building", item: building })} tree-parent${activeLevel?.building === building ? " is-building-active" : ""}`}
-            onClick={(event) => {
-              // Only the arrow opens and closes the building; clicking it again deselects it
-              const bounds = event.currentTarget.getBoundingClientRect();
-              if (event.clientX - bounds.left <= BUILDING_ARROW_WIDTH) return;
-              event.preventDefault();
-              if (activeTarget?.kind === "building" && activeTarget.item === building) onDeselect();
-              else select({ kind: "building", item: building });
-            }}
+            onClick={(event) => selectParent(event, { kind: "building", item: building })}
             onDoubleClick={() => edit({ kind: "building", item: building })}
             onContextMenu={(event) => contextMenu(event, { kind: "building", item: building })}
           >
@@ -132,13 +130,10 @@ export const PlanTree = ({
           {building.levels.map((level) => (
             <details className="tree-group tree-level" key={level.number} open>
               <summary
-                className={`tree-row ${level === activeLevel ? "is-level-active" : ""}`}
-                onClick={() => onLevelSelect(level)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onLevelContextMenu(level, event.clientX, event.clientY);
-                }}
+                className={`${rowClassName({ kind: "level", item: level })}${level === activeLevel ? " is-level-active" : ""}`}
+                // One selected earlier that isn't the active level now is made active again, rather than deselected
+                onClick={(event) => selectParent(event, { kind: "level", item: level }, level === activeLevel)}
+                onContextMenu={(event) => contextMenu(event, { kind: "level", item: level })}
               >
                 <span>{level.name}</span>
               </summary>

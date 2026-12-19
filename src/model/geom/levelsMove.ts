@@ -1,5 +1,5 @@
-import type { Building } from "../Building";
 import type { JsonPosition } from "../json/Document";
+import type { Level } from "../Level";
 import { Point2D } from "./Point2D";
 
 const shifted = (position: JsonPosition, delta: JsonPosition): JsonPosition => [
@@ -8,12 +8,12 @@ const shifted = (position: JsonPosition, delta: JsonPosition): JsonPosition => [
 ];
 
 /**
- * Moves every wall of a building, on all its levels, and the room labels placed at their own positions, by an offset
- * in millimetres, without notifying anything. Openings and rooms follow their walls. Returns a function that undoes it.
+ * Moves every wall of some levels, as of a whole building, and the room labels placed at their own positions, by an
+ * offset in millimetres, without notifying anything. Openings and rooms follow their walls. Returns a function that undoes it.
  */
-export const applyBuildingMove = (building: Building, delta: JsonPosition) => {
-  const walls = building.levels.flatMap((level) => level.walls);
-  const labels = building.levels.flatMap((level) => level.rooms.flatMap((room) => (room.label ? [room.label] : [])));
+export const applyLevelsMove = (levels: readonly Level[], delta: JsonPosition) => {
+  const walls = levels.flatMap((level) => level.walls);
+  const labels = levels.flatMap((level) => level.rooms.flatMap((room) => (room.label ? [room.label] : [])));
   const previous = {
     walls: walls.map((wall) => ({ wall, from: wall.from, to: wall.to })),
     labels: labels.map((label) => ({ label, position: label.position })),

@@ -151,4 +151,19 @@ describe("buildings", () => {
     expect(editor.moveBuilding(plan.buildings[0], [0.5, 0]).ok).toBe(false);
     expect(notify).toHaveBeenCalledOnce();
   });
+
+  it("moves one level of a building, leaving the others", () => {
+    const wall = { id: "a", start: [0, 0], end: [1000, 0] } as const;
+    const levels = [0, 1, 2].map((number) => ({ number, name: `Floor ${number}`, walls: [wall] }));
+    const plan = Plan.fromJson({ buildings: [{ name: "House", levels }] });
+    const notify = vi.fn();
+    const editor = new PlanEditor(plan, notify);
+    expect(editor.moveLevel(plan.buildings[0].levels[1], [200, -15])).toEqual({ ok: true });
+    expect(plan.toJson().buildings![0].levels.map((level) => level.walls?.[0].start)).toEqual([
+      [0, 0],
+      [200, -15],
+      [0, 0],
+    ]);
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ summary: "Move Floor 1" }));
+  });
 });

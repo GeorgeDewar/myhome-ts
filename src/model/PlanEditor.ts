@@ -8,7 +8,7 @@ import { renameColourReferences } from "./colourReferences";
 import type { DefaultsOwner } from "./defaults";
 import { isRoomOwner } from "./defaultsFields";
 import { defaultsProblems } from "./json/validatePlan";
-import { applyBuildingMove } from "./geom/buildingMove";
+import { applyLevelsMove } from "./geom/levelsMove";
 import {
   applyLineChanges,
   lineChangesError,
@@ -79,6 +79,7 @@ import {
   listNames,
   type Change,
   fenceName,
+  levelName,
   onLevel,
   openingItemName,
   roofName,
@@ -175,7 +176,7 @@ type WindowUpdate = {
   sashColour?: string | null;
   glazingBarColour?: string | null;
 };
-type EditResult<Field extends string = never> = { ok: true } | { ok: false; error: string; field?: Field };
+export type EditResult<Field extends string = never> = { ok: true } | { ok: false; error: string; field?: Field };
 type AddResult<T> = { ok: true; item: T } | { ok: false; error: string };
 
 // Whether a stored distance already matches an update in millimetres, where null means unset
@@ -455,18 +456,34 @@ export class PlanEditor {
   /** Moves a building, with all its levels, by an offset in millimetres. */
   moveBuilding(building: Building, delta: JsonPosition): EditResult {
     if (!this.plan.buildings.includes(building)) return { ok: false, error: "This building is no longer in the plan." };
-    if (!delta.every(Number.isInteger)) return { ok: false, error: "A building can only move by whole millimetres." };
+    return this.moveLevels(building.levels, delta, "building", building.name, buildingName(building));
+  }
+
+  /** Moves a level, with all its walls and rooms, by an offset in millimetres. Other levels stay where they are. */
+  moveLevel(level: Level, delta: JsonPosition): EditResult {
+    if (!this.levels.includes(level)) return { ok: false, error: "This level is no longer in the plan." };
+    return this.moveLevels([level], delta, "level", level.name, levelName(level));
+  }
+
+  private moveLevels(
+    levels: readonly Level[],
+    delta: JsonPosition,
+    kind: "building" | "level",
+    shortName: string,
+    name: string,
+  ): EditResult {
+    if (!delta.every(Number.isInteger)) return { ok: false, error: `A ${kind} can only move by whole millimetres.` };
     if (delta[0] === 0 && delta[1] === 0) return { ok: true };
-    const restore = applyBuildingMove(building, delta);
-    const positions = building.levels.flatMap((level) => [
+    const restore = applyLevelsMove(levels, delta);
+    const positions = levels.flatMap((level) => [
       ...level.walls.flatMap((wall) => [...wall.from.toJson(), ...wall.to.toJson()]),
       ...level.rooms.flatMap((room) => room.label?.position ?? []),
     ]);
     if (!positions.every(isValidPositionInMillimetres)) {
       restore();
-      return { ok: false, error: "The building would move too far to store its positions accurately." };
+      return { ok: false, error: `The ${kind} would move too far to store its positions accurately.` };
     }
-    this.onChange(change(`Move ${building.name}`, `Move ${buildingName(building)}`));
+    this.onChange(change(`Move ${shortName}`, `Move ${name}`));
     return { ok: true };
   }
 

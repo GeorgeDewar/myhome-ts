@@ -554,6 +554,8 @@ export const targetPoints = (target: SelectionTarget): Point[] => {
       return ends([target.item]);
     case "building":
       return ends(target.item.levels.flatMap((level) => level.walls));
+    case "level":
+      return ends(target.item.walls);
     case "room":
     case "roomLabel":
       return roomPolygon(target.item);
@@ -676,7 +678,7 @@ export const isVisibleTarget = (
   roofs: readonly Roof[] = [],
 ) => {
   if (target.kind === "room") return rooms.includes(target.item);
-  if (target.kind === "roomLabel" || target.kind === "building") return false;
+  if (target.kind === "roomLabel" || target.kind === "building" || target.kind === "level") return false;
   if (target.kind === "fence") return fences.includes(target.item);
   if (target.kind === "wall") return walls.includes(target.item);
   if (target.kind === "roof") return roofs.includes(target.item);
@@ -701,7 +703,7 @@ export const drawSelection = (
 ) => {
   targets.forEach((target) => {
     const isActive = activeTarget !== undefined && isSelectionTarget(activeTarget, target);
-    if (target.kind === "roomLabel" || target.kind === "building") return;
+    if (target.kind === "roomLabel" || target.kind === "building" || target.kind === "level") return;
     context.strokeStyle = isActive ? "#d64545" : "#2680c2";
     context.lineWidth = (isActive ? 3 : 1.5) / scale;
     if (target.kind === "room") {

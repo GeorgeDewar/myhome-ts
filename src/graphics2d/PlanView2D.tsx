@@ -20,7 +20,7 @@ import {
   type SelectionTarget,
 } from "../gui/selection";
 import type { JsonPosition } from "../model/json/Document";
-import type { PlanEditor } from "../model/PlanEditor";
+import type { EditResult, PlanEditor } from "../model/PlanEditor";
 import type { Room } from "../model/Room";
 import type { Opening } from "../model/Opening";
 import type { Wall } from "../model/Wall";
@@ -69,11 +69,10 @@ import { DEFAULT_HORIZONTAL_FOV, yawForPlanDirection } from "../graphics3d/camer
 import { PressTracker, TOUCH_SLOP, TouchTracker, type TouchChange } from "../gui/touchGestures";
 import { planToGeographic, referenceAt } from "./georeference";
 import { applyLineChanges, type LineItem } from "../model/geom/lineMove";
-import { applyBuildingMove } from "../model/geom/buildingMove";
-import type { Building } from "../model/Building";
+import { applyLevelsMove } from "../model/geom/levelsMove";
 import type { PlanView2DPosition } from "../gui/viewLocation";
 import {
-  drawBuildingOutline,
+  drawGroupOutline,
   drawLineHandles,
   drawReadout,
   drawRejectedLines,
@@ -245,11 +244,7 @@ export const PlanView2D = ({
   // The joists of the level shown, when the Joists layer is on, and those with a floating end by room, when that check
   // is on, worked out again only when the plan changes
   const showJoists = layerVisibility.joists;
-  const {
-    joists,
-    joistEnds: ends,
-    floating,
-  } = useMemo(
+  const { joists, floating } = useMemo(
     () => {
       const levels =
         (showJoists || checkJoists) && plan
@@ -258,16 +253,17 @@ export const PlanView2D = ({
       const laidOut = levels.map((candidate) => ({ level: candidate, pieces: floorStructurePieces(candidate) }));
       return {
         joists: showJoists
-          ? laidOut.flatMap(({ pieces }) =>
-              pieces.flatMap((piece) =>
+          ? laidOut.map(({ level: candidate, pieces }) => ({
+              level: candidate,
+              joists: pieces.flatMap((piece) =>
                 (piece.joists?.polygons ?? []).map((polygon) => ({
                   polygon,
                   depth: piece.joists!.top - piece.joists!.bottom,
                 })),
               ),
-            )
+              ends: joistEnds(pieces),
+            }))
           : [],
-        joistEnds: showJoists ? laidOut.flatMap(({ pieces }) => joistEnds(pieces)) : [],
         floating: new Map(
           checkJoists ? laidOut.flatMap(({ level: candidate, pieces }) => [...floatingJoists(candidate, pieces)]) : [],
         ),
@@ -387,12 +383,18 @@ export const PlanView2D = ({
         (active?.kind === "fence" && fences.includes(active.item)))
         ? active.item
         : undefined;
-    // The selected building, whose walls on the level shown can be dragged to move it
-    const activeBuilding = !tool && active?.kind === "building" ? active.item : undefined;
-    const buildingWalls = activeBuilding ? walls.filter((wall) => wall.level?.building === activeBuilding) : [];
-    let buildingDrag:
+    // The selected building, or level when it is shown, whose walls on the level shown can be dragged to move it
+    const activeGroup: { levels: readonly Level[]; move: (delta: JsonPosition) => EditResult } | undefined = tool
+      ? undefined
+      : active?.kind === "building"
+        ? { levels: active.item.levels, move: (delta) => editPlan.moveBuilding(active.item, delta) }
+        : active?.kind === "level" && active.item.number === level
+          ? { levels: [active.item], move: (delta) => editPlan.moveLevel(active.item, delta) }
+          : undefined;
+    const groupWalls = walls.filter((wall) => wall.level && activeGroup?.levels.includes(wall.level));
+    let groupDrag:
       | {
-          building: Building;
+          group: NonNullable<typeof activeGroup>;
           start: Point;
           startClient: Point;
           targets: SnapTargets;
@@ -505,8 +507,8 @@ export const PlanView2D = ({
       const preview = lineDrag?.moved ? lineDrag.preview : undefined;
       const restore = preview?.ok
         ? applyLineChanges(preview.changes)
-        : buildingDrag?.moved && buildingDrag.result
-          ? applyBuildingMove(buildingDrag.building, buildingDrag.result.delta)
+        : groupDrag?.moved && groupDrag.result
+          ? applyLevelsMove(groupDrag.group.levels, groupDrag.result.delta)
           : undefined;
       try {
         renderScene();
@@ -529,16 +531,40 @@ export const PlanView2D = ({
       lineDrag.preview = editPlan.previewLineMove(lineDrag.result.move, { detach: lineDrag.detach });
     };
 
-    const updateBuildingDrag = () => {
-      if (!buildingDrag) return;
-      buildingDrag.result = translationDragMove(
-        buildingWalls,
-        buildingDrag.start,
+    const updateGroupDrag = () => {
+      if (!groupDrag) return;
+      groupDrag.result = translationDragMove(
+        groupWalls,
+        groupDrag.start,
         cursor,
-        buildingDrag.targets,
+        groupDrag.targets,
         viewport.scale,
-        buildingDrag.free,
+        groupDrag.free,
       );
+    };
+
+    /**
+     * Draws what was worked out from the walls before a drag began, such as linings and roofs, moved along with the
+     * levels being dragged.
+     */
+    const drawWithMove = <T,>(
+      items: readonly T[],
+      levelOf: (item: T) => Level | undefined,
+      draw: (items: T[]) => void,
+    ) => {
+      const moving = groupDrag?.moved && groupDrag.result ? groupDrag : undefined;
+      const moves = (item: T) => {
+        const itemLevel = levelOf(item);
+        return !!moving && !!itemLevel && moving.group.levels.includes(itemLevel);
+      };
+      const still = items.filter((item) => !moves(item));
+      if (still.length > 0) draw(still);
+      if (!moving?.result || still.length === items.length) return;
+      const [x, y] = moving.result.delta;
+      context.save();
+      context.translate(x / 1000, y / 1000);
+      draw(items.filter(moves));
+      context.restore();
     };
 
     const renderScene = () => {
@@ -587,13 +613,30 @@ export const PlanView2D = ({
           viewport.scale,
         );
       }
-      if (joists.length > 0) {
-        drawJoists(context, joists, viewport.scale);
-        drawFloatingJoists(context, [...floating.values()].flat(), viewport.scale);
-        drawJoistEnds(context, ends, viewport.scale);
+      for (const { level: joistLevel, joists: laid, ends } of joists) {
+        if (laid.length === 0) continue;
+        drawWithMove(
+          [joistLevel],
+          (candidate) => candidate,
+          () => {
+            drawJoists(context, laid, viewport.scale);
+            for (const [room, floats] of floating) {
+              if (room.level === joistLevel) drawFloatingJoists(context, floats, viewport.scale);
+            }
+            drawJoistEnds(context, ends, viewport.scale);
+          },
+        );
       }
-      drawWallLinings(context, liningPieces, viewport.scale);
-      drawWallCladding(context, claddingPieces, viewport.scale);
+      drawWithMove(
+        liningPieces,
+        (piece) => piece.wall.level,
+        (pieces) => drawWallLinings(context, pieces, viewport.scale),
+      );
+      drawWithMove(
+        claddingPieces,
+        (piece) => piece.wall.level,
+        (pieces) => drawWallCladding(context, pieces, viewport.scale),
+      );
       drawWalls(
         context,
         walls.filter((wall) => !wall.virtual && !wall.attic),
@@ -606,7 +649,11 @@ export const PlanView2D = ({
         true,
       );
       drawOpenings(context, walls, viewport.scale, layerVisibility.doors);
-      drawRoofs(context, roofs, viewport.scale);
+      drawWithMove(
+        roofs,
+        (geometry) => geometry.roof.level,
+        (geometries) => drawRoofs(context, geometries, viewport.scale),
+      );
       for (const target of selectedTargets(selection)) {
         if (target.kind === "room") drawFloatingJoists(context, floating.get(target.item) ?? [], viewport.scale);
       }
@@ -627,7 +674,7 @@ export const PlanView2D = ({
         roofs,
       );
       if (activeLine && !alignmentRef.current) drawLineHandles(context, activeLine, viewport.scale);
-      if (activeBuilding) drawBuildingOutline(context, buildingWalls, viewport.scale);
+      if (activeGroup) drawGroupOutline(context, groupWalls, viewport.scale);
       if (layerVisibility.roomLabels) {
         for (const room of rooms) {
           const label =
@@ -691,13 +738,13 @@ export const PlanView2D = ({
           context.stroke();
         }
       }
-      if (buildingDrag?.moved && buildingDrag.result) {
-        drawSnapGuides(context, buildingDrag.result.guides, viewport.scale);
+      if (groupDrag?.moved && groupDrag.result) {
+        drawSnapGuides(context, groupDrag.result.guides, viewport.scale);
         context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
         drawReadout(
           context,
           { x: cursor.x * viewport.scale + viewport.offsetX, y: cursor.y * viewport.scale + viewport.offsetY },
-          buildingDrag.result.readout,
+          groupDrag.result.readout,
           undefined,
           canvas.clientWidth,
         );
@@ -808,22 +855,13 @@ export const PlanView2D = ({
         canvas.setPointerCapture(event.pointerId);
         return;
       }
-      if (
-        activeBuilding &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        isOnLines(buildingWalls, worldPoint(event), viewport.scale)
-      ) {
-        buildingDrag = {
-          building: activeBuilding,
+      if (activeGroup && !event.metaKey && !event.ctrlKey && isOnLines(groupWalls, worldPoint(event), viewport.scale)) {
+        groupDrag = {
+          group: activeGroup,
           start: worldPoint(event),
           startClient: { x: event.clientX, y: event.clientY },
-          // Other buildings' walls on this level and the fences
-          targets: lineSnapTargets([
-            ...walls.filter((wall) => !buildingWalls.includes(wall)),
-            ...fences,
-            ...ghostWalls,
-          ]),
+          // Other buildings' walls on this level, the fences and the ghost level
+          targets: lineSnapTargets([...walls.filter((wall) => !groupWalls.includes(wall)), ...fences, ...ghostWalls]),
           moved: false,
           free: false,
         };
@@ -947,19 +985,19 @@ export const PlanView2D = ({
             ? "crosshair"
             : "";
       }
-      if (buildingDrag) {
+      if (groupDrag) {
         if (
-          !buildingDrag.moved &&
-          Math.hypot(event.clientX - buildingDrag.startClient.x, event.clientY - buildingDrag.startClient.y) <=
+          !groupDrag.moved &&
+          Math.hypot(event.clientX - groupDrag.startClient.x, event.clientY - groupDrag.startClient.y) <=
             dragSlop(event)
         ) {
           reportStatus();
           return;
         }
-        buildingDrag.moved = true;
-        buildingDrag.free = event.ctrlKey;
+        groupDrag.moved = true;
+        groupDrag.free = event.ctrlKey;
         canvas.style.cursor = "grabbing";
-        updateBuildingDrag();
+        updateGroupDrag();
         render();
         reportStatus();
         return;
@@ -984,7 +1022,7 @@ export const PlanView2D = ({
       if (!tool && !currentAlignment && !dragOrigin && !labelDrag) {
         canvas.style.cursor =
           (activeLine && lineHandleAt(activeLine, cursor, viewport.scale)) ||
-          (activeBuilding && isOnLines(buildingWalls, cursor, viewport.scale))
+          (activeGroup && isOnLines(groupWalls, cursor, viewport.scale))
             ? "move"
             : "";
       }
@@ -1102,15 +1140,15 @@ export const PlanView2D = ({
         canvas.style.cursor = "";
         return;
       }
-      if (buildingDrag) {
-        const { building, moved, result } = buildingDrag;
-        buildingDrag = undefined;
+      if (groupDrag) {
+        const { group, moved, result } = groupDrag;
+        groupDrag = undefined;
         if (moved) {
           canvas.style.cursor = "move";
           dragOrigin = undefined;
           dragStart = undefined;
           if (result) {
-            const outcome = editPlan.moveBuilding(building, result.delta);
+            const outcome = group.move(result.delta);
             if (!outcome.ok) window.alert(outcome.error);
           }
           render();
@@ -1218,14 +1256,14 @@ export const PlanView2D = ({
     };
     const cancelLineDrag = () => {
       lineDrag = undefined;
-      buildingDrag = undefined;
+      groupDrag = undefined;
       dragOrigin = undefined;
       dragStart = undefined;
       canvas.style.cursor = "";
       render();
     };
     const keyDown = (event: KeyboardEvent) => {
-      if (buildingDrag) {
+      if (groupDrag) {
         // Escape cancels the drag rather than clearing the selection
         if (event.key === "Escape") {
           event.preventDefault();
@@ -1234,9 +1272,9 @@ export const PlanView2D = ({
         } else if (event.key === "Control" || event.key === "Alt") {
           event.preventDefault();
           event.stopPropagation();
-          if (event.key === "Control" && buildingDrag.moved) {
-            buildingDrag.free = true;
-            updateBuildingDrag();
+          if (event.key === "Control" && groupDrag.moved) {
+            groupDrag.free = true;
+            updateGroupDrag();
             render();
           }
         }
@@ -1263,7 +1301,7 @@ export const PlanView2D = ({
       const key = arrowKeys[event.key];
       if (
         !key ||
-        !(activeLine || activeBuilding) ||
+        !(activeLine || activeGroup) ||
         alignmentRef.current ||
         event.altKey ||
         event.metaKey ||
@@ -1282,8 +1320,8 @@ export const PlanView2D = ({
         return;
       event.preventDefault();
       const step = event.ctrlKey ? 1 : 10;
-      if (activeBuilding) {
-        const outcome = editPlan.moveBuilding(activeBuilding, [key.x * step, key.y * step]);
+      if (activeGroup) {
+        const outcome = activeGroup.move([key.x * step, key.y * step]);
         if (!outcome.ok) window.alert(outcome.error);
         return;
       }
@@ -1296,11 +1334,11 @@ export const PlanView2D = ({
       if (!result.ok) window.alert(result.error);
     };
     const keyUp = (event: KeyboardEvent) => {
-      if (buildingDrag && event.key === "Control") {
+      if (groupDrag && event.key === "Control") {
         event.preventDefault();
-        buildingDrag.free = false;
-        if (buildingDrag.moved) {
-          updateBuildingDrag();
+        groupDrag.free = false;
+        if (groupDrag.moved) {
+          updateGroupDrag();
           render();
         }
         return;
@@ -1323,7 +1361,7 @@ export const PlanView2D = ({
       pointerCancel();
     };
     const pointerCancel = () => {
-      if (lineDrag || buildingDrag) {
+      if (lineDrag || groupDrag) {
         cancelLineDrag();
         return;
       }
@@ -1491,7 +1529,6 @@ export const PlanView2D = ({
     version,
     floating,
     joists,
-    ends,
   ]);
 
   const fittedRequestRef = useRef(fitRequest);

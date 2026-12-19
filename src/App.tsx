@@ -77,8 +77,13 @@ import { roomPolygon } from "./model/geom/roomPolygon";
 import type { Opening } from "./model/Opening";
 import type { Wall } from "./model/Wall";
 
-// Room labels go with their rooms, and buildings can't be deleted yet
-const canDelete = (target: SelectionTarget) => target.kind !== "roomLabel" && target.kind !== "building";
+// Room labels go with their rooms, and buildings and levels can't be deleted yet
+const canDelete = (target: SelectionTarget) =>
+  target.kind !== "roomLabel" && target.kind !== "building" && target.kind !== "level";
+
+/** The targets with properties to edit; a level has only its defaults. */
+type EditableTarget = Exclude<SelectionTarget, { kind: "level" }>;
+const canEdit = (target: SelectionTarget): target is EditableTarget => target.kind !== "level";
 
 /** The level a selected item is on, or for a building, its level nearest the given number. */
 const targetLevel = (target: SelectionTarget | undefined, number: number): Level | undefined => {
@@ -88,6 +93,8 @@ const targetLevel = (target: SelectionTarget | undefined, number: number): Level
       return undefined;
     case "building":
       return target.item.levelNumbered(number);
+    case "level":
+      return target.item;
     case "room":
     case "roomLabel":
     case "wall":
@@ -168,7 +175,7 @@ function Workspace({
   const [gridSpacing, setGridSpacing] = useState(storedSettings.gridSpacing);
   const [ghostLevel, setGhostLevel] = useState(storedSettings.ghostLevel);
   const [integrityChecks, setIntegrityChecks] = useState(storedSettings.integrityChecks);
-  const [editingTarget, setEditingTarget] = useState<SelectionTarget>();
+  const [editingTarget, setEditingTarget] = useState<EditableTarget>();
   const [managingColours, setManagingColours] = useState(false);
   const [addingBuilding, setAddingBuilding] = useState(false);
   const [tool, setTool] = useState<PlanTool>();
@@ -200,12 +207,7 @@ function Workspace({
   const [mapDraft, setMapDraft] = useState<JsonGeoreference>();
   const [mapPivot, setMapPivot] = useState<Point>({ x: 0, y: 0 });
   const [choosingMapPivot, setChoosingMapPivot] = useState(false);
-  // Levels aren't selectable, but have a context menu in the hierarchy for their defaults
-  const [contextMenu, setContextMenu] = useState<{
-    target: SelectionTarget | { kind: "level"; item: Level };
-    x: number;
-    y: number;
-  }>();
+  const [contextMenu, setContextMenu] = useState<{ target: SelectionTarget; x: number; y: number }>();
   const [defaultsRequest, setDefaultsRequest] = useState<DefaultsRequest>();
   const defaultsDialogRef = useRef<DefaultsDialogHandle>(null);
   const openDefaults = useCallback((owner: DefaultsOwner, field?: string) => {
@@ -252,7 +254,10 @@ function Workspace({
   if (shownPlan !== plan) {
     setShownPlan(plan);
     setSelection((current) => retargetSelection(plan, current));
-    setEditingTarget((current) => retarget(plan, current));
+    setEditingTarget((current) => {
+      const target = retarget(plan, current);
+      return target && canEdit(target) ? target : undefined;
+    });
     setCurrentLevel((current) => findLevel(plan, levelPath(current)) ?? plan.buildings[0]?.levels[0]);
     setContextMenu(undefined);
     setTool(undefined);
@@ -284,7 +289,16 @@ function Workspace({
     return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
   };
 
-  const selectTarget = (target: SelectionTarget, toggle = false) =>
+  const editTarget = useCallback(
+    (target: SelectionTarget) => {
+      if (canEdit(target)) setEditingTarget(target);
+    },
+    [setEditingTarget],
+  );
+
+  const selectTarget = (target: SelectionTarget, toggle = false) => {
+    // As when choosing a level in the toolbar
+    if (target.kind === "level") chooseTool();
     setSelection((current) =>
       toggle && target.kind === "room"
         ? toggleRoomSelection(current, target.item)
@@ -292,6 +306,7 @@ function Workspace({
           ? toggleOpeningSelection(current, target.item)
           : { targets: [target], activeIndex: 0 },
     );
+  };
   const toggleRoom = useCallback(
     (room: Room) => {
       setSelection((current) => toggleRoomSelection(current, room));
@@ -575,7 +590,7 @@ function Workspace({
         event.preventDefault();
         setSelection({ targets: [], activeIndex: -1 });
       }
-      if (event.key === "Enter" && activeTarget) {
+      if (event.key === "Enter" && activeTarget && canEdit(activeTarget)) {
         event.preventDefault();
         setEditingTarget(activeTarget);
       }
@@ -695,7 +710,7 @@ function Workspace({
               : undefined;
 
   const menuTarget = contextMenu?.target;
-  const selectionMenuTarget = menuTarget && menuTarget.kind !== "level" ? menuTarget : undefined;
+  const editableMenuTarget = menuTarget && canEdit(menuTarget) ? menuTarget : undefined;
   const menuOwner: DefaultsOwner | undefined =
     menuTarget?.kind === "level" || menuTarget?.kind === "building" || menuTarget?.kind === "room"
       ? menuTarget.item
@@ -714,7 +729,7 @@ function Workspace({
           onUndo={sync?.undo ? onUndo : undefined}
           redoLabel={sync?.redo}
           onRedo={sync?.redo ? onRedo : undefined}
-          onEditSelected={activeTarget ? () => setEditingTarget(activeTarget) : undefined}
+          onEditSelected={activeTarget && canEdit(activeTarget) ? () => setEditingTarget(activeTarget) : undefined}
           onDeleteSelected={activeTarget && canDelete(activeTarget) ? () => deleteTarget(activeTarget) : undefined}
           onMergeRooms={
             activeTarget?.kind === "room" && selection.rooms && editPlan.canMergeRooms(selection.rooms)
@@ -868,16 +883,10 @@ function Workspace({
                     activeLevel={currentLevel}
                     selectedTargets={selectedTargets(selection)}
                     activeTarget={activeTarget}
-                    onLevelSelect={selectLevel}
                     onSelect={selectTarget}
-                    onEdit={setEditingTarget}
+                    onEdit={editTarget}
                     onContextMenu={openContextMenu}
                     onDeselect={() => setSelection({ targets: [], activeIndex: -1 })}
-                    onLevelContextMenu={(level, x, y) => {
-                      contextReturnFocusRef.current =
-                        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-                      setContextMenu({ target: { kind: "level", item: level }, x, y });
-                    }}
                   />
                 ),
               }}
@@ -907,7 +916,7 @@ function Workspace({
                 onSelectionChange={setSelection}
                 onToggleRoom={toggleRoom}
                 onToggleOpening={toggleOpening}
-                onEdit={setEditingTarget}
+                onEdit={editTarget}
                 onContextMenu={openContextMenu}
                 tool={tool}
                 onDrawLine={drawLine}
@@ -968,7 +977,7 @@ function Workspace({
                 onSelectionChange={setSelection}
                 onToggleRoom={toggleRoom}
                 onToggleOpening={toggleOpening}
-                onEdit={setEditingTarget}
+                onEdit={editTarget}
                 onContextMenu={openContextMenu}
                 lightingSettings={lightingSettings}
                 onLightingSettingsChange={setLightingSettings}
@@ -1034,25 +1043,23 @@ function Workspace({
             }}
           >
             <div id="object-context-menu-label" className="object-context-menu-label">
-              {menuTarget?.kind === "level"
-                ? "Level"
-                : selectionTargetNames[contextMenu.target.kind as SelectionTarget["kind"]]}
+              {selectionTargetNames[contextMenu.target.kind]}
             </div>
-            {selectionMenuTarget && (
+            {editableMenuTarget && (
               <button
                 type="button"
                 role="menuitem"
                 autoFocus
                 onClick={() => {
-                  setEditingTarget(selectionMenuTarget);
+                  setEditingTarget(editableMenuTarget);
                   setContextMenu(undefined);
                 }}
               >
                 Edit
               </button>
             )}
-            {selectionMenuTarget && canDelete(selectionMenuTarget) && (
-              <button type="button" role="menuitem" onClick={() => deleteTarget(selectionMenuTarget)}>
+            {menuTarget && canDelete(menuTarget) && (
+              <button type="button" role="menuitem" onClick={() => deleteTarget(menuTarget)}>
                 Delete
               </button>
             )}
@@ -1060,7 +1067,7 @@ function Workspace({
               <button
                 type="button"
                 role="menuitem"
-                autoFocus={!selectionMenuTarget}
+                autoFocus={!editableMenuTarget}
                 onClick={() => openDefaults(menuOwner)}
               >
                 Defaults…
@@ -1131,7 +1138,7 @@ function Workspace({
             request={defaultsRequest}
             onClose={() => setDefaultsRequest(undefined)}
             onManageColours={() => setManagingColours(true)}
-            onOpenItem={(opening, item) => setEditingTarget(selectionTargetForOpeningItem(item, opening))}
+            onOpenItem={(opening, item) => editTarget(selectionTargetForOpeningItem(item, opening))}
           />
         )}
         {managingColours && (
