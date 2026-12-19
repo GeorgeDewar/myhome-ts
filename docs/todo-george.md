@@ -1,0 +1,10 @@
+Floor covering
+Roof
+Doors - custom
+Exposure - define a "normal" light level and scale the deviation, so dark is still dark and bright is bright
+Toggle ability to move through surfaces
+Place lights on ceiling and walls
+AI-aided capture - extract details from photos
+Adjust opening dimensions using mouse
+Organise layers better (2D vs 3D)
+Allow different door angles for 2D vs 3D
