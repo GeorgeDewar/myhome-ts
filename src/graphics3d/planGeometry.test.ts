@@ -1527,7 +1527,14 @@ describe("cladding of gables", () => {
               { name: "Verandah", outdoor: true, walls: refs([room[2], ...verandah]) },
             ],
           },
-          { number: 1, name: "Upper", walls: upper, rooms: [{ name: "Room", walls: refs(upper) }] },
+          {
+            number: 1,
+            name: "Upper",
+            // Deep enough that the soffit is above the ground floor's framing
+            defaults: { floor: { structure: { type: "joists", joists: { depth: 290 } } } },
+            walls: upper,
+            rooms: [{ name: "Room", walls: refs(upper) }],
+          },
         ],
         roofs: [
           {
@@ -1566,6 +1573,25 @@ describe("cladding of gables", () => {
       const hits = raycaster.intersectObjects(cladding);
       expect(hits[0]?.point.x, `at ${y}`).toBeGreaterThan(10.045);
     }
+  });
+
+  it("runs up to the soffit at a verandah's corner, past the end of its room", () => {
+    const soffit = roofGeometry(plan.buildings[0].roofs[0])!.base - 0.2 + 0.02;
+    expect(soffit).toBeGreaterThan(plan.buildings[0].levels[0].framingHeight.metres + 0.02);
+    const raycaster = new THREE.Raycaster();
+    for (const x of [9.9, 10.02, 10.05]) {
+      raycaster.set(new THREE.Vector3(x, soffit - 0.01, 4.5), new THREE.Vector3(0, 0, -1));
+      expect(raycaster.intersectObjects(cladding)[0]?.point.z, `at ${x}`).toBeGreaterThan(4.045);
+    }
+  });
+
+  it("closes the end of a verge cut away by the storey above", () => {
+    const roof = roofGeometry(plan.buildings[0].roofs[0])!;
+    const barges = meshesFor(group, plan.buildings[0].roofs[0]).filter((mesh) => mesh.name === "barge");
+    // Along the gable, in the verge's overhang, from beside the upper storey's wall to where the roof is cut
+    const height = roof.base + (5.57 - 3.045) * Math.tan(Math.PI / 6) - 0.1;
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(-0.2, height, 2), new THREE.Vector3(0, 0, 1));
+    expect(raycaster.intersectObjects(barges)[0]?.point.z).toBeCloseTo(3.045);
   });
 
   it("sets out courses in line where a storey's cladding meets the one below", () => {

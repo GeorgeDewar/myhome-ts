@@ -22,11 +22,18 @@ import {
   courseShadingTexture,
   type WallTop,
 } from "./claddingGeometry";
-import { roofGeometry, roofProfileAlong, roofWallCorners, type RoofGeometry } from "../model/geom/roofGeometry";
+import {
+  roofGeometry,
+  roofProfileAlong,
+  roofWallCorners,
+  segmentParts,
+  type RoofGeometry,
+} from "../model/geom/roofGeometry";
 import {
   CLADDING_ROOF_CLEARANCE_METRES,
   eavesSoffitHeight,
   gableGaps,
+  SOFFIT_THICKNESS_METRES,
   roofEdgeFinishes,
   roofFlashings,
   roofingProfileAlong,
@@ -1294,7 +1301,8 @@ const gableGapCladding = (geometry: RoofGeometry): (CladdingStretch & { top: Wal
     };
     return {
       piece,
-      bottom: soffit,
+      // On the soffit, which carries on under it
+      bottom: soffit + SOFFIT_THICKNESS_METRES,
       colour: claddingColour(piece, level),
       top: { height: soffit, raised: gableTop(geometry, piece, soffit, drop) },
     };
@@ -1303,7 +1311,7 @@ const gableGapCladding = (geometry: RoofGeometry): (CladdingStretch & { top: Wal
 
 /**
  * Fits a level's cladding to its building's roofs. The outside face of a wall under a sloped edge of a roof on its level,
- * or against an outdoor room under it, across which the soffit carries on, is clad up to the eaves soffit, and under a gable edge up to the verge soffit, along its rake, but not below the eaves
+ * or anywhere else under it, as against a verandah, across which the soffit carries on, is clad up to the eaves soffit, and under a gable edge up to the verge soffit, along its rake, but not below the eaves
  * soffit. Where a wall rises out of a lower roof, its cladding starts a little above the roofing, which is flashed
  * against the wall, and below that the wall is inside the roof space, and bare.
  */
@@ -1338,18 +1346,27 @@ const fitCladdingToRoofs = (
       const height = soffit ?? level.framingHeight.metres;
       fitted.top = { height, raised: gable ? gableTop(geometry, piece, height, drop ?? 0) : [] };
     }
-    // A face against an outdoor room under the roof, such as a verandah's back wall, up to the soffit carried across it
-    if (!fitted.top && piece.room?.outdoor) {
-      const corners = roomPolygon(piece.room);
-      const middle = {
-        x: corners.reduce((sum, point) => sum + point.x, 0) / corners.length,
-        y: corners.reduce((sum, point) => sum + point.y, 0) / corners.length,
-      };
+    // Any other face under the roof, such as a verandah's back wall, up to the soffit, for as far as it is under it
+    if (!fitted.top) {
+      const point = ([x, y]: [number, number]) => ({ x, y });
       for (const geometry of own) {
         const soffit = eavesSoffitHeight(geometry);
-        if (soffit !== undefined && corners.length >= 3 && pointInPolygon(middle, geometry.outline)) {
-          fitted.top = { height: soffit, raised: [] };
-        }
+        if (soffit === undefined) continue;
+        const from = point(at(piece.from, piece.far));
+        const to = point(at(piece.to, piece.far));
+        const under = segmentParts(from, to, [geometry.outline], (p) => pointInPolygon(p, geometry.outline));
+        if (under.length === 0) continue;
+        const along = (t: number) => piece.from + (piece.to - piece.from) * t;
+        const whole = under[0][0] === 0 && under[0][1] === 1;
+        fitted.top = whole
+          ? { height: soffit, raised: [] }
+          : {
+              height: level.framingHeight.metres,
+              raised: under.map(([a, b]): [number, number][] => [
+                [along(a), soffit],
+                [along(b), soffit],
+              ]),
+            };
       }
     }
     // Past the wall's ends too, where its cladding reaches round corners
