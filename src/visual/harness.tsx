@@ -153,7 +153,7 @@ const lighting = (changes: Partial<LightingSettings>): LightingSettings => ({
   ...initialLightingSettings(),
   autoExposure: true,
   // As fast as it can, as it takes many frames otherwise, each of which takes a second or more in software
-  adaptSeconds: 0.1,
+  adaptSeconds: 0.01,
   ...changes,
 });
 

@@ -508,7 +508,7 @@ export const PlanView3D = ({
       const started = performance.now();
       renderer.render(scene, camera);
       frameStats.record(seconds, performance.now() - started, renderer.info.render.calls);
-      lighting.afterRender(seconds);
+      lighting.afterRender();
       frameStats.exposure = lighting.exposure;
       showState();
       // For copying what is drawn, which is kept only until it is shown

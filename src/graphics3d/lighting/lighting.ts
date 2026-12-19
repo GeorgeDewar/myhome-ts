@@ -96,7 +96,9 @@ export const createLighting = (
   // light is only roughly right until then
   let settle = false;
   let skyUnfinished = false;
-  let sinceMeasured = 0;
+  let lastMeasuredTime = -Infinity;
+  /** Whether it is time to measure the view again. */
+  const measureDue = () => measureAtOnce > 0 || performance.now() - lastMeasuredTime >= METER_SECONDS * 1000;
   const lastPosition = new THREE.Vector3(Infinity, 0, 0);
   // What the view was last drawn with, in stops
   let drawnExposure = 0;
@@ -106,8 +108,8 @@ export const createLighting = (
   // a view of hardly anything but sky doesn't
   let measuredExposure: number | undefined;
   let saidNothing = false;
-  // What the view was drawn with when it was measured, until the measurement comes back
-  let beingMeasured: { changes: number; exposure: number } | undefined;
+  // Whether a measurement is still to come back
+  let beingMeasured = false;
   let manual = false;
 
   const aimSun = () => {
@@ -287,11 +289,9 @@ export const createLighting = (
       );
     },
     /** Measures how bright the view is, once it has been drawn, for the exposure to adapt to. */
-    afterRender(seconds: number) {
+    afterRender() {
       if (settings.mode !== "realistic" || !adaptation) return;
-      sinceMeasured += seconds;
-      if (measureAtOnce === 0 && sinceMeasured < METER_SECONDS) return;
-      sinceMeasured = 0;
+      if (!measureDue()) return;
       const exposure = drawnExposure;
       const adapting = adaptation;
       const measuredChanges = changes;
@@ -311,10 +311,10 @@ export const createLighting = (
         } else adapting.see(level);
       });
       if (!measuring) return;
-      const own = { changes, exposure };
-      beingMeasured = own;
+      lastMeasuredTime = performance.now();
+      beingMeasured = true;
       measuring.then((said) => {
-        if (beingMeasured === own) beingMeasured = undefined;
+        beingMeasured = false;
         if (measuredChanges !== changes) return;
         measuredExposure = exposure;
         saidNothing = !said;
@@ -340,7 +340,7 @@ export const createLighting = (
     },
     /**
      * Whether drawing the view again, from where it was last drawn, would draw it the same for now: it has settled, or
-     * is only waiting to hear how bright it was drawn.
+     * is only waiting to hear how bright it was drawn, or until it is time to measure that.
      */
     get idle() {
       return (
@@ -348,8 +348,7 @@ export const createLighting = (
         (this.finished &&
           !!adaptation?.settled &&
           adaptation.exposure + settings.exposureStops === drawnExposure &&
-          beingMeasured?.changes === changes &&
-          beingMeasured.exposure === drawnExposure)
+          (beingMeasured || !measureDue()))
       );
     },
     /** What the view was last drawn with, in stops brighter than suits a living room by day. */
