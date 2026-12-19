@@ -1,0 +1,20 @@
+// The 3D view with realistic lighting on a summer morning. Its views share their light, so adding one is cheap, as long
+// as it shows the same layers.
+import { expect, test } from "vitest";
+import { page } from "vitest/browser";
+import { cameraLooking, dayLighting, show3D } from "./harness";
+
+test("3D, realistic lighting, outside by day", async () => {
+  const canvas = await show3D({ camera: cameraLooking([25, 5, 27], [19, 2.5, 13]), lighting: dayLighting });
+  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-realistic-outside-day");
+});
+
+test("3D, realistic lighting, lounge by day", async () => {
+  const canvas = await show3D({ camera: cameraLooking([20.7, 2.1, 11.0], [25, 1.4, 15.8]), lighting: dayLighting });
+  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-realistic-lounge-day");
+});
+
+test("3D, realistic lighting, the shed's corrugated iron walls and roof by day", async () => {
+  const canvas = await show3D({ camera: cameraLooking([9.8, 3.0, 14.8], [9.2, 1.4, 11.9]), lighting: dayLighting });
+  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-realistic-shed-day");
+});

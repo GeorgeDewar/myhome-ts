@@ -17,9 +17,13 @@ const REFERENCE_LEVEL = 6.5;
 const ADAPTATION = 0.85;
 // Nothing darker than this is adapted to, so that night looks dark
 const DARKEST_LEVEL = -2.5;
-// How far the exposure can be from what suits the view before it adapts, and how near it then gets before it stops
+// How far the exposure can be from what suits the view before it adapts, and how near it then gets, in stops and stops
+// a second, before it goes the rest of the way, too little to see
 const TOLERANCE = 2;
-const SETTLED = 0.1;
+const SETTLED = 0.02;
+// What it adapts to is rounded to this many stops, too little to see, as measuring a view that is drawn a little brighter
+// or darker gives a slightly different brightness. A view then settles to the same exposure however it got there.
+const STEP = 0.1;
 // How many times the spring's time constant it takes to adapt most of the way
 const TIME_CONSTANTS = 4;
 
@@ -29,6 +33,8 @@ export const suitableExposure = (level: number) =>
 
 /** The exposure, in stops, that suits a living room by day, which manual exposure is relative to. */
 export const LIVING_ROOM_EXPOSURE = suitableExposure(REFERENCE_LEVEL);
+
+const rounded = (exposure: number) => Math.round(exposure / STEP) * STEP;
 
 /** The exposure over time, starting from `initial`. */
 export const createAdaptation = (initial: number) => {
@@ -50,10 +56,11 @@ export const createAdaptation = (initial: number) => {
     see(level: number, how?: "atOnce" | "settle") {
       const suitable = suitableExposure(level);
       if (how === "atOnce") {
-        exposure = suitable;
+        exposure = rounded(suitable);
         speed = 0;
         goal = undefined;
-      } else if (how === "settle" || goal !== undefined || Math.abs(suitable - exposure) > TOLERANCE) goal = suitable;
+      } else if (how === "settle" || goal !== undefined || Math.abs(suitable - exposure) > TOLERANCE)
+        goal = rounded(suitable);
     },
     /** Moves on by some time, at a speed that adapts most of the way in `adaptSeconds`. */
     step(seconds: number, adaptSeconds: number) {
@@ -67,6 +74,8 @@ export const createAdaptation = (initial: number) => {
       exposure = goal + (offset + push * time) * decay;
       speed = (speed - rate * push * time) * decay;
       if (Math.abs(goal - exposure) < SETTLED && Math.abs(speed) < SETTLED) {
+        // Exactly there, so that where it settles doesn't depend on how long the frames on the way took
+        exposure = goal;
         goal = undefined;
         speed = 0;
       }

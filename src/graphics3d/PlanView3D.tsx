@@ -459,6 +459,12 @@ export const PlanView3D = ({
     resizeObserver.observe(renderer.domElement);
     resizeRenderer();
 
+    // For the visual tests and the render page, which wait until the view has the plan and its light, with any adapting
+    // exposure settled, and so won't change
+    const showState = () => {
+      const state = lighting.settled && planGroupRef.current?.children.length ? "finished" : "working";
+      if (canvas.dataset.lighting !== state) canvas.dataset.lighting = state;
+    };
     let previousTime = 0;
     let previousFrame = 0;
     function animate(time: number) {
@@ -484,10 +490,12 @@ export const PlanView3D = ({
         !camera.quaternion.equals(drawnQuaternion) ||
         !camera.projectionMatrix.equals(drawnProjection);
       if (!redrawNeeded && !moved && lighting.idle) {
-        // The time between frames is counted again from the next frame drawn
-        previousFrame = 0;
+        // The time between frames is counted again from the next frame drawn, if it isn't to come any moment
+        if (lighting.settled) previousFrame = 0;
+        showState();
         return;
       }
+      if (redrawNeeded || moved) lighting.viewChanged();
       redrawNeeded = false;
       drawnPosition.copy(camera.position);
       drawnQuaternion.copy(camera.quaternion);
@@ -502,12 +510,7 @@ export const PlanView3D = ({
       frameStats.record(seconds, performance.now() - started, renderer.info.render.calls);
       lighting.afterRender(seconds);
       frameStats.exposure = lighting.exposure;
-      // For the visual tests, which wait until the view has the plan and its light, and so won't change
-      const state = lighting.finished && planGroupRef.current?.children.length ? "finished" : "working";
-      if (canvas.dataset.lighting !== state) canvas.dataset.lighting = state;
-      // For the render page, which waits for an adapting exposure to settle
-      const exposure = lighting.exposure.toFixed(2);
-      if (canvas.dataset.exposure !== exposure) canvas.dataset.exposure = exposure;
+      showState();
       // For copying what is drawn, which is kept only until it is shown
       canvas.dispatchEvent(new Event("drawn"));
     }

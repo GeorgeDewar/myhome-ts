@@ -100,10 +100,14 @@ export const createLighting = (
   const lastPosition = new THREE.Vector3(Infinity, 0, 0);
   // What the view was last drawn with, in stops
   let drawnExposure = 0;
-  // The exposure the view was last measured at, once it was measured, and whether it said nothing, as a view of
-  // hardly anything but sky doesn't
+  // Counts the changes to what is in view or its light, as a measurement started before one says nothing about it
+  let changes = 0;
+  // The exposure the view was last measured at since it last changed, if it has been, and whether it said nothing, as
+  // a view of hardly anything but sky doesn't
   let measuredExposure: number | undefined;
   let saidNothing = false;
+  // What the view was drawn with when it was measured, until the measurement comes back
+  let beingMeasured: { changes: number; exposure: number } | undefined;
   let manual = false;
 
   const aimSun = () => {
@@ -228,6 +232,11 @@ export const createLighting = (
       if (modeChanged) setUpMode();
       apply();
     },
+    /** Says that what is in view may have changed, so that an adapting exposure measures it again. */
+    viewChanged() {
+      changes++;
+      measuredExposure = undefined;
+    },
     /** Adapts the exposure, and how much the house is brightened, to the view. */
     beforeRender(camera: THREE.Camera, seconds: number) {
       if (settings.mode !== "realistic") {
@@ -235,6 +244,7 @@ export const createLighting = (
         adaptation = undefined;
         return;
       }
+      if (!this.finished) this.viewChanged();
       if (!roomLightShadows.step(renderer, workBudget)) {
         // A little more each frame, so that the view doesn't stop while it is worked out
         const progress = skyLight.step(renderer, workBudget);
@@ -284,17 +294,28 @@ export const createLighting = (
       sinceMeasured = 0;
       const exposure = drawnExposure;
       const adapting = adaptation;
+      const measuredChanges = changes;
       const measuring = meter.measure(renderer, daylight.background, (drawn) => {
         // How bright the view is in the scene, whatever it was drawn with
+        const level = drawn - exposure;
         if (measureAtOnce > 0) {
-          measureAtOnce--;
-          adapting.see(drawn - exposure, "atOnce");
-        } else if (settle && !skyUnfinished) {
+          const before = adapting.exposure;
+          adapting.see(level, "atOnce");
+          // Measuring again would only say the same
+          const same = adapting.exposure === before;
+          measureAtOnce = same ? 0 : measureAtOnce - 1;
+          if (same && measuredChanges === changes) settle = false;
+        } else if (settle && !skyUnfinished && measuredChanges === changes) {
           settle = false;
-          adapting.see(drawn - exposure, "settle");
-        } else adapting.see(drawn - exposure);
+          adapting.see(level, "settle");
+        } else adapting.see(level);
       });
-      measuring?.then((said) => {
+      if (!measuring) return;
+      const own = { changes, exposure };
+      beingMeasured = own;
+      measuring.then((said) => {
+        if (beingMeasured === own) beingMeasured = undefined;
+        if (measuredChanges !== changes) return;
         measuredExposure = exposure;
         saidNothing = !said;
       });
@@ -304,10 +325,10 @@ export const createLighting = (
       return settings.mode !== "realistic" || (!!geometry && !skyLight.working && !roomLightShadows.working);
     },
     /**
-     * Whether drawing the view again, from where it was last drawn, would draw it the same: the light is worked out and
-     * an adapting exposure has settled to the view as last drawn.
+     * Whether the view won't change unless something does: the light is worked out and an adapting exposure has settled
+     * to the view as last drawn.
      */
-    get idle() {
+    get settled() {
       if (!this.finished) return false;
       if (settings.mode !== "realistic" || !settings.autoExposure) return true;
       return (
@@ -315,6 +336,20 @@ export const createLighting = (
         adaptation.settled &&
         measuredExposure === drawnExposure &&
         (saidNothing || (measureAtOnce === 0 && !settle))
+      );
+    },
+    /**
+     * Whether drawing the view again, from where it was last drawn, would draw it the same for now: it has settled, or
+     * is only waiting to hear how bright it was drawn.
+     */
+    get idle() {
+      return (
+        this.settled ||
+        (this.finished &&
+          !!adaptation?.settled &&
+          adaptation.exposure + settings.exposureStops === drawnExposure &&
+          beingMeasured?.changes === changes &&
+          beingMeasured.exposure === drawnExposure)
       );
     },
     /** What the view was last drawn with, in stops brighter than suits a living room by day. */

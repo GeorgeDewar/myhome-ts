@@ -29,9 +29,9 @@ jobs:
       - run: pnpm format:check
       - run: pnpm build
 
-  # Screenshot tests (docs/visual-tests.md), in Playwright's Chromium, drawing WebGL in software. Drawing realistic
-  # lighting in software is slow, so the test files are shared among parallel jobs; each realistic view has its own
-  # file, and SHARDS should be at least the number of files.
+  # Screenshot tests (docs/visual-tests.md), in Playwright's Chromium, drawing WebGL in software. Working out realistic
+  # lighting in software is slow, so the test files, one for each configuration that shares its light, are shared among
+  # parallel jobs; SHARDS should be the number of files.
   visual:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -39,9 +39,9 @@ jobs:
       # Every job runs to the end, so that all the changed images are kept
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4]
     env:
-      SHARDS: 6
+      SHARDS: 4
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

@@ -5,7 +5,8 @@
   "colours": [
     { "id": "white", "name": "White", "description": "Used for most doors and interior trim", "value": "FFFFFF" },
     { "id": "trim-green", "name": "Trim Green", "description": "Green used for some exterior trim", "value": "3E653F" },
-    { "id": "olive", "name": "Olive", "description": "Wall paint used in some rooms", "value": "A7AA8D" }
+    { "id": "olive", "name": "Olive", "description": "Wall paint used in some rooms", "value": "A7AA8D" },
+    { "id": "roof-green", "name": "Roof green", "value": "3E5C3E" }
   ],
   "defaults": {
     "interiorTrim": { "colour": "white" },
@@ -63,7 +64,7 @@
         "wall": { "timberFramed": { "studCentreSpacing": 400 } },
         "exteriorWall": { "cladding": { "type": "weatherboard" }, "colour": "white" },
         "interiorWall": { "lining": { "type": "plasterboard" } },
-        "roof": { "colour": "trim-green" }
+        "roof": { "colour": "roof-green", "soffit": { "lip": 15 } }
       },
       "heightAboveGround": 100,
       "levels": [
@@ -525,7 +526,7 @@
               ]
             },
             {
-              "id": "wall26",
+              "id": "garageEastWall",
               "type": "timberFramed",
               "start": [16995, 16599],
               "end": [10786, 16599],
@@ -771,7 +772,7 @@
                 { "ref": "wall8" },
                 { "ref": "wall9" },
                 { "ref": "wall2" },
-                { "ref": "wall26" }
+                { "ref": "garageEastWall" }
               ]
             },
             {
@@ -1467,6 +1468,7 @@
           "id": "roof1",
           "name": "Upper roof",
           "level": 1,
+          "overhang": 440,
           "edges": [
             { "ref": "usWestExtWall" },
             { "ref": "usNorthExtWall" },
@@ -1479,11 +1481,12 @@
           "name": "Lower roof",
           "level": 0,
           "pitch": 18,
+          "overhang": 440,
           "edges": [
             { "ref": "dsNorthExtWall", "type": "gable" },
             { "ref": "dsVirtualWall4" },
-            { "ref": "dsVirtualWall3" },
-            { "ref": "wall26" },
+            { "ref": "dsVirtualWall3", "overhang": 1300 },
+            { "ref": "garageEastWall", "overhang": 1300 },
             { "ref": "dsSouthExtWall", "type": "gable" },
             { "ref": "wall30" },
             { "ref": "dsVirtualWall1" },
@@ -1499,7 +1502,12 @@
         "exteriorWall": { "colour": "trim-green", "cladding": { "type": "profiledMetal" } },
         "interiorWall": { "colour": "trim-green" },
         "ceiling": { "colour": "trim-green" },
-        "roof": { "colour": "trim-green" },
+        "roof": {
+          "colour": "roof-green",
+          "roofing": { "type": "profiledMetal", "profiledMetal": { "profile": "corrugate" } },
+          "fascia": { "depth": 1 },
+          "soffit": { "type": "none" }
+        },
         "door": { "colour": "trim-green" }
       },
       "levels": [
@@ -1517,6 +1525,19 @@
               "name": "Shed",
               "walls": [{ "ref": "wall1" }, { "ref": "wall2" }, { "ref": "wall3" }, { "ref": "wall4" }]
             }
+          ]
+        }
+      ],
+      "roofs": [
+        {
+          "id": "roof1",
+          "name": "Roof 1",
+          "level": 0,
+          "edges": [
+            { "ref": "wall1", "pitch": 5, "overhang": 80 },
+            { "ref": "wall2", "type": "gable", "overhang": 80 },
+            { "ref": "wall3", "pitch": 5, "overhang": 80 },
+            { "ref": "wall4", "type": "gable", "overhang": 80 }
           ]
         }
       ]

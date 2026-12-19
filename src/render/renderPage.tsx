@@ -16,9 +16,6 @@ declare global {
   }
 }
 
-// The adapting exposure counts as settled once it hasn't changed for this long
-const SETTLED_MILLISECONDS = 1000;
-
 const frames = async (count: number) => {
   for (let index = 0; index < count; index++) await new Promise((resolve) => requestAnimationFrame(resolve));
 };
@@ -83,22 +80,11 @@ window.renderView = async (request) => {
   if (!canvas) throw new Error("The view has no canvas");
   if (request.kind === "3d") {
     box.querySelectorAll<HTMLElement>("button, .lighting-panel").forEach((element) => (element.style.display = "none"));
-    await until(() => canvas.dataset.lighting === "finished", 600_000, "the light to be worked out");
-    if (request.lighting.mode === "realistic" && request.lighting.stops === undefined) {
-      let exposure = canvas.dataset.exposure;
-      let since = performance.now();
-      await until(
-        () => {
-          if (canvas.dataset.exposure !== exposure) {
-            exposure = canvas.dataset.exposure;
-            since = performance.now();
-          }
-          return performance.now() - since > SETTLED_MILLISECONDS;
-        },
-        30_000,
-        "the exposure to settle",
-      );
-    }
+    await until(
+      () => canvas.dataset.lighting === "finished",
+      600_000,
+      "the light to be worked out and the exposure to settle",
+    );
   }
   await frames(2);
   const milliseconds = Math.round(performance.now() - started);

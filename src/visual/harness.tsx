@@ -3,6 +3,7 @@ import "@fontsource/ibm-plex-sans/400.css";
 import "../index.css";
 import "../App.css";
 import { createElement, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, expect } from "vitest";
 import { PlanContext } from "../context/PlanContext";
@@ -20,19 +21,8 @@ import testPlan from "../testData/McKeefry.json";
 export const WIDTH = 640;
 export const HEIGHT = 400;
 
-/** The test plan, with any changes made to its JSON, such as cladding. */
-export const testPlanWith = (change: (json: JsonPlan) => void = () => {}) => {
-  const json = structuredClone(testPlan) as unknown as JsonPlan;
-  change(json);
-  return Plan.fromJson(json);
-};
-
-/** The test plan clad in weatherboards, as walls are otherwise open between their studs to the outside. */
-export const cladTestPlan = () =>
-  testPlanWith((json) => {
-    json.defaults ??= {};
-    json.defaults.exteriorWall = { ...json.defaults.exteriorWall, cladding: { type: "weatherboard" } };
-  });
+/** The test plan, one for all the tests in a file, so that the 3D view keeps its geometry and light between them. */
+export const plan = Plan.fromJson(testPlan as unknown as JsonPlan);
 
 export const allLayers: LayerVisibility = {
   fences: true,
@@ -55,7 +45,8 @@ export const allLayers: LayerVisibility = {
 };
 
 let root: Root | undefined;
-// Releases the last view's WebGL context and its timers, so that the run can end
+let box: HTMLElement | undefined;
+// Releases the view's WebGL context and its timers, so that the run can end
 afterAll(() => {
   root?.unmount();
   root = undefined;
@@ -65,28 +56,32 @@ const frames = async (count: number) => {
   for (let index = 0; index < count; index++) await new Promise((resolve) => requestAnimationFrame(resolve));
 };
 
-/** Shows the element in a box of the fixed size, replacing what was shown before, and returns the box. */
-const show = async (plan: Plan, element: ReactNode) => {
-  root?.unmount();
-  document.body.replaceChildren();
-  document.body.style.margin = "0";
-  const box = document.createElement("div");
-  box.style.cssText = `position: relative; width: ${WIDTH}px; height: ${HEIGHT}px; display: flex; overflow: hidden`;
-  document.body.appendChild(box);
-  // Before drawing, as the 2D plan doesn't draw its labels again once the font arrives. The font's styles may not be
-  // in the page yet, when loading it finds nothing to load.
-  await expect.poll(async () => (await document.fonts.load('16px "IBM Plex Sans"')).length).toBeGreaterThan(0);
-  await document.fonts.ready;
-  root = createRoot(box);
-  root.render(createElement(PlanContext.Provider, { value: plan }, element));
-  await frames(2);
+/**
+ * Shows the element in a box of the fixed size, and returns the box once it is shown. An element of the same type and
+ * key as the last one updates it, rather than replacing it.
+ */
+const show = async (element: ReactNode) => {
+  if (!root || !box) {
+    document.body.style.margin = "0";
+    box = document.createElement("div");
+    box.style.cssText = `position: relative; width: ${WIDTH}px; height: ${HEIGHT}px; display: flex; overflow: hidden`;
+    document.body.appendChild(box);
+    // Before drawing, as the 2D plan doesn't draw its labels again once the font arrives. The font's styles may not
+    // be in the page yet, when loading it finds nothing to load.
+    await expect.poll(async () => (await document.fonts.load('16px "IBM Plex Sans"')).length).toBeGreaterThan(0);
+    await document.fonts.ready;
+    root = createRoot(box);
+  }
+  // Straight away, with its effects, so that what is drawn from now on is this element
+  flushSync(() => root!.render(createElement(PlanContext.Provider, { value: plan }, element)));
   return box;
 };
 
 const ignore = () => {};
 
+let views2D = 0;
+
 export type View2D = {
-  plan: Plan;
   level: number;
   layers?: Partial<LayerVisibility>;
   selection?: SelectionState;
@@ -95,10 +90,11 @@ export type View2D = {
 };
 
 /** Shows the 2D plan of a level, fitted to the box, and returns its canvas. */
-export const show2D = async ({ plan, level, layers, selection = noSelection, zoom }: View2D) => {
+export const show2D = async ({ level, layers, selection = noSelection, zoom }: View2D) => {
   const box = await show(
-    plan,
     createElement(PlanView2D, {
+      // A new view each time, as a view keeps where it was zoomed to
+      key: views2D++,
       level,
       layerVisibility: { ...allLayers, ...layers },
       onStatusChange: ignore,
@@ -118,7 +114,7 @@ export const show2D = async ({ plan, level, layers, selection = noSelection, zoo
   );
   const canvas = box.querySelector("canvas")!;
   // Fitted to the box once its size is known
-  await frames(3);
+  await frames(5);
   if (zoom) {
     // Each notch of the wheel zooms by a fixed step, so this is as close as whole notches come
     const bounds = canvas.getBoundingClientRect();
@@ -152,27 +148,42 @@ export const cameraLooking = (from: [number, number, number], to: [number, numbe
   };
 };
 
-/** Simple lighting, or realistic lighting at a time with a fixed exposure, as the automatic one changes over time. */
-export const lightingAt = (
-  mode: "simple" | "realistic",
-  date = new Date("2026-12-12T14:00:00+13:00"),
-  { lightsOn = false, stops = 0 }: { lightsOn?: boolean; stops?: number } = {},
-): LightingSettings => ({
+// With automatic exposure, as in the app, so that the tests catch it going wrong
+const lighting = (changes: Partial<LightingSettings>): LightingSettings => ({
   ...initialLightingSettings(),
-  mode,
-  date,
-  lightsOn,
-  autoExposure: false,
-  manualStops: stops,
+  autoExposure: true,
+  // As fast as it can, as it takes many frames otherwise, each of which takes a second or more in software
+  adaptSeconds: 0.1,
+  ...changes,
 });
 
-export type View3D = { plan: Plan; camera: CameraState; lighting: LightingSettings; layers?: Partial<LayerVisibility> };
+export const simpleLighting = lighting({ mode: "simple" });
 
-/** Shows the 3D view and returns a still copy of its canvas once the plan and its light are drawn. */
-export const show3D = async ({ plan, camera, lighting, layers }: View3D) => {
+/** Realistic lighting on a summer morning. */
+export const dayLighting = lighting({
+  mode: "realistic",
+  date: new Date("2026-12-12T09:00:00+13:00"),
+  lightsOn: false,
+});
+
+/** Realistic lighting at night with the room lights on. */
+export const nightLighting = lighting({
+  mode: "realistic",
+  date: new Date("2026-12-12T23:00:00+13:00"),
+  lightsOn: true,
+});
+
+export type View3D = { camera: CameraState; lighting: LightingSettings; layers?: Partial<LayerVisibility> };
+
+/**
+ * Shows the 3D view and returns a still copy of its canvas once the plan and its light are drawn. The view stays open
+ * between tests, so that its light, which takes most of the time, is worked out again only when the layers change.
+ * Realistic views should be more than 3m from the one before, as from nearer the exposure is kept unless the view is
+ * much brighter or darker, and so would depend on which tests ran before.
+ */
+export const show3D = async ({ camera, lighting, layers }: View3D) => {
   const shown = { ...allLayers, ...layers };
   const box = await show(
-    plan,
     createElement(PlanView3D, {
       camera,
       onCameraChange: ignore,
@@ -201,36 +212,34 @@ export const show3D = async ({ plan, camera, lighting, layers }: View3D) => {
   const canvas = box.querySelector("canvas")!;
   // The lighting panel's button isn't part of what is tested
   box.querySelectorAll<HTMLElement>("button, .lighting-panel").forEach((element) => (element.style.display = "none"));
-  // CI's runners draw about four times slower than a desktop, and the slowest realistic views take minutes there
-  await expect.poll(() => canvas.dataset.lighting, { timeout: 420_000, interval: 250 }).toBe("finished");
-  return stillCopy(box, canvas);
+  return stillCopy(canvas);
 };
 
+let lastCopy: HTMLCanvasElement | undefined;
+
 /**
- * Replaces the 3D view with a still copy of its next frame. The view draws every frame, and in software each frame
- * with realistic lighting takes seconds and they queue up, so the browser's screenshots of the live view, which need
- * two frames the same, took 10 to 20 seconds; a still copy is screenshotted at once.
+ * A still copy of the 3D view, over the top of it, once its light is worked out and its exposure has settled. The browser's screenshots of the view
+ * itself are slow in software, as they wait for frames that each take seconds.
  */
-const stillCopy = async (box: HTMLElement, canvas: HTMLCanvasElement) => {
+const stillCopy = async (canvas: HTMLCanvasElement) => {
   const copy = document.createElement("canvas");
   copy.width = canvas.width;
   copy.height = canvas.height;
-  // Copied as soon as the next frame is drawn, as what is drawn is kept only until it is shown
-  const copied = new Promise((resolve) =>
-    canvas.addEventListener(
-      "drawn",
-      () => {
-        copy.getContext("2d")!.drawImage(canvas, 0, 0);
-        resolve(undefined);
-      },
-      { once: true },
-    ),
-  );
-  // In case the view draws only when something changes
+  copy.style.cssText = "position: absolute; left: 0; top: 0";
+  // Each frame is copied as soon as it is drawn, as what is drawn is kept only until it is shown. The last one before
+  // the view is finished is the one to keep, and whether it is finished is known only once a frame has been drawn.
+  let drawn = false;
+  const copyDrawn = () => {
+    drawn = true;
+    copy.getContext("2d")!.drawImage(canvas, 0, 0);
+  };
+  canvas.addEventListener("drawn", copyDrawn);
+  // In case nothing changed since the last copy, when nothing would be drawn
   canvas.dispatchEvent(new Event("redraw"));
-  await copied;
-  root?.unmount();
-  root = undefined;
-  box.replaceChildren(copy);
+  while (!drawn || canvas.dataset.lighting !== "finished") await frames(1);
+  canvas.removeEventListener("drawn", copyDrawn);
+  lastCopy?.remove();
+  lastCopy = copy;
+  document.body.appendChild(copy);
   return copy;
 };

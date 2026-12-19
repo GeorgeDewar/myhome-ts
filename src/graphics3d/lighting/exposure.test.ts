@@ -30,6 +30,19 @@ describe("exposure", () => {
     expect(after(adaptation, livingRoom + 6, 10)).toBeCloseTo(outdoors, 0);
   });
 
+  it("settles to the same exposure however long the frames take and wherever it started", () => {
+    const settle = (from: number, frameSeconds: number) => {
+      const adaptation = createAdaptation(suitableExposure(from));
+      adaptation.see(livingRoom + 6.02, "settle");
+      for (let frame = 0; frame < 1000 && !adaptation.settled; frame++) adaptation.step(frameSeconds, 1);
+      expect(adaptation.settled).toBe(true);
+      return adaptation.exposure;
+    };
+    const exposure = settle(livingRoom, 1 / 60);
+    expect(settle(livingRoom, 0.2)).toBe(exposure);
+    expect(settle(0, 1 / 30)).toBe(exposure);
+  });
+
   it("shows dark places darker than bright ones, even once adapted", () => {
     expect(livingRoom + suitableExposure(livingRoom)).toBeGreaterThan(2 + suitableExposure(2));
   });
