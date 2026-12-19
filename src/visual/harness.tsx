@@ -168,7 +168,7 @@ export const lightingAt = (
 
 export type View3D = { plan: Plan; camera: CameraState; lighting: LightingSettings; layers?: Partial<LayerVisibility> };
 
-/** Shows the 3D view and returns its canvas once the plan and its light are drawn. */
+/** Shows the 3D view and returns a still copy of its canvas once the plan and its light are drawn. */
 export const show3D = async ({ plan, camera, lighting, layers }: View3D) => {
   const shown = { ...allLayers, ...layers };
   const box = await show(
@@ -203,5 +203,34 @@ export const show3D = async ({ plan, camera, lighting, layers }: View3D) => {
   box.querySelectorAll<HTMLElement>("button, .lighting-panel").forEach((element) => (element.style.display = "none"));
   // CI's runners draw about four times slower than a desktop, and the slowest realistic views take minutes there
   await expect.poll(() => canvas.dataset.lighting, { timeout: 420_000, interval: 250 }).toBe("finished");
-  return canvas;
+  return stillCopy(box, canvas);
+};
+
+/**
+ * Replaces the 3D view with a still copy of its next frame. The view draws every frame, and in software each frame
+ * with realistic lighting takes seconds and they queue up, so the browser's screenshots of the live view, which need
+ * two frames the same, took 10 to 20 seconds; a still copy is screenshotted at once.
+ */
+const stillCopy = async (box: HTMLElement, canvas: HTMLCanvasElement) => {
+  const copy = document.createElement("canvas");
+  copy.width = canvas.width;
+  copy.height = canvas.height;
+  // Copied as soon as the next frame is drawn, as what is drawn is kept only until it is shown
+  const copied = new Promise((resolve) =>
+    canvas.addEventListener(
+      "drawn",
+      () => {
+        copy.getContext("2d")!.drawImage(canvas, 0, 0);
+        resolve(undefined);
+      },
+      { once: true },
+    ),
+  );
+  // In case the view draws only when something changes
+  canvas.dispatchEvent(new Event("redraw"));
+  await copied;
+  root?.unmount();
+  root = undefined;
+  box.replaceChildren(copy);
+  return copy;
 };

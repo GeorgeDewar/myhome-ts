@@ -39,6 +39,10 @@ export const createAdaptation = (initial: number) => {
     get exposure() {
       return exposure;
     },
+    /** Whether it isn't moving towards a new exposure. */
+    get settled() {
+      return goal === undefined;
+    },
     /**
      * Takes in how bright the view is. The exposure suits it straight away with "atOnce", as in a view just opened, or
      * eases to it however near it is with "settle".
@@ -136,12 +140,17 @@ export const createMeter = () => {
   return {
     /**
      * Measures what has just been drawn to the canvas with AgX tone mapping, and then calls `onMeasured` with how
-     * bright it is drawn on average, in stops. Does nothing while still measuring.
+     * bright it is drawn on average, in stops. Does nothing while still measuring; otherwise returns a promise of
+     * whether it called `onMeasured`, as a view of hardly anything but sky says nothing.
      */
-    measure(renderer: THREE.WebGLRenderer, background: THREE.Color, onMeasured: (drawn: number) => void) {
-      if (measuring) return;
+    measure(
+      renderer: THREE.WebGLRenderer,
+      background: THREE.Color,
+      onMeasured: (drawn: number) => void,
+    ): Promise<boolean> | undefined {
+      if (measuring) return undefined;
       renderer.getDrawingBufferSize(size);
-      if (size.x < 1 || size.y < 1) return;
+      if (size.x < 1 || size.y < 1) return undefined;
       if (!view || view.image.width !== size.x || view.image.height !== size.y) {
         view?.dispose();
         view = new THREE.FramebufferTexture(size.x, size.y);
@@ -154,23 +163,26 @@ export const createMeter = () => {
       renderer.render(quad, camera);
       renderer.setRenderTarget(null);
       measuring = true;
-      renderer
-        .readRenderTargetPixelsAsync(target, 0, 0, METER_SIZE, METER_SIZE, pixels)
-        .then(() => {
-          if (disposed) return;
-          let sum = 0;
-          let total = 0;
-          for (let index = 0; index < pixels.length; index += 4) {
-            sum += pixels[index];
-            total += pixels[index + 1];
-          }
-          // A view of hardly anything but sky says nothing
-          if (total < METER_SIZE * METER_SIZE * 255 * 0.03) return;
-          onMeasured(DARKEST_DRAWN + (sum / total) * (BRIGHTEST_DRAWN - DARKEST_DRAWN));
-        })
-        // The view may have closed meanwhile
-        .catch(() => undefined)
-        .finally(() => (measuring = false));
+      return (
+        renderer
+          .readRenderTargetPixelsAsync(target, 0, 0, METER_SIZE, METER_SIZE, pixels)
+          .then(() => {
+            if (disposed) return false;
+            let sum = 0;
+            let total = 0;
+            for (let index = 0; index < pixels.length; index += 4) {
+              sum += pixels[index];
+              total += pixels[index + 1];
+            }
+            // A view of hardly anything but sky says nothing
+            if (total < METER_SIZE * METER_SIZE * 255 * 0.03) return false;
+            onMeasured(DARKEST_DRAWN + (sum / total) * (BRIGHTEST_DRAWN - DARKEST_DRAWN));
+            return true;
+          })
+          // The view may have closed meanwhile
+          .catch(() => false)
+          .finally(() => (measuring = false))
+      );
     },
     dispose() {
       disposed = true;

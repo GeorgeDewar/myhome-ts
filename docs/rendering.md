@@ -27,14 +27,14 @@ pnpm render --plan plan.json --out shots 'view=3d&3d=20.05,4.42,21.31,54.18,-9.6
 - **The page** (`render.html`, `src/render/`) mounts the 2D plan or the 3D view, as the app does, with its default layers. It isn't part of the app's build. It keeps the 3D view mounted and rebuilds its props only when their values change, so moving the camera keeps the geometry and light; changing layers or the plan rebuilds the geometry and works out the light again. It reads a plan again only when its file changes. Before an image is taken, it waits for the light (`data-lighting` on the canvas, as the visual tests do) and, with an adapting exposure, for the exposure to stop changing (`data-exposure`).
 - **The server** (`scripts/renderServer.mjs`) runs Vite's dev server on port 5190, opens the page with Playwright's Chromium, and takes requests as JSON on 127.0.0.1:5191 (`scripts/render.mjs` sends them).
 - **On the GPU under WSL:** Chromium in a window off screen, drawing through Mesa's D3D12 driver on the NVIDIA GPU (`MESA_D3D12_DEFAULT_ADAPTER_NAME` chooses another), as headless Chromium can't reach the GPU there. With `--software`, or without WSL's GPU, it draws in software (SwiftShader), headless. It prints which it uses.
-- **Images of the 3D view are copied from its canvas** straight after a frame is drawn, rather than by the browser's screenshots, which take 10 to 20 seconds each in software. The 2D plan's are screenshots, as its compass is drawn over the canvas.
+- **Images of the 3D view are copied from its canvas** straight after a frame is drawn (the view's `drawn` event; a `redraw` event asks it to draw one, as it draws only when something changes), rather than by the browser's screenshots, which take 10 to 20 seconds each in software. The 2D plan's are screenshots, as its compass is drawn over the canvas.
 
 ## Timings
 
 Measured on 2026-12-19 with the user's plan, at 640×400:
 
 - **GPU (RTX 4060):** the first 3D view about 7 seconds, as its light is worked out; other views of the same plan and layers 0.4 to 1.5 seconds; after a change of layers or code, 3 to 5 seconds.
-- **Software:** the first realistic view of the test plan's lounge about 45 seconds, then about 12 seconds for each image, as copying the canvas waits for the frames queued before it, each of which takes seconds to draw in software while the 3D view draws continuously.
+- **Software:** the first realistic view of the test plan's lounge about 45 seconds. Each image after it took about 12 seconds while the 3D view drew continuously, as copying the canvas waited for the frames queued before it; it now draws only when something changes, which should shorten this, but it hasn't been measured again.
 
 ## GPU and software images differ
 

@@ -100,6 +100,10 @@ export const createLighting = (
   const lastPosition = new THREE.Vector3(Infinity, 0, 0);
   // What the view was last drawn with, in stops
   let drawnExposure = 0;
+  // The exposure the view was last measured at, once it was measured, and whether it said nothing, as a view of
+  // hardly anything but sky doesn't
+  let measuredExposure: number | undefined;
+  let saidNothing = false;
   let manual = false;
 
   const aimSun = () => {
@@ -280,7 +284,7 @@ export const createLighting = (
       sinceMeasured = 0;
       const exposure = drawnExposure;
       const adapting = adaptation;
-      meter.measure(renderer, daylight.background, (drawn) => {
+      const measuring = meter.measure(renderer, daylight.background, (drawn) => {
         // How bright the view is in the scene, whatever it was drawn with
         if (measureAtOnce > 0) {
           measureAtOnce--;
@@ -290,10 +294,28 @@ export const createLighting = (
           adapting.see(drawn - exposure, "settle");
         } else adapting.see(drawn - exposure);
       });
+      measuring?.then((said) => {
+        measuredExposure = exposure;
+        saidNothing = !said;
+      });
     },
     /** Whether the light has been worked out for the plan, so that the view won't change unless something does. */
     get finished() {
       return settings.mode !== "realistic" || (!!geometry && !skyLight.working && !roomLightShadows.working);
+    },
+    /**
+     * Whether drawing the view again, from where it was last drawn, would draw it the same: the light is worked out and
+     * an adapting exposure has settled to the view as last drawn.
+     */
+    get idle() {
+      if (!this.finished) return false;
+      if (settings.mode !== "realistic" || !settings.autoExposure) return true;
+      return (
+        !!adaptation &&
+        adaptation.settled &&
+        measuredExposure === drawnExposure &&
+        (saidNothing || (measureAtOnce === 0 && !settle))
+      );
     },
     /** What the view was last drawn with, in stops brighter than suits a living room by day. */
     get exposure() {

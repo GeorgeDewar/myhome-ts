@@ -36,16 +36,22 @@ const until = async (done: () => boolean, timeout: number, what: string) => {
  * cleared once the frame is shown; the browser's own screenshots take ten seconds or more each in software.
  */
 const capture = (canvas: HTMLCanvasElement) =>
-  new Promise<string>((resolve) =>
-    // The 3D view asks for its next frame while drawing this one, so in the next frame it draws before this is called
-    requestAnimationFrame(() => {
-      const copy = document.createElement("canvas");
-      copy.width = canvas.width;
-      copy.height = canvas.height;
-      copy.getContext("2d")!.drawImage(canvas, 0, 0);
-      resolve(copy.toDataURL("image/png"));
-    }),
-  );
+  new Promise<string>((resolve) => {
+    // Copied as soon as the next frame is drawn
+    canvas.addEventListener(
+      "drawn",
+      () => {
+        const copy = document.createElement("canvas");
+        copy.width = canvas.width;
+        copy.height = canvas.height;
+        copy.getContext("2d")!.drawImage(canvas, 0, 0);
+        resolve(copy.toDataURL("image/png"));
+      },
+      { once: true },
+    );
+    // In case the view draws only when something changes
+    canvas.dispatchEvent(new Event("redraw"));
+  });
 
 const box = document.getElementById("box")!;
 document.body.style.margin = "0";

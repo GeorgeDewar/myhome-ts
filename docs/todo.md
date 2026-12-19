@@ -12,8 +12,7 @@ Planned and possible work, with the decisions already made about it. See as-buil
 
 Built; see visual-tests.md.
 
-- **Capturing the tests' images from one page,** as `pnpm render` does (rendering.md), so that the realistic views of the same geometry (lounge by day and night, outside, corrugated iron) share their light, and copying the 3D view's canvas rather than taking the browser's screenshots, which take 10 to 20 seconds each in software. Agreed in principle by the user on 2026-12-19; CI's parallel jobs would be regrouped to match.
-- **Not drawing the 3D view again while nothing changes,** once its light is worked out: in software each realistic frame takes seconds, and frames drawn continuously queue up, so capturing an image waits for them. It would also save a phone's battery.
+- **Sharing the light between the tests' realistic views of the same geometry** (lounge by day and night, outside, corrugated iron), as `pnpm render` does (rendering.md), by capturing them from one page, as working out the light is now nearly all of each one's 20 seconds. Agreed in principle by the user on 2026-12-19; CI's parallel jobs would be regrouped to match, so it is to be measured there first.
 - **Bundling IBM Plex Sans for the app,** so that room labels look the same on every machine, as they do in the tests.
 
 ## Mobile

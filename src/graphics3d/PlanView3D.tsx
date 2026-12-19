@@ -107,10 +107,13 @@ export const PlanView3D = ({
   const lightingSettingsRef = useRef(lightingSettings);
   const lightingWorkBudgetRef = useRef(lightingWorkBudget);
   const [frameStats] = useState(() => new FrameStats());
+  // Asks for the view to be drawn again, as something in it has changed
+  const redrawRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     lightingSettingsRef.current = lightingSettings;
     lightingRef.current?.update(lightingSettings);
+    redrawRef.current();
   }, [lightingSettings]);
 
   useEffect(() => {
@@ -429,6 +432,20 @@ export const PlanView3D = ({
     environmentRef.current = environmentGenerator.fromScene(environmentScene, 0.04).texture;
     environmentScene.dispose();
     environmentGenerator.dispose();
+    // The view is drawn only when something in it may have changed, as drawing it again and again the same wastes a
+    // phone's battery, and in software, where each frame with realistic lighting takes seconds, the frames queue up.
+    // The camera moving and the light being worked out or adapting are noticed when each frame comes; anything else
+    // asks with `redraw`, as does a `redraw` event on the canvas, for something that copies what is drawn, as the
+    // drawing is kept only until it is shown.
+    let redrawNeeded = true;
+    const redraw = () => {
+      redrawNeeded = true;
+    };
+    redrawRef.current = redraw;
+    canvas.addEventListener("redraw", redraw);
+    const drawnPosition = new THREE.Vector3();
+    const drawnQuaternion = new THREE.Quaternion();
+    const drawnProjection = new THREE.Matrix4();
     const resizeRenderer = () => {
       const { clientHeight, clientWidth } = renderer.domElement;
       if (!clientWidth || !clientHeight) return;
@@ -436,6 +453,7 @@ export const PlanView3D = ({
       camera.updateProjectionMatrix();
       renderer.setSize(clientWidth, clientHeight, false);
       reportStatus();
+      redraw();
     };
     const resizeObserver = new ResizeObserver(resizeRenderer);
     resizeObserver.observe(renderer.domElement);
@@ -461,6 +479,20 @@ export const PlanView3D = ({
         reportStatus();
       }
 
+      const moved =
+        !camera.position.equals(drawnPosition) ||
+        !camera.quaternion.equals(drawnQuaternion) ||
+        !camera.projectionMatrix.equals(drawnProjection);
+      if (!redrawNeeded && !moved && lighting.idle) {
+        // The time between frames is counted again from the next frame drawn
+        previousFrame = 0;
+        return;
+      }
+      redrawNeeded = false;
+      drawnPosition.copy(camera.position);
+      drawnQuaternion.copy(camera.quaternion);
+      drawnProjection.copy(camera.projectionMatrix);
+
       const seconds = previousFrame === 0 ? 0 : (time - previousFrame) / 1000;
       previousFrame = time;
       lighting.beforeRender(camera, seconds);
@@ -476,6 +508,8 @@ export const PlanView3D = ({
       // For the render page, which waits for an adapting exposure to settle
       const exposure = lighting.exposure.toFixed(2);
       if (canvas.dataset.exposure !== exposure) canvas.dataset.exposure = exposure;
+      // For copying what is drawn, which is kept only until it is shown
+      canvas.dispatchEvent(new Event("drawn"));
     }
     renderer.setAnimationLoop(animate);
 
@@ -498,6 +532,8 @@ export const PlanView3D = ({
       document.removeEventListener("pointerlockchange", pointerLockChange);
       if (captured()) document.exitPointerLock();
       resizeObserver.disconnect();
+      canvas.removeEventListener("redraw", redraw);
+      redrawRef.current = () => undefined;
       renderer.setAnimationLoop(null);
       lighting.dispose();
       lightingRef.current = null;
@@ -540,6 +576,7 @@ export const PlanView3D = ({
     });
     group.add(geometry);
     lightingRef.current?.setPlan(plan, geometry);
+    redrawRef.current();
     const camera = cameraRef.current;
     const bounds = new THREE.Box3().setFromObject(geometry);
     if (camera && !bounds.isEmpty()) {
@@ -556,6 +593,7 @@ export const PlanView3D = ({
     return () => {
       group.remove(geometry);
       disposePlanGeometry(geometry);
+      redrawRef.current();
     };
   }, [
     plan,
@@ -574,6 +612,7 @@ export const PlanView3D = ({
   useEffect(() => {
     selectionRef.current = selection;
     if (planGroupRef.current) highlightSelection(planGroupRef.current, selection);
+    redrawRef.current();
   }, [
     selection,
     plan,
