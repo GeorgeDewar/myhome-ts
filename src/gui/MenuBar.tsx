@@ -4,8 +4,9 @@ import {
   Check,
   DoorOpen,
   Download,
+  FilePlus2,
+  FolderInput,
   FolderOpen,
-  FolderGit2,
   Focus,
   House,
   Layers,
@@ -34,8 +35,10 @@ import { panelIds, panelTitles, defaultPanelLayout, type PanelId, type PanelLayo
 import "./MenuBar.css";
 
 export type MenuBarProps = {
+  onNew: () => void;
   onOpen: () => void;
-  onOpenFromGitHub: () => void;
+  /** Keeps the plan that's open somewhere else; left out when there is nowhere else. */
+  onKeepElsewhere?: () => void;
   onDownload: () => void;
   /** What Undo would undo, such as "Move wall12". */
   undoLabel?: string;
@@ -140,8 +143,9 @@ const CheckItem = ({
 );
 
 export const MenuBar = ({
+  onNew,
   onOpen,
-  onOpenFromGitHub,
+  onKeepElsewhere,
   onDownload,
   undoLabel,
   onUndo,
@@ -186,11 +190,14 @@ export const MenuBar = ({
   );
   const fileItems = (
     <>
+      <Item onSelect={onNew} icon={FilePlus2}>
+        New…
+      </Item>
       <Item onSelect={onOpen} icon={FolderOpen}>
         Open…
       </Item>
-      <Item onSelect={onOpenFromGitHub} icon={FolderGit2}>
-        Open from GitHub…
+      <Item onSelect={onKeepElsewhere} icon={FolderInput}>
+        Keep somewhere else…
       </Item>
       <Item onSelect={onDownload} icon={Download}>
         Download JSON

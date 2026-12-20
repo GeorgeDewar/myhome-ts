@@ -6,10 +6,10 @@ export type PlanView2DPosition = { x: number; y: number; scale: number };
 
 /**
  * What the address keeps after `#`, so that a discarded tab, a link or a bookmark opens the plan where it was:
- * the GitHub repository open, the view shown, the floor and both views' positions.
+ * the plan open, the view shown, the floor and both views' positions.
  */
 export type ViewLocation = {
-  /** The repository's full name, as owner/name. */
+  /** Which plan, such as `github:owner/name` or `browser:` and an ID (`planAddress`). */
   plan?: string;
   view?: "2d" | "3d";
   level?: LevelPath;
@@ -17,7 +17,7 @@ export type ViewLocation = {
   plan2D?: PlanView2DPosition;
 };
 
-const GITHUB_PREFIX = "github:";
+const PLAN_ADDRESS = /^(github|browser):./;
 
 const degrees = (radians: number) => (radians * 180) / Math.PI;
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
@@ -36,8 +36,7 @@ export function parseViewLocation(hash: string): ViewLocation {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   const location: ViewLocation = {};
   const plan = params.get("plan");
-  if (plan?.startsWith(GITHUB_PREFIX) && plan.length > GITHUB_PREFIX.length)
-    location.plan = plan.slice(GITHUB_PREFIX.length);
+  if (plan && PLAN_ADDRESS.test(plan)) location.plan = plan;
   const view = params.get("view");
   if (view === "2d" || view === "3d") location.view = view;
   // Building names may contain colons, so the level number is after the last
@@ -65,7 +64,7 @@ const encode = (value: string) =>
 /** Writes a location as the part of the address after `#`, or an empty string if there is nothing to keep. */
 export function formatViewLocation(location: ViewLocation): string {
   const parts: [string, string][] = [];
-  if (location.plan) parts.push(["plan", GITHUB_PREFIX + location.plan]);
+  if (location.plan) parts.push(["plan", location.plan]);
   if (location.view) parts.push(["view", location.view]);
   if (location.level) parts.push(["level", `${location.level.building}:${location.level.level}`]);
   const { camera, plan2D } = location;

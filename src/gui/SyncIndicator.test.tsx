@@ -87,3 +87,27 @@ it("opens by itself to offer signing in to GitHub again, saying why", () => {
   expect(signIn).toHaveBeenCalledOnce();
   act(() => root.unmount());
 });
+
+it("says that a plan kept in the browser is only there, and offers to keep it somewhere else", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const keepElsewhere = vi.fn();
+  act(() =>
+    root.render(
+      <SyncIndicator
+        sync={{ place: "this browser", plan: "Beach house", state: "synced" }}
+        onDownload={() => {}}
+        onKeepElsewhere={keepElsewhere}
+      />,
+    ),
+  );
+  act(() => document.querySelector<HTMLButtonElement>(".sync-indicator-button")!.click());
+  const panel = document.querySelector(".sync-panel")!;
+  expect(panel.textContent).toContain("Saved in this browser.");
+  expect(panel.textContent).toContain("Only on this device");
+  act(() => [...panel.querySelectorAll("button")].find((b) => b.textContent === "Keep somewhere else…")!.click());
+  expect(keepElsewhere).toHaveBeenCalledOnce();
+  act(() => root.unmount());
+});

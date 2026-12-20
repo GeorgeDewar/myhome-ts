@@ -19,8 +19,11 @@ export type Tokens = {
   refreshExpires?: number;
 };
 
-/** `resume` reopens the last plan after signing in, rather than choosing one. */
-type Pending = { state: string; verifier?: string; resume?: boolean; hash?: string };
+/** What a repository is being chosen for: opening its plan, or keeping a new plan or the one that's open in it. */
+export type RepositoryPurpose = "open" | "new" | "keep";
+
+/** `resume` reopens the last plan after signing in, rather than choosing a repository for `purpose`. */
+type Pending = { state: string; verifier?: string; resume?: boolean; purpose?: RepositoryPurpose; hash?: string };
 
 /** A reply from our Worker that wasn't a success, with its status. */
 export class WorkerError extends Error {
@@ -76,10 +79,17 @@ const randomString = () => base64Url(crypto.getRandomValues(new Uint8Array(32)))
 
 /**
  * Leaves for GitHub's sign-in page, which returns to the app with a code. With `resume`, the last plan is
- * reopened afterwards. With `keepAddress`, the part of the address after `#` comes back too, as GitHub
+ * reopened afterwards; otherwise `purpose` comes back, to carry on choosing a repository. With `keepAddress`, the part of the address after `#` comes back too, as GitHub
  * returns only to the app's own address.
  */
-export async function startSignIn(config: GitHubConfig, { resume = false, keepAddress = false } = {}) {
+export async function startSignIn(
+  config: GitHubConfig,
+  {
+    resume = false,
+    purpose,
+    keepAddress = false,
+  }: { resume?: boolean; purpose?: RepositoryPurpose; keepAddress?: boolean } = {},
+) {
   const state = randomString();
   // PKCE needs crypto.subtle, which only secure contexts have (not plain HTTP other than localhost).
   // It is optional on GitHub; the state check and the client secret still apply without it.
@@ -92,7 +102,7 @@ export async function startSignIn(config: GitHubConfig, { resume = false, keepAd
   const hash = keepAddress && location.hash ? location.hash : undefined;
   sessionStorage.setItem(
     PENDING_KEY,
-    JSON.stringify({ state, verifier, ...(resume && { resume }), ...(hash && { hash }) } satisfies Pending),
+    JSON.stringify({ state, verifier, ...(resume && { resume }), purpose, ...(hash && { hash }) } satisfies Pending),
   );
   location.assign(authorizeUrl(config, state, redirectUri(), challenge));
 }
@@ -200,7 +210,7 @@ async function callWorker(config: GitHubConfig, path: string, body: unknown): Pr
 export async function completeSignIn(
   config: GitHubConfig,
   url = new URL(location.href),
-): Promise<false | { resume: boolean }> {
+): Promise<false | { resume: boolean; purpose?: RepositoryPurpose }> {
   const code = url.searchParams.get("code");
   if (!code) return false;
   const state = url.searchParams.get("state");
@@ -226,7 +236,7 @@ export async function completeSignIn(
   const tokens = tokensFromReply(reply);
   if (!tokens) throw new Error("GitHub sign-in failed: no token was returned.");
   setTokens(tokens);
-  return { resume: !!state && !!pending?.resume };
+  return { resume: !!state && !!pending?.resume, purpose: state ? pending?.purpose : undefined };
 }
 
 let refreshing: Promise<string> | undefined;

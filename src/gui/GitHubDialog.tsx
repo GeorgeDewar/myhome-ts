@@ -1,9 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { accessibleRepositories, type GitHubRepository } from "../storage/github/api";
-import { accessToken, installUrl, isSignedIn, signOut, startSignIn, type GitHubConfig } from "../storage/github/auth";
+import {
+  accessToken,
+  installUrl,
+  isSignedIn,
+  signOut,
+  startSignIn,
+  type GitHubConfig,
+  type RepositoryPurpose,
+} from "../storage/github/auth";
 import { SignInNeededError } from "../storage/place";
 import "./AddBuildingDialog.css";
 import "./GitHubDialog.css";
+
+const titles: Record<RepositoryPurpose, string> = {
+  open: "Open from GitHub",
+  new: "New plan on GitHub",
+  keep: "Keep the plan on GitHub",
+};
 
 type Repositories =
   { state: "loading" } | { state: "loaded"; list: GitHubRepository[] } | { state: "failed"; error: string };
@@ -11,12 +25,14 @@ type Repositories =
 /** Signs in to GitHub and chooses the repository holding the plan. */
 export const GitHubDialog = ({
   config,
+  purpose,
   current,
   keepAddress,
   onChoose,
   onClose,
 }: {
   config: GitHubConfig | undefined;
+  purpose: RepositoryPurpose;
   /** The repository the plan is open from, if any. */
   current?: string;
   /** Whether signing in brings back the part of the address after `#`, which names the plan to open. */
@@ -77,7 +93,7 @@ export const GitHubDialog = ({
           type="button"
           className="add-building-primary"
           autoFocus
-          onClick={() => void startSignIn(config, { keepAddress })}
+          onClick={() => void startSignIn(config, { purpose, keepAddress })}
         >
           Sign in with GitHub
         </button>
@@ -98,6 +114,7 @@ export const GitHubDialog = ({
               <li key={repository.fullName}>
                 <button
                   type="button"
+                  disabled={purpose !== "open" && repository.fullName === current}
                   aria-current={repository.fullName === current ? "true" : undefined}
                   onClick={() => onChoose(repository)}
                 >
@@ -113,7 +130,9 @@ export const GitHubDialog = ({
           <p className="github-text">MyHome hasn't been given any repositories yet.</p>
         ))}
       <p className="add-building-hint">
-        A repository without <code>plan.json</code> can start with the plan open now.{" "}
+        {purpose === "open"
+          ? "Choose the repository your plan is in. "
+          : "Choose a repository without a plan. You can make an empty one on GitHub. "}
         <a href={installUrl(config)} target="_blank" rel="noreferrer">
           Choose which repositories MyHome may use
         </a>
@@ -147,7 +166,7 @@ export const GitHubDialog = ({
       }}
     >
       <div className="github-dialog-body">
-        <h2 id="github-dialog-title">Open from GitHub</h2>
+        <h2 id="github-dialog-title">{titles[purpose]}</h2>
         {body}
       </div>
     </dialog>

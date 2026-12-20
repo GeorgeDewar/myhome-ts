@@ -1,7 +1,7 @@
 import "./bufferPolyfill";
 import LightningFS from "@isomorphic-git/lightning-fs";
 import git from "isomorphic-git";
-import type { PlaceName } from "./place";
+import type { PlaceName, RemoteName } from "./place";
 
 export const PLAN_FILE = "plan.json";
 
@@ -18,7 +18,7 @@ export type PlanCopy = { fs: LightningFS; dir: string; branch: string };
 
 /** Where a plan's repository is synced to, such as GitHub. */
 export type PlanRemote = {
-  readonly place: PlaceName;
+  readonly place: RemoteName;
   /** Makes the copy, from what is kept there. */
   clone(copy: PlanCopy): Promise<void>;
   /** Brings the remote's commits into the copy, as `origin`'s branch, without changing the copy's own branch. */
@@ -28,21 +28,25 @@ export type PlanRemote = {
 };
 
 type Options = {
-  /** Names the plan among all those kept, and its copy in browser storage: for GitHub, `owner/name`. */
+  /** Names the plan's copy in browser storage: for GitHub, `owner/name`; for this browser, `browser:` and an ID. */
   fullName: string;
   branch: string;
-  remote: PlanRemote;
+  /** Left out for a plan kept only in this browser. */
+  remote?: PlanRemote;
   /** Asked for only when committing, as it may need the network. */
   author: () => Promise<Author>;
 };
 
 // Each repository has its own browser database. LightningFS lets one tab use a database at a time, so tabs
 // with different plans open would otherwise wait for each other.
+const databaseName = (fullName: string) => `myhome-plan:${fullName}`;
+/** The databases holding a plan's copy: its files, and LightningFS's lock where Web Locks aren't available. */
+export const planDatabases = (fullName: string) => [databaseName(fullName), `${databaseName(fullName)}_lock`];
 const fileSystems = new Map<string, LightningFS>();
 const fileSystem = (fullName: string) => {
   let fs = fileSystems.get(fullName);
   if (!fs) {
-    fs = new LightningFS(`myhome-plan:${fullName}`);
+    fs = new LightningFS(databaseName(fullName));
     fileSystems.set(fullName, fs);
   }
   return fs;
@@ -62,8 +66,18 @@ export class PlanRepository {
     return this.options.fullName;
   }
 
-  get place() {
-    return this.options.remote.place;
+  get place(): PlaceName {
+    return this.options.remote?.place ?? "this browser";
+  }
+
+  /** Whether it syncs to somewhere, rather than being kept only in this browser. */
+  get hasRemote() {
+    return !!this.options.remote;
+  }
+
+  get #remote() {
+    if (!this.options.remote) throw new Error("This plan is kept only in this browser.");
+    return this.options.remote;
   }
 
   get #copy(): PlanCopy {
@@ -83,12 +97,58 @@ export class PlanRepository {
     return `refs/heads/${this.options.branch}`;
   }
 
+  /**
+   * Points the branch at a commit, once everything before it is in storage. LightningFS stores files at once,
+   * but its list of them only after a pause, so a page closed in between would leave the branch pointing at a
+   * commit that can't be found.
+   */
+  async #moveBranch(oid: string) {
+    await this.#fs.promises.flush();
+    await git.writeRef({ fs: this.#fs, dir: this.dir, ref: this.#branchRef(), value: oid, force: true });
+    await this.#fs.promises.flush();
+  }
+
   async #resolve(ref: string) {
     try {
       return await git.resolveRef({ fs: this.#fs, dir: this.dir, ref });
     } catch {
       return undefined;
     }
+  }
+
+  /** Starts an empty repository in browser storage, for a plan kept only there. */
+  async create() {
+    await git.init({ fs: this.#fs, dir: this.dir, defaultBranch: this.options.branch });
+  }
+
+  /** Whether there are no commits yet, as in a repository just made. */
+  async isEmpty() {
+    return !(await this.#resolve(this.#branchRef()));
+  }
+
+  /**
+   * Brings in all the commits of another plan's repository, for carrying on from them here. Only for a
+   * repository that is empty. The other is left as it was.
+   */
+  async copyHistoryFrom(source: PlanRepository) {
+    const head = await source.#resolve(source.#branchRef());
+    if (!head) return;
+    const copy = async (path: string) => {
+      await this.#fs.promises.mkdir(`${this.dir}/${path}`).catch(() => undefined);
+      for (const name of await source.#fs.promises.readdir(`${source.dir}/${path}`)) {
+        const child = `${path}/${name}`;
+        if ((await source.#fs.promises.stat(`${source.dir}/${child}`)).isDirectory()) await copy(child);
+        else {
+          const bytes = (await source.#fs.promises.readFile(`${source.dir}/${child}`)) as Uint8Array;
+          await this.#fs.promises.writeFile(`${this.dir}/${child}`, bytes);
+        }
+      }
+    };
+    await copy(".git/objects");
+    await this.#moveBranch(head);
+    await this.#useBranch();
+    await git.checkout({ fs: this.#fs, dir: this.dir, ref: this.options.branch, force: true });
+    await this.#fs.promises.flush();
   }
 
   /** Whether the repository has been copied into browser storage. */
@@ -111,9 +171,9 @@ export class PlanRepository {
    * commits not yet pushed are kept, even if the remote has others; pushing then reports the divergence.
    */
   async open(): Promise<string | undefined> {
-    if (!(await this.#exists())) await this.options.remote.clone(this.#copy);
+    if (!(await this.#exists())) await this.#remote.clone(this.#copy);
     else {
-      await this.options.remote.fetch(this.#copy);
+      await this.#remote.fetch(this.#copy);
       if ((await this.relation()) === "behind") await this.fastForward();
     }
     await this.#useBranch();
@@ -139,7 +199,7 @@ export class PlanRepository {
 
   /** Fetches the remote's branch, without changing this copy's. */
   async fetch(): Promise<Relation> {
-    await this.options.remote.fetch(this.#copy);
+    await this.#remote.fetch(this.#copy);
     return this.relation();
   }
 
@@ -165,7 +225,7 @@ export class PlanRepository {
   async fastForward() {
     const remote = await this.remoteHead();
     if (!remote) return;
-    await git.writeRef({ fs: this.#fs, dir: this.dir, ref: this.#branchRef(), value: remote, force: true });
+    await this.#moveBranch(remote);
     await git.checkout({ fs: this.#fs, dir: this.dir, ref: this.options.branch, force: true });
   }
 
@@ -215,7 +275,15 @@ export class PlanRepository {
     if (parent && (await this.planAt(parent)) === text) return undefined;
     await this.#fs.promises.writeFile(`${this.dir}/${PLAN_FILE}`, text, "utf8");
     await git.add({ fs: this.#fs, dir: this.dir, filepath: PLAN_FILE });
-    const oid = await git.commit({ fs: this.#fs, dir: this.dir, message, author: await this.options.author() });
+    const oid = await git.commit({
+      fs: this.#fs,
+      dir: this.dir,
+      message,
+      author: await this.options.author(),
+      parent: parent ? [parent] : [],
+      noUpdateBranch: true,
+    });
+    await this.#moveBranch(oid);
     return { oid, parent };
   }
 
@@ -226,6 +294,6 @@ export class PlanRepository {
   }
 
   push() {
-    return this.options.remote.push(this.#copy);
+    return this.#remote.push(this.#copy);
   }
 }

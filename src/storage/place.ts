@@ -1,10 +1,12 @@
-/** Somewhere plans are kept, named as messages name it, such as "GitHub". */
-export type PlaceName = "GitHub";
+/** Somewhere plans are synced to, named as messages name it. */
+export type RemoteName = "GitHub";
+/** Somewhere plans are kept, named as messages name it. */
+export type PlaceName = RemoteName | "this browser";
 
 /** Thrown when a place needs signing in to again, saying why. */
 export class SignInNeededError extends Error {
   constructor(
-    place: PlaceName,
+    place: RemoteName,
     readonly reason?: string,
   ) {
     super(`Sign in to ${place} again to sync.`);

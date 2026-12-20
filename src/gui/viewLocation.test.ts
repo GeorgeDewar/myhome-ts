@@ -5,7 +5,7 @@ describe("view location", () => {
   it("writes the plan, view, floor and both views' positions readably", () => {
     expect(
       formatViewLocation({
-        plan: "owner/repo",
+        plan: "github:owner/repo",
         view: "3d",
         level: { building: "House", level: 0 },
         camera: { x: 1.23456, y: 1.6, z: -2, yaw: Math.PI / 2, pitch: -Math.PI / 12 },
@@ -16,14 +16,14 @@ describe("view location", () => {
 
   it("reads back what it writes", () => {
     const location: ViewLocation = {
-      plan: "owner/repo",
+      plan: "github:owner/repo",
       view: "2d",
       level: { building: "Garage: old & new", level: -1 },
       camera: { x: 1, y: 2, z: 3, yaw: Math.PI / 4, pitch: 0 },
       plan2D: { x: 0, y: 0, scale: 20 },
     };
     const read = parseViewLocation(formatViewLocation(location));
-    expect(read.plan).toBe("owner/repo");
+    expect(read.plan).toBe("github:owner/repo");
     expect(read.view).toBe("2d");
     expect(read.level).toEqual({ building: "Garage: old & new", level: -1 });
     expect(read.camera?.yaw).toBeCloseTo(Math.PI / 4, 3);

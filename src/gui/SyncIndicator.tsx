@@ -6,9 +6,11 @@ import {
   CloudOff,
   CloudUpload,
   KeyRound,
+  MonitorCheck,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import type { PlaceName } from "../storage/place";
 import type { SyncState, SyncStatus } from "../storage/PlanSync";
 import "./SyncIndicator.css";
 
@@ -24,9 +26,11 @@ const icons: Record<SyncState, LucideIcon> = {
   outdated: CloudAlert,
 };
 
-const labels = (place: string): Record<SyncState, string> => ({
-  synced: `Saved to ${place}`,
-  saving: `Saving to ${place}`,
+const destination = (place: PlaceName) => (place === "this browser" ? "in this browser" : `to ${place}`);
+
+const labels = (place: PlaceName): Record<SyncState, string> => ({
+  synced: `Saved ${destination(place)}`,
+  saving: `Saving ${destination(place)}`,
   fetching: `Checking ${place} for changes`,
   offline: `Saved on this device; ${place} can't be reached`,
   signedOut: `Saved on this device; sign in to ${place} to sync`,
@@ -52,6 +56,7 @@ export const SyncIndicator = ({
   onUseRemoteVersion,
   onTakeOver,
   onSignIn,
+  onKeepElsewhere,
   iconSize = 22,
 }: {
   sync: SyncStatus;
@@ -60,6 +65,7 @@ export const SyncIndicator = ({
   onUseRemoteVersion?: () => void;
   onTakeOver?: () => void;
   onSignIn?: () => void;
+  onKeepElsewhere?: () => void;
 }) => {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -87,7 +93,8 @@ export const SyncIndicator = ({
     };
   }, [open]);
 
-  const Icon = icons[sync.state];
+  const inBrowser = sync.place === "this browser";
+  const Icon = inBrowser && (sync.state === "synced" || sync.state === "saving") ? MonitorCheck : icons[sync.state];
   const place = sync.place;
   const label = labels(place)[sync.state];
   const name = sync.plan.split("/").at(-1) ?? sync.plan;
@@ -105,17 +112,32 @@ export const SyncIndicator = ({
         <Icon size={iconSize} aria-hidden="true" />
       </button>
       {open && (
-        <section className="sync-panel" role="dialog" aria-label={`Syncing with ${place}`}>
+        <section className="sync-panel" role="dialog" aria-label="Where the plan is saved">
           <strong title={sync.plan}>{name}</strong>
           {sync.state === "synced" && (
             <>
-              <p>Saved to {place}.</p>
+              <p>Saved {destination(place)}.</p>
               <p className="sync-panel-note">
-                Changes are saved as you make them, and changes from your other devices appear here.
+                {inBrowser
+                  ? "Only on this device, so it will be gone if you clear your browser's data."
+                  : "Changes are saved as you make them, and changes from your other devices appear here."}
               </p>
+              {inBrowser && onKeepElsewhere && (
+                <div className="sync-panel-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      onKeepElsewhere();
+                    }}
+                  >
+                    Keep somewhere else…
+                  </button>
+                </div>
+              )}
             </>
           )}
-          {sync.state === "saving" && <p>Saving to {place}…</p>}
+          {sync.state === "saving" && <p>Saving {destination(place)}…</p>}
           {sync.state === "fetching" && <p>Checking {place} for changes from your other devices…</p>}
           {sync.state === "offline" && (
             <>

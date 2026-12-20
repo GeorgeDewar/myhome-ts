@@ -6,7 +6,7 @@ import { DivergedError, SignInNeededError, type PlaceName } from "./place";
 import type { PlanRepository } from "./PlanRepository";
 
 export type SyncState =
-  /** Every change is committed, and the remote has them all. */
+  /** Every change is committed, and the remote, if there is one, has them all. */
   | "synced"
   /** Committing or pushing, or waiting to. */
   | "saving"
@@ -115,7 +115,7 @@ const withTrailers = (message: string, values: Record<string, string> = {}) => {
 
 /**
  * Commits each action on the document's plan in the repository, pushes soon after, and brings in changes
- * from other devices while it can. Changes with the same summary in a row, less than `COMMIT_DELAY_MS`
+ * from other devices while it can; a plan kept only in this browser is just committed. Changes with the same summary in a row, less than `COMMIT_DELAY_MS`
  * apart, are one action. Undo and redo restore earlier versions as new commits. It stops when another plan
  * is opened.
  */
@@ -192,7 +192,7 @@ export class PlanSync {
     const upgrade = upgradeCommit(this.planDocument.plan);
     if (upgrade) this.#queue.push(upgrade);
     await this.commit(message);
-    if (this.#stopped) return;
+    if (this.#stopped || !this.repository.hasRemote) return;
     await this.check();
     this.#fetchTimer = setInterval(() => {
       if (document.visibilityState === "visible") void this.check();
@@ -418,7 +418,7 @@ export class PlanSync {
       await formatPlanJsonText(commit.json),
       withTrailers(commit.message, commit.trailers),
     );
-    if (result) this.#unpushed = true;
+    if (result && this.repository.hasRemote) this.#unpushed = true;
     if (commit.moves === "undo") this.#redo.push(this.#undo.pop()!);
     else if (commit.moves === "redo") this.#undo.push(this.#redo.pop()!);
     else if (commit.trailers?.[UPGRADE_TRAILER]) {
@@ -473,7 +473,7 @@ export class PlanSync {
    * waiting. If both have moved on, syncing stops.
    */
   async check() {
-    if (this.#stopped || this.#halted || this.#checking || this.#busy()) return;
+    if (!this.repository.hasRemote || this.#stopped || this.#halted || this.#checking || this.#busy()) return;
     this.#checking = true;
     this.#notify();
     try {
@@ -525,7 +525,7 @@ export class PlanSync {
   #schedulePush(delay: number) {
     clearTimeout(this.#pushTimer);
     this.#pushTimer = undefined;
-    if (this.#stopped || this.#halted) return;
+    if (!this.repository.hasRemote || this.#stopped || this.#halted) return;
     this.#pushTimer = setTimeout(() => void this.pushNow(), delay);
     this.#notify();
   }
@@ -543,7 +543,7 @@ export class PlanSync {
       this.#pushAgain = true;
       return this.#pushing;
     }
-    if (this.#halted) return Promise.resolve();
+    if (!this.repository.hasRemote || this.#halted) return Promise.resolve();
     this.#pushAgain = false;
     // Started after a tick, so that it is recorded as pushing before it can finish
     const pushing = Promise.resolve()

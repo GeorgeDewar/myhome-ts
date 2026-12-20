@@ -1,6 +1,6 @@
 # Choosing where a plan is kept: This Device and Google Drive
 
-Agreed with the user on 2026-12-20. Stage 1 is built. It builds on plan-storage.md, which covers the plan file, the history and syncing in general, and adds This Device and Google Drive to GitHub.
+Agreed with the user on 2026-12-20. Stages 1 and 2 are built. It builds on plan-storage.md, which covers the plan file, the history and syncing in general, and adds This Device and Google Drive to GitHub.
 
 ## Summary
 
@@ -62,15 +62,15 @@ Google isn't expected to accept the phone's plain HTTP dev address, so Drive wou
 
 ## The interface
 
-**File menu:** New…, Open…, Keep somewhere else…, Download a copy. "Open from GitHub…" goes into Open…. The start screen has New plan and Open plan, and a list of recent plans wherever they are kept, which is also how plans in the browser are found, renamed and deleted.
+**File menu:** New…, Open…, Keep somewhere else…, Download a copy. "Open from GitHub…" goes into Open…. The start screen has New plan and From GitHub, and a list of recent plans wherever they are kept, which is also how plans in the browser are found, renamed and deleted.
 
-**The dialog** lists This device, Google Drive and GitHub. Choosing one shows its options as radio buttons, each with its help text always visible beneath, rather than behind an icon. Options that can't be used stay listed, saying why.
+**The dialog** lists every place as a radio button: in this browser, a file on this computer, Google Drive and GitHub, each with its help text always visible beneath, rather than behind an icon. A file on this computer stays listed where the browser doesn't allow it, saying why. Places not built yet are left out.
 
 **Keep somewhere else…** copies the plan and its history to the new place and carries on there.
 
 **The save indicator** names the place: "Saved in this browser", "Saved to Google Drive", "Saved on this device; sign in to Google to sync".
 
-**Address:** `plan=drive:<id>` and `plan=device:<id>`, beside `plan=github:`. A `device:` address works only in the same browser.
+**Address:** `plan=browser:<id>` (built) and `plan=drive:<id>`, beside `plan=github:`. A `browser:` address works only in the same browser.
 
 ### Help text
 
@@ -80,7 +80,7 @@ Google isn't expected to accept the phone's plain HTTP dev address, so Drive wou
 **This device**
 
 > **In this browser** (simplest)
-> No account needed, and your plan isn't uploaded anywhere. You can only open it in this browser on this device. If you clear your browser's data, or lose this device, the plan will be gone, so download a copy now and then.
+> No account needed, and your plan isn't uploaded anywhere. You can only open it in this browser on this device. If you clear your browser's data, or lose this device, the plan will be gone, so download a copy now and then. _(The advice to download waits for stage 3, as copies can't be opened until then.)_
 >
 > _Added in Safari:_ Safari may also delete the plan if you go a week without opening MyHome.
 
@@ -125,8 +125,8 @@ A plan that was on GitHub has the user's name and email address in its history, 
 Each is useful alone, and is committed separately.
 
 1. **Separate syncing from GitHub (built 2026-12-20).** No visible change.
-2. **In this browser:** the new dialog, New plan, recent plans, and the help text. Plans opened from JSON files get saving, undo and redo, which they lack now.
-3. **The plan file:** Download a copy and opening `.myhome` files, then A file on this computer.
+2. **In this browser (built 2026-12-20):** the new dialog, New plan, recent plans, and the help text. Opening JSON files was removed, as the user didn't want it at the top level; it may come back as an advanced or import option.
+3. **The plan file:** Download a copy, in place of Download JSON, and opening `.myhome` files, then A file on this computer.
 4. **Our pack writer.**
 5. **Google Drive:** sign-in through the Worker, listing the app's plans, saving, and Google's file picker for plans shared by others.
 

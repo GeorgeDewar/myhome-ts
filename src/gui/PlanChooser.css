@@ -1,0 +1,203 @@
+/* Builds on the Add building dialog's styles */
+.plan-dialog {
+  width: min(480px, calc(100vw - 32px));
+}
+
+.plan-dialog-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.plan-chooser {
+  display: grid;
+  gap: 8px;
+}
+
+.plan-chooser button {
+  color: #243b53;
+  background: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.plan-chooser .plan-chooser-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid #9fb3c8;
+  border-radius: 4px;
+  text-align: left;
+}
+
+.plan-chooser .plan-chooser-action.is-primary {
+  border-color: #2680c2;
+  color: white;
+  background: #2680c2;
+}
+
+.plan-chooser h2 {
+  margin: 6px 0;
+  color: #486581;
+  font-size: 0.8rem;
+}
+
+.plan-chooser ul {
+  display: grid;
+  gap: 4px;
+  max-height: 45vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.plan-chooser li {
+  border: 1px solid #cbd7e3;
+  border-radius: 4px;
+}
+
+.plan-chooser-row {
+  display: flex;
+}
+
+.plan-chooser .plan-chooser-plan {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 4px 8px 12px;
+  border: 0;
+  border-radius: 4px;
+  text-align: left;
+}
+
+.plan-chooser .plan-chooser-action:not(.is-primary):hover,
+.plan-chooser .plan-chooser-plan:hover,
+.plan-chooser .plan-chooser-plan[aria-current="true"] {
+  background: #f0f4f8;
+}
+
+.plan-chooser-plan svg {
+  flex: none;
+  color: #486581;
+}
+
+.plan-chooser-plan span {
+  display: grid;
+  min-width: 0;
+}
+
+.plan-chooser-plan b {
+  overflow: hidden;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-chooser-plan small {
+  color: #627d98;
+  font-size: 0.75rem;
+}
+
+.plan-chooser .plan-chooser-more {
+  display: grid;
+  flex: none;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: #486581;
+  place-items: center;
+}
+
+.plan-chooser-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 12px 10px 40px;
+}
+
+.plan-chooser .plan-chooser-choices button {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid #9fb3c8;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+
+.plan-chooser .plan-chooser-choices button:disabled {
+  color: #9fb3c8;
+  cursor: default;
+}
+
+/* Where to keep a plan */
+.plan-places {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.plan-places legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: #486581;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.add-building-dialog .plan-place {
+  display: grid;
+  grid-template-columns: 18px 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 10px;
+  padding: 10px 12px;
+  border: 1px solid #cbd7e3;
+  border-radius: 6px;
+  color: #243b53;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.add-building-dialog .plan-place:has(input:checked) {
+  border-color: #2680c2;
+  background: #f3f9fe;
+}
+
+.add-building-dialog .plan-place:has(input:disabled) {
+  color: #829ab1;
+  cursor: default;
+}
+
+.is-phone .add-building-dialog .plan-place input,
+.add-building-dialog .plan-place input {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+}
+
+.plan-place svg {
+  color: #486581;
+}
+
+.plan-place p {
+  grid-column: 3;
+  margin: 0;
+  color: #52667a;
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.add-building-dialog button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

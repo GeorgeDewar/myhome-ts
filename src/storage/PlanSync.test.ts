@@ -20,6 +20,7 @@ function fakeRepository() {
   const make = (text: string, message: string, parent?: string) => ({ oid: `c${next++}`, parent, text, message });
   const fake = {
     place: "GitHub" as const,
+    hasRemote: true,
     fullName: "owner/plan",
     pushError: undefined as Error | undefined,
     commitError: undefined as Error | undefined,
@@ -157,6 +158,17 @@ describe("PlanSync", () => {
       "Rename House to First",
     ]);
     expect(sync.status.state).toBe("synced");
+  });
+
+  it("only commits a plan kept in the browser, which has nowhere to push to", async () => {
+    const { repository, sync, rename } = setUp(Object.assign(fakeRepository(), { hasRemote: false }));
+    await sync.start("New plan");
+    rename("First");
+    await committed();
+    expect(sync.status.state).toBe("synced");
+    await vi.advanceTimersByTimeAsync(FETCH_INTERVAL_MS);
+    expect(repository.commits).toHaveLength(2);
+    expect(repository.pushed).toBe(0);
   });
 
   it("makes one commit for a run of the same action", async () => {
