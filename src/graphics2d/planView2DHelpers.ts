@@ -1,7 +1,7 @@
 import type { EnclosedSpace, WallArea } from "../model/geom/enclosedSpaces";
 import type { FloatingJoist } from "../model/geom/joistSupport";
 import { difference, union, type Polygon } from "polygon-clipping";
-import type { LayerVisibility } from "../gui/Layers";
+import type { ViewVisibility } from "../gui/layerVisibility";
 import { isSelectionTarget, type SelectionState, type SelectionTarget } from "../gui/selection";
 import type { Fence } from "../model/Fence";
 import { Opening, type OpeningItem, type SlidingDoor, type StandardDoor } from "../model/Opening";
@@ -149,7 +149,7 @@ export const drawEnclosedSpaces = (
   context.setLineDash([]);
 };
 
-/** Joists under the level's floors, with the Joists (2D) layer: outlined, in a pale timber colour. */
+/** Joists under the level's floors, with the Joists layer: outlined, in a pale timber colour. */
 export const drawJoists = (
   context: CanvasRenderingContext2D,
   joists: readonly { polygon: Polygon; depth: number }[],
@@ -194,7 +194,7 @@ export const drawJoistEnds = (context: CanvasRenderingContext2D, ends: readonly 
 
 /**
  * Joists with an end that nothing carries, outlined in red over the plan: a selected room's, or all of them with the
- * Joists (2D) layer.
+ * Joists layer.
  */
 export const drawFloatingJoists = (
   context: CanvasRenderingContext2D,
@@ -687,7 +687,7 @@ export const isVisibleTarget = (
   return wall !== undefined && walls.includes(wall);
 };
 
-export const visibleWalls = (walls: Wall[], visibility: LayerVisibility) =>
+export const visibleWalls = (walls: Wall[], visibility: ViewVisibility<"2d">) =>
   walls.filter((wall) =>
     wall.virtual || wall.attic
       ? (wall.virtual && visibility.virtualWalls) || (wall.attic && visibility.atticWalls)

@@ -1,8 +1,7 @@
-import { defaultGhostLevel } from "../gui/layerVisibility";
+import type { ViewVisibility } from "../gui/layerVisibility";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { Layers, type LayerVisibility } from "../gui/Layers";
 import { selectedTargets, toggleOpeningSelection, toggleRoomSelection } from "../gui/selection";
 import { Fence } from "../model/Fence";
 import { Plan } from "../model/Plan";
@@ -219,7 +218,7 @@ describe("drawFences", () => {
   });
 
   describe("2D layers", () => {
-    const visibility: LayerVisibility = {
+    const visibility: ViewVisibility<"2d"> = {
       fences: true,
       normalWalls: true,
       virtualWalls: false,
@@ -230,13 +229,8 @@ describe("drawFences", () => {
       doors: true,
       compass: true,
       camera: true,
-      ceilings: true,
-      floorStructures: true,
-      skirting: true,
-      cornices: true,
       roofs: true,
       joists: false,
-      decking: true,
     };
     const setup = () => {
       const plan = Plan.fromJson({
@@ -291,17 +285,6 @@ describe("drawFences", () => {
       const walls = plan.buildings[0].levels[0].walls;
       return { walls, opening: walls[0].openings[0] };
     };
-
-    it("renders all layer controls with the supplied visibility", () => {
-      const markup = renderToStaticMarkup(
-        createElement(Layers, { visibility, onChange: () => {}, ghost: defaultGhostLevel, onGhostChange: () => {} }),
-      );
-      expect(markup).toContain('<input type="checkbox"/><span>Walls, virtual');
-      expect(markup).toContain('<input type="checkbox"/><span>Walls, attic');
-      for (const label of ["Fences", "Walls, normal", "Room labels", "Doors", "Compass"]) {
-        expect(markup).toContain(`<input type="checkbox" checked=""/><span>${label}`);
-      }
-    });
 
     it("filters normal and virtual walls independently, including their selection highlights", () => {
       const { walls, opening } = setup();

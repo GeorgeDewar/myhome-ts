@@ -29,8 +29,8 @@ import { BaseMapControls } from "./gui/BaseMapControls";
 import { trackVisualViewport } from "./gui/visualViewport";
 import { usePhoneLayout } from "./gui/usePhoneLayout";
 import { formatViewLocation, parseViewLocation, type PlanView2DPosition, type ViewLocation } from "./gui/viewLocation";
-import { Layers, type LayerVisibility } from "./gui/Layers";
-import { shownLayers } from "./gui/layerVisibility";
+import { Layers } from "./gui/Layers";
+import { shownLayers, type LayerSettings } from "./gui/layerVisibility";
 import { loadSettings, saveSettings } from "./gui/settingsStorage";
 import { PropertyWindow } from "./gui/PropertyWindow";
 import { OpeningEditor } from "./gui/OpeningEditor";
@@ -211,9 +211,10 @@ function Workspace({
   const [activeViewId, setActiveViewId] = useState(initialLocation?.view === "3d" ? "plan-3d" : initialViews[0].id);
   const [selection, setSelection] = useState<SelectionState>({ targets: [], activeIndex: -1 });
   const [storedSettings] = useState(loadSettings);
-  const [layerVisibility, setLayerVisibility] = useState<LayerVisibility>(storedSettings.layerVisibility);
+  const [layers, setLayers] = useState<LayerSettings>(storedSettings.layers);
   // What the views show, as layers are hidden with the layers they attach to
-  const shown = useMemo(() => shownLayers(layerVisibility), [layerVisibility]);
+  const shown2D = useMemo(() => shownLayers(layers["2d"].visibility), [layers]);
+  const shown3D = useMemo(() => shownLayers(layers["3d"].visibility), [layers]);
   const [gridSpacing, setGridSpacing] = useState(storedSettings.gridSpacing);
   const [ghostLevel, setGhostLevel] = useState(storedSettings.ghostLevel);
   const [integrityChecks, setIntegrityChecks] = useState(storedSettings.integrityChecks);
@@ -240,12 +241,12 @@ function Workspace({
     saveSettings({
       apiKey: baseMapSettings.key,
       basemapEnabled: baseMapSettings.enabled,
-      layerVisibility,
+      layers,
       gridSpacing,
       ghostLevel,
       integrityChecks,
     });
-  }, [baseMapSettings.key, baseMapSettings.enabled, layerVisibility, gridSpacing, ghostLevel, integrityChecks]);
+  }, [baseMapSettings.key, baseMapSettings.enabled, layers, gridSpacing, ghostLevel, integrityChecks]);
   const [mapDraft, setMapDraft] = useState<JsonGeoreference>();
   const [mapPivot, setMapPivot] = useState<Point>({ x: 0, y: 0 });
   const [choosingMapPivot, setChoosingMapPivot] = useState(false);
@@ -851,11 +852,13 @@ function Workspace({
               layout={panelLayout}
               onLayoutChange={setPanelLayout}
               locked={lockedPanels}
+              titles={{ layers: `Layers · ${activeView.kind.toUpperCase()}` }}
               panels={{
                 layers: (
                   <Layers
-                    visibility={layerVisibility}
-                    onChange={setLayerVisibility}
+                    view={activeView.kind}
+                    layers={layers[activeView.kind]}
+                    onChange={(changed) => setLayers((current) => ({ ...current, [activeView.kind]: changed }))}
                     ghost={ghostLevel}
                     onGhostChange={setGhostLevel}
                   />
@@ -940,7 +943,7 @@ function Workspace({
               <PlanView2D
                 coveredFrom={sheetTop}
                 level={activeLevel}
-                layerVisibility={shown}
+                layerVisibility={shown2D}
                 gridSpacing={gridSpacing}
                 ghostLevel={ghostLevel}
                 checkJoists={integrityChecks.unsupportedJoists}
@@ -1017,14 +1020,14 @@ function Workspace({
                 lightingSettings={lightingSettings}
                 onLightingSettingsChange={setLightingSettings}
                 version={planVersion}
-                showWallLinings={shown.wallLinings}
-                showWallCladding={shown.wallCladding}
-                showCeilings={shown.ceilings}
-                showFloorStructures={shown.floorStructures}
-                showDecking={shown.decking}
-                showSkirting={shown.skirting}
-                showCornices={shown.cornices}
-                showRoofs={shown.roofs}
+                showWallLinings={shown3D.wallLinings}
+                showWallCladding={shown3D.wallCladding}
+                showCeilings={shown3D.ceilings}
+                showFloorStructures={shown3D.floorStructures}
+                showDecking={shown3D.decking}
+                showSkirting={shown3D.skirting}
+                showCornices={shown3D.cornices}
+                showRoofs={shown3D.roofs}
                 checkJoists={integrityChecks.unsupportedJoists}
               />
             </Tabs.Content>

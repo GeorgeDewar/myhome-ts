@@ -1,7 +1,6 @@
 import { roofGeometry } from "../model/geom/roofGeometry";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { PlanContext } from "../context/PlanContext";
-import type { LayerVisibility } from "../gui/Layers";
 import { wallCladdingPieces } from "../model/geom/wallCladding";
 import { wallLiningPieces } from "../model/geom/wallLinings";
 import { floorStructurePieces } from "../model/geom/floorStructures";
@@ -10,7 +9,7 @@ import { joistEnds } from "../model/geom/joistBearing";
 import { enclosedSpaces, wallAreas, type EnclosedSpace, type WallArea } from "../model/geom/enclosedSpaces";
 import type { Level } from "../model/Level";
 import type { Roof } from "../model/Roof";
-import type { GhostLevel } from "../gui/layerVisibility";
+import type { GhostLevel, ViewVisibility } from "../gui/layerVisibility";
 import { pointInPolygon } from "../model/geom/roomPolygon";
 import {
   isSelectionTarget,
@@ -171,7 +170,7 @@ export const PlanView2D = ({
   fitRequest = 0,
 }: {
   level: number;
-  layerVisibility: LayerVisibility;
+  layerVisibility: ViewVisibility<"2d">;
   gridSpacing?: GridSpacing;
   /** The level above or below whose walls are drawn faded under this level's, to line things up with. */
   ghostLevel?: GhostLevel;

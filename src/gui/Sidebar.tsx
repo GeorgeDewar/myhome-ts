@@ -8,12 +8,15 @@ export const Sidebar = ({
   layout,
   onLayoutChange,
   panels,
+  titles = {},
   locked = {},
   drawer = false,
 }: {
   layout: PanelLayout;
   onLayoutChange: (layout: PanelLayout) => void;
   panels: Record<PanelId, ReactNode>;
+  /** Titles to show instead of the panels' own. */
+  titles?: Partial<Record<PanelId, string>>;
   locked?: Partial<Record<PanelId, boolean>>;
   /** In a phone's drawer, every panel is shown, whichever are open on a larger screen. */
   drawer?: boolean;
@@ -41,7 +44,7 @@ export const Sidebar = ({
                 ) : (
                   <ChevronDown size={14} aria-hidden="true" />
                 )}
-                {panelTitles[id]}
+                {titles[id] ?? panelTitles[id]}
               </button>
               {!drawer && (
                 <button

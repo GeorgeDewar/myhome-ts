@@ -201,14 +201,17 @@
 }
 .is-phone .side-panel-title,
 .is-phone .tree-row,
-.is-phone .layer-list label {
+.is-phone .layer-list label,
+.is-phone .layer-group-header button,
+.is-phone .layer-preset-trigger {
   min-height: 44px;
   touch-action: manipulation;
 }
 .is-phone .layer-list {
   gap: 0;
 }
-.is-phone .layer-list input {
+.is-phone .layer-list input,
+.is-phone .layer-group-header input {
   width: 20px;
   height: 20px;
 }

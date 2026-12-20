@@ -1,32 +1,79 @@
+export type ViewKind = "2d" | "3d";
+export const layerGroups = ["Structure", "Finishes", "Annotations"] as const;
+export type LayerGroup = (typeof layerGroups)[number];
+
 /**
- * The layers that can be hidden. A layer that `attachesTo` others, as skirting attaches to wall linings, is shown only
- * while they are; its own setting is kept, so it comes back as it was when they are shown again. Each layer is listed
- * after the layers it attaches to.
+ * The layers that can be hidden, each in the views it is in, where it has a setting of its own. A layer that `attachesTo`
+ * others, as skirting attaches to wall linings, is shown only while they are; its own setting is kept, so it comes back as
+ * it was when they are shown again. Each layer is listed after the layers it attaches to.
  */
 export const layers = [
-  { id: "fences", label: "Fences" },
-  { id: "normalWalls", label: "Walls, normal" },
-  { id: "virtualWalls", label: "Walls, virtual" },
-  { id: "atticWalls", label: "Walls, attic" },
-  { id: "wallLinings", label: "Wall linings", views: "2D and 3D" },
-  { id: "skirting", label: "Skirting", views: "3D", attachesTo: ["wallLinings"] },
-  { id: "ceilings", label: "Ceilings", views: "3D" },
-  { id: "cornices", label: "Cornices", views: "3D", attachesTo: ["wallLinings", "ceilings"] },
-  { id: "wallCladding", label: "Wall cladding", views: "2D and 3D" },
-  { id: "floorStructures", label: "Floor structure", views: "3D" },
-  { id: "decking", label: "Floor decking", views: "3D", attachesTo: ["floorStructures"] },
-  { id: "joists", label: "Joists", views: "2D" },
-  { id: "roofs", label: "Roofs", views: "2D and 3D" },
-  { id: "roomLabels", label: "Room labels" },
-  { id: "doors", label: "Doors" },
-  { id: "compass", label: "Compass" },
-  { id: "camera", label: "Camera" },
-] as const satisfies readonly { id: string; label: string; views?: string; attachesTo?: readonly string[] }[];
+  { id: "normalWalls", label: "Walls", group: "Structure", views: ["2d"] },
+  { id: "virtualWalls", label: "Virtual walls", group: "Structure", views: ["2d"] },
+  { id: "atticWalls", label: "Attic walls", group: "Structure", views: ["2d"] },
+  { id: "doors", label: "Doors", group: "Structure", views: ["2d"] },
+  { id: "joists", label: "Joists", group: "Structure", views: ["2d"] },
+  { id: "floorStructures", label: "Floor structure", group: "Structure", views: ["3d"] },
+  { id: "decking", label: "Floor decking", group: "Structure", views: ["3d"], attachesTo: ["floorStructures"] },
+  { id: "roofs", label: "Roofs", group: "Structure", views: ["2d", "3d"] },
+  { id: "fences", label: "Fences", group: "Structure", views: ["2d"] },
+  { id: "wallLinings", label: "Wall linings", group: "Finishes", views: ["2d", "3d"] },
+  { id: "skirting", label: "Skirting", group: "Finishes", views: ["3d"], attachesTo: ["wallLinings"] },
+  { id: "ceilings", label: "Ceilings", group: "Finishes", views: ["3d"] },
+  { id: "cornices", label: "Cornices", group: "Finishes", views: ["3d"], attachesTo: ["wallLinings", "ceilings"] },
+  { id: "wallCladding", label: "Wall cladding", group: "Finishes", views: ["2d", "3d"] },
+  { id: "roomLabels", label: "Room labels", group: "Annotations", views: ["2d"] },
+  { id: "compass", label: "Compass", group: "Annotations", views: ["2d"] },
+  { id: "camera", label: "Camera", group: "Annotations", views: ["2d"] },
+] as const satisfies readonly {
+  id: string;
+  label: string;
+  group: LayerGroup;
+  views: readonly ViewKind[];
+  attachesTo?: readonly string[];
+}[];
 
-type LayerId = (typeof layers)[number]["id"];
+type Layer = (typeof layers)[number];
+type LayerId = Layer["id"];
+type LayerIn<View extends ViewKind, L extends Layer = Layer> = L extends Layer
+  ? View extends L["views"][number]
+    ? L["id"]
+    : never
+  : never;
 
-/** Each layer's own setting, whether or not the layers it attaches to are shown. */
+/** Every layer's own setting, whether or not the layers it attaches to are shown. */
 export type LayerVisibility = Record<LayerId, boolean>;
+/** The same for the layers in one view. */
+export type ViewVisibility<View extends ViewKind = ViewKind> = Record<LayerIn<View>, boolean>;
+
+export const defaultLayerVisibility: LayerVisibility = {
+  fences: true,
+  normalWalls: true,
+  virtualWalls: false,
+  atticWalls: false,
+  wallLinings: true,
+  wallCladding: true,
+  ceilings: true,
+  floorStructures: true,
+  joists: false,
+  decking: true,
+  skirting: true,
+  cornices: true,
+  roofs: true,
+  roomLabels: true,
+  doors: true,
+  compass: true,
+  camera: true,
+};
+
+export const layersIn = (view: ViewKind) =>
+  layers.filter((layer) => (layer.views as readonly ViewKind[]).includes(view));
+
+/** A view's layers as set, with the default for any that aren't, as for a layer added since they were saved. */
+export const viewVisibility = <View extends ViewKind>(view: View, settings: Partial<LayerVisibility> = {}) =>
+  Object.fromEntries(
+    layersIn(view).map(({ id }) => [id, settings[id] ?? defaultLayerVisibility[id]]),
+  ) as ViewVisibility<View>;
 
 const attachesTo = (id: LayerId): readonly LayerId[] => {
   const layer = layers.find((candidate) => candidate.id === id);
@@ -34,21 +81,47 @@ const attachesTo = (id: LayerId): readonly LayerId[] => {
 };
 
 /** What is shown: each layer that is on, and whose layers it attaches to are shown. */
-export const shownLayers = (visibility: LayerVisibility): LayerVisibility => {
-  const shown = {} as LayerVisibility;
+export const shownLayers = <Visibility extends Partial<LayerVisibility>>(visibility: Visibility): Visibility => {
+  const shown: Partial<LayerVisibility> = {};
   // In order, each layer's after those it attaches to
-  for (const { id } of layers) shown[id] = visibility[id] && attachesTo(id).every((parent) => shown[parent]);
-  return shown;
+  for (const { id } of layers)
+    if (id in visibility) shown[id] = visibility[id] && attachesTo(id).every((parent) => shown[parent]);
+  return shown as Visibility;
 };
 
 /** The labels of the layers that hide a layer by not being shown. */
-export const hiddenBy = (id: LayerId, shown: LayerVisibility) =>
+export const hiddenBy = (id: LayerId, shown: Partial<LayerVisibility>) =>
   attachesTo(id)
     .filter((parent) => !shown[parent])
     .map((parent) => layers.find((layer) => layer.id === parent)!.label);
 
 export const joined = (labels: string[]) =>
   labels.length < 2 ? labels.join("") : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
+
+/** Layers of a view that the user saved under a name. */
+export type LayerPreset<View extends ViewKind = ViewKind> = { name: string; visibility: ViewVisibility<View> };
+
+/** A view's layers, its presets and how its part of the Layers panel is. */
+export type ViewLayers<View extends ViewKind = ViewKind> = {
+  visibility: ViewVisibility<View>;
+  /** The preset last chosen, though layers may have changed since; the default layers when absent. */
+  preset?: string;
+  presets: LayerPreset<View>[];
+  collapsedGroups: LayerGroup[];
+};
+export type LayerSettings = { [View in ViewKind]: ViewLayers<View> };
+
+export const defaultPresetName = "Default";
+
+export const defaultViewLayers = <View extends ViewKind>(view: View): ViewLayers<View> => ({
+  visibility: viewVisibility(view),
+  presets: [],
+  collapsedGroups: [],
+});
+export const defaultLayerSettings = (): LayerSettings => ({
+  "2d": defaultViewLayers("2d"),
+  "3d": defaultViewLayers("3d"),
+});
 
 /** Checks of the plan that are shown in the views when on, as for joists that nothing carries at one end. */
 export type IntegrityChecks = { unsupportedJoists: boolean };

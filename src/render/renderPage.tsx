@@ -5,7 +5,7 @@ import "@fontsource/ibm-plex-sans/400.css";
 import "../index.css";
 import "../App.css";
 import { createRoot } from "react-dom/client";
-import { defaultLayerVisibility } from "../gui/settingsStorage";
+import { defaultLayerVisibility } from "../gui/layerVisibility";
 import { Plan } from "../model/Plan";
 import { RenderView } from "./RenderView";
 import type { RenderRequest, RenderResult } from "./renderRequest";

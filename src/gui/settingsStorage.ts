@@ -1,57 +1,42 @@
 import { gridSpacings, type GridSpacing } from "../graphics2d/planView2DHelpers";
-import type { GhostLevel, LayerVisibility } from "./Layers";
-import { defaultGhostLevel, defaultIntegrityChecks, ghostOpacityRange, type IntegrityChecks } from "./layerVisibility";
+import {
+  defaultGhostLevel,
+  defaultIntegrityChecks,
+  defaultLayerSettings,
+  defaultPresetName,
+  defaultViewLayers,
+  ghostOpacityRange,
+  layerGroups,
+  layersIn,
+  viewVisibility,
+  type GhostLevel,
+  type IntegrityChecks,
+  type LayerPreset,
+  type LayerSettings,
+  type LayerVisibility,
+  type ViewKind,
+  type ViewLayers,
+} from "./layerVisibility";
 
 const storageKey = "myhome.settings";
 
-export const defaultLayerVisibility: LayerVisibility = {
-  fences: true,
-  normalWalls: true,
-  virtualWalls: false,
-  atticWalls: false,
-  wallLinings: true,
-  wallCladding: true,
-  ceilings: true,
-  floorStructures: true,
-  joists: false,
-  decking: true,
-  skirting: true,
-  cornices: true,
-  roofs: true,
-  roomLabels: true,
-  doors: true,
-  compass: true,
-  camera: true,
-};
-
-// Layers added after settings were first saved, which take their default when missing from saved settings
-const laterLayers: ReadonlySet<string> = new Set<keyof LayerVisibility>([
-  "compass",
-  "camera",
-  "wallLinings",
-  "wallCladding",
-  "ceilings",
-  "floorStructures",
-  "skirting",
-  "cornices",
-  "roofs",
-  "joists",
-  "decking",
-]);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * Saved layers brought up to date: skirting and cornices were one layer, `trim`, whose setting each of them takes. Other
- * properties are left for checking.
+ * Layers saved before each view had its own settings, as `layerVisibility`, which both views take. Skirting and cornices
+ * were once one layer, `trim`, whose setting each of them takes.
  */
 const upgradeLayers = (value: unknown): unknown => {
-  if (typeof value !== "object" || value === null || Array.isArray(value) || !("trim" in value)) return value;
-  const { trim, ...rest } = value as Record<string, unknown>;
-  return { skirting: trim, cornices: trim, ...rest };
+  if (!isObject(value)) return value;
+  const { trim, ...rest } = value;
+  const visibility = trim === undefined ? rest : { skirting: trim, cornices: trim, ...rest };
+  return { "2d": { visibility }, "3d": { visibility } };
 };
 
 export type StoredSettings = {
   apiKey: string;
-  layerVisibility: LayerVisibility;
+  layers: LayerSettings;
   basemapEnabled: boolean;
   gridSpacing: GridSpacing;
   ghostLevel: GhostLevel;
@@ -76,18 +61,48 @@ const isIntegrityChecks = (value: unknown): value is IntegrityChecks =>
 
 const isGridSpacing = (value: unknown): value is GridSpacing => gridSpacings.includes(value as GridSpacing);
 
-const isLayerVisibility = (value: unknown): value is Partial<LayerVisibility> => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const layers = value as Record<string, unknown>;
-  return Object.keys(defaultLayerVisibility).every(
-    (key) => typeof layers[key] === "boolean" || (laterLayers.has(key) && !Object.hasOwn(layers, key)),
-  );
+/** Whether each of the view's layers is on or off, or missing, as for a layer added since they were saved. */
+const isVisibility = (view: ViewKind, value: unknown): value is Partial<LayerVisibility> =>
+  isObject(value) && layersIn(view).every(({ id }) => value[id] === undefined || typeof value[id] === "boolean");
+
+const isPreset = (view: ViewKind, value: unknown): value is { name: string; visibility: Partial<LayerVisibility> } =>
+  isObject(value) &&
+  typeof value.name === "string" &&
+  value.name !== "" &&
+  value.name !== defaultPresetName &&
+  isVisibility(view, value.visibility);
+
+/** A view's layers from those saved, keeping the parts that are valid and reporting others. */
+const readViewLayers = <View extends ViewKind>(view: View, value: unknown, invalid: () => void): ViewLayers<View> => {
+  const result = defaultViewLayers(view);
+  if (!isObject(value)) {
+    invalid();
+    return result;
+  }
+  if (isVisibility(view, value.visibility)) result.visibility = viewVisibility(view, value.visibility);
+  else invalid();
+  if (Array.isArray(value.presets)) {
+    const presets: LayerPreset<View>[] = [];
+    for (const preset of value.presets as unknown[]) {
+      if (isPreset(view, preset) && !presets.some(({ name }) => name === preset.name))
+        presets.push({ name: preset.name, visibility: viewVisibility(view, preset.visibility) });
+      else invalid();
+    }
+    result.presets = presets;
+  } else if (value.presets !== undefined) invalid();
+  if (result.presets.some(({ name }) => name === value.preset)) result.preset = value.preset as string;
+  else if (value.preset !== undefined) invalid();
+  if (Array.isArray(value.collapsedGroups)) {
+    const collapsed: unknown[] = value.collapsedGroups;
+    result.collapsedGroups = layerGroups.filter((group) => collapsed.includes(group));
+  } else if (value.collapsedGroups !== undefined) invalid();
+  return result;
 };
 
 export const loadSettings = (): StoredSettings => {
   const defaults: StoredSettings = {
     apiKey: "",
-    layerVisibility: defaultLayerVisibility,
+    layers: defaultLayerSettings(),
     basemapEnabled: false,
     gridSpacing: "auto",
     ghostLevel: defaultGhostLevel,
@@ -101,11 +116,20 @@ export const loadSettings = (): StoredSettings => {
       throw new Error("Settings must be an object.");
     }
     const settings = { ...(value as Record<string, unknown>) };
-    settings.layerVisibility = upgradeLayers(settings.layerVisibility);
+    const savedLayers = settings.layers ?? upgradeLayers(settings.layerVisibility);
+    let layersInvalid = false;
+    const invalidLayers = () => {
+      layersInvalid = true;
+    };
+    const views = isObject(savedLayers) ? savedLayers : {};
+    const layers: LayerSettings = {
+      "2d": readViewLayers("2d", views["2d"], invalidLayers),
+      "3d": readViewLayers("3d", views["3d"], invalidLayers),
+    };
     if (
+      layersInvalid ||
       typeof settings.apiKey !== "string" ||
       typeof settings.basemapEnabled !== "boolean" ||
-      !isLayerVisibility(settings.layerVisibility) ||
       // Settings saved before the grid could be chosen have no spacing
       (settings.gridSpacing !== undefined && !isGridSpacing(settings.gridSpacing)) ||
       // Nor a ghost level
@@ -118,9 +142,7 @@ export const loadSettings = (): StoredSettings => {
     return {
       apiKey: typeof settings.apiKey === "string" ? settings.apiKey : defaults.apiKey,
       basemapEnabled: typeof settings.basemapEnabled === "boolean" ? settings.basemapEnabled : defaults.basemapEnabled,
-      layerVisibility: isLayerVisibility(settings.layerVisibility)
-        ? { ...defaults.layerVisibility, ...settings.layerVisibility }
-        : defaults.layerVisibility,
+      layers,
       gridSpacing: isGridSpacing(settings.gridSpacing) ? settings.gridSpacing : defaults.gridSpacing,
       ghostLevel: isGhostLevel(settings.ghostLevel) ? settings.ghostLevel : defaults.ghostLevel,
       integrityChecks: isIntegrityChecks(settings.integrityChecks)

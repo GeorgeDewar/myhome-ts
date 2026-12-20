@@ -1,6 +1,19 @@
-import { defaultGhostLevel, defaultIntegrityChecks } from "./layerVisibility";
+import {
+  defaultGhostLevel,
+  defaultIntegrityChecks,
+  defaultLayerSettings,
+  defaultLayerVisibility,
+  viewVisibility,
+  type LayerVisibility,
+} from "./layerVisibility";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultLayerVisibility, loadSettings, saveSettings } from "./settingsStorage";
+import { loadSettings, saveSettings } from "./settingsStorage";
+
+/** The settings of both views from layers saved before each view had its own. */
+const inBothViews = (changes: Partial<LayerVisibility>) => ({
+  "2d": { visibility: viewVisibility("2d", changes), presets: [], collapsedGroups: [] },
+  "3d": { visibility: viewVisibility("3d", changes), presets: [], collapsedGroups: [] },
+});
 
 describe("local settings", () => {
   afterEach(() => {
@@ -19,7 +32,19 @@ describe("local settings", () => {
     const settings = {
       apiKey: "test-key",
       basemapEnabled: true,
-      layerVisibility: { ...defaultLayerVisibility, fences: false, virtualWalls: true, compass: false },
+      layers: {
+        "2d": {
+          visibility: viewVisibility("2d", { fences: false, virtualWalls: true, wallLinings: false }),
+          presets: [],
+          collapsedGroups: ["Annotations" as const],
+        },
+        "3d": {
+          visibility: viewVisibility("3d", { roofs: false }),
+          preset: "Framing",
+          presets: [{ name: "Framing", visibility: viewVisibility("3d", { wallLinings: false, ceilings: false }) }],
+          collapsedGroups: [],
+        },
+      },
       gridSpacing: 100 as const,
       ghostLevel: { level: "below" as const, opacity: 0.5 },
       integrityChecks: { unsupportedJoists: true },
@@ -39,7 +64,7 @@ describe("local settings", () => {
       },
     });
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(loadSettings().layerVisibility).toEqual({ ...defaultLayerVisibility, skirting: false, cornices: false });
+    expect(loadSettings().layers).toEqual(inBothViews({ skirting: false, cornices: false }));
     expect(error).not.toHaveBeenCalled();
   });
 
@@ -51,14 +76,14 @@ describe("local settings", () => {
           JSON.stringify({
             apiKey: "test-key",
             basemapEnabled: true,
-            layerVisibility: { ...oldLayers, fences: false, virtualWalls: true },
+            layerVisibility: { ...oldLayers, fences: false, virtualWalls: true, roofs: false },
           }),
       },
     });
     expect(loadSettings()).toEqual({
       apiKey: "test-key",
       basemapEnabled: true,
-      layerVisibility: { ...defaultLayerVisibility, fences: false, virtualWalls: true },
+      layers: inBothViews({ fences: false, virtualWalls: true, roofs: false }),
       gridSpacing: "auto",
       ghostLevel: defaultGhostLevel,
       integrityChecks: defaultIntegrityChecks,
@@ -73,7 +98,7 @@ describe("local settings", () => {
           JSON.stringify({ apiKey: "", basemapEnabled: false, layerVisibility: { ...oldLayers, compass: false } }),
       },
     });
-    expect(loadSettings().layerVisibility).toEqual({ ...defaultLayerVisibility, compass: false, camera: true });
+    expect(loadSettings().layers).toEqual(inBothViews({ compass: false, camera: true }));
   });
 
   it("keeps valid settings when another stored setting is invalid", () => {
@@ -93,7 +118,7 @@ describe("local settings", () => {
     expect(loadSettings()).toEqual({
       apiKey: "test-key",
       basemapEnabled: true,
-      layerVisibility: defaultLayerVisibility,
+      layers: defaultLayerSettings(),
       gridSpacing: 1000,
       ghostLevel: defaultGhostLevel,
       integrityChecks: defaultIntegrityChecks,
@@ -117,7 +142,7 @@ describe("local settings", () => {
     expect(settings).toEqual({
       apiKey: "",
       basemapEnabled: false,
-      layerVisibility: defaultLayerVisibility,
+      layers: defaultLayerSettings(),
       gridSpacing: "auto",
       ghostLevel: defaultGhostLevel,
       integrityChecks: defaultIntegrityChecks,
