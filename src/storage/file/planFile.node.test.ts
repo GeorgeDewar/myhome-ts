@@ -10,8 +10,10 @@ import type { PlanCopy } from "../PlanRepository";
 import { DivergedError, SignInNeededError } from "../place";
 import { PlanFileRemote } from "./PlanFileRemote";
 import type { PlanFileHandle } from "./fileHandles";
+import type { Pack } from "./gitPack";
 import { planFileWithoutHistory, readPlanFile } from "./planFile";
 import { receiveHistory, writeHistory } from "./planFileHistory";
+import { randomNumbers } from "./randomNumbers";
 import { sha1, toHex } from "./sha1";
 
 let root: string;
@@ -97,26 +99,92 @@ describe("a plan file", () => {
   });
 
   it("can leave the history out", async () => {
-    const dir = unzipped(await planFileWithoutHistory("{}\n"), "out");
+    const dir = unzipped(planFileWithoutHistory("{}\n"), "out");
     run(dir, "fsck", "--full", "--strict");
     expect(run(dir, "log", "--format=%an %s")).toBe("MyHome Plan without its earlier history");
     expect(run(dir, "show", "HEAD:plan.json")).toBe("{}");
   });
 
-  it("adds only what's new to the packs it had, and combines them once there are many", async () => {
+  it("holds every version as small differences, through saves, undos and jumps back", async () => {
+    const random = randomNumbers(7);
+    const pick = (count: number) => Math.floor(random() * count);
     const copy = await newCopy("copy");
-    let packs: Awaited<ReturnType<typeof writeHistory>>["packs"] = [];
-    const counts = [];
-    for (let i = 0; i < 12; i++) {
-      const oid = await commit(copy, `${i}`);
-      const written = await writeHistory(copy, oid, packs);
-      packs = written.packs;
-      counts.push(packs.length);
-      const dir = unzipped(written.bytes, `out${i}`);
-      run(dir, "fsck", "--full", "--strict");
-      expect(run(dir, "rev-list", "--count", "HEAD")).toBe(`${i + 1}`);
+    const start = Array.from({ length: 800 }, (_, i) => `  "wall${i}": { "length": ${pick(9999)}, "height": 2400 },`);
+    const versions = [["{", ...start, "}"].join("\n")];
+    const oids = [await commit(copy, versions[0])];
+    let packs: Pack[] = [];
+    let bytes = new Uint8Array();
+    let saves = 0;
+    while (versions.length < 330) {
+      // Saves of one change or several, some going back to an earlier version, as undo does
+      for (let i = pick(4); i >= 0; i--) {
+        const lines = versions.at(-1)!.split("\n");
+        lines[1 + pick(lines.length - 2)] = `  "wall${pick(2000)}": { "length": ${pick(9999)}, "height": 2400 },`;
+        if (pick(8) === 0) lines.splice(1 + pick(lines.length - 8), pick(6));
+        const text = pick(5) === 0 ? versions.at(-1 - pick(Math.min(versions.length, 12)))! : lines.join("\n");
+        if (text === versions.at(-1)) continue;
+        versions.push(text);
+        oids.push(await commit(copy, text));
+      }
+      ({ bytes, packs } = await writeHistory(copy, oids.at(-1)!, packs));
+      if (++saves % 40 > 0) continue;
+      run(unzipped(bytes, `save${saves}`), "fsck", "--full", "--strict");
     }
-    expect(counts).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2]);
+    expect(packs).toHaveLength(1);
+    const dir = unzipped(bytes, "out");
+    expect(run(dir, "fsck", "--full", "--strict")).toBe("");
+    expect(run(dir, "log", "--reverse", "--format=%H").split("\n")).toEqual(oids);
+    // Every version, as git reads it
+    const read = (from: string) => {
+      const out = execFileSync("git", ["cat-file", "--batch"], {
+        cwd: from,
+        input: oids.map((oid) => `${oid}:plan.json\n`).join(""),
+        maxBuffer: 1e9,
+      });
+      let at = 0;
+      return oids.map(() => {
+        const start = out.indexOf(10, at) + 1;
+        const size = Number(out.subarray(at, start).toString().split(" ")[2]);
+        at = start + size + 1;
+        return out.subarray(start, start + size).toString();
+      });
+    };
+    const differing = (found: string[]) => found.findIndex((text, i) => text !== versions[i]);
+    expect(differing(read(dir))).toBe(-1);
+
+    // At most 250 deltas in a row, and little besides the deltas: each commit takes about 300 bytes at least
+    const name = `.git/objects/pack/${packs[0].name}.idx`;
+    const depths = run(dir, "verify-pack", "-v", name).match(/^\w{40} blob +\d+ \d+ \d+ \d+/gm)!;
+    expect(Math.max(...depths.map((line) => Number(line.split(" ").at(-1))))).toBeLessThanOrEqual(250);
+    expect(depths.length).toBeGreaterThan(new Set(versions).size * 0.9);
+    const whole = (await writeHistory(copy, oids[0])).bytes.length;
+    expect(bytes.length).toBeLessThan(whole * 12 + versions.length * 600);
+
+    // Read into another copy, and packed again from there rather than from the file
+    const other = await newCopy("other");
+    await receiveHistory(other, readPlanFile(bytes));
+    const again = unzipped((await writeHistory(other, oids.at(-1)!)).bytes, "again");
+    expect(run(again, "fsck", "--full", "--strict")).toBe("");
+    expect(differing(read(again))).toBe(-1);
+    for (const i of [0, 300, oids.length - 1]) {
+      const { blob } = await git.readBlob({ fs, dir: other.dir, oid: oids[i], filepath: "plan.json" });
+      expect(new TextDecoder().decode(blob)).toBe(versions[i]);
+    }
+  }, 60_000);
+
+  it("replaces the packs it makes unnecessary in the copy that reads it", async () => {
+    const copy = await newCopy("copy");
+    const other = await newCopy("other");
+    let packs: Pack[] = [];
+    for (const text of ["one", "two", "three"]) {
+      const written = await writeHistory(copy, await commit(copy, text), packs);
+      packs = written.packs;
+      await receiveHistory(other, readPlanFile(written.bytes));
+    }
+    expect(fs.readdirSync(path.join(other.dir, ".git/objects/pack")).sort()).toEqual(
+      ["idx", "pack"].map((kind) => `${packs[0].name}.${kind}`),
+    );
+    expect(await git.log({ fs, dir: other.dir, ref: await head(copy) })).toHaveLength(3);
   });
 
   it("is read after being changed and packed by ordinary git", async () => {
@@ -137,6 +205,18 @@ describe("a plan file", () => {
       const other = await newCopy(name);
       expect(await receiveHistory(other, readPlanFile(zipped()))).toBe(run(dir, "rev-parse", "HEAD"));
       expect((await git.log({ fs, dir: other.dir, ref: run(dir, "rev-parse", "HEAD") })).length).toBe(2);
+      // Saved to again, with git's own packs among the file's
+      await git.writeRef({
+        fs,
+        dir: other.dir,
+        ref: "refs/heads/main",
+        value: run(dir, "rev-parse", "HEAD"),
+        force: true,
+      });
+      const packs = readPlanFile(zipped()).packs.filter((pack): pack is Pack => !!pack.index);
+      const saved = unzipped((await writeHistory(other, await commit(other, "three"), packs)).bytes, `${name}-saved`);
+      expect(run(saved, "fsck", "--full", "--strict")).toBe("");
+      expect(run(saved, "rev-list", "--count", "HEAD")).toBe("3");
     }
   });
 

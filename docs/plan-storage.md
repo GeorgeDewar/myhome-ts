@@ -1,6 +1,6 @@
 # Plan storage, history and sync
 
-How plans are stored, versioned and shared between devices, and the decisions behind it. The history on the device, the plan file (without deltas or supporting files) and GitHub are built; as-built.md describes them. Decided with the user on 2026-12-04, except where an item says "proposed". Planned work is summarised in todo.md.
+How plans are stored, versioned and shared between devices, and the decisions behind it. The history on the device, the plan file (without supporting files) and GitHub are built; as-built.md describes them. Decided with the user on 2026-12-04, except where an item says "proposed". Planned work is summarised in todo.md.
 
 ## Goals
 
@@ -62,13 +62,13 @@ Contents of a `.myhome` file (built, except textures and named versions):
 - **Trailers in each commit message** record the app version and the format version.
 - **Named versions are tags.**
 - **Undo and redo are new commits** restoring an earlier version, so history is never rewritten (built; see open question 3).
-- **We write packs ourselves, with deltas.** isomorphic-git reads packs with deltas but writes every object whole, which would make 15,000 commits about 85 MB. Our writer stays narrow to avoid git's general (and hard) problem of choosing bases:
+- **We write packs ourselves, with deltas (built 2026-12-20).** isomorphic-git reads packs with deltas but writes every object whole, which would make 15,000 commits about 85 MB. Our writer stays narrow to avoid git's general (and hard) problem of choosing bases:
   - Only `plan.json` is stored as deltas, each against the next newer version, matched line by line. Everything else is stored whole.
   - Chains are capped at 250 deltas, then a full copy. If a delta isn't smaller than the full text, the full text is stored.
   - We also write each pack's index.
-  - Combining packs and thinning rewrite every pack from scratch, rather than patching packs.
+  - Each save writes one pack, copying the earlier entries without decompressing them. Thinning is to rewrite the pack from scratch.
   - Tests check every pack written with real git (`git index-pack`, `git fsck --full --strict`, `git log -p`), and decode deltas against the originals, including after randomised edits.
-- **Packs are built incrementally (proposed):** each sync packs only the new commits, and packs are combined occasionally, say beyond 10. A sync of 30 commits added a 15 KB pack in the spike.
+- **One pack rather than several:** adding a small pack for each sync was proposed. But each would need a whole copy of the plan, as git's deltas can't reach outside their pack, and copying the earlier entries takes little time (0.13 s for 5,000 changes).
 - **The history screen must load commits as it scrolls:** listing 50 commits took 14 ms, listing all 15,000 about 3 s.
 - **Thinning (proposed policy, numbers to be tuned):**
   - Keep every commit from the last 7 days.

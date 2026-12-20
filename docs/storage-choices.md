@@ -1,6 +1,6 @@
 # Choosing where a plan is kept: This Device and Google Drive
 
-Agreed with the user on 2026-12-20. Stages 1 to 3 are built. It builds on plan-storage.md, which covers the plan file, the history and syncing in general, and adds This Device and Google Drive to GitHub.
+Agreed with the user on 2026-12-20. Stages 1 to 4 are built. It builds on plan-storage.md, which covers the plan file, the history and syncing in general, and adds This Device and Google Drive to GitHub.
 
 ## Summary
 
@@ -117,7 +117,7 @@ A plan that was on GitHub has the user's name and email address in its history, 
 - **Existing GitHub copies keep their browser databases,** so nothing is cloned again and unpushed changes aren't lost.
 - **One tab saves a plan at a time,** with the lock used now. Another tab shows the latest version it can read.
 - **The plan file** is as in plan-storage.md. It is read and written with `fflate`.
-- **History size:** our own pack writer, with deltas, isn't built. isomorphic-git's packs take about 5.6 KB a change against 0.4 KB for ours, so 1,000 changes would be about 6 MB rather than 0.4 MB, uploaded whole each time. So our writer comes before Drive, though not before This Device.
+- **History size:** our own pack writer, with deltas, was built before Drive, as the file is uploaded whole each time. 1,000 changes come to 0.36 MB, where whole copies of each version took 6.5 MB.
 - No changes to `schema.json` or the format version.
 
 ## Stages
@@ -127,7 +127,7 @@ Each is useful alone, and is committed separately.
 1. **Separate syncing from GitHub (built 2026-12-20).** No visible change.
 2. **In this browser (built 2026-12-20):** the new dialog, New plan, recent plans, and the help text. Opening JSON files was removed, as the user didn't want it at the top level; it may come back as an advanced or import option.
 3. **The plan file (built 2026-12-20):** Download a copy, in place of Download JSON, and opening `.myhome` files, then A file on this computer.
-4. **Our pack writer.**
+4. **Our pack writer (built 2026-12-20),** storing the history as differences.
 5. **Google Drive:** sign-in through the Worker, listing the app's plans, saving, and Google's file picker for plans shared by others.
 
 Moving a plan between places comes with stage 2, and gains each place as it is added.

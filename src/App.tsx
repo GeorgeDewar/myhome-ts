@@ -1558,7 +1558,7 @@ function App() {
       const bytes =
         withHistory && repository
           ? await repository.toPlanFile()
-          : await planFileWithoutHistory((await repository?.readPlan()) ?? (await formatPlanJson(planDocument.plan)));
+          : planFileWithoutHistory((await repository?.readPlan()) ?? (await formatPlanJson(planDocument.plan)));
       downloadFile(bytes, planName(planRef) + PLAN_FILE_EXTENSION);
       setSavedVersion(planDocument.version);
       try {

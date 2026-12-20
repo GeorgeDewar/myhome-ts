@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from "fflate";
-import { gitObject, writePack, type Pack } from "./gitPack";
+import { gitObject, wholeEntry, writePack, type Pack } from "./gitPack";
 import { fromHex } from "./sha1";
 
 export const PLAN_FILE_EXTENSION = ".myhome";
@@ -97,7 +97,7 @@ export function readPlanFile(bytes: Uint8Array): PlanFile {
 }
 
 /** A plan file whose history is only the plan as it is now. */
-export async function planFileWithoutHistory(plan: string, now = Date.now()) {
+export function planFileWithoutHistory(plan: string, now = Date.now()) {
   const blob = gitObject("blob", strToU8(plan));
   const name = strToU8("100644 plan.json\0");
   const entry = new Uint8Array(name.length + 20);
@@ -109,5 +109,5 @@ export async function planFileWithoutHistory(plan: string, now = Date.now()) {
     "commit",
     strToU8(`tree ${tree.oid}\nauthor ${who}\ncommitter ${who}\n\nPlan without its earlier history\n`),
   );
-  return writePlanFile({ plan, head: commit.oid, packs: [await writePack([commit, tree, blob])] });
+  return writePlanFile({ plan, head: commit.oid, packs: [writePack([commit, tree, blob].map(wholeEntry))] });
 }
