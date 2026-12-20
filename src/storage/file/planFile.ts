@@ -1,0 +1,113 @@
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from "fflate";
+import { gitObject, writePack, type Pack } from "./gitPack";
+import { fromHex } from "./sha1";
+
+export const PLAN_FILE_EXTENSION = ".myhome";
+export const PLAN_FILE_TYPE = "application/x-myhome";
+/** The most a file's contents may come to, so that a damaged or hostile one can't use up the memory. */
+const MAX_CONTENTS_BYTES = 1_000_000_000;
+
+/** What a `.myhome` file holds, as read. */
+export type PlanFile = {
+  /** The text of plan.json. */
+  plan: string;
+  /** The latest commit of its history, if it has one. */
+  head?: string;
+  /** Packs whose indexes are missing are read too, as other tools may leave them out. */
+  packs: (Omit<Pack, "index"> & { index?: Uint8Array })[];
+  /** Objects outside packs, as left by committing to an unzipped plan with ordinary git, by path under `objects`. */
+  loose: { path: string; bytes: Uint8Array }[];
+};
+
+const README = `This is a plan made with MyHome. It is a zip file.
+
+plan.json is the plan as it is now.
+
+The plan's history is kept with git. To see it, rename this file so that it ends
+in .zip, unzip it, and run "git log" in the folder.
+`;
+
+const HEAD_REF = "refs/heads/main";
+const OID = /^[0-9a-f]{40}$/;
+
+/** Writes a plan file: the plan, and its history as a git repository that ordinary git can read. */
+export function writePlanFile({ plan, head, packs }: { plan: string; head: string; packs: Pack[] }) {
+  const text = (value: string) => strToU8(value);
+  const entries: Zippable = {
+    // First and uncompressed, so that tools can recognise the file by its start
+    mimetype: [text(PLAN_FILE_TYPE), { level: 0 }],
+    "README.txt": text(README),
+    "plan.json": text(plan),
+    ".git/HEAD": text(`ref: ${HEAD_REF}\n`),
+    ".git/packed-refs": text(`# pack-refs with: peeled fully-peeled sorted \n${head} ${HEAD_REF}\n`),
+    // Git doesn't take a folder for a repository without this one
+    ".git/refs/": new Uint8Array(),
+  };
+  for (const { name, pack, index } of packs) {
+    entries[`.git/objects/pack/${name}.pack`] = [pack, { level: 0 }];
+    entries[`.git/objects/pack/${name}.idx`] = [index, { level: 0 }];
+  }
+  return zipSync(entries);
+}
+
+const WANTED =
+  /^(plan\.json|\.git\/(HEAD|packed-refs|refs\/heads\/.+|objects\/([0-9a-f]{2}\/[0-9a-f]{38}|pack\/pack-[0-9a-f]+\.(pack|idx))))$/;
+
+/** Reads a plan file, ignoring anything in it that isn't the plan or its history. Throws if it isn't one. */
+export function readPlanFile(bytes: Uint8Array): PlanFile {
+  let total = 0;
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(bytes, {
+      filter: ({ name, originalSize }) => {
+        if (!WANTED.test(name)) return false;
+        total += originalSize;
+        if (total > MAX_CONTENTS_BYTES) throw new Error("too large");
+        return true;
+      },
+    });
+  } catch (error) {
+    throw new Error("it isn't a MyHome plan, or it's damaged.", { cause: error });
+  }
+  const text = (name: string) => (files[name] ? strFromU8(files[name]) : undefined);
+  const plan = text("plan.json");
+  if (plan === undefined) throw new Error("it isn't a MyHome plan, as there's no plan.json in it.");
+
+  // HEAD names a branch, kept in a file of its own or in packed-refs, or else a commit
+  const pointer = text(".git/HEAD")?.trim();
+  const ref = pointer?.startsWith("ref: ") ? pointer.slice(5) : undefined;
+  const head = ref
+    ? (text(`.git/${ref}`)?.trim() ??
+      text(".git/packed-refs")
+        ?.split("\n")
+        .find((line) => line.endsWith(` ${ref}`))
+        ?.slice(0, 40))
+    : pointer;
+
+  const packs: PlanFile["packs"] = [];
+  const loose: PlanFile["loose"] = [];
+  for (const [name, content] of Object.entries(files)) {
+    const path = name.replace(".git/objects/", "");
+    if (path === name) continue;
+    if (!path.startsWith("pack/")) loose.push({ path, bytes: content });
+    else if (path.endsWith(".pack"))
+      packs.push({ name: path.slice(5, -5), pack: content, index: files[name.replace(/pack$/, "idx")] });
+  }
+  return { plan, head: head && OID.test(head) ? head : undefined, packs, loose };
+}
+
+/** A plan file whose history is only the plan as it is now. */
+export async function planFileWithoutHistory(plan: string, now = Date.now()) {
+  const blob = gitObject("blob", strToU8(plan));
+  const name = strToU8("100644 plan.json\0");
+  const entry = new Uint8Array(name.length + 20);
+  entry.set(name);
+  entry.set(fromHex(blob.oid), name.length);
+  const tree = gitObject("tree", entry);
+  const who = `MyHome <> ${Math.floor(now / 1000)} +0000`;
+  const commit = gitObject(
+    "commit",
+    strToU8(`tree ${tree.oid}\nauthor ${who}\ncommitter ${who}\n\nPlan without its earlier history\n`),
+  );
+  return writePlanFile({ plan, head: commit.oid, packs: [await writePack([commit, tree, blob])] });
+}

@@ -1,6 +1,7 @@
-import { AppWindow, EllipsisVertical, FolderGit2, Plus } from "lucide-react";
+import { AppWindow, EllipsisVertical, File, FolderGit2, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { BrowserPlan } from "../storage/browserPlans";
+import type { BrowserPlan } from "../storage/devicePlans";
+import { canSaveToFiles } from "../storage/file/fileHandles";
 import { planAddress, planName, type RecentPlan } from "../storage/recentPlans";
 import { openedText } from "./openedText";
 import "./AddBuildingDialog.css";
@@ -11,6 +12,8 @@ export type PlanChooserProps = {
   /** The address of the plan that's open, if any. */
   current?: string;
   onNew: () => void;
+  /** Chooses a plan file to open. Called from the click, as browsers require. */
+  onFile: () => void;
   /** Left out when GitHub isn't set up. */
   onGitHub?: () => void;
   onOpen: (plan: RecentPlan) => void;
@@ -19,8 +22,23 @@ export type PlanChooserProps = {
   onRemove: (plan: RecentPlan) => void;
 };
 
-/** Starts a new plan, or opens one: from GitHub, or any opened on this device before. */
-export const PlanChooser = ({ plans, current, onNew, onGitHub, onOpen, onRename, onRemove }: PlanChooserProps) => {
+const places = {
+  browser: { icon: AppWindow, label: "In this browser", remove: "Delete…" },
+  file: { icon: File, label: "File on this computer", remove: "Remove from this list" },
+  GitHub: { icon: FolderGit2, label: "GitHub", remove: "Remove from this list" },
+};
+
+/** Starts a new plan, or opens one: from a file or GitHub, or any opened on this device before. */
+export const PlanChooser = ({
+  plans,
+  current,
+  onNew,
+  onFile,
+  onGitHub,
+  onOpen,
+  onRename,
+  onRemove,
+}: PlanChooserProps) => {
   const [now] = useState(() => Date.now());
   // The plan whose further choices are shown
   const [expanded, setExpanded] = useState<string>();
@@ -29,6 +47,13 @@ export const PlanChooser = ({ plans, current, onNew, onGitHub, onOpen, onRename,
       <button type="button" className="plan-chooser-action is-primary" onClick={onNew}>
         <Plus size={18} aria-hidden="true" />
         New plan…
+      </button>
+      <button type="button" className="plan-chooser-action" onClick={onFile}>
+        <File size={18} aria-hidden="true" />
+        <span>
+          From a file…
+          {!canSaveToFiles() && <small>Opens a copy in this browser; the file itself isn't changed</small>}
+        </span>
       </button>
       {onGitHub && (
         <button type="button" className="plan-chooser-action" onClick={onGitHub}>
@@ -44,7 +69,7 @@ export const PlanChooser = ({ plans, current, onNew, onGitHub, onOpen, onRename,
               const address = planAddress(plan);
               const name = planName(plan);
               const open = address === current;
-              const Icon = plan.place === "browser" ? AppWindow : FolderGit2;
+              const { icon: Icon, label, remove } = places[plan.place];
               return (
                 <li key={address}>
                   <div className="plan-chooser-row">
@@ -59,8 +84,7 @@ export const PlanChooser = ({ plans, current, onNew, onGitHub, onOpen, onRename,
                       <span>
                         <b>{name}</b>
                         <small>
-                          {plan.place === "browser" ? "In this browser" : "GitHub"} ·{" "}
-                          {open ? "open now" : openedText(plan.opened, now)}
+                          {label} · {open ? "open now" : openedText(plan.opened, now)}
                         </small>
                       </span>
                     </button>
@@ -87,7 +111,7 @@ export const PlanChooser = ({ plans, current, onNew, onGitHub, onOpen, onRename,
                         title={open ? "Open another plan first" : undefined}
                         onClick={() => onRemove(plan)}
                       >
-                        {plan.place === "browser" ? "Delete…" : "Remove from this list"}
+                        {remove}
                       </button>
                     </div>
                   )}

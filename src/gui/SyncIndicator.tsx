@@ -5,6 +5,9 @@ import {
   CloudDownload,
   CloudOff,
   CloudUpload,
+  FileCheck,
+  FileUp,
+  FileWarning,
   KeyRound,
   MonitorCheck,
   type LucideIcon,
@@ -12,6 +15,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { PlaceName } from "../storage/place";
 import type { SyncState, SyncStatus } from "../storage/PlanSync";
+import { openedText } from "./openedText";
 import "./SyncIndicator.css";
 
 const icons: Record<SyncState, LucideIcon> = {
@@ -26,14 +30,26 @@ const icons: Record<SyncState, LucideIcon> = {
   outdated: CloudAlert,
 };
 
+const fileIcons: Partial<Record<SyncState, LucideIcon>> = {
+  synced: FileCheck,
+  saving: FileUp,
+  fetching: FileCheck,
+  offline: FileWarning,
+  stopped: FileWarning,
+  error: FileWarning,
+};
+
 const destination = (place: PlaceName) => (place === "this browser" ? "in this browser" : `to ${place}`);
 
 const labels = (place: PlaceName): Record<SyncState, string> => ({
   synced: `Saved ${destination(place)}`,
   saving: `Saving ${destination(place)}`,
   fetching: `Checking ${place} for changes`,
-  offline: `Saved on this device; ${place} can't be reached`,
-  signedOut: `Saved on this device; sign in to ${place} to sync`,
+  offline: `Saved ${place === "the file" ? "in this browser" : "on this device"}; ${place} can't be reached`,
+  signedOut:
+    place === "the file"
+      ? "Saved in this browser; allow access to the file to save there"
+      : `Saved on this device; sign in to ${place} to sync`,
   stopped: "Syncing stopped",
   error: "Not saved",
   elsewhere: "Open in another tab; not saved here",
@@ -57,6 +73,7 @@ export const SyncIndicator = ({
   onTakeOver,
   onSignIn,
   onKeepElsewhere,
+  copied,
   iconSize = 22,
 }: {
   sync: SyncStatus;
@@ -66,8 +83,11 @@ export const SyncIndicator = ({
   onTakeOver?: () => void;
   onSignIn?: () => void;
   onKeepElsewhere?: () => void;
+  /** When a copy of the plan was last downloaded, shown for a plan kept only in this browser. */
+  copied?: number;
 }) => {
   const [open, setOpen] = useState(false);
+  const [openedAt, setOpenedAt] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Opened once each time the state comes to need attention
@@ -94,7 +114,11 @@ export const SyncIndicator = ({
   }, [open]);
 
   const inBrowser = sync.place === "this browser";
-  const Icon = inBrowser && (sync.state === "synced" || sync.state === "saving") ? MonitorCheck : icons[sync.state];
+  const inFile = sync.place === "the file";
+  const Icon =
+    inBrowser && (sync.state === "synced" || sync.state === "saving")
+      ? MonitorCheck
+      : (inFile && fileIcons[sync.state]) || icons[sync.state];
   const place = sync.place;
   const label = labels(place)[sync.state];
   const name = sync.plan.split("/").at(-1) ?? sync.plan;
@@ -107,7 +131,10 @@ export const SyncIndicator = ({
         aria-label={label}
         title={label}
         aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => {
+          setOpenedAt(Date.now());
+          setOpen((current) => !current);
+        }}
       >
         <Icon size={iconSize} aria-hidden="true" />
       </button>
@@ -120,8 +147,26 @@ export const SyncIndicator = ({
               <p className="sync-panel-note">
                 {inBrowser
                   ? "Only on this device, so it will be gone if you clear your browser's data."
-                  : "Changes are saved as you make them, and changes from your other devices appear here."}
+                  : inFile
+                    ? "Changes are saved as you make them. If something else changes the file, that appears here too."
+                    : "Changes are saved as you make them, and changes from your other devices appear here."}
               </p>
+              {inBrowser && copied && (
+                <p className="sync-panel-note">Last copy downloaded {openedText(copied, openedAt)}.</p>
+              )}
+              {inBrowser && (
+                <div className="sync-panel-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      onDownload();
+                    }}
+                  >
+                    Download a copy…
+                  </button>
+                </div>
+              )}
               {inBrowser && onKeepElsewhere && (
                 <div className="sync-panel-actions">
                   <button
@@ -138,16 +183,28 @@ export const SyncIndicator = ({
             </>
           )}
           {sync.state === "saving" && <p>Saving {destination(place)}…</p>}
-          {sync.state === "fetching" && <p>Checking {place} for changes from your other devices…</p>}
+          {sync.state === "fetching" && (
+            <p>
+              Checking {place} for changes{inFile ? "" : " from your other devices"}…
+            </p>
+          )}
           {sync.state === "offline" && (
             <>
-              <p>Saved on this device. {place} can't be reached, so changes will be sent when it can.</p>
+              <p>
+                {inFile
+                  ? "Saved in this browser, but not to the file, which can't be saved to just now. You can keep the plan somewhere else from the File menu."
+                  : `Saved on this device. ${place} can't be reached, so changes will be sent when it can.`}
+              </p>
               {sync.message && <p className="sync-panel-note">{sync.message}</p>}
             </>
           )}
           {sync.state === "signedOut" && (
             <>
-              <p>Saved on this device. Sign in to {place} again to send changes and get those from other devices.</p>
+              <p>
+                {inFile
+                  ? "Saved in this browser. Allow access to the file to save your changes there too."
+                  : `Saved on this device. Sign in to ${place} again to send changes and get those from other devices.`}
+              </p>
               {sync.message && <p className="sync-panel-note">{sync.message}</p>}
               {onSignIn && (
                 <div className="sync-panel-actions">
@@ -158,7 +215,7 @@ export const SyncIndicator = ({
                       onSignIn();
                     }}
                   >
-                    Sign in to {place}
+                    {inFile ? "Allow access" : `Sign in to ${place}`}
                   </button>
                 </div>
               )}

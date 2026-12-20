@@ -151,6 +151,25 @@ export class PlanRepository {
     await this.#fs.promises.flush();
   }
 
+  /** Brings in the plan and history of a plan file. Only for a repository that is empty. */
+  async copyPlanFile(bytes: Uint8Array) {
+    const [{ readPlanFile }, { receiveHistory }] = await Promise.all([
+      import("./file/planFile"),
+      import("./file/planFileHistory"),
+    ]);
+    await this.#moveBranch(await receiveHistory(this.#copy, readPlanFile(bytes)));
+    await git.checkout({ fs: this.#fs, dir: this.dir, ref: this.options.branch, force: true });
+    await this.#fs.promises.flush();
+  }
+
+  /** The plan as last committed, and its history, as a plan file. */
+  async toPlanFile() {
+    const { writeHistory } = await import("./file/planFileHistory");
+    const head = await this.#resolve(this.#branchRef());
+    if (!head) throw new Error("nothing has been saved yet.");
+    return (await writeHistory(this.#copy, head)).bytes;
+  }
+
   /** Whether the repository has been copied into browser storage. */
   hasCopy() {
     return this.#exists();
@@ -173,8 +192,7 @@ export class PlanRepository {
   async open(): Promise<string | undefined> {
     if (!(await this.#exists())) await this.#remote.clone(this.#copy);
     else {
-      await this.#remote.fetch(this.#copy);
-      if ((await this.relation()) === "behind") await this.fastForward();
+      if ((await this.fetch()) === "behind") await this.fastForward();
     }
     await this.#useBranch();
     return this.readPlan();
@@ -199,8 +217,27 @@ export class PlanRepository {
 
   /** Fetches the remote's branch, without changing this copy's. */
   async fetch(): Promise<Relation> {
+    const before = await this.remoteHead();
     await this.#remote.fetch(this.#copy);
-    return this.relation();
+    const after = await this.remoteHead();
+    const relation = await this.relation();
+    if (!before || !after || before === after || (await this.#isAncestor(before, after))) return relation;
+    // The remote has been put back to an earlier version, or to another one, such as a file from a backup. That
+    // is brought in if this copy has nothing the remote didn't, rather than taken as lacking what was dropped.
+    if ((await this.#resolve(this.#branchRef())) === before) return "behind";
+    if (relation !== "ahead") return relation;
+    // Remembered as it was, so that this is still known after a reload
+    await this.#setRemoteHead(before);
+    return "diverged";
+  }
+
+  #isAncestor(ancestor: string, oid: string) {
+    return git.isDescendent({ fs: this.#fs, dir: this.dir, oid, ancestor, depth: -1 });
+  }
+
+  #setRemoteHead(value: string) {
+    const ref = `refs/remotes/origin/${this.options.branch}`;
+    return git.writeRef({ fs: this.#fs, dir: this.dir, ref, value, force: true });
   }
 
   /** The remote's branch as of the last fetch. */
@@ -214,10 +251,8 @@ export class PlanRepository {
     if (local === remote) return "same";
     if (!remote) return "ahead";
     if (!local) return "behind";
-    const isAncestor = (oid: string, ancestor: string) =>
-      git.isDescendent({ fs: this.#fs, dir: this.dir, oid, ancestor, depth: -1 });
-    if (await isAncestor(remote, local)) return "behind";
-    if (await isAncestor(local, remote)) return "ahead";
+    if (await this.#isAncestor(local, remote)) return "behind";
+    if (await this.#isAncestor(remote, local)) return "ahead";
     return "diverged";
   }
 
@@ -234,7 +269,7 @@ export class PlanRepository {
    * file's text. The dropped commits stay in browser storage until it is cleaned up.
    */
   async useRemoteVersion(): Promise<string | undefined> {
-    await this.fetch();
+    await this.#remote.fetch(this.#copy);
     if (!(await this.remoteHead())) throw new Error(`${this.place} has no plan here yet.`);
     await this.fastForward();
     return this.readPlan();

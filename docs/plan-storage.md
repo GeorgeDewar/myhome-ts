@@ -1,6 +1,6 @@
 # Plan storage, history and sync
 
-How plans are stored, versioned and shared between devices, and the decisions behind it. Nothing here is built yet. Decided with the user on 2026-12-04, except where an item says "proposed". Planned work is summarised in todo.md.
+How plans are stored, versioned and shared between devices, and the decisions behind it. The history on the device, the plan file (without deltas or supporting files) and GitHub are built; as-built.md describes them. Decided with the user on 2026-12-04, except where an item says "proposed". Planned work is summarised in todo.md.
 
 ## Goals
 
@@ -18,7 +18,7 @@ How plans are stored, versioned and shared between devices, and the decisions be
 
 ## The file
 
-Proposed contents, with the extension still to be chosen (`.myhome`, say):
+Contents of a `.myhome` file (built, except textures and named versions):
 
     mimetype                 the file's media type, first and uncompressed
     README.txt               what this file is and how to look inside it
@@ -26,6 +26,7 @@ Proposed contents, with the extension still to be chosen (`.myhome`, say):
     textures/3f9a….png       supporting files, named by content hash
     .git/HEAD
     .git/packed-refs         main and the tags of named versions
+    .git/refs/               empty, but git needs it
     .git/objects/pack/….pack the history, in one or a few packs
     .git/objects/pack/….idx  an index for each pack
 

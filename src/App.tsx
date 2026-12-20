@@ -52,7 +52,6 @@ import {
 } from "./gui/selection";
 import { findLevel, levelPath, retarget, retargetOwner, retargetSelection } from "./gui/targetPaths";
 import type { JsonGeoreference, JsonPosition } from "./model/json/Document";
-import { downloadPlan } from "./model/json/downloadPlan";
 import { Plan, PLAN_FORMAT_VERSION } from "./model/Plan";
 import { PlanDocument } from "./model/PlanDocument";
 import { GitHubDialog } from "./gui/GitHubDialog";
@@ -72,16 +71,32 @@ import {
   type RepositoryPurpose,
 } from "./storage/github/auth";
 import {
-  browserRepository,
-  deleteBrowserPlan,
+  deleteDevicePlan,
+  deviceRepository,
   keepStorage,
   newBrowserPlan,
-  type BrowserPlan,
-} from "./storage/browserPlans";
+  planInFile,
+  type DevicePlan,
+} from "./storage/devicePlans";
+import {
+  allowSaving,
+  canSaveToFiles,
+  chooseFile,
+  chooseNewFile,
+  loadHandle,
+  nameOfFile,
+  saveHandle,
+  type PlanFileHandle,
+} from "./storage/file/fileHandles";
+import { chooseFileToRead } from "./storage/file/openFile";
+import { atPlace, type PlaceName } from "./storage/place";
+import { DownloadCopyDialog } from "./gui/DownloadCopyDialog";
+import { formatPlanJson } from "./model/json/formatPlanJson";
 import type { PlanRepository } from "./storage/PlanRepository";
 import {
   forgetPlan,
   loadPlans,
+  noteCopied,
   planAddress,
   planName,
   rememberPlan,
@@ -146,15 +161,18 @@ type WorkspaceProps = {
   onOpen: () => void;
   /** Keeps the plan somewhere else; left out when there is nowhere else, or it can't be saved. */
   onKeepElsewhere?: () => void;
-  onDownloaded: () => void;
+  /** Asks how to download a copy of the plan. */
+  onDownload: () => void;
   sync?: SyncStatus;
+  /** When a copy of the plan was last downloaded. */
+  copied?: number;
   onUndo?: () => void;
   onRedo?: () => void;
-  /** Replaces this device's version with GitHub's, after syncing has stopped. */
+  /** Replaces this device's version with that where the plan is kept, after syncing has stopped. */
   onUseRemoteVersion?: () => void;
   /** Takes the plan over from the tab or window syncing it. */
   onTakeOver?: () => void;
-  /** Signs in to GitHub again, then reopens the plan. */
+  /** Signs in to GitHub again, then reopens the plan; or asks to use its file again. */
   onSignIn?: () => void;
   /** Where the views start, as kept in the address; read only when the workspace opens. */
   initialLocation?: ViewLocation;
@@ -169,8 +187,9 @@ function Workspace({
   onNew,
   onOpen,
   onKeepElsewhere,
-  onDownloaded,
+  onDownload,
   sync,
+  copied,
   onUndo,
   onRedo,
   onUseRemoteVersion,
@@ -500,16 +519,6 @@ function Workspace({
     [editPlan, setContextMenu, setSelection, setEditingTarget],
   );
 
-  const handleDownload = async () => {
-    try {
-      await downloadPlan(plan);
-      onDownloaded();
-    } catch (error) {
-      console.error("Failed to download the plan", error);
-      window.alert("Could not download the plan. Please try again.");
-    }
-  };
-
   const selectLevel = (level: Level) => {
     setCurrentLevel(level);
     chooseTool();
@@ -748,7 +757,7 @@ function Workspace({
           onNew={onNew}
           onOpen={onOpen}
           onKeepElsewhere={onKeepElsewhere}
-          onDownload={handleDownload}
+          onDownload={onDownload}
           undoLabel={sync?.undo}
           onUndo={sync?.undo ? onUndo : undefined}
           redoLabel={sync?.redo}
@@ -806,7 +815,8 @@ function Workspace({
             sync && (
               <SyncIndicator
                 sync={sync}
-                onDownload={() => void handleDownload()}
+                onDownload={onDownload}
+                copied={copied}
                 onUseRemoteVersion={onUseRemoteVersion}
                 onTakeOver={onTakeOver}
                 onSignIn={onSignIn}
@@ -1198,6 +1208,9 @@ const NEW_PLAN = {
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+const placeNameOf = (plan: PlanRef): PlaceName =>
+  plan.place === "browser" ? "this browser" : plan.place === "file" ? "the file" : plan.place;
+
 /** The plan to open on starting: the one named in the address, or else the one opened last. */
 const startingPlan = () => {
   const address = parseViewLocation(window.location.hash).plan;
@@ -1211,7 +1224,7 @@ function App() {
   // Reopening a plan on starting, for which nothing is shown until it opens
   const [reopening, setReopening] = useState(
     () =>
-      startingPlan()?.place === "browser" ||
+      ["browser", "file"].includes(startingPlan()?.place ?? "") ||
       (!!githubConfig() && (!!startingPlan() || !!parseViewLocation(window.location.hash).plan) && isSignedIn()),
   );
   const version = useSyncExternalStore(planDocument.subscribe, planDocument.getVersion);
@@ -1219,7 +1232,10 @@ function App() {
   const [savedVersion, setSavedVersion] = useState(version);
   const [githubConfigValue] = useState(() => githubConfig());
   const [dialog, setDialog] = useState<
-    { kind: "open" } | { kind: "place"; keeping: boolean } | { kind: "repository"; purpose: RepositoryPurpose }
+    | { kind: "open" }
+    | { kind: "place"; keeping: boolean }
+    | { kind: "repository"; purpose: RepositoryPurpose }
+    | { kind: "download" }
   >();
   const [plans, setPlans] = useState(loadPlans);
   const [sync, setSync] = useState<PlanSync>();
@@ -1237,6 +1253,7 @@ function App() {
   }, [sync]);
   /** The plan that's open, and where it is kept. */
   const [planRef, setPlanRef] = useState<PlanRef>();
+  const planRefId = planRef && planRef.place !== "GitHub" ? planRef.id : undefined;
   /** Whether another tab or window is syncing the plan that's open, so that this one isn't. */
   const [elsewhere, setElsewhere] = useState(false);
   /** Where the views of the plan opened on starting go, as the address kept them. */
@@ -1347,11 +1364,11 @@ function App() {
     const place = repository.place;
     if (
       !window.confirm(
-        `Replace this device's version of the plan with ${place}'s? Changes made on this device that aren't on ${place} will be lost. Download this device's version first to keep a copy.`,
+        `Replace this device's version of the plan with ${place}'s? Changes made on this device that aren't ${atPlace(place)} will be lost. Download this device's version first to keep a copy.`,
       )
     )
       return;
-    setBusy(`Getting ${repository.fullName} from ${place}…`);
+    setBusy(`Getting the plan from ${place}…`);
     try {
       await sync.stop();
       setSync(undefined);
@@ -1373,8 +1390,8 @@ function App() {
     }
   };
 
-  /** Opens a plan kept in this browser; `takeOver` takes it from another tab or window that has it open. */
-  const openBrowserPlan = async (plan: BrowserPlan, startup = false, takeOver = false): Promise<void> => {
+  /** Opens a plan kept in this browser or a file; `takeOver` takes it from another tab or window that has it open. */
+  const openDevicePlan = async (plan: DevicePlan, startup = false, takeOver = false): Promise<void> => {
     if (!startup) setRestore(undefined);
     let claimed: PlanLock | undefined;
     let kept = false;
@@ -1387,11 +1404,13 @@ function App() {
           : await claimPlan(address, { steal: takeOver, onLost: lostTo(() => claimed) });
       if (!claimed) {
         if (window.confirm(`${plan.name} is open in another tab or window. Use it here instead?`))
-          await openBrowserPlan(plan, startup, true);
+          await openDevicePlan(plan, startup, true);
         return;
       }
-      const repository = await browserRepository(plan);
-      const text = (await repository.hasCopy()) ? await repository.openCopy() : undefined;
+      const repository = await deviceRepository(plan);
+      // A file is read once the copy here shows, and its changes brought in then
+      let text = (await repository.hasCopy()) ? await repository.openCopy() : undefined;
+      if (text === undefined && plan.place === "file") text = await repository.open();
       if (text === undefined)
         throw new Error("it isn't in this browser any more, perhaps because the browser's data was cleared.");
       const opened = Plan.fromJson(JSON.parse(text));
@@ -1406,44 +1425,154 @@ function App() {
       console.error("Failed to open the plan", error);
       window.alert(`Could not open ${plan.name}: ${errorText(error)}`);
     } finally {
-      if (claimed && !kept && lockRef.current !== claimed) claimed.release();
+      if (claimed && !kept && lockRef.current !== claimed) await claimed.release();
     }
   };
 
-  /** Starts a new plan in this browser, or with `keeping`, carries on there with the one that's open. */
-  const createBrowserPlan = async (name: string, keeping: boolean) => {
+  /**
+   * Starts a plan on this device: a new one, the one that's open (`keep`), or the one in a plan file's bytes,
+   * with its history for the last two.
+   */
+  const startDevicePlan = async (plan: DevicePlan, source: "new" | "keep" | Uint8Array) => {
     setDialog(undefined);
-    const plan = newBrowserPlan(name);
     let claimed: PlanLock | undefined;
     let kept = false;
     try {
       claimed = await claimPlan(planAddress(plan), { onLost: lostTo(() => claimed) });
       if (!claimed) throw new Error("the browser wouldn't reserve it.");
-      const repository = await browserRepository(plan);
+      const repository = await deviceRepository(plan);
       await repository.create();
-      if (keeping && sync) {
+      let opened = source === "new" ? Plan.fromJson(structuredClone(NEW_PLAN)) : undefined;
+      if (source === "keep" && sync) {
         setBusy("Copying the plan…");
         await sync.flush();
         await repository.copyHistoryFrom(sync.repository);
+      } else if (source instanceof Uint8Array) {
+        await repository.copyPlanFile(source);
+        opened = Plan.fromJson(JSON.parse((await repository.readPlan()) ?? "null"));
       }
       // The list is the only way to find the plan again, so without it there the plan isn't made
       rememberPlan(plan);
       stopSync(claimed);
       kept = true;
-      if (!keeping) {
+      if (opened) {
         setRestore(undefined);
-        planDocument.replace(Plan.fromJson(structuredClone(NEW_PLAN)), "open");
+        planDocument.replace(opened, "open");
       }
       const started = await startSync(repository);
       showPlan(plan);
       keepStorage();
-      await started.start(keeping ? undefined : "New plan");
+      await started.start(source === "new" ? "New plan" : undefined);
     } catch (error) {
-      console.error("Failed to keep the plan in this browser", error);
-      window.alert(`Could not keep ${name} in this browser: ${errorText(error)}`);
+      console.error("Failed to start the plan", error);
+      window.alert(`Could not ${source instanceof Uint8Array ? "open" : "keep"} ${plan.name}: ${errorText(error)}`);
     } finally {
       setBusy(undefined);
-      if (claimed && !kept) claimed.release();
+      if (claimed && !kept) {
+        await claimed.release();
+        void deleteDevicePlan(plan).catch((error: unknown) => console.warn("Couldn't tidy up", error));
+      }
+    }
+  };
+
+  /** Keeps a new plan, or the one that's open, in a file the user chooses. */
+  const startFilePlan = async (name: string, keeping: boolean) => {
+    try {
+      const handle = await chooseNewFile(name);
+      if (!handle) return;
+      const replaced = await planInFile(handle);
+      if (replaced.id === planRefId && keeping) {
+        // The file it's in already, which choosing has emptied
+        setDialog(undefined);
+        await sync?.check();
+        return;
+      }
+      if (replaced.id === planRefId) {
+        const lock = lockRef.current;
+        await sync?.stop();
+        stopSync();
+        await lock?.release();
+      }
+      // Another plan takes the file over, so that what was kept for the last one can't be mistaken for it
+      if (!(await deleteDevicePlan(replaced))) throw new Error("that file is open in another tab or window.");
+      forgetPlan(replaced);
+      const plan = await planInFile(handle);
+      await saveHandle(plan.id, handle);
+      await startDevicePlan(plan, keeping ? "keep" : "new");
+    } catch (error) {
+      console.error("Failed to use the file", error);
+      window.alert(`Could not use the file: ${errorText(error)}`);
+    }
+  };
+
+  /** Opens a plan file the user chooses: to save to it, where the browser can, or else as a copy in this browser. */
+  const openFile = async () => {
+    try {
+      if (!canSaveToFiles()) {
+        const file = await chooseFileToRead();
+        if (!file) return;
+        await startDevicePlan(newBrowserPlan(nameOfFile(file.name)), new Uint8Array(await file.arrayBuffer()));
+        return;
+      }
+      const handle = await chooseFile();
+      if (!handle) return;
+      // If it isn't allowed now, the sync panel asks again
+      await allowSaving(handle).catch(() => false);
+      const plan = await planInFile(handle);
+      setDialog(undefined);
+      if (plan.id === planRefId) {
+        await sync?.check();
+        return;
+      }
+      await saveHandle(plan.id, handle);
+      await openDevicePlan(plan);
+      // Not one that could be opened
+      if (!loadPlans().some((known) => planAddress(known) === planAddress(plan))) await deleteDevicePlan(plan);
+    } catch (error) {
+      console.error("Failed to open the file", error);
+      window.alert(`Could not open the file: ${errorText(error)}`);
+    }
+  };
+
+  /** Asks to use the open plan's file again, then saves to it. */
+  const allowFile = async (id: string) => {
+    const handle: PlanFileHandle | undefined = await loadHandle(id);
+    if (!handle || !(await allowSaving(handle))) return;
+    await sync?.check();
+    await sync?.pushNow();
+  };
+
+  const downloadCopy = async (withHistory: boolean) => {
+    setDialog(undefined);
+    if (!planRef) return;
+    const notice = setTimeout(() => setBusy("Preparing the copy…"), 400);
+    try {
+      const [{ planFileWithoutHistory, PLAN_FILE_EXTENSION }, { downloadFile }] = await Promise.all([
+        import("./storage/file/planFile"),
+        import("./storage/file/downloadFile"),
+      ]);
+      await sync?.flush();
+      // What's saved is copied, as a plan this version can't read in full may have more in it than is shown;
+      // but if the latest changes can't be saved here, the plan is copied as shown
+      const repository = sync && sync.status.state !== "error" ? sync.repository : undefined;
+      const bytes =
+        withHistory && repository
+          ? await repository.toPlanFile()
+          : await planFileWithoutHistory((await repository?.readPlan()) ?? (await formatPlanJson(planDocument.plan)));
+      downloadFile(bytes, planName(planRef) + PLAN_FILE_EXTENSION);
+      setSavedVersion(planDocument.version);
+      try {
+        noteCopied(planRef);
+        setPlans(loadPlans());
+      } catch {
+        // Only the date of the last copy
+      }
+    } catch (error) {
+      console.error("Failed to download the plan", error);
+      window.alert(`Could not download the plan: ${errorText(error)}`);
+    } finally {
+      clearTimeout(notice);
+      setBusy(undefined);
     }
   };
 
@@ -1561,14 +1690,14 @@ function App() {
     } finally {
       clearTimeout(notice);
       setBusy(undefined);
-      if (claimed && !kept && lockRef.current !== claimed) claimed.release();
+      if (claimed && !kept && lockRef.current !== claimed) await claimed.release();
     }
   };
 
   const openPlan = (plan: PlanRef, { startup = false, takeOver = false } = {}) =>
-    plan.place === "browser"
-      ? openBrowserPlan(plan, startup, takeOver)
-      : openRepository(plan.repository, { startup, takeOver });
+    plan.place === "GitHub"
+      ? openRepository(plan.repository, { startup, takeOver })
+      : openDevicePlan(plan, startup, takeOver);
 
   // Back from GitHub's sign-in page, carry on choosing a repository, unless the address names a plan; otherwise
   // open the plan the address names, or reopen the last one
@@ -1592,8 +1721,8 @@ function App() {
       let plan: PlanRef | undefined = startingPlan();
       if (kept.plan && !plan) {
         try {
-          if (kept.plan.startsWith("browser:"))
-            throw new Error("it was kept in a browser, and opens only in the one it was made in.");
+          if (!kept.plan.startsWith("github:"))
+            throw new Error("it was kept on a device, and the address opens it only in the browser it was opened in.");
           const token = githubConfigValue && isSignedIn() && (await accessToken(githubConfigValue));
           if (!token) return;
           const { repositoryNamed } = await import("./storage/github/api");
@@ -1614,20 +1743,21 @@ function App() {
   }, [githubConfigValue]);
 
   const removePlan = async (plan: RecentPlan) => {
-    if (plan.place === "browser") {
-      if (
-        !window.confirm(`Delete ${plan.name}? It's kept only in this browser, so it and its history can't be got back.`)
-      )
-        return;
-      setBusy(`Deleting ${plan.name}…`);
+    if (plan.place !== "GitHub") {
+      const question =
+        plan.place === "browser"
+          ? `Delete ${plan.name}? It's kept only in this browser, so it and its history can't be got back.`
+          : `Take ${plan.name} off this list? Its file stays where it is, but any changes not yet saved to it will be lost.`;
+      if (!window.confirm(question)) return;
+      setBusy(`Removing ${plan.name}…`);
       try {
-        if (!(await deleteBrowserPlan(plan))) {
+        if (!(await deleteDevicePlan(plan))) {
           window.alert(`${plan.name} is open in another tab or window. Close it there first.`);
           return;
         }
       } catch (error) {
         console.error("Failed to delete the plan", error);
-        window.alert(`Could not delete ${plan.name}: ${errorText(error)}`);
+        window.alert(`Could not remove ${plan.name}: ${errorText(error)}`);
         return;
       } finally {
         setBusy(undefined);
@@ -1641,6 +1771,7 @@ function App() {
     plans,
     current: address,
     onNew: () => setDialog({ kind: "place", keeping: false }),
+    onFile: () => void openFile(),
     onGitHub: githubConfigValue ? () => setDialog({ kind: "repository", purpose: "open" }) : undefined,
     onOpen: (plan) => {
       setDialog(undefined);
@@ -1655,10 +1786,12 @@ function App() {
     },
     onRemove: (plan) => void removePlan(plan),
   };
-  const shownName = planRef && (planRef.place === "browser" ? planRef.name : planRef.repository.fullName);
+  const shownName = planRef && (planRef.place === "GitHub" ? planRef.repository.fullName : planRef.name);
   // A plan this version can't read in full would lose data by being written somewhere else
   const canKeepElsewhere =
-    (planRef?.place === "GitHub" || !!githubConfigValue) && syncStatus?.state !== "outdated" && !!planRef;
+    (planRef?.place !== "browser" || !!githubConfigValue || canSaveToFiles()) &&
+    syncStatus?.state !== "outdated" &&
+    !!planRef;
 
   return (
     <>
@@ -1676,21 +1809,23 @@ function App() {
             setDialog({ kind: "open" });
           }}
           onKeepElsewhere={canKeepElsewhere ? () => setDialog({ kind: "place", keeping: true }) : undefined}
-          onDownloaded={() => setSavedVersion(planDocument.version)}
+          onDownload={() => setDialog({ kind: "download" })}
+          copied={plans.find((plan) => planAddress(plan) === address)?.copied}
           sync={
             syncStatus && shownName
               ? { ...syncStatus, plan: shownName }
               : elsewhere && planRef && shownName
-                ? {
-                    place: planRef.place === "browser" ? "this browser" : planRef.place,
-                    plan: shownName,
-                    state: "elsewhere",
-                    message: ELSEWHERE_MESSAGE,
-                  }
+                ? { place: placeNameOf(planRef), plan: shownName, state: "elsewhere", message: ELSEWHERE_MESSAGE }
                 : undefined
           }
           onTakeOver={elsewhere && planRef ? () => void openPlan(planRef, { takeOver: true }) : undefined}
-          onSignIn={githubConfigValue ? () => void signInAgain(githubConfigValue) : undefined}
+          onSignIn={
+            planRef?.place === "file"
+              ? () => void allowFile(planRef.id)
+              : githubConfigValue
+                ? () => void signInAgain(githubConfigValue)
+                : undefined
+          }
           initialLocation={restore}
           onLocationChange={changeLocation}
           onUndo={undo}
@@ -1713,8 +1848,17 @@ function App() {
         <PlanPlaceDialog
           keeping={dialog.keeping && planRef ? { name: planName(planRef), place: planRef.place } : undefined}
           gitHub={!!githubConfigValue}
-          onBrowser={(name) => void createBrowserPlan(name, dialog.keeping)}
+          onBrowser={(name) => void startDevicePlan(newBrowserPlan(name), dialog.keeping ? "keep" : "new")}
+          onFile={(name) => void startFilePlan(name, dialog.keeping)}
           onGitHub={() => setDialog({ kind: "repository", purpose: dialog.keeping ? "keep" : "new" })}
+          onClose={() => setDialog(undefined)}
+        />
+      )}
+      {dialog?.kind === "download" && (
+        <DownloadCopyDialog
+          hasHistory={!!sync && syncStatus?.state !== "error"}
+          namesUser={planRef?.place === "GitHub"}
+          onDownload={(withHistory) => void downloadCopy(withHistory)}
           onClose={() => setDialog(undefined)}
         />
       )}

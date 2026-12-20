@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Plan } from "../Plan";
-import { downloadPlan } from "./downloadPlan";
+import { downloadFile } from "./downloadFile";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -8,8 +7,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("downloadPlan", () => {
-  it("downloads the current plan as JSON and releases the temporary URL", async () => {
+describe("downloadFile", () => {
+  it("downloads the file and releases the temporary URL", async () => {
     vi.useFakeTimers();
     const link = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
     const appendChild = vi.fn();
@@ -17,18 +16,14 @@ describe("downloadPlan", () => {
     vi.stubGlobal("window", { setTimeout });
     const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:plan");
     const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-    const plan = Plan.fromJson({
-      buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", rooms: [{ name: "Room", walls: [] }] }] }],
-    });
-    plan.buildings[0].levels[0].rooms[0].name = "Edited room";
+    const bytes = new Uint8Array([1, 2, 3]);
 
-    await downloadPlan(plan);
+    downloadFile(bytes, "Home.myhome");
 
     const blob = createUrl.mock.calls[0][0] as Blob;
-    expect(blob.type).toBe("application/json");
-    expect(JSON.parse(await blob.text())).toEqual(plan.toJson());
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);
     expect(link.href).toBe("blob:plan");
-    expect(link.download).toBe("myhome.json");
+    expect(link.download).toBe("Home.myhome");
     expect(appendChild).toHaveBeenCalledWith(link);
     expect(link.click).toHaveBeenCalledOnce();
     expect(link.remove).toHaveBeenCalledOnce();
@@ -36,7 +31,7 @@ describe("downloadPlan", () => {
     expect(revokeUrl).toHaveBeenCalledWith("blob:plan");
   });
 
-  it("cleans up and reports an error if starting the download fails", async () => {
+  it("cleans up and reports an error if starting the download fails", () => {
     vi.useFakeTimers();
     const link = {
       href: "",
@@ -51,7 +46,7 @@ describe("downloadPlan", () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:plan");
     const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
 
-    await expect(downloadPlan(new Plan())).rejects.toThrow("download failed");
+    expect(() => downloadFile(new Uint8Array(), "Home.myhome")).toThrow("download failed");
     expect(link.remove).toHaveBeenCalledOnce();
     vi.runAllTimers();
     expect(revokeUrl).toHaveBeenCalledWith("blob:plan");

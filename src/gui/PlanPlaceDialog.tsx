@@ -1,5 +1,6 @@
-import { AppWindow, FolderGit2, type LucideIcon } from "lucide-react";
+import { AppWindow, File, FolderGit2, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { canSaveToFiles } from "../storage/file/fileHandles";
 import type { PlanRef } from "../storage/recentPlans";
 import "./AddBuildingDialog.css";
 import "./PlanChooser.css";
@@ -11,7 +12,8 @@ const PLACE_KEY = "myhome.place";
 /** Where the last new plan was kept, to suggest again. */
 const lastPlace = (): Place => {
   try {
-    return localStorage.getItem(PLACE_KEY) === "GitHub" ? "GitHub" : "browser";
+    const place = localStorage.getItem(PLACE_KEY);
+    return place === "GitHub" || (place === "file" && canSaveToFiles()) ? place : "browser";
   } catch {
     return "browser";
   }
@@ -58,6 +60,7 @@ export const PlanPlaceDialog = ({
   keeping,
   gitHub,
   onBrowser,
+  onFile,
   onGitHub,
   onClose,
 }: {
@@ -66,6 +69,8 @@ export const PlanPlaceDialog = ({
   /** Whether GitHub is set up. */
   gitHub: boolean;
   onBrowser: (name: string) => void;
+  /** Goes on to choose a file, suggesting the name if there is one. Called from the click, as browsers require. */
+  onFile: (name: string) => void;
   /** Goes on to choose a repository. */
   onGitHub: () => void;
   onClose: () => void;
@@ -73,9 +78,9 @@ export const PlanPlaceDialog = ({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(keeping?.name ?? "");
   const [place, setPlace] = useState<Place>(() => {
-    if (!gitHub) return "browser";
-    if (keeping) return keeping.place === "browser" ? "GitHub" : "browser";
-    return lastPlace();
+    if (keeping) return keeping.place !== "browser" ? "browser" : canSaveToFiles() ? "file" : "GitHub";
+    const place = lastPlace();
+    return place === "GitHub" && !gitHub ? "browser" : place;
   });
   const [error, setError] = useState<string>();
 
@@ -93,9 +98,15 @@ export const PlanPlaceDialog = ({
     }
     if (!keeping) rememberPlace(place);
     if (place === "GitHub") onGitHub();
+    else if (place === "file") onFile(name.trim() || "Home");
     else onBrowser(name.trim());
   };
 
+  const choose = (chosen: Place) => {
+    setPlace(chosen);
+    setError(undefined);
+  };
+  const files = canSaveToFiles();
   const inBrowserNow = keeping?.place === "browser";
   return (
     <dialog
@@ -142,22 +153,25 @@ export const PlanPlaceDialog = ({
             name={inBrowserNow ? "In this browser (where it is now)" : "In this browser"}
             checked={place === "browser"}
             disabled={inBrowserNow}
-            onChoose={() => setPlace("browser")}
+            onChoose={() => choose("browser")}
           >
-            {`The simplest. No account needed, and your plan isn't uploaded anywhere. You can only open it in this browser on this device. If you clear your browser's data, or lose this device, the plan will be gone.${
+            {`The simplest. No account needed, and your plan isn't uploaded anywhere. You can only open it in this browser on this device. If you clear your browser's data, or lose this device, the plan will be gone, so download a copy now and then.${
               deletesAfterWeek() ? " Your browser may also delete it if you go a week without opening MyHome." : ""
             }`}
           </PlaceChoice>
+          <PlaceChoice
+            icon={File}
+            name={keeping?.place === "file" ? "Another file on this computer" : "A file on this computer"}
+            checked={place === "file"}
+            disabled={!files}
+            onChoose={() => choose("file")}
+          >
+            {files
+              ? "Saved to a file you choose, such as in your Documents folder. You can back it up, copy it or email it like any other file. Your browser may ask for permission to use the file when you come back."
+              : "This browser can't save to a file directly. Use Chrome or Edge on a computer, or keep the plan in this browser and download copies."}
+          </PlaceChoice>
           {gitHub && (
-            <PlaceChoice
-              icon={FolderGit2}
-              name="GitHub"
-              checked={place === "GitHub"}
-              onChoose={() => {
-                setPlace("GitHub");
-                setError(undefined);
-              }}
-            >
+            <PlaceChoice icon={FolderGit2} name="GitHub" checked={place === "GitHub"} onChoose={() => choose("GitHub")}>
               For people who already use GitHub. Saved to a repository you choose, where you can see every change, and
               open it on your other devices.
             </PlaceChoice>
@@ -173,7 +187,13 @@ export const PlanPlaceDialog = ({
             Cancel
           </button>
           <button type="submit" className="add-building-primary">
-            {place === "GitHub" ? "Choose a repository…" : keeping ? "Keep it here" : "Create"}
+            {place === "GitHub"
+              ? "Choose a repository…"
+              : place === "file"
+                ? "Choose where to save…"
+                : keeping
+                  ? "Keep it here"
+                  : "Create"}
           </button>
         </footer>
       </form>

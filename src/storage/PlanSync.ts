@@ -171,8 +171,10 @@ export class PlanSync {
     return this.#status;
   }
 
+  /** Calls `listener` with the status now, which may have changed since syncing started, and as it changes. */
   subscribe(listener: (status: SyncStatus) => void) {
     this.#listeners.add(listener);
+    listener(this.#status);
     return () => {
       this.#listeners.delete(listener);
     };
@@ -512,6 +514,11 @@ export class PlanSync {
       // even without changes to push
       if (error instanceof SignInNeededError) this.#signInNeeded = error.reason ?? "";
       console.warn(`Couldn't check ${this.repository.place} for changes`, error);
+      // A file that has gone no longer has the plan, though nothing has changed here
+      if (!this.#unpushed && (await this.repository.hasUnpushed().catch(() => false))) {
+        this.#unpushed = true;
+        this.#pushError ??= error instanceof Error ? error.message : String(error);
+      }
     } finally {
       this.#checking = false;
       this.#notify();
@@ -564,11 +571,11 @@ export class PlanSync {
         this.#unpushed = true;
         this.#notify();
         await this.repository.push();
+        this.#signInNeeded = undefined;
         console.info(`Pushed to ${this.repository.place}`, this.repository.fullName);
       }
       this.#unpushed = false;
       this.#pushError = undefined;
-      this.#signInNeeded = undefined;
     } catch (error) {
       // Pushing is tried again later instead
       this.#pushAgain = false;

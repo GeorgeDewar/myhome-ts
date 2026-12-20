@@ -26,9 +26,9 @@ The desktop layout and mouse behaviour stay as they are; this is one responsive 
 
 ## Storage, history and sync
 
-Agreed in outline; see plan-storage.md for the decisions, stages and open questions. Plans are kept in this browser or on GitHub, and saved as they change, with undo and redo.
+Agreed in outline; see plan-storage.md for the decisions, stages and open questions. Plans are kept in this browser, in a file on this computer or on GitHub, and saved as they change, with undo and redo.
 
-- **This Device and Google Drive as places to keep plans:** agreed in storage-choices.md, to be built in stages; the first two, separating syncing from GitHub and keeping plans in this browser, are done. Next is the `.myhome` file.
+- **This Device and Google Drive as places to keep plans:** agreed in storage-choices.md, to be built in stages; the first three, up to keeping plans in `.myhome` files, are done. Next is writing the history with deltas, to keep the files small, then Google Drive.
 - **Following the owner:** a tab or window that isn't syncing a plan follows the one that is, instead of showing GitHub's version as it was when opened (plan-storage.md, "Several windows").
 - **Back to the previous plan:** opening another plan rewrites the address in place, so Back doesn't return to the plan before. Adding a history entry for each plan opened would need the app to open plans as Back and Forward move through them.
 

@@ -35,7 +35,7 @@ describe("view location", () => {
   });
 
   it("ignores parts it doesn't recognise or that aren't valid", () => {
-    expect(parseViewLocation("#plan=file:x&view=4d&level=House&3d=1,2,3&2d=1,2,0&other=1")).toEqual({});
+    expect(parseViewLocation("#plan=other:x&view=4d&level=House&3d=1,2,3&2d=1,2,0&other=1")).toEqual({});
     expect(parseViewLocation("")).toEqual({});
   });
 });

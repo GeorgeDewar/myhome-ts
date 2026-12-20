@@ -200,7 +200,7 @@ export const MenuBar = ({
         Keep somewhere else…
       </Item>
       <Item onSelect={onDownload} icon={Download}>
-        Download JSON
+        Download a copy…
       </Item>
     </>
   );

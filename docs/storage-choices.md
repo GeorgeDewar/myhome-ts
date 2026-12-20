@@ -1,6 +1,6 @@
 # Choosing where a plan is kept: This Device and Google Drive
 
-Agreed with the user on 2026-12-20. Stages 1 and 2 are built. It builds on plan-storage.md, which covers the plan file, the history and syncing in general, and adds This Device and Google Drive to GitHub.
+Agreed with the user on 2026-12-20. Stages 1 to 3 are built. It builds on plan-storage.md, which covers the plan file, the history and syncing in general, and adds This Device and Google Drive to GitHub.
 
 ## Summary
 
@@ -24,7 +24,7 @@ Agreed with the user on 2026-12-20. Stages 1 and 2 are built. It builds on plan-
 
 - ask the browser to keep the data (`navigator.storage.persist()`), which Chrome and Safari decide on without asking the user;
 - say plainly in the help text that it can be lost;
-- show when a copy was last downloaded, and suggest one after a lot of changes since, in the save indicator's panel rather than a pop-up;
+- show when a copy was last downloaded, in the save indicator's panel (built); suggesting one after a lot of changes since isn't built;
 - in Safari, say that the plan may be deleted, as it isn't certain that asking to keep the data prevents that.
 
 **Why a real file too:** it is the only option here that behaves as people expect, and it can sit in a folder that is already backed up. The browser remembers the file, but may ask for permission again on each visit; Chrome offers "Allow on every visit". Until permission is given, the plan opens from the browser's copy and changes wait there. Chrome on Android also has this feature now, but it is offered only on computers until tried there.
@@ -80,7 +80,7 @@ Google isn't expected to accept the phone's plain HTTP dev address, so Drive wou
 **This device**
 
 > **In this browser** (simplest)
-> No account needed, and your plan isn't uploaded anywhere. You can only open it in this browser on this device. If you clear your browser's data, or lose this device, the plan will be gone, so download a copy now and then. _(The advice to download waits for stage 3, as copies can't be opened until then.)_
+> No account needed, and your plan isn't uploaded anywhere. You can only open it in this browser on this device. If you clear your browser's data, or lose this device, the plan will be gone, so download a copy now and then.
 >
 > _Added in Safari:_ Safari may also delete the plan if you go a week without opening MyHome.
 
@@ -116,7 +116,7 @@ A plan that was on GitHub has the user's name and email address in its history, 
 - **A plan file is read as a git remote:** its packs are copied into the browser's repository and its latest version set as the remote branch. Working out whether a device is behind, ahead or diverged, and what happens then, is the code used for GitHub.
 - **Existing GitHub copies keep their browser databases,** so nothing is cloned again and unpushed changes aren't lost.
 - **One tab saves a plan at a time,** with the lock used now. Another tab shows the latest version it can read.
-- **The plan file** is as in plan-storage.md. A small zip library is needed (`fflate` proposed).
+- **The plan file** is as in plan-storage.md. It is read and written with `fflate`.
 - **History size:** our own pack writer, with deltas, isn't built. isomorphic-git's packs take about 5.6 KB a change against 0.4 KB for ours, so 1,000 changes would be about 6 MB rather than 0.4 MB, uploaded whole each time. So our writer comes before Drive, though not before This Device.
 - No changes to `schema.json` or the format version.
 
@@ -126,7 +126,7 @@ Each is useful alone, and is committed separately.
 
 1. **Separate syncing from GitHub (built 2026-12-20).** No visible change.
 2. **In this browser (built 2026-12-20):** the new dialog, New plan, recent plans, and the help text. Opening JSON files was removed, as the user didn't want it at the top level; it may come back as an advanced or import option.
-3. **The plan file:** Download a copy, in place of Download JSON, and opening `.myhome` files, then A file on this computer.
+3. **The plan file (built 2026-12-20):** Download a copy, in place of Download JSON, and opening `.myhome` files, then A file on this computer.
 4. **Our pack writer.**
 5. **Google Drive:** sign-in through the Worker, listing the app's plans, saving, and Google's file picker for plans shared by others.
 
