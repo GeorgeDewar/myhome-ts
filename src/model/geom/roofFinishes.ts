@@ -50,6 +50,8 @@ export const FLASHING_COVER_METRES = 0.15;
 export const RIDGE_FLASHING_COVER_METRES = 0.13;
 // How far past a ridge's end at a verge or wall its flashing is drawn before it's cut off there, in covers
 const RIDGE_FLASHING_PAST = 4;
+// How far past the ends of the roofing's crests a ridge or hip's flashing carries on at the eaves, to cover them
+const RIDGE_FLASHING_LAP_METRES = 0.005;
 /** How far above the roofing cladding stops, where a roof meets the wall, as is usual in New Zealand. */
 export const CLADDING_ROOF_CLEARANCE_METRES = 0.035;
 
@@ -166,7 +168,7 @@ type Segment = { line: RoofOutlineLine; from: Vec; to: Vec };
  * The polygon where a roof's outline lines meet, each moved in by `offset(line)` from its eaves or verge, with which
  * line each of its sides lies on; sides that step between parallel lines lie on none.
  */
-const outlineAt = (lines: readonly RoofOutlineLine[], offset: (line: RoofOutlineLine) => number) => {
+export const outlineAt = (lines: readonly RoofOutlineLine[], offset: (line: RoofOutlineLine) => number) => {
   const moved = lines.map((line) => ({ ...line, c: line.c + offset(line) }));
   const points = polygonOf(moved);
   const sides = points.map((from, index): Segment | undefined => {
@@ -178,6 +180,79 @@ const outlineAt = (lines: readonly RoofOutlineLine[], offset: (line: RoofOutline
     return line < 0 ? undefined : { line: lines[line], from, to };
   });
   return { points, sides };
+};
+
+/** How far the roofing carries on past the fascia, to drain into the gutter. */
+export const ROOFING_INTO_GUTTER_METRES = 0.05;
+
+/** The part of a convex polygon where `value`, which is linear, isn't below 0. */
+const clipTo = (polygon: readonly Vec[], value: (point: Vec) => number): Vec[] =>
+  polygon.flatMap((p, index) => {
+    const q = polygon[(index + 1) % polygon.length];
+    const [a, b] = [value(p), value(q)];
+    const crossing = { x: p.x + ((q.x - p.x) * a) / (a - b), y: p.y + ((q.y - p.y) * a) / (a - b) };
+    return [...(a >= 0 ? [p] : []), ...(a >= 0 !== b >= 0 ? [crossing] : [])];
+  });
+
+/**
+ * The pieces of a face that are roofed: its own, and where the eaves have a gutter, the strip that carries on past the
+ * fascia into it. Beside another plane the strip ends where the two planes meet, carried on past the hip or valley.
+ */
+export const roofingPieces = (geometry: RoofGeometry, face: RoofFace): Vec[][] =>
+  piecesPastEaves(geometry, face, roofingPastEaves(geometry));
+
+const roofingPastEaves = ({ roof }: RoofGeometry) =>
+  Math.min(ROOFING_INTO_GUTTER_METRES, (roof.gutter()?.width.metres ?? 0) / 2);
+
+/** A face's pieces, and the strip that carries on `past` its eaves, as `roofingPieces` describes. */
+const piecesPastEaves = (geometry: RoofGeometry, face: RoofFace, past: number): Vec[][] => {
+  if (past <= 0) return face.pieces;
+  const lines = geometry.outlineLines;
+  const { sides } = outlineAt(lines, () => 0);
+  const index = sides.findIndex((side) => side?.line.edges === face.edges);
+  const side = sides[index];
+  if (!side) return face.pieces;
+  const { line, from, to } = side;
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const d = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+  const height = (of: RoofOutlineLine, p: Vec) => (of.n.x * p.x + of.n.y * p.y - of.c) / of.speed;
+  // Long enough to reach past a mitre at any usual corner
+  const reach = past * 20;
+  const at = (along: number, out: number) => ({
+    x: from.x + d.x * along - line.n.x * out,
+    y: from.y + d.y * along - line.n.y * out,
+  });
+  let strip: Vec[] = [at(-reach, 0), at(length + reach, 0), at(length + reach, past), at(-reach, past)];
+  const keepMiddle = (value: (p: Vec) => number) => {
+    const sign = value(middle) < 0 ? -1 : 1;
+    strip = clipTo(strip, (p) => sign * value(p));
+  };
+  for (const [neighbour, end] of [
+    [sides[(index - 1 + sides.length) % sides.length], from],
+    [sides[(index + 1) % sides.length], to],
+  ] as const) {
+    const other = neighbour?.line;
+    if (!other || Math.abs(other.n.x * d.x + other.n.y * d.y) < 1e-9) {
+      keepMiddle((p) => (p.x - end.x) * d.x + (p.y - end.y) * d.y);
+    } else if (other.speed === 0) {
+      keepMiddle((p) => other.n.x * p.x + other.n.y * p.y - other.c);
+    } else {
+      keepMiddle((p) => height(line, p) - height(other, p));
+      // At an outside corner, no further than the other eaves' roofing
+      const beyond = (p: Vec) => other.n.x * p.x + other.n.y * p.y - other.c;
+      if (beyond(middle) > 0) strip = clipTo(strip, (p) => beyond(p) + past);
+    }
+  }
+  // Cutting a corner through leaves its point twice
+  strip = strip.filter((p, i) => {
+    const q = strip[(i + 1) % strip.length];
+    return Math.hypot(q.x - p.x, q.y - p.y) > 1e-6;
+  });
+  if (strip.length < 3) return face.pieces;
+  const cuts = geometry.cuts.map((cut): Polygon => [ring(cut)]);
+  const left = cuts.length > 0 ? kept(minus([[ring(strip)]], cuts)) : [[ring(strip)]];
+  return [...face.pieces, ...left.map(([outer]) => outer.slice(0, -1).map(([x, y]) => ({ x, y })))];
 };
 
 /** A point moved square to a line of the outline to where `n·p = c`. */
@@ -600,15 +675,20 @@ export const roofRidgeFlashings = (geometry: RoofGeometry): RoofFinishPart[] => 
         y: from.y + d.y * along + out.y * outwards,
       });
       const [start, end] = [-past(from), length + past(to)];
-      const strip: Polygon = [ring([at(start, 0), at(end, 0), at(end, width), at(start, width)])];
+      // From a little over the line, to be cut back to it by the plane's own edge, as clipping can fail on edges that
+      // nearly match
+      const strip: Polygon = [ring([at(start, -0.01), at(end, -0.01), at(end, width), at(start, width)])];
       strips.set(face, [...(strips.get(face) ?? []), strip]);
     }
   }
   // As high over every plane as over the steepest, whose crests are highest, so that the sides meet at the fold
   const height =
     Math.max(0, ...[...strips.keys()].map((face) => crestHeight(roofing, face))) + 2 * FLASHING_THICKNESS_METRES;
+  // The crests stand square to the slope, so at the eaves they lean out past the sheet's edge in plan
+  const lean = Math.max(0, ...[...strips.keys()].map(({ speed }) => roofing.depth.metres / Math.hypot(speed, 1)));
+  const pastEaves = roofingPastEaves(geometry) + lean + RIDGE_FLASHING_LAP_METRES;
   return [...strips].flatMap(([face, [first, ...rest]]): RoofFinishPart[] => {
-    const [piece, ...pieces] = face.pieces.map((points): Polygon => [ring(points)]);
+    const [piece, ...pieces] = piecesPastEaves(geometry, face, pastEaves).map((points): Polygon => [ring(points)]);
     const polygons = kept(
       meet(
         safely(() => union(first, ...rest)),

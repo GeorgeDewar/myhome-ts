@@ -1,11 +1,14 @@
 import * as THREE from "three";
-import { heightAt, type Linear, type RoofFinishPart } from "../model/geom/roofFinishes";
+import { heightAt, roofingPieces, type Linear, type RoofFinishPart } from "../model/geom/roofFinishes";
+import { GUTTER_THICKNESS_METRES, type RoofGutters } from "../model/geom/roofGutters";
 import { faceHeight, type RoofFace, type RoofGeometry } from "../model/geom/roofGeometry";
 import type { Vec } from "../model/geom/roofSkeleton";
 import { sheetWave, type ProfiledMetalSheet } from "../model/profiledMetal";
 
 // Below the troughs, so that the underside doesn't show through them
 const UNDERSIDE_METRES = 0.001;
+// Sides of a gutter's section that turn by less than 30° are parts of one curve
+const SMOOTH_COSINE = Math.cos(Math.PI / 6);
 
 type Point = { u: number; v: number };
 
@@ -103,7 +106,7 @@ export const roofingGeometry = (
     }
   };
   const flat = () => ({ out: 0, slope: 0 });
-  for (const piece of face.pieces) {
+  for (const piece of roofingPieces(geometry, face)) {
     const local = piece.map(toLocal);
     emit(local, flat, false);
     const low = Math.min(...local.map(({ u }) => u));
@@ -170,5 +173,82 @@ export const roofFinishGeometry = (part: RoofFinishPart, elevation: number): THR
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
+  return geometry;
+};
+
+/**
+ * A roof's gutters (`RoofGutters`) in the 3D view's coordinates, with `elevation` the level's: their section swept along
+ * each run, with a plate closing each end that stops rather than meeting another at a mitre. Curves are shaded smooth,
+ * and the faces face outwards, as a finish's do.
+ */
+export const roofGuttersGeometry = ({ section, profile, runs }: RoofGutters, elevation: number) => {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  type Corner = { at: THREE.Vector3; normal: THREE.Vector3 };
+  const triangle = (a: Corner, b: Corner, c: Corner) => {
+    const facing = new THREE.Vector3().subVectors(b.at, a.at).cross(new THREE.Vector3().subVectors(c.at, a.at));
+    for (const { at, normal } of facing.dot(a.normal) >= 0 ? [a, b, c] : [a, c, b]) {
+      positions.push(at.x, at.y, at.z);
+      normals.push(normal.x, normal.y, normal.z);
+    }
+  };
+  const quad = (a: Corner, b: Corner, c: Corner, d: Corner) => {
+    triangle(a, b, c);
+    triangle(a, c, d);
+  };
+  // Each side of the section's normal, outwards, and at its ends, where a curve carries on into the next side
+  const count = section.length;
+  const sides = section.map((p, index) => {
+    const q = section[(index + 1) % count];
+    return new THREE.Vector2(q.height - p.height, p.out - q.out).normalize();
+  });
+  const smooth = (side: number, next: number) =>
+    sides[side].dot(sides[next]) > SMOOTH_COSINE ? sides[side].clone().add(sides[next]).normalize() : sides[side];
+  const outline = profile.map(({ out, height }) => new THREE.Vector2(out, height));
+  const plate = THREE.ShapeUtils.triangulateShape(outline, []);
+  for (const { out, along, start, end, stops } of runs) {
+    const world = ({ x, y }: THREE.Vector2) => new THREE.Vector3(out.x * x, y, out.y * x);
+    const point = ({ x, y }: Vec, height: number) => new THREE.Vector3(x, elevation + height, y);
+    section.forEach((p, index) => {
+      const next = (index + 1) % count;
+      const first = world(smooth(index, (index - 1 + count) % count));
+      const last = world(smooth(index, next));
+      quad(
+        { at: point(start[index], p.height), normal: first },
+        { at: point(end[index], p.height), normal: first },
+        { at: point(end[next], section[next].height), normal: last },
+        { at: point(start[next], section[next].height), normal: last },
+      );
+    });
+    stops.forEach((stop, atEnd) => {
+      if (!stop) return;
+      // Out along the run at this end, and from the outside of the plate to its inside
+      const way = new THREE.Vector3(along.x, 0, along.y).multiplyScalar(atEnd ? 1 : -1);
+      const outside = profile.map(({ height }, index) => point((atEnd ? end : start)[index], height));
+      const inside = outside.map((at) => at.clone().addScaledVector(way, -GUTTER_THICKNESS_METRES));
+      for (const [face, normal] of [
+        [outside, way],
+        [inside, way.clone().negate()],
+      ] as const) {
+        for (const [a, b, c] of plate) {
+          triangle({ at: face[a], normal }, { at: face[b], normal }, { at: face[c], normal });
+        }
+      }
+      profile.forEach((p, index) => {
+        const next = (index + 1) % profile.length;
+        const q = profile[next];
+        const normal = world(new THREE.Vector2(q.height - p.height, p.out - q.out).normalize());
+        quad(
+          { at: outside[index], normal },
+          { at: inside[index], normal },
+          { at: inside[next], normal },
+          { at: outside[next], normal },
+        );
+      });
+    });
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   return geometry;
 };

@@ -41,7 +41,8 @@ import {
   vergeSoffitDrop,
   type RoofFinishKind,
 } from "../model/geom/roofFinishes";
-import { roofFinishGeometry, roofingGeometry } from "./roofMeshes";
+import { roofGutters } from "../model/geom/roofGutters";
+import { roofFinishGeometry, roofGuttersGeometry, roofingGeometry } from "./roofMeshes";
 import { claddingDepth, claddingSection, resolveWallCladding } from "../model/cladding";
 import {
   FRAMING_MEMBER_METRES,
@@ -1490,6 +1491,18 @@ export const createPlanGeometry = (
             new THREE.MeshStandardMaterial({ color: finishColours[part.kind], side: THREE.DoubleSide }),
           );
           mesh.name = part.kind;
+          mesh.userData.item = geometry.roof;
+          mesh.userData.target = target;
+          group.add(mesh);
+        }
+        const gutter = geometry.roof.gutter();
+        const gutters = roofGutters(geometry);
+        if (gutter && gutters) {
+          const mesh = new THREE.Mesh(
+            roofGuttersGeometry(gutters, elevation),
+            new THREE.MeshStandardMaterial({ color: colourOf(gutter.colour) }),
+          );
+          mesh.name = "gutter";
           mesh.userData.item = geometry.roof;
           mesh.userData.target = target;
           group.add(mesh);

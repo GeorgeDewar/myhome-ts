@@ -1,3 +1,4 @@
+import { resolveGutter } from "./Roof";
 import { describe, expect, it, vi } from "vitest";
 import { areasWithin, wallAreas } from "./geom/enclosedSpaces";
 import { wallsPolygon } from "./geom/roomPolygon";
@@ -135,5 +136,15 @@ describe("editing roofs", () => {
       summary: "Change Roof 1 outline",
       detail: "Change the outline of roof Roof 1",
     });
+  });
+});
+
+describe("gutters", () => {
+  it("are ogee unless set, in the exterior trim's colour unless a scope as near gives their own", () => {
+    expect(resolveGutter([])).toMatchObject({ type: "ogee", width: { metres: 0.125 }, height: { metres: 0.09 } });
+    const plan = { exteriorTrim: { colour: "cream" }, roof: { gutter: { colour: "black", width: 150 } } };
+    expect(resolveGutter([plan])).toMatchObject({ colour: "black", width: { metres: 0.15 } });
+    expect(resolveGutter([{ exteriorTrim: { colour: "red" } }, plan])?.colour).toBe("red");
+    expect(resolveGutter([{ roof: { gutter: { type: "none" } } }, plan])).toBeUndefined();
   });
 });

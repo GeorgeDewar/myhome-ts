@@ -36,6 +36,8 @@ import {
   BUILT_IN_FASCIA_DEPTH_MM,
   BUILT_IN_FASCIA_THICKNESS_MM,
   BUILT_IN_ROOF_TRIM_COLOUR,
+  BUILT_IN_GUTTER_HEIGHT_MM,
+  BUILT_IN_GUTTER_WIDTH_MM,
   BUILT_IN_SOFFIT_LIP_MM,
 } from "./Roof";
 import {
@@ -303,6 +305,14 @@ export const soffitTypeOptions = [
   ["none", "None"],
 ] as const;
 
+/** The shapes of gutter, and their names. */
+export const gutterTypeOptions = [
+  ["none", "None"],
+  ["ogee", "Ogee"],
+  ["quarterRound", "Quarter round"],
+  ["box", "Box"],
+] as const;
+
 /** The types of roofing, and their names. */
 export const roofingTypeOptions = [
   ["none", "None"],
@@ -546,6 +556,30 @@ export const defaultsFields: readonly DefaultsField[] = [
   }),
   field(["roof", "soffit", "colour"], "roofs", "Soffit colour", {
     group: "Fascia and soffits",
+    kind: "colour",
+    allSides: ["exteriorTrim", "colour"],
+    allSidesName: "exterior trim",
+    builtIn: () => ({ colour: BUILT_IN_ROOF_TRIM_COLOUR }),
+  }),
+  field(["roof", "gutter", "type"], "roofs", "Gutters", {
+    group: "Gutters",
+    kind: "choice",
+    options: gutterTypeOptions,
+    description: "The shape of the gutters along the eaves, seen from their end.",
+    builtIn: () => ({ name: "Ogee" }),
+  }),
+  field(["roof", "gutter", "width"], "roofs", "Gutter width", {
+    group: "Gutters",
+    description: "How far the gutters reach out from the fascia.",
+    builtIn: () => ({ value: BUILT_IN_GUTTER_WIDTH_MM }),
+  }),
+  field(["roof", "gutter", "height"], "roofs", "Gutter height", {
+    group: "Gutters",
+    description: "From the gutters' underside to their rim.",
+    builtIn: () => ({ value: BUILT_IN_GUTTER_HEIGHT_MM }),
+  }),
+  field(["roof", "gutter", "colour"], "roofs", "Gutter colour", {
+    group: "Gutters",
     kind: "colour",
     allSides: ["exteriorTrim", "colour"],
     allSidesName: "exterior trim",

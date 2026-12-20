@@ -161,12 +161,16 @@ export type JsonRoofProperties = {
   roofing?: JsonRoofingDefaults;
   fascia?: JsonFasciaDefaults;
   soffit?: JsonSoffitDefaults;
+  gutter?: JsonGutterDefaults;
 };
 /** The fascia along the eaves, and the barge boards along the verges. Millimetres. */
 export type JsonFasciaDefaults = { depth?: number; thickness?: number; colour?: JsonColourRef };
 export type SoffitType = "level" | "none";
 /** The lining under the eaves and verges; `lip` is in millimetres. */
 export type JsonSoffitDefaults = { type?: SoffitType; lip?: number; colour?: JsonColourRef };
+export type GutterType = "none" | "ogee" | "quarterRound" | "box";
+/** The gutters along the eaves. Millimetres. */
+export type JsonGutterDefaults = { type?: GutterType; width?: number; height?: number; colour?: JsonColourRef };
 export type JsonExteriorWallProperties = { colour?: JsonColourRef; cladding?: JsonWallCladdingDefaults };
 export type JsonWindowProperties = { sash?: JsonSash; glazingBars?: JsonGlazingBars };
 

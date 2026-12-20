@@ -13,6 +13,14 @@ test("3D, simple lighting, the lower roof's gable end, cut by the upper storey",
   await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-gable");
 });
 
+test("3D, simple lighting, a gutter's end at a verge, with the roofing carried on into it", async () => {
+  const canvas = await show3D({
+    camera: cameraLooking([26.5, 2.75, 18.75], [25.45, 2.5, 18.0]),
+    lighting: simpleLighting,
+  });
+  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-gutter");
+});
+
 test("3D, simple lighting, inside the lounge", async () => {
   const canvas = await show3D({ camera: cameraLooking([20.7, 2.1, 11.0], [25, 1.4, 15.8]), lighting: simpleLighting });
   await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-lounge");

@@ -455,6 +455,34 @@
               "description": "Colour of the soffit lining. Missing means the exterior trim colour."
             }
           }
+        },
+        "gutter": {
+          "type": "object",
+          "description": "The gutters (spouting) along the eaves, hung on the fascia",
+          "unevaluatedProperties": false,
+          "properties": {
+            "type": {
+              "enum": ["none", "ogee", "quarterRound", "box"],
+              "description": "The shape of the gutters, seen from their end; none leaves them out",
+              "default": "ogee"
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "How far the gutters reach out from the fascia, in millimetres",
+              "default": 125
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Height of the gutters, from their underside to their rim, in millimetres",
+              "default": 90
+            },
+            "colour": {
+              "$ref": "#/$defs/colourRef",
+              "description": "Colour of the gutters. Missing means the exterior trim colour."
+            }
+          }
         }
       }
     },

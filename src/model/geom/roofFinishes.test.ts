@@ -11,6 +11,7 @@ import {
   roofEdgeFinishes,
   roofFlashings,
   roofRidgeFlashings,
+  roofingPieces,
   roofingProfileAlong,
   type RoofFinishPart,
 } from "./roofFinishes";
@@ -286,8 +287,11 @@ describe("roofRidgeFlashings", () => {
     const caps = roofRidgeFlashings(geometry);
     expect(caps).toHaveLength(4);
     for (const cap of caps) expect(cap.polygons).toHaveLength(1);
-    // Out to the corners of the eaves, along the hips
-    for (const corner of geometry.outline) {
+    // Out along the hips past the corners of the roofing, 50mm past the eaves each way, and its 17mm crests, which lean
+    // out with the slope, by 5mm
+    const past = 0.05 + 0.017 * Math.sin(Math.PI / 6) + 0.005;
+    for (const eaves of geometry.outline) {
+      const corner = { x: eaves.x + Math.sign(eaves.x - 5) * past, y: eaves.y + Math.sign(eaves.y - 2) * past };
       const nearest = Math.min(
         ...caps.flatMap(points).map((point) => Math.hypot(point.x - corner.x, point.y - corner.y)),
       );
@@ -362,5 +366,47 @@ describe("roofRidgeFlashings", () => {
 
   it("leaves caps out without roofing", () => {
     expect(roofRidgeFlashings(geometryOf(edges(sides), { roofing: { type: "none" } }))).toHaveLength(0);
+  });
+});
+
+describe("roofingPieces", () => {
+  const sides = ["south", "east", "north", "west"];
+  const geometryOf = (edgesOf: JsonRoof["edges"], roof = {}) =>
+    roofGeometry(planWith([{ id: "r", name: "Roof", level: 0, pitch: 30, edges: edgesOf }], roof).roofs[0])!;
+  const roofedArea = (geometry: ReturnType<typeof geometryOf>) =>
+    area(
+      geometry.faces.flatMap((face) =>
+        roofingPieces(geometry, face).map((piece): Polygon => [[...piece, piece[0]].map(({ x, y }) => [x, y])]),
+      ),
+    );
+
+  it("carries on 50mm past the eaves into the gutters, but not past the verges", () => {
+    // Walls 10.09m by 4.09m outside, with 500mm eaves and 300mm verges
+    expect(roofedArea(geometryOf(edges(sides)))).toBeCloseTo(11.19 * 5.19);
+    expect(roofedArea(geometryOf(edges(sides, ["east", "west"])))).toBeCloseTo(10.69 * 5.19);
+  });
+
+  it("stops at the fascia without gutters", () => {
+    expect(roofedArea(geometryOf(edges(sides), { gutter: { type: "none" } }))).toBeCloseTo(11.09 * 5.09);
+  });
+
+  it("meets where the planes do past a hip between different pitches", () => {
+    const geometry = geometryOf([
+      { ref: "south", pitch: 20 },
+      { ref: "east", pitch: 45 },
+      { ref: "north", pitch: 20 },
+      { ref: "west", pitch: 45 },
+    ]);
+    expect(roofedArea(geometry)).toBeCloseTo(11.19 * 5.19);
+    const past = (id: string) => {
+      const face = geometry.faces.find((candidate) => candidate.edges[0].wall.id === id)!;
+      return { face, corners: roofingPieces(geometry, face).at(-1)! };
+    };
+    const [south, east] = [past("south"), past("east")];
+    const shared = south.corners.filter((p) => east.corners.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-6));
+    expect(shared).toHaveLength(2);
+    for (const point of shared) {
+      expect(faceHeight(geometry, south.face, point)).toBeCloseTo(faceHeight(geometry, east.face, point), 6);
+    }
   });
 });

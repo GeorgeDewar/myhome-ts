@@ -124,7 +124,7 @@ As built; where building it changed the plan, the change and its reason are give
 - **Cover:** 130 mm down the slope on each side, measured square to the line. The NZ Metal Roof and Wall Cladding Code of Practice (table 8.4D) gives 130 mm for a standard ridge and 200 mm for a wide one, for windier sites. It doesn't say in words that this is for each side; that is our reading.
 - **Edges turned down** into the corrugations, closing the troughs. This stands for the soft edge the Code asks for on corrugate, dressed down over each crest and trough.
 - **Where ridges and hips meet,** each plane's sides are joined into one shape, so they mitre without overlapping.
-- **Ends:** at a verge, the cap stops at the barge board's outer face, with its end closed. At the eaves, a hip's cap is cut in line with the roofing. Against a wall that rises through the roof, it runs to the wall, over the wall flashing's cover, which is one of the Code's two ways to do it.
+- **Ends:** at a verge, the cap stops at the barge board's outer face, with its end closed. At the eaves, a hip's cap carries on 5 mm past the ends of the roofing's crests, which lean out past the sheet's edge as they stand square to the slope; cut in line with the sheet (until 2026-12-21), the crests showed through its end. Against a wall that rises through the roof, it runs to the wall, over the wall flashing's cover, which is one of the Code's two ways to do it.
 - **None** along valleys, the top edge of a skillion, or on a roof without roofing.
 
 ### Settings
@@ -147,6 +147,42 @@ None for now, as for wall flashings, so `schema.json` doesn't change. The cover 
 
 - A roll-top ridge, the Code's usual shape: a rounded bead along the fold.
 - Flashings along verges, over the barge boards; valley gutters; ridge tiles, with concrete tiles.
+
+## Gutters (approved and built 2026-12-20)
+
+As built; additions made while building are noted. Gutters (spouting, in New Zealand) along the eaves, hung on the fascia. The user's own gutter, from a photo (2026-12-20), has an ogee front: a flat bottom, a small step, then a front that curves up and out. It's about the same white as the fascia, which shows below it, and hardly any of its brackets show.
+
+### What is drawn
+
+- **Where:** along every sloped edge, the same lines the fascia takes. None along verges. Gutters mitre where eaves meet at a corner, inside or outside. They're closed by a flat stop end in line with the barge board's outer face, and where a storey above cuts the roof away.
+- **Profiles:** ogee, quarter round and box. Each is a thin open channel, 125 mm wide and 90 mm high unless set, with a small return along its front rim.
+- **Position:** its back against the fascia and its rim 5 mm below the fascia's top, as the NZ Metal Roof and Wall Cladding Code of Practice describes for houses. With the built-in 200 mm fascia, about 105 mm of it shows below the gutter.
+- **The roofing carries on 50 mm past the fascia**, so that it drains into the gutter. Now it stops at the fascia's face. Past a hip or valley, the two planes' roofing meets where the planes themselves do, so it joins between different pitches too. The hips' caps carry on with it. In a gutter less than 100 mm wide, it carries on half the width. Only where there is a gutter; without one the roof's edge doesn't change. BRANZ shows 50 mm for internal gutters; no figure was found for eaves gutters.
+- **Level:** the Code asks for a fall of at least 2 mm in each metre, about 30 mm along the house's longest eaves, if it all fell one way. It isn't drawn.
+- **No brackets,** as they're mostly hidden.
+
+### Settings
+
+`defaults.roof.gutter`, set by the plan, building and level scopes as the fascia is, so a shed can differ from its house (schema approved 2026-12-20):
+
+- **`type`:** `none`, `ogee`, `quarterRound` or `box`. Built in: `ogee`, so roofs get gutters as they get fascias and soffits.
+- **`width`** (built in 125 mm) and **`height`** (built in 90 mm).
+- **`colour`**, which falls back within each scope to `exteriorTrim.colour`, then white, as the fascia's does.
+
+They're in the defaults dialog's Roofs section, under a Gutters heading. The properties are optional, so the format version stays as it is. An edge can't have its own setting until something needs it.
+
+The user's Shed has a 1 mm fascia and no soffit, so it would want `none`, set on that building. Until then it has ogee gutters, in the test plan too.
+
+### How it's built
+
+- The profile is a closed section, so that its faces point outwards and realistic light works on it. `roofGutters` in `src/model/geom/roofGutters.ts` works out where it runs along the eaves, with the mitres from the outline moved out, as the boards' are from the outline moved in, and `roofGuttersGeometry` in `src/graphics3d/roofMeshes.ts` sweeps it. `roofingPieces` in `src/model/geom/roofFinishes.ts` gives the planes' pieces with the strips into the gutters, for the roofing and the hips' caps; the planes themselves still stop at the eaves.
+- Gutters are on the Roofs layer, and clicking one selects its roof. Nothing new in 2D, where the outline stays the fascia's line.
+
+### Next
+
+Downpipes, designed separately, as each needs a place: which eaves, how far along, and how it gets back to the wall under a soffit.
+
+Later: half-round gutters, whose outside brackets are part of their look; gutters on single edges; valley gutters.
 
 ## The test plan's roofs
 
