@@ -125,7 +125,8 @@ export const roofingGeometry = (
 /**
  * A roof finish (`RoofFinishPart`) as a prism, in the 3D view's coordinates, with `elevation` the level's: its plan
  * outlines, with their holes, from its bottom up to its top, which may slope, and upright sides. Its faces are flat
- * shaded, and drawn from both sides, as the outlines may wind either way.
+ * shaded and face outwards, whichever way the outlines wind, as realistic light offsets shadows by the way they face, and
+ * would draw a face pointing inwards in its own shadow.
  */
 export const roofFinishGeometry = (part: RoofFinishPart, elevation: number): THREE.BufferGeometry => {
   const positions: number[] = [];
@@ -140,10 +141,14 @@ export const roofFinishGeometry = (part: RoofFinishPart, elevation: number): THR
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(contour, holePoints)) {
       for (const height of [part.top, part.bottom]) {
         const [a, b, c] = [all[i], all[j], all[k]].map((p) => at(p.x, p.y, height));
-        triangle(a, b, c);
+        // Plan x and y are the view's x and z, so anticlockwise in plan faces down
+        const down = THREE.ShapeUtils.area([all[i], all[j], all[k]]) > 0;
+        if (down === (height === part.bottom)) triangle(a, b, c);
+        else triangle(a, c, b);
       }
     }
     for (const ring of [contour, ...holePoints]) {
+      const inwards = THREE.ShapeUtils.area(ring) > 0 === (ring === contour);
       ring.forEach((p, index) => {
         const q = ring[(index + 1) % ring.length];
         const [pt, qt, pb, qb] = [
@@ -152,8 +157,13 @@ export const roofFinishGeometry = (part: RoofFinishPart, elevation: number): THR
           at(p.x, p.y, part.bottom),
           at(q.x, q.y, part.bottom),
         ];
-        triangle(pb, qb, qt);
-        triangle(pb, qt, pt);
+        if (inwards) {
+          triangle(pb, qt, qb);
+          triangle(pb, pt, qt);
+        } else {
+          triangle(pb, qb, qt);
+          triangle(pb, qt, pt);
+        }
       });
     }
   }

@@ -6,6 +6,7 @@ import {
   segmentParts,
   type RoofFace,
   type RoofGeometry,
+  type RoofLine,
   type RoofOutlineLine,
 } from "./roofGeometry";
 import type { Vec } from "./roofSkeleton";
@@ -30,7 +31,8 @@ export const heightAt = (linear: Linear, point: Vec) => linear.a + linear.x * po
 const level = (a: number): Linear => ({ a, x: 0, y: 0 });
 const raise = (linear: Linear, by: number): Linear => ({ ...linear, a: linear.a + by });
 
-export type RoofFinishKind = "fascia" | "barge" | "eavesSoffit" | "vergeSoffit" | "soffitEnd" | "flashing";
+export type RoofFinishKind =
+  "fascia" | "barge" | "eavesSoffit" | "vergeSoffit" | "soffitEnd" | "flashing" | "ridgeFlashing";
 
 /** A finish: plan outlines, which may have holes, between a bottom and a top. */
 export type RoofFinishPart = { kind: RoofFinishKind; polygons: Polygon[]; bottom: Linear; top: Linear };
@@ -44,6 +46,10 @@ export const FLASHING_UPSTAND_METRES = 0.1;
 // inside is arbitrary
 const UPSTAND_SET_IN_METRES = 0.0002;
 export const FLASHING_COVER_METRES = 0.15;
+/** How far each side of a ridge or hip flashing reaches down the slope: New Zealand's standard ridge. */
+export const RIDGE_FLASHING_COVER_METRES = 0.13;
+// How far past a ridge's end at a verge or wall its flashing is drawn before it's cut off there, in covers
+const RIDGE_FLASHING_PAST = 4;
 /** How far above the roofing cladding stops, where a roof meets the wall, as is usual in New Zealand. */
 export const CLADDING_ROOF_CLEARANCE_METRES = 0.035;
 
@@ -554,4 +560,62 @@ export const roofFlashings = (geometry: RoofGeometry): RoofFinishPart[] => {
     });
   }
   return parts;
+};
+
+/**
+ * A roof's ridge and hip flashings: along every line where two planes fall away from each other, a cap folded over the
+ * line, in the roofing's colour. Each plane's side of it lies on the crests of the corrugations, with its edges turned
+ * down into them, and the sides along a plane's ridges and hips are one part, so that they don't overlap where they
+ * meet. It laps over the flashings of walls that rise through the roof. None without roofing.
+ */
+export const roofRidgeFlashings = (geometry: RoofGeometry): RoofFinishPart[] => {
+  const roofing = geometry.roof.roofing();
+  if (!roofing) return [];
+  const strips = new Map<RoofFace, Polygon[]>();
+  const meets = (point: Vec, line: RoofLine) =>
+    [line.from, line.to].some((end) => Math.hypot(end.x - point.x, end.y - point.y) < 1e-5);
+  for (const line of geometry.lines) {
+    const { from, to } = line;
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    if (length < 1e-6) continue;
+    const d = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    const sides = [1, -1].flatMap((sign) => {
+      const out = { x: -d.y * sign, y: d.x * sign };
+      const probe = { x: middle.x + out.x * 1e-3, y: middle.y + out.y * 1e-3 };
+      const face = geometry.faces.find(({ whole }) => whole.some((piece) => pointInPolygon(probe, piece)));
+      return face ? [{ out, face, rise: (face.n.x * out.x + face.n.y * out.y) / face.speed }] : [];
+    });
+    // Not in a valley, nor where there's a plane on only one side
+    if (sides.length < 2 || sides[0].rise + sides[1].rise > -1e-6) continue;
+    const steepening = Math.hypot(length, line.toHeight - line.fromHeight) / length;
+    for (const { out, face } of sides) {
+      // The cover in plan, as it is measured on the slope, square to the line
+      const width = (RIDGE_FLASHING_COVER_METRES * steepening * face.speed) / Math.hypot(face.speed, 1);
+      // On past an end at a verge or a wall, which may be at an angle to the line, to be cut off there
+      const past = (end: Vec) =>
+        geometry.lines.some((other) => other !== line && meets(end, other)) ? 0 : width * RIDGE_FLASHING_PAST;
+      const at = (along: number, outwards: number) => ({
+        x: from.x + d.x * along + out.x * outwards,
+        y: from.y + d.y * along + out.y * outwards,
+      });
+      const [start, end] = [-past(from), length + past(to)];
+      const strip: Polygon = [ring([at(start, 0), at(end, 0), at(end, width), at(start, width)])];
+      strips.set(face, [...(strips.get(face) ?? []), strip]);
+    }
+  }
+  // As high over every plane as over the steepest, whose crests are highest, so that the sides meet at the fold
+  const height =
+    Math.max(0, ...[...strips.keys()].map((face) => crestHeight(roofing, face))) + 2 * FLASHING_THICKNESS_METRES;
+  return [...strips].flatMap(([face, [first, ...rest]]): RoofFinishPart[] => {
+    const [piece, ...pieces] = face.pieces.map((points): Polygon => [ring(points)]);
+    const polygons = kept(
+      meet(
+        safely(() => union(first, ...rest)),
+        safely(() => union(piece, ...pieces)),
+      ),
+    );
+    const plane = facePlane(geometry, face);
+    return polygons.length > 0 ? [{ kind: "ridgeFlashing", polygons, bottom: plane, top: raise(plane, height) }] : [];
+  });
 };

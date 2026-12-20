@@ -36,6 +36,7 @@ import {
   SOFFIT_THICKNESS_METRES,
   roofEdgeFinishes,
   roofFlashings,
+  roofRidgeFlashings,
   roofingProfileAlong,
   vergeSoffitDrop,
   type RoofFinishKind,
@@ -1469,6 +1470,7 @@ export const createPlanGeometry = (
           vergeSoffit: soffitColour,
           soffitEnd: soffitColour,
           flashing: roofingColour,
+          ridgeFlashing: roofingColour,
         };
         // The gables' cladding carried on where no wall stands under them, or else plain soffit ends
         const gapCladding = showWallCladding ? gableGapCladding(geometry) : [];
@@ -1477,7 +1479,11 @@ export const createPlanGeometry = (
           const mesh = claddingMesh({ ...stretch, courses: firstCourse - elevation }, [], target);
           if (mesh) group.add(lineGroup(wall.from, wall.to, elevation).add(mesh));
         }
-        for (const part of [...roofEdgeFinishes(geometry), ...roofFlashings(geometry)]) {
+        for (const part of [
+          ...roofEdgeFinishes(geometry),
+          ...roofFlashings(geometry),
+          ...roofRidgeFlashings(geometry),
+        ]) {
           if (part.kind === "soffitEnd" && gapCladding.length > 0) continue;
           const mesh = new THREE.Mesh(
             roofFinishGeometry(part, elevation),

@@ -6,9 +6,11 @@ import { faceHeight, roofGeometry } from "./roofGeometry";
 import { pointInPolygon } from "./roomPolygon";
 import {
   FLASHING_UPSTAND_METRES,
+  RIDGE_FLASHING_COVER_METRES,
   heightAt,
   roofEdgeFinishes,
   roofFlashings,
+  roofRidgeFlashings,
   roofingProfileAlong,
   type RoofFinishPart,
 } from "./roofFinishes";
@@ -240,5 +242,125 @@ describe("roofFlashings", () => {
       { roofing: { type: "none" } },
     );
     expect(roofFlashings(roofGeometry(bare.roofs[0])!)).toHaveLength(0);
+  });
+});
+
+describe("roofRidgeFlashings", () => {
+  const sides = ["south", "east", "north", "west"];
+  const geometryOf = (edgesOf: JsonRoof["edges"], roof = {}, others: JsonRoof[] = []) =>
+    roofGeometry(planWith([{ id: "r", name: "Roof", level: 0, pitch: 30, edges: edgesOf }, ...others], roof).roofs[0])!;
+  /** The heights of the caps' tops over a point just to each side of it, along y. */
+  const topsAcross = (parts: RoofFinishPart[], at: { x: number; y: number }) =>
+    [-1e-4, 1e-4].map((by) => {
+      const point = { x: at.x, y: at.y + by };
+      const over = parts.filter((part) =>
+        part.polygons.some(([outer]) =>
+          pointInPolygon(
+            point,
+            outer.slice(0, -1).map(([x, y]) => ({ x, y })),
+          ),
+        ),
+      );
+      expect(over).toHaveLength(1);
+      return heightAt(over[0].top, point);
+    });
+
+  it("folds a cap over a gable roof's ridge, from verge to verge, its cover measured down the slope", () => {
+    const geometry = geometryOf(edges(sides, ["east", "west"]));
+    const caps = roofRidgeFlashings(geometry);
+    expect(caps).toHaveLength(2);
+    const [ridge] = geometry.lines;
+    const length = Math.hypot(ridge.to.x - ridge.from.x, ridge.to.y - ridge.from.y);
+    for (const cap of caps) {
+      const width = RIDGE_FLASHING_COVER_METRES * Math.cos(Math.PI / 6);
+      expect(area(cap.polygons)).toBeCloseTo(length * width, 4);
+    }
+    const [a, b] = topsAcross(caps, { x: 5, y: ridge.from.y });
+    expect(a).toBeCloseTo(b, 6);
+    // Clear of the crests, which stand above the plane by the sheet's depth square to it
+    expect(a).toBeGreaterThan(ridge.fromHeight + 0.017 / Math.cos(Math.PI / 6));
+  });
+
+  it("joins the ridge and hips of a hip roof into one part for each plane", () => {
+    const geometry = geometryOf(edges(sides));
+    const caps = roofRidgeFlashings(geometry);
+    expect(caps).toHaveLength(4);
+    for (const cap of caps) expect(cap.polygons).toHaveLength(1);
+    // Out to the corners of the eaves, along the hips
+    for (const corner of geometry.outline) {
+      const nearest = Math.min(
+        ...caps.flatMap(points).map((point) => Math.hypot(point.x - corner.x, point.y - corner.y)),
+      );
+      expect(nearest).toBeLessThan(1e-5);
+    }
+  });
+
+  it("meets at the fold where the planes' pitches differ", () => {
+    const geometry = geometryOf([
+      { ref: "south", pitch: 20 },
+      { ref: "east", type: "gable" },
+      { ref: "north", pitch: 45 },
+      { ref: "west", type: "gable" },
+    ]);
+    const caps = roofRidgeFlashings(geometry);
+    const [a, b] = topsAcross(caps, { x: 5, y: geometry.lines[0].from.y });
+    expect(Math.abs(a - b)).toBeLessThan(1e-3);
+  });
+
+  it("stops where a storey above cuts the roof away", () => {
+    const geometry = geometryOf(edges(sides, ["east", "west"]), {}, [
+      { id: "u", name: "Upper", level: 1, pitch: 30, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
+    ]);
+    const xs = roofRidgeFlashings(geometry)
+      .flatMap(points)
+      .map(({ x }) => x);
+    expect(Math.min(...xs)).toBeCloseTo(6.045, 5);
+    expect(Math.max(...xs)).toBeCloseTo(Math.max(...geometry.outline.map(({ x }) => x)), 5);
+  });
+
+  it("leaves out valleys", () => {
+    const corners: [number, number][] = [
+      [0, 0],
+      [10000, 0],
+      [10000, 4000],
+      [4000, 4000],
+      [4000, 9000],
+      [0, 9000],
+    ];
+    const walls = corners.map((corner, index) => wall(`w${index}`, corner, corners[(index + 1) % corners.length]));
+    const building = Plan.fromJson({
+      buildings: [
+        {
+          name: "Test",
+          levels: [{ number: 0, name: "Ground", totalHeight: 2400, walls }],
+          roofs: [{ id: "r", name: "Roof", level: 0, pitch: 30, edges: edges(walls.map(({ id }) => id)) }],
+        },
+      ],
+    } as JsonPlan).buildings[0];
+    const geometry = roofGeometry(building.roofs[0])!;
+    const caps = roofRidgeFlashings(geometry);
+    const covers = ({ x, y }: { x: number; y: number }) =>
+      [-0.01, 0.01].some((by) =>
+        caps.some((cap) =>
+          cap.polygons.some(([outer]) =>
+            pointInPolygon(
+              { x: x + by, y },
+              outer.slice(0, -1).map(([px, py]) => ({ x: px, y: py })),
+            ),
+          ),
+        ),
+      );
+    const middle = ({ from, to }: (typeof geometry.lines)[number]) => ({
+      x: (from.x + to.x) / 2,
+      y: (from.y + to.y) / 2,
+    });
+    const valleys = geometry.lines.filter(({ kind }) => kind === "valley");
+    expect(valleys.length).toBeGreaterThan(0);
+    for (const line of valleys) expect(covers(middle(line))).toBe(false);
+    for (const line of geometry.lines.filter(({ kind }) => kind === "hip")) expect(covers(middle(line))).toBe(true);
+  });
+
+  it("leaves caps out without roofing", () => {
+    expect(roofRidgeFlashings(geometryOf(edges(sides), { roofing: { type: "none" } }))).toHaveLength(0);
   });
 });

@@ -114,6 +114,40 @@ Schema changes, approved 2026-12-18. Each one adds optional properties, so exist
 - **2D:** nothing new. The roof's outline already shows the fascia line.
 - **Test plan:** the house's roofs get the built-in fascia and level soffits. Unit tests cover the boards and soffit outlines (a hip roof, gables, no soffit, the cut skirt roof), the flashings and the cladding's heights; the existing visual tests show the eaves, and their reference images changed where eaves show.
 
+## Ridge and hip flashings (approved and built 2026-12-20)
+
+As built; where building it changed the plan, the change and its reason are given. Closes the gap along ridges and hips. Each plane's sheet is raised square to its own slope, so where two planes fall away from each other their crests lean apart: by about 9 mm at a 16° ridge with 17 mm corrugate, while the troughs still meet. Valleys lean together instead, and have no gap.
+
+### What is drawn
+
+- **A folded cap** along every ridge and hip: a side on each plane, lying on the crests of the corrugations and meeting in a plain fold over the line (the user's choice, over a roll-top). It's in the roofing's colour and 0.55 mm thick, as the wall flashings are. Hips are included as they have the same gap, and because the two can't be told apart by name: the user's Shed has walls slightly out of square, so its ridge is worked out as a hip.
+- **Cover:** 130 mm down the slope on each side, measured square to the line. The NZ Metal Roof and Wall Cladding Code of Practice (table 8.4D) gives 130 mm for a standard ridge and 200 mm for a wide one, for windier sites. It doesn't say in words that this is for each side; that is our reading.
+- **Edges turned down** into the corrugations, closing the troughs. This stands for the soft edge the Code asks for on corrugate, dressed down over each crest and trough.
+- **Where ridges and hips meet,** each plane's sides are joined into one shape, so they mitre without overlapping.
+- **Ends:** at a verge, the cap stops at the barge board's outer face, with its end closed. At the eaves, a hip's cap is cut in line with the roofing. Against a wall that rises through the roof, it runs to the wall, over the wall flashing's cover, which is one of the Code's two ways to do it.
+- **None** along valleys, the top edge of a skillion, or on a roof without roofing.
+
+### Settings
+
+None for now, as for wall flashings, so `schema.json` doesn't change. The cover could later be a setting, for windier sites.
+
+### How it's built
+
+- `roofRidgeFlashings` in `src/model/geom/roofFinishes.ts` gives a `ridgeFlashing` part for each plane, from `RoofGeometry.lines` and the planes either side of each. `roofFinishGeometry` draws them, as it does the other finishes. They're on the Roofs layer, and clicking one selects the roof.
+- Where the planes' pitches differ, the steeper one's crests stand higher over the line. Every side of a roof's caps is drawn as high above its plane as the highest needs, so that they meet at the fold, a few millimetres clear of the crests on the shallower planes. Changed while building from moving the fold to where the raised planes meet, which would leave hips and ridges meeting at slightly different points.
+- **Finishes shadow themselves:** `roofFinishGeometry` left some faces pointing into the board or sheet. Realistic light offsets shadows by the way a face points, so those faces were drawn in their own shadow, and a cap drawn that way was nearly black. They now all face outwards, which also lightened fascias, barge boards and the wall flashings' covers wherever they were wrongly dark.
+- **Wall flashings' upstands still look nearly black** in realistic light where the wall is in shade. They show in the 35 mm slot below the cladding, and the sky's light is worked out on a 200 mm grid, too coarse for it. In simple light, or in sun, they're the roofing's colour. Left as it is.
+
+### Checks
+
+- Unit tests: a gable's ridge, a hip roof (ridge and hips joined, none overlapping), unequal pitches, a ridge cut by a storey above, and none along valleys or without roofing; and that finishes' faces point outwards.
+- The visual tests' references changed where caps, fascias or barge boards show.
+
+### Left for later
+
+- A roll-top ridge, the Code's usual shape: a rounded bead along the fold.
+- Flashings along verges, over the barge boards; valley gutters; ridge tiles, with concrete tiles.
+
 ## The test plan's roofs
 
 Read from a street view, an aerial photo and photos of two corners, and confirmed by the user (2026-12-17). Pitches aren't known; the test plan uses a guess, and the user's own plan will set them.
