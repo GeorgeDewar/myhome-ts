@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import type { SyncStatus } from "../storage/github/GitHubSync";
+import type { SyncStatus } from "../storage/PlanSync";
 import { SyncIndicator } from "./SyncIndicator";
 
 afterEach(() => {
@@ -15,13 +15,13 @@ it("shows the state, says more when tapped, and opens by itself when syncing sto
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  const useGitHubVersion = vi.fn();
+  const useRemoteVersion = vi.fn();
   const render = (sync: SyncStatus) =>
-    act(() => root.render(<SyncIndicator sync={sync} onDownload={() => {}} onUseGitHubVersion={useGitHubVersion} />));
+    act(() => root.render(<SyncIndicator sync={sync} onDownload={() => {}} onUseRemoteVersion={useRemoteVersion} />));
   const button = () => document.querySelector<HTMLButtonElement>(".sync-indicator-button")!;
   const panel = () => document.querySelector(".sync-panel");
 
-  render({ repository: "owner/home-plan", state: "synced" });
+  render({ place: "GitHub", plan: "owner/home-plan", state: "synced" });
   expect(button().getAttribute("aria-label")).toBe("Saved to GitHub");
   expect(panel()).toBeNull();
   act(() => button().click());
@@ -29,16 +29,16 @@ it("shows the state, says more when tapped, and opens by itself when syncing sto
   act(() => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
   expect(panel()).toBeNull();
 
-  render({ repository: "owner/home-plan", state: "saving" });
+  render({ place: "GitHub", plan: "owner/home-plan", state: "saving" });
   expect(panel()).toBeNull();
-  render({ repository: "owner/home-plan", state: "stopped", message: "Syncing has stopped." });
+  render({ place: "GitHub", plan: "owner/home-plan", state: "stopped", message: "Syncing has stopped." });
   expect(panel()?.textContent).toContain("Syncing has stopped.");
   const useGitHub = [...panel()!.querySelectorAll("button")].find((b) => b.textContent === "Use GitHub's version")!;
   act(() => useGitHub.click());
-  expect(useGitHubVersion).toHaveBeenCalledOnce();
+  expect(useRemoteVersion).toHaveBeenCalledOnce();
   expect(panel()).toBeNull();
   // Only once while it stays stopped
-  render({ repository: "owner/home-plan", state: "stopped", message: "Syncing has stopped." });
+  render({ place: "GitHub", plan: "owner/home-plan", state: "stopped", message: "Syncing has stopped." });
   expect(panel()).toBeNull();
   act(() => root.unmount());
 });
@@ -52,7 +52,7 @@ it("offers to take the plan over from another tab", () => {
   act(() =>
     root.render(
       <SyncIndicator
-        sync={{ repository: "owner/home-plan", state: "elsewhere", message: "Open in another tab." }}
+        sync={{ place: "GitHub", plan: "owner/home-plan", state: "elsewhere", message: "Open in another tab." }}
         onDownload={() => {}}
         onTakeOver={takeOver}
       />,
@@ -74,7 +74,7 @@ it("opens by itself to offer signing in to GitHub again, saying why", () => {
   act(() =>
     root.render(
       <SyncIndicator
-        sync={{ repository: "owner/home-plan", state: "signedOut", message: "The sign-in has run out." }}
+        sync={{ place: "GitHub", plan: "owner/home-plan", state: "signedOut", message: "The sign-in has run out." }}
         onDownload={() => {}}
         onSignIn={signIn}
       />,

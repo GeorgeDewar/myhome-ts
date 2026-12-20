@@ -7,10 +7,10 @@ import {
   installUrl,
   isSignedIn,
   needsRefresh,
-  SignInNeededError,
   tokensFromReply,
   type Tokens,
 } from "./auth";
+import { SignInNeededError } from "../place";
 
 const config = { clientId: "Iv23abc", workerUrl: "https://worker.example" };
 

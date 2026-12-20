@@ -1,36 +1,38 @@
 import "./bufferPolyfill";
 import LightningFS from "@isomorphic-git/lightning-fs";
 import git from "isomorphic-git";
-import http from "isomorphic-git/http/web";
-import { SignInNeededError } from "./auth";
+import type { PlaceName } from "./place";
 
 export const PLAN_FILE = "plan.json";
 
-/** Another device has pushed changes that this one hasn't got, and this one has changes of its own. */
-export class DivergedError extends Error {
-  constructor() {
-    super(
-      "The plan has been changed on GitHub since this device last synced, and this device has changes of its own. Syncing has stopped.",
-    );
-  }
-}
-
 export type Author = { name: string; email: string };
 
-/** How this copy's branch stands against GitHub's, as of the last fetch. */
+/** How this copy's branch stands against the remote's, as of the last fetch. */
 export type Relation = "same" | "behind" | "ahead" | "diverged";
 
 /** A commit, newest first in `log`. */
 export type LoggedCommit = { oid: string; parent?: string; message: string };
 
+/** The copy of a plan's repository in browser storage, for a remote to work on. */
+export type PlanCopy = { fs: LightningFS; dir: string; branch: string };
+
+/** Where a plan's repository is synced to, such as GitHub. */
+export type PlanRemote = {
+  readonly place: PlaceName;
+  /** Makes the copy, from what is kept there. */
+  clone(copy: PlanCopy): Promise<void>;
+  /** Brings the remote's commits into the copy, as `origin`'s branch, without changing the copy's own branch. */
+  fetch(copy: PlanCopy): Promise<void>;
+  /** Sends the copy's commits, throwing a `DivergedError` if the remote has others. */
+  push(copy: PlanCopy): Promise<void>;
+};
+
 type Options = {
-  /** `owner/name` on github.com. */
+  /** Names the plan among all those kept, and its copy in browser storage: for GitHub, `owner/name`. */
   fullName: string;
   branch: string;
-  /** Our Worker, which forwards git's requests to github.com. */
-  corsProxy: string;
-  token: () => Promise<string | undefined>;
-  /** Asked for only when committing, as it may need GitHub. */
+  remote: PlanRemote;
+  /** Asked for only when committing, as it may need the network. */
   author: () => Promise<Author>;
 };
 
@@ -46,7 +48,7 @@ const fileSystem = (fullName: string) => {
   return fs;
 };
 
-/** A plan's GitHub repository, copied into browser storage, where commits are made before pushing. */
+/** A plan's git repository in browser storage, where commits are made before they are pushed to its remote. */
 export class PlanRepository {
   readonly dir: string;
   readonly #fs: LightningFS;
@@ -60,16 +62,12 @@ export class PlanRepository {
     return this.options.fullName;
   }
 
-  async #remote() {
-    const token = await this.options.token();
-    if (!token) throw new SignInNeededError();
-    return {
-      fs: this.#fs,
-      http,
-      dir: this.dir,
-      corsProxy: this.options.corsProxy,
-      onAuth: () => ({ username: "x-access-token", password: token }),
-    };
+  get place() {
+    return this.options.remote.place;
+  }
+
+  get #copy(): PlanCopy {
+    return { fs: this.#fs, dir: this.dir, branch: this.options.branch };
   }
 
   async #exists() {
@@ -99,8 +97,8 @@ export class PlanRepository {
   }
 
   /**
-   * Opens the copy in browser storage without going to GitHub, returning the plan file's text, or
-   * undefined if the copy has none. Changes on GitHub are brought in afterwards (`GitHubSync.check`).
+   * Opens the copy in browser storage without going to the remote, returning the plan file's text, or
+   * undefined if the copy has none. The remote's changes are brought in afterwards (`PlanSync.check`).
    */
   async openCopy(): Promise<string | undefined> {
     await this.#useBranch();
@@ -110,19 +108,12 @@ export class PlanRepository {
   /**
    * Copies the repository into browser storage, or brings an existing copy up to date if it has no
    * changes of its own, and returns the plan file's text, or undefined if the repository has none. Local
-   * commits not yet pushed are kept, even if GitHub has others; pushing then reports the divergence.
+   * commits not yet pushed are kept, even if the remote has others; pushing then reports the divergence.
    */
   async open(): Promise<string | undefined> {
-    const remote = await this.#remote();
-    if (!(await this.#exists())) {
-      await git.clone({
-        ...remote,
-        url: `https://github.com/${this.options.fullName}.git`,
-        ref: this.options.branch,
-        singleBranch: true,
-      });
-    } else {
-      await git.fetch({ ...remote, ref: this.options.branch, singleBranch: true });
+    if (!(await this.#exists())) await this.options.remote.clone(this.#copy);
+    else {
+      await this.options.remote.fetch(this.#copy);
       if ((await this.relation()) === "behind") await this.fastForward();
     }
     await this.#useBranch();
@@ -146,13 +137,13 @@ export class PlanRepository {
     }
   }
 
-  /** Fetches GitHub's branch, without changing this copy's. */
+  /** Fetches the remote's branch, without changing this copy's. */
   async fetch(): Promise<Relation> {
-    await git.fetch({ ...(await this.#remote()), ref: this.options.branch, singleBranch: true });
+    await this.options.remote.fetch(this.#copy);
     return this.relation();
   }
 
-  /** GitHub's branch as of the last fetch. */
+  /** The remote's branch as of the last fetch. */
   remoteHead() {
     return this.#resolve(`refs/remotes/origin/${this.options.branch}`);
   }
@@ -170,7 +161,7 @@ export class PlanRepository {
     return "diverged";
   }
 
-  /** Moves this copy's branch to GitHub's, as of the last fetch, and checks it out. */
+  /** Moves this copy's branch to the remote's, as of the last fetch, and checks it out. */
   async fastForward() {
     const remote = await this.remoteHead();
     if (!remote) return;
@@ -179,12 +170,12 @@ export class PlanRepository {
   }
 
   /**
-   * Replaces this copy's branch with GitHub's, dropping commits GitHub hasn't got, and returns the plan
+   * Replaces this copy's branch with the remote's, dropping commits it hasn't got, and returns the plan
    * file's text. The dropped commits stay in browser storage until it is cleaned up.
    */
-  async useGitHubVersion(): Promise<string | undefined> {
+  async useRemoteVersion(): Promise<string | undefined> {
     await this.fetch();
-    if (!(await this.remoteHead())) throw new Error("GitHub has no plan in this repository yet.");
+    if (!(await this.remoteHead())) throw new Error(`${this.place} has no plan here yet.`);
     await this.fastForward();
     return this.readPlan();
   }
@@ -228,22 +219,13 @@ export class PlanRepository {
     return { oid, parent };
   }
 
-  /** Whether there are commits GitHub hasn't got, as of the last fetch or push. */
+  /** Whether there are commits the remote hasn't got, as of the last fetch or push. */
   async hasUnpushed() {
     const relation = await this.relation();
     return relation === "ahead" || relation === "diverged";
   }
 
-  async push() {
-    const remote = await this.#remote();
-    const result = await git.push({ ...remote, ref: this.options.branch }).catch((error: unknown) => {
-      if (error instanceof Error && (error as { code?: string }).code === "PushRejectedError")
-        throw new DivergedError();
-      throw error;
-    });
-    const update = result.refs?.[this.#branchRef()];
-    if (!result.ok || update?.ok === false) {
-      throw new Error(`GitHub refused the push: ${update?.error ?? result.error ?? "unknown reason"}`);
-    }
+  push() {
+    return this.options.remote.push(this.#copy);
   }
 }

@@ -1,31 +1,33 @@
-import { losesDataOnSaving, Plan, PLAN_FORMAT_VERSION } from "../../model/Plan";
-import type { PlanDocument } from "../../model/PlanDocument";
-import { change, commitMessage, type Change } from "../../model/changeDescriptions";
-import { formatPlanJsonText } from "../../model/json/formatPlanJson";
-import { SignInNeededError } from "./auth";
-import { DivergedError, type PlanRepository } from "./PlanRepository";
+import { losesDataOnSaving, Plan, PLAN_FORMAT_VERSION } from "../model/Plan";
+import type { PlanDocument } from "../model/PlanDocument";
+import { change, commitMessage, type Change } from "../model/changeDescriptions";
+import { formatPlanJsonText } from "../model/json/formatPlanJson";
+import { DivergedError, SignInNeededError, type PlaceName } from "./place";
+import type { PlanRepository } from "./PlanRepository";
 
 export type SyncState =
-  /** Every change is committed, and GitHub has them all. */
+  /** Every change is committed, and the remote has them all. */
   | "synced"
   /** Committing or pushing, or waiting to. */
   | "saving"
-  /** Looking for changes on GitHub, or bringing them in. */
+  /** Looking for changes on the remote, or bringing them in. */
   | "fetching"
-  /** Committed on this device, but GitHub couldn't be reached. Pushing is tried again later. */
+  /** Committed on this device, but the remote couldn't be reached. Pushing is tried again later. */
   | "offline"
-  /** Saved on this device, but GitHub needs signing in to again. Pushing is tried again later. */
+  /** Saved on this device, but the remote needs signing in to again. Pushing is tried again later. */
   | "signedOut"
-  /** GitHub has changes this device hasn't, and this device has its own. Nothing more is pushed. */
+  /** The remote has changes this device hasn't, and this device has its own. Nothing more is pushed. */
   | "stopped"
   | "error"
-  /** Another tab or window is syncing the plan, so this one isn't. Set by the app, not by `GitHubSync`. */
+  /** Another tab or window is syncing the plan, so this one isn't. Set by the app, not by `PlanSync`. */
   | "elsewhere"
   /** The plan was saved by a newer version of the app, which this one may misread, so nothing is saved. */
   | "outdated";
 
 export type SyncStatus = {
-  repository: string;
+  place: PlaceName;
+  /** The plan's full name there, such as `owner/name` on GitHub. */
+  plan: string;
   state: SyncState;
   /** What went wrong: the error when offline or signed out, or what to do when stopped or not saved. */
   message?: string;
@@ -90,7 +92,7 @@ type Work =
     }
   /** An undo or redo asked for when the document was at `version`, done only if it still is. */
   | { kind: "undo" | "redo"; version: number }
-  /** Moves this copy's branch to GitHub's, whose plan is already shown. */
+  /** Moves this copy's branch to the remote's, whose plan is already shown. */
   | { kind: "fastForward" };
 
 /** The "Key: value" lines that end a commit message, if it has a body. */
@@ -117,7 +119,7 @@ const withTrailers = (message: string, values: Record<string, string> = {}) => {
  * apart, are one action. Undo and redo restore earlier versions as new commits. It stops when another plan
  * is opened.
  */
-export class GitHubSync {
+export class PlanSync {
   #plan: Plan;
   #status: SyncStatus;
   /** The action still going on, which is committed once it pauses or another starts. */
@@ -132,11 +134,11 @@ export class GitHubSync {
   #replacing = false;
   #pushTimer?: ReturnType<typeof setTimeout>;
   #pushing?: Promise<void>;
-  /** Whether this copy has commits GitHub hasn't, as far as is known. */
+  /** Whether this copy has commits the remote hasn't, as far as is known. */
   #unpushed = false;
   /** Why the last push failed, until one succeeds. */
   #pushError?: string;
-  /** Why GitHub needs signing in to again, until it is used successfully. */
+  /** Why the remote needs signing in to again, until it is used successfully. */
   #signInNeeded?: string;
   /** Why the last work on the repository failed, until it succeeds. */
   #workError?: string;
@@ -160,7 +162,7 @@ export class GitHubSync {
     readonly repository: PlanRepository,
   ) {
     this.#plan = planDocument.plan;
-    this.#status = { repository: repository.fullName, state: "synced" };
+    this.#status = { place: repository.place, plan: repository.fullName, state: "synced" };
     this.#unsubscribe = planDocument.subscribe(() => this.#changed());
     document.addEventListener("visibilitychange", this.#onVisibility);
   }
@@ -178,7 +180,7 @@ export class GitHubSync {
 
   /**
    * Reads the undo history, commits the plan as it is now (with `message`, or as changes saved earlier),
-   * brings in changes from GitHub, pushes, and starts looking for changes from other devices.
+   * brings in changes from the remote, pushes, and starts looking for changes from other devices.
    */
   async start(message = UNDESCRIBED_CHANGE) {
     if (losesDataOnSaving(this.planDocument.plan)) {
@@ -248,7 +250,8 @@ export class GitHubSync {
     const top = this.#undo.at(-1);
     const settled = !this.#action && this.#queue.length === 0;
     this.#status = {
-      repository: this.repository.fullName,
+      place: this.repository.place,
+      plan: this.repository.fullName,
       ...this.#state(),
       undo: this.#action?.changes[0].summary ?? (settled && top?.parent ? top.summary : undefined),
       redo: settled ? this.#redo.at(-1)?.summary : undefined,
@@ -403,7 +406,7 @@ export class GitHubSync {
     if (work.kind === "fastForward") {
       await this.repository.fastForward();
       this.#unpushed = false;
-      // GitHub's changes are undone like this device's
+      // The remote's changes are undone like this device's
       await this.#loadHistory();
       return;
     }
@@ -466,7 +469,7 @@ export class GitHubSync {
   }
 
   /**
-   * Fetches GitHub's branch, and shows its plan if it has moved on and this device has nothing of its own
+   * Fetches the remote's branch, and shows its plan if it has moved on and this device has nothing of its own
    * waiting. If both have moved on, syncing stops.
    */
   async check() {
@@ -478,7 +481,7 @@ export class GitHubSync {
       const relation = await this.repository.fetch();
       this.#signInNeeded = undefined;
       if (relation === "diverged") {
-        this.#halted = { state: "stopped", message: new DivergedError().message };
+        this.#halted = { state: "stopped", message: new DivergedError(this.repository.place).message };
         return;
       }
       this.#unpushed = relation === "ahead";
@@ -495,20 +498,20 @@ export class GitHubSync {
         return;
       }
       this.#replace(plan);
-      // Rebuilt from GitHub's history once the copy has moved on to it
+      // Rebuilt from the remote's history once the copy has moved on to it
       this.#undo = [];
       this.#redo = [];
       this.#queue.push({ kind: "fastForward" });
       // Saved by an older version of the app on another device
       const upgrade = upgradeCommit(plan);
       if (upgrade) this.#queue.push(upgrade);
-      console.info("Updated from GitHub", this.repository.fullName);
+      console.info(`Updated from ${this.repository.place}`, this.repository.fullName);
       await this.#work();
     } catch (error) {
       // Offline, most likely; pushing reports the problems that matter, except signing in, which is needed
       // even without changes to push
       if (error instanceof SignInNeededError) this.#signInNeeded = error.reason ?? "";
-      console.warn("Couldn't check GitHub for changes", error);
+      console.warn(`Couldn't check ${this.repository.place} for changes`, error);
     } finally {
       this.#checking = false;
       this.#notify();
@@ -532,7 +535,7 @@ export class GitHubSync {
     return this.#action !== undefined || this.#queue.length > 0 || this.#working !== undefined;
   }
 
-  /** Pushes any commits GitHub hasn't got, then any made while pushing. */
+  /** Pushes any commits the remote hasn't got, then any made while pushing. */
   pushNow(): Promise<void> {
     clearTimeout(this.#pushTimer);
     this.#pushTimer = undefined;
@@ -561,7 +564,7 @@ export class GitHubSync {
         this.#unpushed = true;
         this.#notify();
         await this.repository.push();
-        console.info("Pushed to GitHub", this.repository.fullName);
+        console.info(`Pushed to ${this.repository.place}`, this.repository.fullName);
       }
       this.#unpushed = false;
       this.#pushError = undefined;

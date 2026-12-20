@@ -69,7 +69,7 @@ import {
   startSignIn,
   type GitHubConfig,
 } from "./storage/github/auth";
-import type { GitHubSync, SyncStatus } from "./storage/github/GitHubSync";
+import type { PlanSync, SyncStatus } from "./storage/PlanSync";
 import { claimPlan, type PlanLock } from "./storage/planLock";
 import type { Level } from "./model/Level";
 import type { Room } from "./model/Room";
@@ -129,7 +129,7 @@ type WorkspaceProps = {
   onUndo?: () => void;
   onRedo?: () => void;
   /** Replaces this device's version with GitHub's, after syncing has stopped. */
-  onUseGitHubVersion?: () => void;
+  onUseRemoteVersion?: () => void;
   /** Takes the plan over from the tab or window syncing it. */
   onTakeOver?: () => void;
   /** Signs in to GitHub again, then reopens the plan. */
@@ -150,7 +150,7 @@ function Workspace({
   sync,
   onUndo,
   onRedo,
-  onUseGitHubVersion,
+  onUseRemoteVersion,
   onTakeOver,
   onSignIn,
   initialLocation,
@@ -783,7 +783,7 @@ function Workspace({
               <SyncIndicator
                 sync={sync}
                 onDownload={() => void handleDownload()}
-                onUseGitHubVersion={onUseGitHubVersion}
+                onUseRemoteVersion={onUseRemoteVersion}
                 onTakeOver={onTakeOver}
                 onSignIn={onSignIn}
                 iconSize={phone ? 22 : 20}
@@ -1197,7 +1197,7 @@ function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [githubConfigValue] = useState(() => githubConfig());
   const [choosingRepository, setChoosingRepository] = useState(false);
-  const [sync, setSync] = useState<GitHubSync>();
+  const [sync, setSync] = useState<PlanSync>();
   const [syncStatus, setSyncStatus] = useState<SyncStatus>();
   const [busy, setBusy] = useState<string>();
   useEffect(() => sync?.subscribe(setSyncStatus), [sync]);
@@ -1285,32 +1285,33 @@ function App() {
   const undo = useCallback(() => void sync?.undo(), [sync]);
   const redo = useCallback(() => void sync?.redo(), [sync]);
 
-  const switchToGitHubVersion = async () => {
+  const switchToRemoteVersion = async () => {
     if (!sync) return;
+    const repository = sync.repository;
+    const place = repository.place;
     if (
       !window.confirm(
-        "Replace this device's version of the plan with GitHub's? Changes made on this device that aren't on GitHub will be lost. Download this device's version first to keep a copy.",
+        `Replace this device's version of the plan with ${place}'s? Changes made on this device that aren't on ${place} will be lost. Download this device's version first to keep a copy.`,
       )
     )
       return;
-    const repository = sync.repository;
-    setBusy(`Getting ${repository.fullName} from GitHub…`);
+    setBusy(`Getting ${repository.fullName} from ${place}…`);
     try {
       await sync.stop();
       setSync(undefined);
       setSyncStatus(undefined);
-      const text = await repository.useGitHubVersion();
-      if (text === undefined) throw new Error("GitHub's version has no plan.json.");
+      const text = await repository.useRemoteVersion();
+      if (text === undefined) throw new Error(`${place}'s version has no plan.json.`);
       planDocument.replace(Plan.fromJson(JSON.parse(text)), "history");
-      const { GitHubSync } = await import("./storage/github/GitHubSync");
-      const started = new GitHubSync(planDocument, repository);
+      const { PlanSync } = await import("./storage/PlanSync");
+      const started = new PlanSync(planDocument, repository);
       setSync(started);
       setSyncStatus(started.status);
       void started.start();
       setSavedVersion(planDocument.version);
     } catch (error) {
-      console.error("Failed to get GitHub's version", error);
-      window.alert(`Could not get GitHub's version: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`Failed to get ${place}'s version`, error);
+      window.alert(`Could not get ${place}'s version: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy(undefined);
     }
@@ -1359,11 +1360,12 @@ function App() {
     };
     try {
       // Loaded only when used, as git is large
-      const [{ currentUser, commitAuthor, fileText }, { PlanRepository, PLAN_FILE }, { GitHubSync }] =
+      const [{ currentUser, commitAuthor, fileText }, { GitHubRemote }, { PlanRepository, PLAN_FILE }, { PlanSync }] =
         await Promise.all([
           import("./storage/github/api"),
-          import("./storage/github/PlanRepository"),
-          import("./storage/github/GitHubSync"),
+          import("./storage/github/GitHubRemote"),
+          import("./storage/PlanRepository"),
+          import("./storage/PlanSync"),
         ]);
       const author = async () => {
         const cached = loadAuthor();
@@ -1399,8 +1401,11 @@ function App() {
       const planRepository = new PlanRepository({
         fullName: repository.fullName,
         branch: repository.defaultBranch,
-        corsProxy: config.workerUrl,
-        token: () => accessToken(config),
+        remote: new GitHubRemote({
+          fullName: repository.fullName,
+          corsProxy: config.workerUrl,
+          token: () => accessToken(config),
+        }),
         author,
       });
       // GitHub is checked once the plan shows, and its changes brought in then
@@ -1416,7 +1421,7 @@ function App() {
           return;
         stopSync(claimed);
         kept = true;
-        const started = new GitHubSync(planDocument, planRepository);
+        const started = new PlanSync(planDocument, planRepository);
         setSync(started);
         setSyncStatus(started.status);
         await started.start("Add plan");
@@ -1426,7 +1431,7 @@ function App() {
         kept = true;
         // Taken over, the same plan keeps its views
         planDocument.replace(plan, takeOver ? "history" : "open");
-        const started = new GitHubSync(planDocument, planRepository);
+        const started = new PlanSync(planDocument, planRepository);
         setSync(started);
         setSyncStatus(started.status);
         // Read the undo history, commit anything saved here earlier but not committed, check GitHub and push
@@ -1502,7 +1507,7 @@ function App() {
           onDownloaded={() => setSavedVersion(planDocument.version)}
           sync={
             syncStatus ??
-            (elsewhere && { repository: elsewhere.fullName, state: "elsewhere", message: ELSEWHERE_MESSAGE })
+            (elsewhere && { place: "GitHub", plan: elsewhere.fullName, state: "elsewhere", message: ELSEWHERE_MESSAGE })
           }
           onTakeOver={elsewhere ? () => void openRepository(elsewhere, false, true) : undefined}
           onSignIn={githubConfigValue ? () => void signInAgain(githubConfigValue) : undefined}
@@ -1510,7 +1515,7 @@ function App() {
           onLocationChange={changeLocation}
           onUndo={undo}
           onRedo={redo}
-          onUseGitHubVersion={() => void switchToGitHubVersion()}
+          onUseRemoteVersion={() => void switchToRemoteVersion()}
         />
       ) : (
         !busy &&

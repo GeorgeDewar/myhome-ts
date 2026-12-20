@@ -1,20 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import testPlan from "../../testData/McKeefry.json";
-import { Plan } from "../../model/Plan";
-import { formatPlanJson } from "../../model/json/formatPlanJson";
-import { SignInNeededError } from "./auth";
-import { PlanDocument } from "../../model/PlanDocument";
-import {
-  COMMIT_DELAY_MS,
-  FETCH_INTERVAL_MS,
-  GitHubSync,
-  INCOMPLETE_MESSAGE,
-  PUSH_DELAY_MS,
-  trailers,
-} from "./GitHubSync";
-import { DivergedError, type PlanRepository, type Relation } from "./PlanRepository";
-import { PLAN_FORMAT_VERSION } from "../../model/Plan";
+import testPlan from "../testData/McKeefry.json";
+import { Plan } from "../model/Plan";
+import { formatPlanJson } from "../model/json/formatPlanJson";
+import { PlanDocument } from "../model/PlanDocument";
+import { COMMIT_DELAY_MS, FETCH_INTERVAL_MS, PlanSync, INCOMPLETE_MESSAGE, PUSH_DELAY_MS, trailers } from "./PlanSync";
+import { DivergedError, SignInNeededError } from "./place";
+import type { PlanRepository, Relation } from "./PlanRepository";
+import { PLAN_FORMAT_VERSION } from "../model/Plan";
 
 type FakeCommit = { oid: string; parent?: string; text: string; message: string };
 
@@ -26,6 +19,7 @@ function fakeRepository() {
   let next = 1;
   const make = (text: string, message: string, parent?: string) => ({ oid: `c${next++}`, parent, text, message });
   const fake = {
+    place: "GitHub" as const,
     fullName: "owner/plan",
     pushError: undefined as Error | undefined,
     commitError: undefined as Error | undefined,
@@ -54,7 +48,8 @@ function fakeRepository() {
     },
     async push() {
       if (fake.pushError) throw fake.pushError;
-      if (github.length > 0 && !local.some((commit) => commit.oid === github.at(-1)!.oid)) throw new DivergedError();
+      if (github.length > 0 && !local.some((commit) => commit.oid === github.at(-1)!.oid))
+        throw new DivergedError("GitHub");
       github = [...local];
       fetched = github.at(-1)?.oid;
     },
@@ -99,7 +94,7 @@ const settle = async () => {
 /** Waits for changes to pause long enough to be committed. */
 const committed = () => vi.advanceTimersByTimeAsync(COMMIT_DELAY_MS);
 
-describe("GitHubSync", () => {
+describe("PlanSync", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
     vi.useRealTimers();
@@ -110,7 +105,7 @@ describe("GitHubSync", () => {
 
   const setUp = (repository = fakeRepository(), plan: unknown = testPlan) => {
     const planDocument = new PlanDocument(Plan.fromJson(plan));
-    const sync = new GitHubSync(planDocument, repository as unknown as PlanRepository);
+    const sync = new PlanSync(planDocument, repository as unknown as PlanRepository);
     const building = () => planDocument.plan.buildings[0];
     const rename = (name: string) => planDocument.editor.updateBuilding(building(), { name });
     const nudge = () => planDocument.editor.moveBuilding(building(), [10, 0]);
@@ -213,7 +208,7 @@ describe("GitHubSync", () => {
 
   it("stops syncing when GitHub has changes from elsewhere", async () => {
     const { repository, sync, rename } = setUp();
-    repository.pushError = new DivergedError();
+    repository.pushError = new DivergedError("GitHub");
     rename("First");
     await committed();
     await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);
@@ -226,7 +221,7 @@ describe("GitHubSync", () => {
   it("asks to sign in again when GitHub turns the sign-in down, until it is used again", async () => {
     const { repository, sync, rename } = setUp();
     expectLogged("warn");
-    repository.pushError = new SignInNeededError("GitHub sign-in failed: bad_refresh_token");
+    repository.pushError = new SignInNeededError("GitHub", "GitHub sign-in failed: bad_refresh_token");
     rename("First");
     await committed();
     await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS);

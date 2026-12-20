@@ -1,3 +1,5 @@
+import { SignInNeededError } from "../place";
+
 // Signing in to GitHub as a GitHub App user, with the code exchanged by our Worker (worker/), which holds
 // the client secret. Tokens are kept in local storage: any script on the app's origin can read them.
 
@@ -19,14 +21,6 @@ export type Tokens = {
 
 /** `resume` reopens the last plan after signing in, rather than choosing one. */
 type Pending = { state: string; verifier?: string; resume?: boolean; hash?: string };
-
-/** Thrown when GitHub needs signing in to again, saying why. */
-export class SignInNeededError extends Error {
-  constructor(readonly reason?: string) {
-    super("Sign in to GitHub again to sync.");
-    this.name = "SignInNeededError";
-  }
-}
 
 /** A reply from our Worker that wasn't a success, with its status. */
 export class WorkerError extends Error {
@@ -251,7 +245,7 @@ export async function accessToken(config: GitHubConfig): Promise<string | undefi
   if (!needsRefresh(tokens)) return tokens.accessToken;
   if (!tokens.refreshToken || (tokens.refreshExpires !== undefined && tokens.refreshExpires <= Date.now())) {
     setTokens(undefined);
-    throw new SignInNeededError("The sign-in has run out.");
+    throw new SignInNeededError("GitHub", "The sign-in has run out.");
   }
   const refreshToken = tokens.refreshToken;
   refreshing ??= callWorker(config, "/github/refresh", { refreshToken })
@@ -267,7 +261,7 @@ export async function accessToken(config: GitHubConfig): Promise<string | undefi
       if (now && now.refreshToken !== refreshToken && !needsRefresh(now)) return now.accessToken;
       if (!rejected(error)) throw error;
       setTokens(undefined);
-      throw new SignInNeededError(error instanceof Error ? error.message : String(error));
+      throw new SignInNeededError("GitHub", error instanceof Error ? error.message : String(error));
     })
     .finally(() => {
       refreshing = undefined;

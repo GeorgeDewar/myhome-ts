@@ -98,7 +98,7 @@ The app always works on a git repository on the device, and treats the chosen st
   - Lists without IDs, such as an opening's items, count as one property.
   - The result must pass validation.
   - Both sides stay in the history.
-- **Sign-in:** Google Drive and OneDrive allow sign-in and file access from the browser alone. The narrow permissions, `drive.file` and OneDrive's app folder, let the app see only its own files, and keep Google's review lighter. GitHub's sign-in needs a client secret, and its token endpoint doesn't accept browser requests, even with PKCE (added in July 2025), so it goes through our Worker (below).
+- **Sign-in:** Google Drive and OneDrive allow sign-in and file access from the browser alone, but Google then needs a click to renew access, so its sign-in is to go through our Worker too (decided 2026-12-20, storage-choices.md). The narrow permissions, `drive.file` and OneDrive's app folder, let the app see only its own files, and keep Google's review lighter. GitHub's sign-in needs a client secret, and its token endpoint doesn't accept browser requests, even with PKCE (added in July 2025), so it goes through our Worker (below).
 - **The providers' own version history:** Drive and OneDrive keep earlier copies on each upload, which may count against the user's storage quota. Uploading in the background rather than on every save limits this.
 
 ### GitHub
@@ -239,7 +239,7 @@ PKCE and `crypto.subtle` need a secure context. The phone reaches the dev server
 
 ## Open questions
 
-1. **The file extension.**
+1. **The file extension:** decided: `.myhome` (2026-12-20).
 2. **Thinning's numbers.**
 3. **Undo of commits already uploaded:** decided: always a reversing commit, so history is never rewritten. Undo works back through the shared history in order, whichever device made each change, so restoring the plan before an action never loses a later one (decided 2026-12-05). Commits don't record the device; that can be added if a use for it arises.
 4. **Whether the test plan may stay in the app's repository as test data,** as it holds the house's location.

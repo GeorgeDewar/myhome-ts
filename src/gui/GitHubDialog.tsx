@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { accessibleRepositories, type GitHubRepository } from "../storage/github/api";
-import {
-  accessToken,
-  installUrl,
-  isSignedIn,
-  SignInNeededError,
-  signOut,
-  startSignIn,
-  type GitHubConfig,
-} from "../storage/github/auth";
+import { accessToken, installUrl, isSignedIn, signOut, startSignIn, type GitHubConfig } from "../storage/github/auth";
+import { SignInNeededError } from "../storage/place";
 import "./AddBuildingDialog.css";
 import "./GitHubDialog.css";
 

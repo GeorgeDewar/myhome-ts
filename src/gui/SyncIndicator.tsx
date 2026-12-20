@@ -9,7 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { SyncState, SyncStatus } from "../storage/github/GitHubSync";
+import type { SyncState, SyncStatus } from "../storage/PlanSync";
 import "./SyncIndicator.css";
 
 const icons: Record<SyncState, LucideIcon> = {
@@ -24,32 +24,32 @@ const icons: Record<SyncState, LucideIcon> = {
   outdated: CloudAlert,
 };
 
-const labels: Record<SyncState, string> = {
-  synced: "Saved to GitHub",
-  saving: "Saving to GitHub",
-  fetching: "Checking GitHub for changes",
-  offline: "Saved on this device; GitHub can't be reached",
-  signedOut: "Saved on this device; sign in to GitHub to sync",
+const labels = (place: string): Record<SyncState, string> => ({
+  synced: `Saved to ${place}`,
+  saving: `Saving to ${place}`,
+  fetching: `Checking ${place} for changes`,
+  offline: `Saved on this device; ${place} can't be reached`,
+  signedOut: `Saved on this device; sign in to ${place} to sync`,
   stopped: "Syncing stopped",
   error: "Not saved",
   elsewhere: "Open in another tab; not saved here",
   outdated: "Saved by a newer version; not saved here",
-};
+});
 
 /** States that need the user, for which the panel opens by itself. */
 const needsAttention = (state: SyncState) =>
   state === "signedOut" || state === "stopped" || state === "error" || state === "elsewhere" || state === "outdated";
 
 /**
- * For the end of the top bar: an icon showing whether the plan is saved to GitHub, which opens a panel saying
- * what that means, with the choices when syncing has stopped, GitHub needs signing in to again, or another tab
+ * For the end of the top bar: an icon showing whether the plan is saved where it is kept, such as GitHub, which opens a panel saying
+ * what that means, with the choices when syncing has stopped, signing in is needed again, or another tab
  * is syncing the plan. The panel opens by itself when syncing stops, a change can't be saved, signing in is
  * needed, or another tab takes the plan over.
  */
 export const SyncIndicator = ({
   sync,
   onDownload,
-  onUseGitHubVersion,
+  onUseRemoteVersion,
   onTakeOver,
   onSignIn,
   iconSize = 22,
@@ -57,7 +57,7 @@ export const SyncIndicator = ({
   sync: SyncStatus;
   iconSize?: number;
   onDownload: () => void;
-  onUseGitHubVersion?: () => void;
+  onUseRemoteVersion?: () => void;
   onTakeOver?: () => void;
   onSignIn?: () => void;
 }) => {
@@ -88,42 +88,44 @@ export const SyncIndicator = ({
   }, [open]);
 
   const Icon = icons[sync.state];
-  const name = sync.repository.split("/").at(-1) ?? sync.repository;
+  const place = sync.place;
+  const label = labels(place)[sync.state];
+  const name = sync.plan.split("/").at(-1) ?? sync.plan;
   return (
     <div className="sync-indicator" ref={rootRef}>
       <button
         type="button"
         className="menubar-trigger menubar-icon sync-indicator-button"
         data-state={sync.state}
-        aria-label={labels[sync.state]}
-        title={labels[sync.state]}
+        aria-label={label}
+        title={label}
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
         <Icon size={iconSize} aria-hidden="true" />
       </button>
       {open && (
-        <section className="sync-panel" role="dialog" aria-label="Syncing with GitHub">
-          <strong title={sync.repository}>{name}</strong>
+        <section className="sync-panel" role="dialog" aria-label={`Syncing with ${place}`}>
+          <strong title={sync.plan}>{name}</strong>
           {sync.state === "synced" && (
             <>
-              <p>Saved to GitHub.</p>
+              <p>Saved to {place}.</p>
               <p className="sync-panel-note">
                 Changes are saved as you make them, and changes from your other devices appear here.
               </p>
             </>
           )}
-          {sync.state === "saving" && <p>Saving to GitHub…</p>}
-          {sync.state === "fetching" && <p>Checking GitHub for changes from your other devices…</p>}
+          {sync.state === "saving" && <p>Saving to {place}…</p>}
+          {sync.state === "fetching" && <p>Checking {place} for changes from your other devices…</p>}
           {sync.state === "offline" && (
             <>
-              <p>Saved on this device. GitHub can't be reached, so changes will be sent when it can.</p>
+              <p>Saved on this device. {place} can't be reached, so changes will be sent when it can.</p>
               {sync.message && <p className="sync-panel-note">{sync.message}</p>}
             </>
           )}
           {sync.state === "signedOut" && (
             <>
-              <p>Saved on this device. Sign in to GitHub again to send changes and get those from other devices.</p>
+              <p>Saved on this device. Sign in to {place} again to send changes and get those from other devices.</p>
               {sync.message && <p className="sync-panel-note">{sync.message}</p>}
               {onSignIn && (
                 <div className="sync-panel-actions">
@@ -134,7 +136,7 @@ export const SyncIndicator = ({
                       onSignIn();
                     }}
                   >
-                    Sign in to GitHub
+                    Sign in to {place}
                   </button>
                 </div>
               )}
@@ -175,15 +177,15 @@ export const SyncIndicator = ({
               >
                 Download this device's version
               </button>
-              {onUseGitHubVersion && (
+              {onUseRemoteVersion && (
                 <button
                   type="button"
                   onClick={() => {
                     setOpen(false);
-                    onUseGitHubVersion();
+                    onUseRemoteVersion();
                   }}
                 >
-                  Use GitHub's version
+                  Use {place}'s version
                 </button>
               )}
             </div>

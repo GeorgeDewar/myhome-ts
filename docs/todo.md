@@ -28,6 +28,7 @@ The desktop layout and mouse behaviour stay as they are; this is one responsive 
 
 Agreed in outline; see plan-storage.md for the decisions, stages and open questions. Plans kept on GitHub are saved as they change, with undo and redo; plans opened from files are kept only in memory until downloaded, with no undo.
 
+- **This Device and Google Drive as places to keep plans:** agreed in storage-choices.md, to be built in stages; the first, separating syncing from GitHub, is done.
 - **Following the owner:** a tab or window that isn't syncing a plan follows the one that is, instead of showing GitHub's version as it was when opened (plan-storage.md, "Several windows").
 - **Back to the previous plan:** opening another plan rewrites the address in place, so Back doesn't return to the plan before. Adding a history entry for each plan opened would need the app to open plans as Back and Forward move through them.
 
