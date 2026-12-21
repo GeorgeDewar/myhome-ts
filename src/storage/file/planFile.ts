@@ -96,8 +96,8 @@ export function readPlanFile(bytes: Uint8Array): PlanFile {
   return { plan, head: head && OID.test(head) ? head : undefined, packs, loose };
 }
 
-/** A plan file whose history is only the plan as it is now. */
-export function planFileWithoutHistory(plan: string, now = Date.now()) {
+/** A plan file whose history is only the plan as it is now, in one commit with the message given. */
+export function planFileWithoutHistory(plan: string, now = Date.now(), message = "Plan without its earlier history") {
   const blob = gitObject("blob", strToU8(plan));
   const name = strToU8("100644 plan.json\0");
   const entry = new Uint8Array(name.length + 20);
@@ -105,9 +105,6 @@ export function planFileWithoutHistory(plan: string, now = Date.now()) {
   entry.set(fromHex(blob.oid), name.length);
   const tree = gitObject("tree", entry);
   const who = `MyHome <> ${Math.floor(now / 1000)} +0000`;
-  const commit = gitObject(
-    "commit",
-    strToU8(`tree ${tree.oid}\nauthor ${who}\ncommitter ${who}\n\nPlan without its earlier history\n`),
-  );
+  const commit = gitObject("commit", strToU8(`tree ${tree.oid}\nauthor ${who}\ncommitter ${who}\n\n${message}\n`));
   return writePlanFile({ plan, head: commit.oid, packs: [writePack([commit, tree, blob].map(wholeEntry))] });
 }

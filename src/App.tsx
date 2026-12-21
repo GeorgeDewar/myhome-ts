@@ -56,6 +56,7 @@ import { Plan, PLAN_FORMAT_VERSION } from "./model/Plan";
 import { PlanDocument } from "./model/PlanDocument";
 import { GitHubDialog } from "./gui/GitHubDialog";
 import { OpenPlanDialog, PlanChooser, type PlanChooserProps } from "./gui/PlanChooser";
+import { sampleAt, type SamplePlan } from "./storage/samplePlans";
 import { PlanPlaceDialog } from "./gui/PlanPlaceDialog";
 import { SyncIndicator } from "./gui/SyncIndicator";
 import type { GitHubRepository } from "./storage/github/api";
@@ -1228,6 +1229,7 @@ function App() {
   const [reopening, setReopening] = useState(
     () =>
       ["browser", "file"].includes(startingPlan()?.place ?? "") ||
+      !!sampleAt(parseViewLocation(window.location.hash).plan) ||
       (!!githubConfig() && (!!startingPlan() || !!parseViewLocation(window.location.hash).plan) && isSignedIn()),
   );
   const version = useSyncExternalStore(planDocument.subscribe, planDocument.getVersion);
@@ -1434,9 +1436,9 @@ function App() {
 
   /**
    * Starts a plan on this device: a new one, the one that's open (`keep`), or the one in a plan file's bytes,
-   * with its history for the last two.
+   * with its history for the last two. A new plan's views start afresh, or where `views` puts them.
    */
-  const startDevicePlan = async (plan: DevicePlan, source: "new" | "keep" | Uint8Array) => {
+  const startDevicePlan = async (plan: DevicePlan, source: "new" | "keep" | Uint8Array, views?: ViewLocation) => {
     setDialog(undefined);
     let claimed: PlanLock | undefined;
     let kept = false;
@@ -1459,7 +1461,7 @@ function App() {
       stopSync(claimed);
       kept = true;
       if (opened) {
-        setRestore(undefined);
+        setRestore(views);
         planDocument.replace(opened, "open");
       }
       const started = await startSync(repository);
@@ -1505,6 +1507,18 @@ function App() {
     } catch (error) {
       console.error("Failed to use the file", error);
       window.alert(`Could not use the file: ${errorText(error)}`);
+    }
+  };
+
+  /** Opens a new copy of a sample plan in this browser, with its views where `views` puts them, if given. */
+  const openSample = async (sample: SamplePlan, views?: ViewLocation) => {
+    try {
+      const [text, { planFileWithoutHistory }] = await Promise.all([sample.load(), import("./storage/file/planFile")]);
+      const file = planFileWithoutHistory(text, Date.now(), `Start from the sample plan ${sample.name}`);
+      await startDevicePlan(newBrowserPlan(sample.name), file, views);
+    } catch (error) {
+      console.error("Failed to open the sample plan", error);
+      window.alert(`Could not open ${sample.name}: ${errorText(error)}`);
     }
   };
 
@@ -1721,6 +1735,11 @@ function App() {
         setDialog({ kind: "repository", purpose: signedIn.purpose ?? "open" });
         return;
       }
+      const sample = sampleAt(kept.plan);
+      if (sample) {
+        await openSample(sample, kept);
+        return;
+      }
       let plan: PlanRef | undefined = startingPlan();
       if (kept.plan && !plan) {
         try {
@@ -1780,6 +1799,7 @@ function App() {
       setDialog(undefined);
       if (planAddress(plan) !== address) void openPlan(plan);
     },
+    onSample: (sample) => void openSample(sample),
     onRename: (plan) => {
       const name = window.prompt("Rename the plan", plan.name)?.trim();
       if (!name) return;

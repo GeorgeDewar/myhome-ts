@@ -1,8 +1,9 @@
-import { AppWindow, EllipsisVertical, File, FolderGit2, Plus } from "lucide-react";
+import { AppWindow, EllipsisVertical, File, FolderGit2, House, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { BrowserPlan } from "../storage/devicePlans";
 import { canSaveToFiles } from "../storage/file/fileHandles";
 import { planAddress, planName, type RecentPlan } from "../storage/recentPlans";
+import { samplePlans, type SamplePlan } from "../storage/samplePlans";
 import { openedText } from "./openedText";
 import "./AddBuildingDialog.css";
 import "./PlanChooser.css";
@@ -17,6 +18,8 @@ export type PlanChooserProps = {
   /** Left out when GitHub isn't set up. */
   onGitHub?: () => void;
   onOpen: (plan: RecentPlan) => void;
+  /** Opens a new copy of a sample plan, kept in this browser. */
+  onSample: (sample: SamplePlan) => void;
   onRename: (plan: RecentPlan & BrowserPlan) => void;
   /** Deletes a plan kept in this browser, or takes another off the list. */
   onRemove: (plan: RecentPlan) => void;
@@ -28,7 +31,7 @@ const places = {
   GitHub: { icon: FolderGit2, label: "GitHub", remove: "Remove from this list" },
 };
 
-/** Starts a new plan, or opens one: from a file or GitHub, or any opened on this device before. */
+/** Starts a new plan, or opens one: from a file or GitHub, any opened on this device before, or a sample. */
 export const PlanChooser = ({
   plans,
   current,
@@ -36,6 +39,7 @@ export const PlanChooser = ({
   onFile,
   onGitHub,
   onOpen,
+  onSample,
   onRename,
   onRemove,
 }: PlanChooserProps) => {
@@ -121,6 +125,22 @@ export const PlanChooser = ({
           </ul>
         </section>
       )}
+      <section aria-labelledby="plan-chooser-samples">
+        <h2 id="plan-chooser-samples">Sample plans</h2>
+        <ul>
+          {samplePlans.map((sample) => (
+            <li key={sample.id}>
+              <button type="button" className="plan-chooser-plan" onClick={() => onSample(sample)}>
+                <House size={18} aria-hidden="true" />
+                <span>
+                  <b>{sample.name}</b>
+                  <small>{sample.description}. Opens a copy in this browser.</small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 };

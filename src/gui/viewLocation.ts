@@ -9,7 +9,10 @@ export type PlanView2DPosition = { x: number; y: number; scale: number };
  * the plan open, the view shown, the floor and both views' positions.
  */
 export type ViewLocation = {
-  /** Which plan, such as `github:owner/name`, or `browser:` or `file:` and an ID (`planAddress`). */
+  /**
+   * Which plan, such as `github:owner/name`, or `browser:` or `file:` and an ID (`planAddress`), or `sample:` and
+   * the ID of a sample plan, which opens a new copy of it.
+   */
   plan?: string;
   view?: "2d" | "3d";
   level?: LevelPath;
@@ -17,7 +20,7 @@ export type ViewLocation = {
   plan2D?: PlanView2DPosition;
 };
 
-const PLAN_ADDRESS = /^(github|browser|file):./;
+const PLAN_ADDRESS = /^(github|browser|file|sample):./;
 
 const degrees = (radians: number) => (radians * 180) / Math.PI;
 const radians = (degrees: number) => (degrees * Math.PI) / 180;

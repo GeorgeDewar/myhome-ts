@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatViewLocation, parseViewLocation, type ViewLocation } from "./viewLocation";
+import { sampleAt } from "../storage/samplePlans";
 
 describe("view location", () => {
   it("writes the plan, view, floor and both views' positions readably", () => {
@@ -28,6 +29,12 @@ describe("view location", () => {
     expect(read.level).toEqual({ building: "Garage: old & new", level: -1 });
     expect(read.camera?.yaw).toBeCloseTo(Math.PI / 4, 3);
     expect(read.plan2D).toEqual({ x: 0, y: 0, scale: 20 });
+  });
+
+  it("reads a sample plan's address, which names a sample by its ID", () => {
+    expect(parseViewLocation("#plan=sample:mckeefry&view=3d")).toEqual({ plan: "sample:mckeefry", view: "3d" });
+    expect(sampleAt(parseViewLocation("#plan=sample:mckeefry").plan)?.name).toBe("McKeefry house");
+    expect(sampleAt("sample:unknown")).toBeUndefined();
   });
 
   it("writes nothing when there is nothing to keep", () => {
