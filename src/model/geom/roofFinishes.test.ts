@@ -10,6 +10,7 @@ import {
   heightAt,
   roofEdgeFinishes,
   roofFlashings,
+  roofPolycarbonate,
   roofRidgeFlashings,
   roofingPieces,
   roofingProfileAlong,
@@ -366,6 +367,75 @@ describe("roofRidgeFlashings", () => {
 
   it("leaves caps out without roofing", () => {
     expect(roofRidgeFlashings(geometryOf(edges(sides), { roofing: { type: "none" } }))).toHaveLength(0);
+  });
+});
+
+describe("roofPolycarbonate", () => {
+  // A lean-to over the box: one plane falling to the south, gables on the other sides
+  const leanTo = (roofing = {}) =>
+    roofGeometry(
+      planWith(
+        [
+          {
+            id: "r",
+            name: "Roof",
+            level: 0,
+            pitch: 10,
+            edges: edges(["south", "east", "north", "west"], ["east", "north", "west"]),
+          },
+        ],
+        { roofing: { type: "polycarbonate", ...roofing } },
+      ).roofs[0],
+    )!;
+
+  it("lays a sheet over the plane, as thick as set square to it", () => {
+    const geometry = leanTo({ polycarbonate: { thickness: 16 } });
+    const [sheet] = ofKind(roofPolycarbonate(geometry), "polycarbonate");
+    const [face] = geometry.faces;
+    expect(area(sheet.polygons)).toBeCloseTo(
+      area(
+        roofingPieces(geometry, face).map((piece) => [
+          piece.map(({ x, y }) => [x, y] as [number, number]).concat([[piece[0].x, piece[0].y]]),
+        ]),
+      ),
+      6,
+    );
+    const point = { x: 5, y: 2 };
+    expect(heightAt(sheet.bottom, point)).toBeCloseTo(faceHeight(geometry, face, point), 9);
+    expect(heightAt(sheet.top, point) - heightAt(sheet.bottom, point)).toBeCloseTo(
+      0.016 / Math.cos((10 * Math.PI) / 180),
+      9,
+    );
+    expect(roofRidgeFlashings(geometry)).toEqual([]);
+  });
+
+  it("spaces bars evenly across the plane, edge to edge, no further apart than set", () => {
+    const geometry = leanTo({ polycarbonate: { bars: { centreSpacing: 1000, width: 40, depth: 70 } } });
+    const bars = ofKind(roofPolycarbonate(geometry), "glazingBar");
+    // From the west gable's overhang to the east's, past the walls' outer faces: 10.69m across, so 11 gaps of no more than 1m
+    const unders = bars.filter((_, index) => index % 2 === 0);
+    expect(unders).toHaveLength(12);
+    const centres = unders.map((bar) => {
+      const xs = points(bar).map((point) => point.x);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(0.04, 9);
+      return (Math.max(...xs) + Math.min(...xs)) / 2;
+    });
+    expect(centres[0]).toBeCloseTo(-0.345 + 0.02, 9);
+    expect(centres.at(-1)).toBeCloseTo(10.345 - 0.02, 9);
+    const gaps = centres.slice(1).map((centre, index) => centre - centres[index]);
+    for (const gap of gaps) expect(gap).toBeCloseTo(gaps[0], 5);
+    // Under the sheet by their depth, square to the plane
+    const point = points(unders[3])[0];
+    const [face] = geometry.faces;
+    expect(heightAt(unders[3].top, point)).toBeCloseTo(faceHeight(geometry, face, point), 9);
+    expect(heightAt(unders[3].top, point) - heightAt(unders[3].bottom, point)).toBeCloseTo(
+      0.07 / Math.cos((10 * Math.PI) / 180),
+      9,
+    );
+  });
+
+  it("is nothing for other roofing", () => {
+    expect(roofPolycarbonate(leanTo({ type: "profiledMetal" }))).toEqual([]);
   });
 });
 

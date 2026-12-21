@@ -1,4 +1,5 @@
-import { resolveGutter } from "./Roof";
+import { resolveGutter, resolveRoofing } from "./Roof";
+import { colourUses, renameColourReferences } from "./colourReferences";
 import { describe, expect, it, vi } from "vitest";
 import { areasWithin, wallAreas } from "./geom/enclosedSpaces";
 import { wallsPolygon } from "./geom/roomPolygon";
@@ -101,6 +102,23 @@ describe("editing roofs", () => {
     expect(item.explicitPitch).toBeUndefined();
     expect(editor.updateRoof(item, { pitch: 90 })).toMatchObject({ ok: false, field: "pitch" });
     expect(editor.updateRoof(item, { overhang: -1 })).toMatchObject({ ok: false, field: "overhang" });
+    expect(editor.updateRoof(item, { eavesHeight: 2100 })).toEqual({ ok: true });
+    expect(notify).toHaveBeenLastCalledWith({ summary: "Edit Main", detail: "Edit roof Main: eaves height" });
+    expect(item.effectiveEavesHeight.metres).toBe(2.1);
+    expect(editor.updateRoof(item, { eavesHeight: null })).toEqual({ ok: true });
+    expect(item.effectiveEavesHeight.metres).toBe(level.height.metres);
+    expect(editor.updateRoof(item, { eavesHeight: -5 })).toMatchObject({ ok: false, field: "eavesHeight" });
+  });
+
+  it("sets a roof's own defaults, nearest of its scopes", () => {
+    const { level, notify, editor } = setUp();
+    const added = editor.addRoof(level, outer(level));
+    if (!added.ok) throw new Error(added.error);
+    const item = added.item;
+    expect(editor.updateDefaults(item, { roof: { roofing: { type: "polycarbonate" } } }).ok).toBe(true);
+    expect(notify).toHaveBeenCalled();
+    expect(resolveRoofing(item.defaultsScopes())?.type).toBe("polycarbonate");
+    expect(item.defaultsOwners()[0]).toBe(item);
   });
 
   it("deletes a roof, and a roof with the wall it follows", () => {
@@ -136,6 +154,51 @@ describe("editing roofs", () => {
       summary: "Change Roof 1 outline",
       detail: "Change the outline of roof Roof 1",
     });
+  });
+});
+
+describe("a roof's own scope of defaults and eaves height", () => {
+  const own = {
+    ...roof,
+    eavesHeight: 2100,
+    defaults: {
+      roof: {
+        roofing: { type: "polycarbonate", polycarbonate: { thickness: 16, bars: { depth: 80, colour: "brown" } } },
+        gutter: { type: "quarterRound" },
+      },
+    },
+  };
+
+  it("load and save as they were, and come before the level's", () => {
+    const { document, warnings } = validatePlanJson({
+      ...json([own]),
+      defaults: { roof: { roofing: { type: "profiledMetal" }, gutter: { colour: "grey" } } },
+    } as JsonPlan);
+    expect(warnings).toEqual([]);
+    const plan = Plan.fromJson(document);
+    const loaded = plan.buildings[0].roofs[0];
+    expect(loaded.effectiveEavesHeight.metres).toBe(2.1);
+    const roofing = resolveRoofing(loaded.defaultsScopes());
+    expect(roofing).toMatchObject({ type: "polycarbonate", thickness: { metres: 0.016 } });
+    expect(roofing?.type === "polycarbonate" && roofing.bars).toMatchObject({
+      depth: { metres: 0.08 },
+      colour: "brown",
+    });
+    expect(loaded.undersideDepth().metres).toBe(0.08);
+    expect(resolveGutter(loaded.defaultsScopes())).toMatchObject({ type: "quarterRound", colour: "grey" });
+    expect(plan.toJson().buildings?.[0].roofs).toEqual([own]);
+  });
+
+  it("hold only a roof's finishes", () => {
+    const { warnings } = validatePlanJson(json([{ ...own, defaults: { wall: { width: 90 } } }]));
+    expect(warnings).toHaveLength(1);
+  });
+
+  it("are among a colour's uses, and follow its renaming", () => {
+    const plan = Plan.fromJson(validatePlanJson(json([own])).document);
+    expect(colourUses(plan, "brown")).toContain("Main roof defaults: Glazing bar colour");
+    renameColourReferences(plan, "brown", "pine");
+    expect(plan.buildings[0].roofs[0].toJson().defaults?.roof?.roofing?.polycarbonate?.bars?.colour).toBe("pine");
   });
 });
 

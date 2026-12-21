@@ -12,6 +12,7 @@ import {
 import { PressTracker, TouchTracker } from "../gui/touchGestures";
 import type { Room } from "../model/Room";
 import type { Opening } from "../model/Opening";
+import type { Roof, RoofEdge } from "../model/Roof";
 import {
   applyCameraPose,
   CAMERA_VERTICAL_FOV_DEGREES,
@@ -25,6 +26,7 @@ import type { LightingSettings } from "./lighting/lightingSettings";
 import { FrameStats } from "./lighting/frameStats";
 import { LightingPanel } from "./lighting/LightingPanel";
 import { TouchControls } from "./TouchControls";
+import { createRoofHandleControls, type RoofHandleChange } from "./roofHandleControls";
 import type { TouchMovement } from "./touchMovement";
 
 export type PlanView3DStatus = {
@@ -44,6 +46,7 @@ export const PlanView3D = ({
   onToggleOpening,
   onEdit,
   onContextMenu,
+  onRoofChange,
   lightingSettings,
   onLightingSettingsChange,
   version,
@@ -68,6 +71,8 @@ export const PlanView3D = ({
   onToggleOpening: (opening: Opening) => void;
   onEdit: (target: SelectionTarget) => void;
   onContextMenu: (target: SelectionTarget, x: number, y: number) => boolean;
+  /** Changes a roof by dragging its handles; without it, a selected roof has none. */
+  onRoofChange?: (roof: Roof, change: RoofHandleChange, edge?: RoofEdge) => void;
   lightingSettings: LightingSettings;
   onLightingSettingsChange: (settings: LightingSettings) => void;
   version: number;
@@ -86,6 +91,10 @@ export const PlanView3D = ({
 }) => {
   const plan = useContext(PlanContext);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // The selected roof's handles, drawn over the view
+  const overlayRef = useRef<HTMLCanvasElement>(null);
+  const planRef = useRef(plan);
+  const roofChangeRef = useRef(onRoofChange);
   // The on-screen controls are shown once the view is touched, until a mouse is used
   const [touchControls, setTouchControls] = useState(() => !!window.matchMedia?.("(pointer: coarse)").matches);
   const movementRef = useRef<TouchMovement>({ right: 0, forward: 0, up: 0 });
@@ -119,6 +128,15 @@ export const PlanView3D = ({
   useEffect(() => {
     contextMenuRef.current = onContextMenu;
   }, [onContextMenu]);
+
+  useEffect(() => {
+    planRef.current = plan;
+  }, [plan]);
+
+  useEffect(() => {
+    roofChangeRef.current = onRoofChange;
+    redrawRef.current();
+  }, [onRoofChange]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -160,6 +178,20 @@ export const PlanView3D = ({
         .map((hit): SelectionTarget | undefined => hit.object.userData.target)
         .filter((target): target is SelectionTarget => target !== undefined);
     };
+    const roofHandles = createRoofHandleControls({
+      canvas,
+      overlay: overlayRef.current!,
+      camera,
+      planGroup: () => planGroupRef.current,
+      lighting: () => lightingRef.current,
+      plan: () => planRef.current ?? undefined,
+      selection: () => selectionRef.current,
+      onChange: () => roofChangeRef.current,
+      redraw: () => redrawRef.current(),
+    });
+    // A click that ends dragging a handle mustn't select or edit what is under it
+    let handleDraggedAt = -Infinity;
+    const justDragged = () => performance.now() - handleDraggedAt < 400;
     const captured = () => document.pointerLockElement === canvas;
     // A left click while the mouse is captured only releases it; this marks when, so that the click and a double
     // click it starts don't select or edit anything
@@ -168,7 +200,7 @@ export const PlanView3D = ({
     // Touches are handled from their pointer events, so the mouse events that follow them are ignored
     let touched = false;
     const select = (event: MouseEvent) => {
-      if (touched || justReleased()) return;
+      if (touched || justReleased() || justDragged()) return;
       const target = targetsAt(event)[0];
       if (event.ctrlKey || event.metaKey) {
         if (target?.kind === "room") onToggleRoom(target.item);
@@ -188,7 +220,7 @@ export const PlanView3D = ({
       );
     };
     const edit = (event: MouseEvent) => {
-      if (!touched && !justReleased()) editAt(event);
+      if (!touched && !justReleased() && !justDragged()) editAt(event);
     };
     const editAt = (event: MouseEvent) => {
       const target = targetsAt(event)[0];
@@ -255,6 +287,13 @@ export const PlanView3D = ({
       pinch = touches.spread ? { spread: touches.spread, distance: distanceAhead(), travelled: 0 } : undefined;
     };
     const touchDown = (event: PointerEvent) => {
+      // A second finger lets go of a handle, putting the roof back
+      if (roofHandles.dragging) {
+        roofHandles.cancel();
+        handleDraggedAt = performance.now();
+      } else if (touches.count === 0 && roofHandles.start(event)) {
+        return;
+      }
       touches.down(event);
       if (touches.count > 1) {
         press.cancel();
@@ -265,6 +304,10 @@ export const PlanView3D = ({
       press.down(event, () => openContextMenuAt(clientX, clientY));
     };
     const touchMove = (event: PointerEvent) => {
+      if (roofHandles.isHolding(event.pointerId)) {
+        roofHandles.move(event);
+        return;
+      }
       press.move(event);
       // Nothing moves until a press has become a drag, or after a long press
       if (press.pressing) return;
@@ -278,6 +321,11 @@ export const PlanView3D = ({
       } else turn(change.dx * touchLookSensitivity, change.dy * touchLookSensitivity);
     };
     const touchUp = (event: PointerEvent) => {
+      if (roofHandles.isHolding(event.pointerId)) {
+        roofHandles.end(event);
+        handleDraggedAt = performance.now();
+        return;
+      }
       touches.up(event);
       startPinch();
       const gesture = press.up(event);
@@ -292,6 +340,10 @@ export const PlanView3D = ({
       );
     };
     const touchCancel = (event: PointerEvent) => {
+      if (roofHandles.isHolding(event.pointerId)) {
+        roofHandles.cancel();
+        return;
+      }
       touches.up(event);
       startPinch();
       press.cancel();
@@ -316,11 +368,16 @@ export const PlanView3D = ({
         }
         return;
       }
+      if (event.button === 0 && roofHandles.start(event)) return;
       if (event.button !== 2) return;
       look = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
       canvas.setPointerCapture(event.pointerId);
     };
     const pointerMove = (event: PointerEvent) => {
+      if (roofHandles.isHolding(event.pointerId) && event.pointerType !== "touch") {
+        roofHandles.move(event);
+        return;
+      }
       if (event.pointerType === "touch") {
         touchMove(event);
         return;
@@ -336,15 +393,23 @@ export const PlanView3D = ({
       turn(event.movementX * lookSensitivity, event.movementY * lookSensitivity);
     };
     const endLook = () => {
+      // Losing the pointer or the window lets go of a handle too, putting the roof back
+      roofHandles.cancel();
       look = undefined;
       pressedKeys.clear();
       canvas.classList.remove("is-looking");
     };
     const pointerCancel = (event: PointerEvent) => {
-      if (event.pointerType === "touch") touchCancel(event);
+      if (roofHandles.isHolding(event.pointerId) && event.pointerType !== "touch") roofHandles.cancel();
+      else if (event.pointerType === "touch") touchCancel(event);
       else endLook();
     };
     const pointerUp = (event: PointerEvent) => {
+      if (roofHandles.isHolding(event.pointerId) && event.pointerType !== "touch") {
+        roofHandles.end(event);
+        handleDraggedAt = performance.now();
+        return;
+      }
       if (event.pointerType === "touch") {
         touchUp(event);
         return;
@@ -362,6 +427,13 @@ export const PlanView3D = ({
     // The menu is opened on release instead, whether the platform sends this event on press or release
     const contextMenu = (event: MouseEvent) => event.preventDefault();
     const moveKeys = ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE"];
+    // Escape puts a dragged roof back, before it clears the selection
+    const cancelDrag = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !roofHandles.dragging) return;
+      roofHandles.cancel();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
     const updatePressedKeys = (event: KeyboardEvent) => {
       if ((look || captured()) && moveKeys.includes(event.code)) {
         pressedKeys.add(event.code);
@@ -392,6 +464,7 @@ export const PlanView3D = ({
     canvas.addEventListener("wheel", wheel, { passive: false });
     document.addEventListener("keydown", updatePressedKeys);
     document.addEventListener("keyup", clearPressedKey);
+    window.addEventListener("keydown", cancelDrag, true);
     window.addEventListener("blur", endLook);
     document.addEventListener("pointerlockchange", pointerLockChange);
 
@@ -510,6 +583,7 @@ export const PlanView3D = ({
       frameStats.record(seconds, performance.now() - started, renderer.info.render.calls);
       lighting.afterRender();
       frameStats.exposure = lighting.exposure;
+      roofHandles.draw();
       showState();
       // For copying what is drawn, which is kept only until it is shown
       canvas.dispatchEvent(new Event("drawn"));
@@ -532,6 +606,8 @@ export const PlanView3D = ({
       document.removeEventListener("keydown", updatePressedKeys);
       document.removeEventListener("keyup", clearPressedKey);
       window.removeEventListener("blur", endLook);
+      window.removeEventListener("keydown", cancelDrag, true);
+      roofHandles.cancel();
       document.removeEventListener("pointerlockchange", pointerLockChange);
       if (captured()) document.exitPointerLock();
       resizeObserver.disconnect();
@@ -634,6 +710,7 @@ export const PlanView3D = ({
   return (
     <div className="plan-view-3d-host">
       <canvas className="plan-view-3d" ref={canvasRef} />
+      <canvas className="plan-view-3d-handles" ref={overlayRef} aria-hidden="true" />
       {touchControls && <TouchControls onMove={moveByTouch} />}
       <LightingPanel settings={lightingSettings} onChange={onLightingSettingsChange} stats={frameStats} />
     </div>

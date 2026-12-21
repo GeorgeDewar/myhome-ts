@@ -103,7 +103,14 @@ type WallUpdate = {
   attic?: boolean;
 };
 /** For `updateRoof`: null clears a value, so it is inherited; `type` is for an edge alone. */
-type RoofUpdate = { name?: string; type?: RoofEdgeType; pitch?: number | null; overhang?: number | null };
+type RoofUpdate = {
+  name?: string;
+  type?: RoofEdgeType;
+  pitch?: number | null;
+  overhang?: number | null;
+  /** Millimetres above the level's floor; for the roof alone. */
+  eavesHeight?: number | null;
+};
 
 type RoomUpdate = {
   name?: string;
@@ -308,17 +315,19 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  /** Replaces the defaults held by the plan, a building, a level or a room; undefined removes them. */
+  /** Replaces the defaults held by the plan, a building, a level, a room or a roof; undefined removes them. */
   updateDefaults(owner: DefaultsOwner, defaults: JsonDefaults | undefined): EditResult {
     const owned =
       owner === this.plan ||
       this.plan.buildings.includes(owner as Building) ||
       this.levels.includes(owner as Level) ||
-      this.levels.some((level) => level.rooms.includes(owner as Room));
+      this.levels.some((level) => level.rooms.includes(owner as Room)) ||
+      this.plan.buildings.some((building) => building.roofs.includes(owner as Roof));
     if (!owned) return { ok: false, error: "These defaults are no longer in the plan." };
     if (defaults !== undefined) {
       const colourIds = knownColourIds(this.plan.colours);
-      const scope = owner === this.plan ? "plan" : isRoomOwner(owner) ? "room" : "other";
+      const scope =
+        owner === this.plan ? "plan" : isRoomOwner(owner) ? "room" : owner instanceof Roof ? "roof" : "other";
       const problems = defaultsProblems(defaults, scope, colourIds);
       if (problems.length > 0) return { ok: false, error: problems.join(" ") };
     }
@@ -907,7 +916,11 @@ export class PlanEditor {
    * Changes a roof's name, and the pitch (degrees) and overhang (millimetres) its edges take when they don't set their
    * own; null clears them, so they come from the defaults. With `edge`, changes that edge's type, pitch and overhang.
    */
-  updateRoof(roof: Roof, update: RoofUpdate, edge?: RoofEdge): EditResult<"name" | "pitch" | "overhang"> {
+  updateRoof(
+    roof: Roof,
+    update: RoofUpdate,
+    edge?: RoofEdge,
+  ): EditResult<"name" | "pitch" | "overhang" | "eavesHeight"> {
     const building = this.plan.buildings.find((candidate) => candidate.roofs.includes(roof));
     if (!building) return { ok: false, error: "This roof is no longer in the plan." };
     if (edge && !roof.edges.includes(edge)) return { ok: false, error: "This edge is no longer in the roof." };
@@ -930,6 +943,14 @@ export class PlanEditor {
         return { ok: false, field: "overhang", error: "Enter a whole number of millimetres." };
       }
     }
+    if (update.eavesHeight !== undefined && update.eavesHeight !== null) {
+      if (!(Number.isFinite(update.eavesHeight) && update.eavesHeight >= 0)) {
+        return { ok: false, field: "eavesHeight", error: "Enter an eaves height of 0mm or more." };
+      }
+      if (!isValidPositionInMillimetres(update.eavesHeight)) {
+        return { ok: false, field: "eavesHeight", error: "Enter a whole number of millimetres." };
+      }
+    }
     const fields: string[] = [];
     let rename: Rename | undefined;
     if (update.name !== undefined && update.name !== roof.name) {
@@ -949,6 +970,10 @@ export class PlanEditor {
     if (update.overhang !== undefined && !sameDistance(holder.explicitOverhang, update.overhang)) {
       holder.explicitOverhang = update.overhang === null ? undefined : Distance.fromJson(update.overhang);
       fields.push(`${label}overhang`);
+    }
+    if (!edge && update.eavesHeight !== undefined && !sameDistance(roof.eavesHeight, update.eavesHeight)) {
+      roof.eavesHeight = update.eavesHeight === null ? undefined : Distance.fromJson(update.eavesHeight);
+      fields.push("eaves height");
     }
     if (rename || fields.length > 0) this.onChange(describeEdit("roof", roof.name, roofName(roof), fields, rename));
     return { ok: true };

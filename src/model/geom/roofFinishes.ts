@@ -32,7 +32,15 @@ const level = (a: number): Linear => ({ a, x: 0, y: 0 });
 const raise = (linear: Linear, by: number): Linear => ({ ...linear, a: linear.a + by });
 
 export type RoofFinishKind =
-  "fascia" | "barge" | "eavesSoffit" | "vergeSoffit" | "soffitEnd" | "flashing" | "ridgeFlashing";
+  | "fascia"
+  | "barge"
+  | "eavesSoffit"
+  | "vergeSoffit"
+  | "soffitEnd"
+  | "flashing"
+  | "ridgeFlashing"
+  | "polycarbonate"
+  | "glazingBar";
 
 /** A finish: plan outlines, which may have holes, between a bottom and a top. */
 export type RoofFinishPart = { kind: RoofFinishKind; polygons: Polygon[]; bottom: Linear; top: Linear };
@@ -563,8 +571,8 @@ export const roofFlashings = (geometry: RoofGeometry): RoofFinishPart[] => {
   const standing: Polygon[] = [
     [ring(outlineAt(geometry.outlineLines, (line) => line.face - cladding - line.c).points)],
   ];
-  for (const [index, cut] of geometry.cuts.entries()) {
-    const others = geometry.cuts.filter((_, other) => other !== index);
+  for (const cut of geometry.wallCuts) {
+    const others = geometry.cuts.filter((other) => other !== cut);
     const sign = signedArea(cut) > 0 ? 1 : -1;
     const inside = (point: Vec) =>
       pointInPolygon(point, outline) && !others.some((other) => pointInPolygon(point, other));
@@ -645,7 +653,7 @@ export const roofFlashings = (geometry: RoofGeometry): RoofFinishPart[] => {
  */
 export const roofRidgeFlashings = (geometry: RoofGeometry): RoofFinishPart[] => {
   const roofing = geometry.roof.roofing();
-  if (!roofing) return [];
+  if (roofing?.type !== "profiledMetal") return [];
   const strips = new Map<RoofFace, Polygon[]>();
   const meets = (point: Vec, line: RoofLine) =>
     [line.from, line.to].some((end) => Math.hypot(end.x - point.x, end.y - point.y) < 1e-5);
@@ -697,5 +705,61 @@ export const roofRidgeFlashings = (geometry: RoofGeometry): RoofFinishPart[] => 
     );
     const plane = facePlane(geometry, face);
     return polygons.length > 0 ? [{ kind: "ridgeFlashing", polygons, bottom: plane, top: raise(plane, height) }] : [];
+  });
+};
+
+// How thick the caps on polycarbonate roofing's glazing bars are, over the sheet
+const GLAZING_BAR_CAP_METRES = 0.006;
+
+/**
+ * Polycarbonate roofing: on each plane, a flat sheet over its roofed pieces (`roofingPieces`), and glazing bars down the
+ * slope under it, as wide as set, at no more than their centres apart, evenly across the plane from edge to edge, so that
+ * there is one along each side, each with a cap over the sheet. Thicknesses are square to the slope. Empty for other
+ * roofing.
+ */
+export const roofPolycarbonate = (geometry: RoofGeometry): RoofFinishPart[] => {
+  const roofing = geometry.roof.roofing();
+  if (roofing?.type !== "polycarbonate") return [];
+  const { bars } = roofing;
+  const width = bars.width.metres;
+  return geometry.faces.flatMap((face): RoofFinishPart[] => {
+    const plane = facePlane(geometry, face);
+    // Vertical heights of thicknesses square to the plane
+    const vertical = (thickness: number) => (thickness * Math.hypot(face.speed, 1)) / face.speed;
+    const sheetTop = raise(plane, vertical(roofing.thickness.metres));
+    const roofed = roofingPieces(geometry, face).map((piece): Polygon => [ring(piece)]);
+    const sheet = roofed.length > 1 ? safely(() => union(roofed[0], ...roofed.slice(1))) : roofed;
+    const parts: RoofFinishPart[] = [];
+    if (sheet.length > 0) parts.push({ kind: "polycarbonate", polygons: sheet, bottom: plane, top: sheetTop });
+    // Across the slope, along the eaves, and up it
+    const across = { x: face.n.y, y: -face.n.x };
+    const us = face.pieces.flatMap((piece) => piece.map((point) => point.x * across.x + point.y * across.y));
+    const vs = face.pieces.flatMap((piece) => piece.map((point) => point.x * face.n.x + point.y * face.n.y));
+    const [low, high] = [Math.min(...us), Math.max(...us)];
+    const [bottom, top] = [Math.min(...vs) - 1, Math.max(...vs) + 1];
+    if (high - low < width) return parts;
+    const count = Math.max(1, Math.ceil((high - low - width) / bars.centreSpacing.metres));
+    const at = (u: number, v: number) => ({ x: across.x * u + face.n.x * v, y: across.y * u + face.n.y * v });
+    const area: Polygon[] = face.pieces.map((piece) => [ring(piece)]);
+    const strips = Array.from({ length: count + 1 }, (_, index) => {
+      const centre = low + width / 2 + ((high - low - width) * index) / count;
+      const [a, b] = [centre - width / 2, centre + width / 2];
+      return kept(meet([[ring([at(a, bottom), at(b, bottom), at(b, top), at(a, top)])]], area));
+    }).filter((strip) => strip.length > 0);
+    for (const strip of strips) {
+      parts.push({
+        kind: "glazingBar",
+        polygons: strip,
+        bottom: raise(plane, -vertical(bars.depth.metres)),
+        top: plane,
+      });
+      parts.push({
+        kind: "glazingBar",
+        polygons: strip,
+        bottom: sheetTop,
+        top: raise(sheetTop, vertical(GLAZING_BAR_CAP_METRES)),
+      });
+    }
+    return parts;
   });
 };

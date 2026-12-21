@@ -344,7 +344,7 @@
     },
     "roof": {
       "type": "object",
-      "description": "A roof, described by its outline: the walls it sits on, in order round it, each giving one edge. The roof's planes, ridges, hips and valleys are worked out from the edges, and it is cut away where walls of the levels above rise through it.",
+      "description": "A roof, described by its outline: the walls it sits on, in order round it, each giving one edge. The roof's planes, ridges, hips and valleys are worked out from the edges, and it is cut away where walls of the levels above rise through it, and under another roof's eaves that it would run into.",
       "required": ["id", "name", "level", "edges"],
       "unevaluatedProperties": false,
       "properties": {
@@ -362,6 +362,11 @@
           "type": "number",
           "minimum": 0,
           "description": "Overhang of the roof's edges that don't set their own, in millimetres. Missing means the defaults' eaves overhang for sloped edges and gable overhang for gable edges."
+        },
+        "eavesHeight": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Height of the roof's eaves above its level's floor, in millimetres: of its plane at the eaves line, the top of the fascia under the roofing. Missing means the height of the level above's floor."
         },
         "edges": {
           "type": "array",
@@ -385,7 +390,8 @@
               }
             }
           }
-        }
+        },
+        "defaults": { "$ref": "#/$defs/roofDefaults" }
       }
     },
     "roofPitch": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 90 },
@@ -411,79 +417,9 @@
           "default": 300
         },
         "roofing": { "$ref": "#/$defs/roofingDefaults" },
-        "fascia": {
-          "type": "object",
-          "description": "The fascia along the eaves, and the barge boards along the verges, which take the same board",
-          "unevaluatedProperties": false,
-          "properties": {
-            "depth": {
-              "type": "number",
-              "exclusiveMinimum": 0,
-              "description": "Height of the fascia and barge boards, in millimetres",
-              "default": 200
-            },
-            "thickness": {
-              "type": "number",
-              "exclusiveMinimum": 0,
-              "description": "Thickness of the fascia and barge boards, in millimetres",
-              "default": 25
-            },
-            "colour": {
-              "$ref": "#/$defs/colourRef",
-              "description": "Colour of the fascia and barge boards. Missing means the exterior trim colour."
-            }
-          }
-        },
-        "soffit": {
-          "type": "object",
-          "description": "The lining under the eaves and verges",
-          "unevaluatedProperties": false,
-          "properties": {
-            "type": {
-              "enum": ["level", "none"],
-              "description": "level lines the eaves level, and the verges along their rake; none leaves them open",
-              "default": "level"
-            },
-            "lip": {
-              "type": "number",
-              "minimum": 0,
-              "description": "How far the fascia and barge boards come down below the soffit's underside, in millimetres",
-              "default": 20
-            },
-            "colour": {
-              "$ref": "#/$defs/colourRef",
-              "description": "Colour of the soffit lining. Missing means the exterior trim colour."
-            }
-          }
-        },
-        "gutter": {
-          "type": "object",
-          "description": "The gutters (spouting) along the eaves, hung on the fascia",
-          "unevaluatedProperties": false,
-          "properties": {
-            "type": {
-              "enum": ["none", "ogee", "quarterRound", "box"],
-              "description": "The shape of the gutters, seen from their end; none leaves them out",
-              "default": "ogee"
-            },
-            "width": {
-              "type": "number",
-              "exclusiveMinimum": 0,
-              "description": "How far the gutters reach out from the fascia, in millimetres",
-              "default": 125
-            },
-            "height": {
-              "type": "number",
-              "exclusiveMinimum": 0,
-              "description": "Height of the gutters, from their underside to their rim, in millimetres",
-              "default": 90
-            },
-            "colour": {
-              "$ref": "#/$defs/colourRef",
-              "description": "Colour of the gutters. Missing means the exterior trim colour."
-            }
-          }
-        }
+        "fascia": { "$ref": "#/$defs/roofFascia" },
+        "soffit": { "$ref": "#/$defs/roofSoffit" },
+        "gutter": { "$ref": "#/$defs/roofGutter" }
       }
     },
     "roofingDefaults": {
@@ -491,12 +427,55 @@
       "description": "Defaults for what covers a roof. Its type is inherited like any other value; the other values are grouped by the roofing's type.",
       "unevaluatedProperties": false,
       "properties": {
-        "type": { "enum": ["none", "profiledMetal"], "default": "profiledMetal" },
+        "type": { "enum": ["none", "profiledMetal", "polycarbonate"], "default": "profiledMetal" },
         "profiledMetal": {
           "$ref": "#/$defs/profiledMetalSheet",
           "description": "Profiled metal sheet, such as corrugated iron, described as measured from outside, with its corrugations running down the slope",
           "unevaluatedProperties": false,
           "properties": { "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the bare metal" } }
+        },
+        "polycarbonate": {
+          "type": "object",
+          "description": "Twin-wall polycarbonate sheet on aluminium glazing bars running down the slope",
+          "unevaluatedProperties": false,
+          "properties": {
+            "thickness": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Thickness of the sheet, in millimetres",
+              "default": 10
+            },
+            "colour": { "$ref": "#/$defs/colourRef", "description": "Tint of the sheet. Missing means white." },
+            "bars": {
+              "type": "object",
+              "description": "The glazing bars under the sheet, with caps over its joints",
+              "unevaluatedProperties": false,
+              "properties": {
+                "centreSpacing": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Distance between the bars' centres, in millimetres",
+                  "default": 600
+                },
+                "width": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Width of each bar, in millimetres",
+                  "default": 50
+                },
+                "depth": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Depth of each bar under the sheet, in millimetres",
+                  "default": 60
+                },
+                "colour": {
+                  "$ref": "#/$defs/colourRef",
+                  "description": "Colour of the bars and their caps. Missing means white."
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -1271,6 +1250,97 @@
           "minimum": 0,
           "description": "How far the bevel drops from the face, such as towards the glass, in millimetres",
           "default": 0
+        }
+      }
+    },
+    "roofFascia": {
+      "type": "object",
+      "description": "The fascia along the eaves, and the barge boards along the verges, which take the same board",
+      "unevaluatedProperties": false,
+      "properties": {
+        "depth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Height of the fascia and barge boards, in millimetres",
+          "default": 200
+        },
+        "thickness": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Thickness of the fascia and barge boards, in millimetres",
+          "default": 25
+        },
+        "colour": {
+          "$ref": "#/$defs/colourRef",
+          "description": "Colour of the fascia and barge boards. Missing means the exterior trim colour."
+        }
+      }
+    },
+    "roofSoffit": {
+      "type": "object",
+      "description": "The lining under the eaves and verges",
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": {
+          "enum": ["level", "none"],
+          "description": "level lines the eaves level, and the verges along their rake; none leaves them open",
+          "default": "level"
+        },
+        "lip": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How far the fascia and barge boards come down below the soffit's underside, in millimetres",
+          "default": 20
+        },
+        "colour": {
+          "$ref": "#/$defs/colourRef",
+          "description": "Colour of the soffit lining. Missing means the exterior trim colour."
+        }
+      }
+    },
+    "roofGutter": {
+      "type": "object",
+      "description": "The gutters (spouting) along the eaves, hung on the fascia",
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": {
+          "enum": ["none", "ogee", "quarterRound", "box"],
+          "description": "The shape of the gutters, seen from their end; none leaves them out",
+          "default": "ogee"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "How far the gutters reach out from the fascia, in millimetres",
+          "default": 125
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Height of the gutters, from their underside to their rim, in millimetres",
+          "default": 90
+        },
+        "colour": {
+          "$ref": "#/$defs/colourRef",
+          "description": "Colour of the gutters. Missing means the exterior trim colour."
+        }
+      }
+    },
+    "roofDefaults": {
+      "type": "object",
+      "description": "Default properties for a roof's own finishes, nearer than its level's",
+      "unevaluatedProperties": false,
+      "properties": {
+        "roof": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "properties": {
+            "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the finish (paint) on the roofing" },
+            "roofing": { "$ref": "#/$defs/roofingDefaults" },
+            "fascia": { "$ref": "#/$defs/roofFascia" },
+            "soffit": { "$ref": "#/$defs/roofSoffit" },
+            "gutter": { "$ref": "#/$defs/roofGutter" }
+          }
         }
       }
     }

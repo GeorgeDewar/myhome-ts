@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { markTranslucent } from "./lighting/translucent";
 import {
   isSelectionTarget,
   selectedTargets,
@@ -36,6 +37,7 @@ import {
   SOFFIT_THICKNESS_METRES,
   roofEdgeFinishes,
   roofFlashings,
+  roofPolycarbonate,
   roofRidgeFlashings,
   roofingProfileAlong,
   vergeSoffitDrop,
@@ -784,6 +786,52 @@ const claddingMesh = (
 };
 
 /**
+ * Cuts the meshes directly in a wall's group, in its coordinates, off at a top along it (`WallTop`), keeping what is
+ * below it, as under a roof lower than the wall's framing. Their positions are taken into their geometry.
+ */
+const clipWallMeshes = (group: THREE.Group, top: WallTop) => {
+  for (const child of group.children) {
+    if (!(child instanceof THREE.Mesh)) continue;
+    child.updateMatrix();
+    const faces = child.geometry.getAttribute("wallFaces") as THREE.BufferAttribute | undefined;
+    const faceValues = faces && [faces.getX(0) + child.position.z, faces.getY(0) + child.position.z];
+    const source = (child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone()).applyMatrix4(
+      child.matrix,
+    );
+    const clipped = clipUnderTop(source, top);
+    source.dispose();
+    child.geometry.dispose();
+    child.geometry = clipped;
+    child.position.set(0, 0, 0);
+    child.rotation.set(0, 0, 0);
+    child.scale.set(1, 1, 1);
+    if (faceValues) {
+      const count = clipped.getAttribute("position").count;
+      const values = new Float32Array(count * 2);
+      for (let index = 0; index < count; index++) values.set(faceValues, index * 2);
+      clipped.setAttribute("wallFaces", new THREE.BufferAttribute(values, 2));
+    }
+  }
+};
+
+/**
+ * A stretch of a wall's top kept to no lower (`side` 1) or no higher (-1) than `height`, with points added where it
+ * crosses it.
+ */
+const clampStretch = (stretch: readonly (readonly [number, number])[], height: number, side: 1 | -1) =>
+  stretch.flatMap(([x, y], index): [number, number][] => {
+    const kept: [number, number] = [x, side > 0 ? Math.max(height, y) : Math.min(height, y)];
+    if (index === 0) return [kept];
+    const [px, py] = stretch[index - 1];
+    if ((py - height) * (y - height) >= 0) return [kept];
+    const t = (height - py) / (y - py);
+    return [[px + (x - px) * t, height], kept];
+  });
+
+// How far past its ends a wall's top is followed under a low roof, for its framing and cladding that reach round corners
+const LOWERED_PAST_METRES = 0.15;
+
+/**
  * A wall: its framing up to `height`, the given stretches of lining, each up to the ceiling of its room
  * (`liningHeight`), its cladding, and its openings. Along each of `drops` it starts that far below the level's floor, where the rooms
  * against it have lower floors. Its framing reaches past its ends by `ends` (see `framingEnds`), and has extra studs
@@ -801,6 +849,7 @@ const wallGroup = (
   cladding: readonly CladdingStretch[],
   environment?: THREE.Texture,
   raised: WallTop["raised"] = [],
+  lowered: WallTop["raised"] = [],
 ) => {
   const group = lineGroup(wall.from, wall.to, elevation);
   const length = Math.hypot(wall.to.x.metres - wall.from.x.metres, wall.to.y.metres - wall.from.y.metres);
@@ -908,6 +957,47 @@ const wallGroup = (
   for (const stretch of cladding) {
     const mesh = claddingMesh({ ...stretch, top: stretch.top ?? { height, raised } }, claddingHoles, target);
     if (mesh) group.add(mesh);
+  }
+
+  // Under a roof lower than the framing's top, the framing, linings and cladding are cut along its underside, with a top
+  // plate along the cut, raked where it slopes. Openings are left as they are.
+  if (lowered.length > 0) {
+    clipWallMeshes(group, { height: Infinity, raised: lowered });
+    const member = FRAMING_MEMBER_METRES;
+    const plates = lowered.flatMap((stretch) =>
+      stretch.slice(1).flatMap(([x1, y1], index): [number, number][][] => {
+        const [x0, y0] = stretch[index];
+        return x1 - x0 < 1e-6
+          ? []
+          : [
+              [
+                [x0, y0 - member],
+                [x1, y1 - member],
+                [x1, y1],
+                [x0, y0],
+              ],
+            ];
+      }),
+    );
+    if (plates.length > 0) {
+      const geometries = plates.map((outline) =>
+        new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), {
+          depth: 2 * half,
+          bevelEnabled: false,
+          curveSegments: 1,
+        }).translate(0, 0, -half),
+      );
+      const plate = new THREE.Mesh(
+        mergeGeometries(geometries),
+        new THREE.MeshStandardMaterial({ color: framingColour }),
+      );
+      for (const geometry of geometries) geometry.dispose();
+      plate.name = "framing";
+      spansWall(plate, half, -half);
+      plate.userData.item = target.item;
+      plate.userData.target = target;
+      group.add(plate);
+    }
   }
 
   for (const { opening, left, right, bottom: clearBottom, top } of openings) {
@@ -1260,6 +1350,24 @@ const claddingStretches = (level: Level): CladdingStretch[] =>
 
 // How far out from a wall's cladding a lower roof is looked for, past where it is cut away round the wall
 const ROOF_PROBE_METRES = 0.01;
+// How much of what is behind twin-wall polycarbonate it hides: it is translucent and slightly milky
+const POLYCARBONATE_OPACITY = 0.4;
+
+/**
+ * Polycarbonate roofing's sheet: unlit, and as bright as the daylight it lets through (`markTranslucent`), as from
+ * below it glows with the sky's light. Being transparent, it casts no shadow.
+ */
+const polycarbonateMaterial = (colour: number) => {
+  const material = new THREE.MeshBasicMaterial({
+    color: colour,
+    transparent: true,
+    opacity: POLYCARBONATE_OPACITY,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  markTranslucent(material, colour);
+  return material;
+};
 
 /**
  * The line up to which cladding in line with a gable goes, along its wall and as far past its ends as it reaches: `drop`
@@ -1346,7 +1454,9 @@ const fitCladdingToRoofs = (
       if (!gable && soffit === undefined) continue;
       // Without a soffit, up to the framing's top, or the roof
       const height = soffit ?? level.framingHeight.metres;
-      fitted.top = { height, raised: gable ? gableTop(geometry, piece, height, drop ?? 0) : [] };
+      const raised = gable ? gableTop(geometry, piece, height, drop ?? 0) : [];
+      // A wall on the edges of two roofs, as one along a gable and then a lean-to's side, follows both
+      fitted.top = fitted.top ? { ...fitted.top, raised: [...fitted.top.raised, ...raised] } : { height, raised };
     }
     // Any other face under the roof, such as a verandah's back wall, up to the soffit, for as far as it is under it
     if (!fitted.top) {
@@ -1395,6 +1505,102 @@ const fitCladdingToRoofs = (
 };
 
 /**
+ * A roof's meshes: its roofing, fascia, barge boards, soffits, flashings and gutters, and the cladding that closes its
+ * gables where no wall stands under them, its courses set out from `courses` metres above the level's floor. The group
+ * notes what it was drawn from, so that the 3D view can draw the roof again alone while its handles are dragged.
+ */
+export const roofMeshGroup = (
+  plan: Plan,
+  geometry: RoofGeometry,
+  elevation: number,
+  courses: number,
+  showWallCladding: boolean,
+) => {
+  const roofGroup = new THREE.Group();
+  roofGroup.userData = { roof: geometry.roof, elevation, courses, showWallCladding };
+  const roofing = geometry.roof.roofing();
+  const target: SelectionTarget = { kind: "roof", item: geometry.roof };
+  // Fascia, barge boards, soffits and flashings, with or without roofing
+  const colourOf = (colour: string) => hexColour(colourHex(plan.colours, colour), FALLBACK_COLOUR);
+  const fasciaColourId = geometry.roof.fascia().colour;
+  const fasciaColour = colourOf(fasciaColourId);
+  const soffitColour = colourOf(geometry.roof.soffit()?.colour ?? geometry.roof.fascia().colour);
+  const roofingColour = roofing ? colourOf(geometry.roof.paint() ?? roofing.colour) : fasciaColour;
+  const finishColours: Record<RoofFinishKind, number> = {
+    fascia: fasciaColour,
+    barge: fasciaColour,
+    eavesSoffit: soffitColour,
+    vergeSoffit: soffitColour,
+    soffitEnd: soffitColour,
+    flashing: roofingColour,
+    ridgeFlashing: roofingColour,
+    // Polycarbonate isn't painted
+    polycarbonate: roofing?.type === "polycarbonate" ? colourOf(roofing.colour) : roofingColour,
+    glazingBar: colourOf(roofing?.type === "polycarbonate" ? roofing.bars.colour : fasciaColourId),
+  };
+  // The gables' cladding carried on where no wall stands under them, or else plain soffit ends
+  const gapCladding = showWallCladding ? gableGapCladding(geometry) : [];
+  for (const stretch of gapCladding) {
+    const { wall } = stretch.piece;
+    const mesh = claddingMesh({ ...stretch, courses }, [], target);
+    if (mesh) roofGroup.add(lineGroup(wall.from, wall.to, elevation).add(mesh));
+  }
+  for (const part of [...roofEdgeFinishes(geometry), ...roofFlashings(geometry), ...roofRidgeFlashings(geometry)]) {
+    if (part.kind === "soffitEnd" && gapCladding.length > 0) continue;
+    const mesh = new THREE.Mesh(
+      roofFinishGeometry(part, elevation),
+      new THREE.MeshStandardMaterial({ color: finishColours[part.kind], side: THREE.DoubleSide }),
+    );
+    mesh.name = part.kind;
+    mesh.userData.item = geometry.roof;
+    mesh.userData.target = target;
+    roofGroup.add(mesh);
+  }
+  const gutter = geometry.roof.gutter();
+  const gutters = roofGutters(geometry);
+  if (gutter && gutters) {
+    const mesh = new THREE.Mesh(
+      roofGuttersGeometry(gutters, elevation),
+      new THREE.MeshStandardMaterial({ color: colourOf(gutter.colour) }),
+    );
+    mesh.name = "gutter";
+    mesh.userData.item = geometry.roof;
+    mesh.userData.target = target;
+    roofGroup.add(mesh);
+  }
+  // Polycarbonate lets light through, as glass does: being transparent, it casts no shadow
+  for (const part of roofPolycarbonate(geometry)) {
+    const sheet = part.kind === "polycarbonate";
+    const mesh = new THREE.Mesh(
+      roofFinishGeometry(part, elevation),
+      sheet
+        ? polycarbonateMaterial(finishColours.polycarbonate)
+        : new THREE.MeshStandardMaterial({ color: finishColours.glazingBar }),
+    );
+    mesh.name = sheet ? "roofing-polycarbonate" : "glazing-bar";
+    mesh.userData.item = geometry.roof;
+    mesh.userData.target = target;
+    roofGroup.add(mesh);
+  }
+  if (roofing?.type !== "profiledMetal") return roofGroup;
+  const colour = roofingColour;
+  for (const face of geometry.faces) {
+    const { top, underside } = roofingGeometry(geometry, face, roofing, elevation);
+    for (const [part, side] of [
+      [top, "top"],
+      [underside, "underside"],
+    ] as const) {
+      const mesh = new THREE.Mesh(part, new THREE.MeshStandardMaterial({ color: colour }));
+      mesh.name = `roofing-${side}`;
+      mesh.userData.item = geometry.roof;
+      mesh.userData.target = target;
+      roofGroup.add(mesh);
+    }
+  }
+  return roofGroup;
+};
+
+/**
  * The environment, if given, is reflected in glass. Wall linings, cladding, ceilings and floor structures are drawn
  * unless `showWallLinings`, `showWallCladding`, `showCeilings` or `showFloorStructures` is false, and skirting and cornices unless
  * `showSkirting` or `showCornices` is false; with its floor structure hidden, a room's floor is a plain surface,
@@ -1432,15 +1638,28 @@ export const createPlanGeometry = (
   for (const building of plan.buildings) {
     const elevations = levelElevations(building.levels);
     const roofs = building.roofs.flatMap((roof) => roofGeometry(roof) ?? []);
-    // Walls under gables rise to the roof, whether or not roofs are shown
+    // Walls under gables rise to the roof, and walls under a roof lower than their framing's top are cut down to its
+    // underside, whether or not roofs are shown
     const raisedWalls = new Map<Wall, [number, number][][]>();
+    const loweredWalls = new Map<Wall, [number, number][][]>();
+    const add = (walls: Map<Wall, [number, number][][]>, wall: Wall, stretch: [number, number][]) =>
+      walls.set(wall, [...(walls.get(wall) ?? []), stretch]);
     for (const geometry of roofs) {
-      for (const edge of geometry.gables) {
-        if (edge.wall.virtual || edge.wall.attic) continue;
-        const stretches = roofProfileAlong(geometry, edge.wall).filter((stretch) =>
-          stretch.some(([, height]) => height > geometry.base + 1e-3),
-        );
-        if (stretches.length > 0) raisedWalls.set(edge.wall, [...(raisedWalls.get(edge.wall) ?? []), ...stretches]);
+      const plates = geometry.roof.level.framingHeight.metres;
+      const depth = geometry.roof.undersideDepth().metres;
+      for (const wall of geometry.roof.level.walls) {
+        if (wall.virtual || wall.attic) continue;
+        if (geometry.gables.some((edge) => edge.wall === wall)) {
+          for (const stretch of roofProfileAlong(geometry, wall)) {
+            if (stretch.some(([, height]) => height > plates + 1e-3))
+              add(raisedWalls, wall, clampStretch(stretch, plates, 1));
+          }
+        }
+        for (const stretch of roofProfileAlong(geometry, wall, LOWERED_PAST_METRES)) {
+          const under = stretch.map(([along, height]): [number, number] => [along, height - depth]);
+          if (under.some(([, height]) => height < plates - 1e-3))
+            add(loweredWalls, wall, clampStretch(under, plates, -1));
+        }
       }
     }
     const claddings = new Map(
@@ -1456,72 +1675,8 @@ export const createPlanGeometry = (
       : 0;
     if (showRoofs) {
       for (const geometry of roofs) {
-        const roofing = geometry.roof.roofing();
         const elevation = elevations.get(geometry.roof.level) ?? 0;
-        const target: SelectionTarget = { kind: "roof", item: geometry.roof };
-        // Fascia, barge boards, soffits and flashings, with or without roofing
-        const colourOf = (colour: string) => hexColour(colourHex(plan.colours, colour), FALLBACK_COLOUR);
-        const fasciaColour = colourOf(geometry.roof.fascia().colour);
-        const soffitColour = colourOf(geometry.roof.soffit()?.colour ?? geometry.roof.fascia().colour);
-        const roofingColour = roofing ? colourOf(geometry.roof.paint() ?? roofing.colour) : fasciaColour;
-        const finishColours: Record<RoofFinishKind, number> = {
-          fascia: fasciaColour,
-          barge: fasciaColour,
-          eavesSoffit: soffitColour,
-          vergeSoffit: soffitColour,
-          soffitEnd: soffitColour,
-          flashing: roofingColour,
-          ridgeFlashing: roofingColour,
-        };
-        // The gables' cladding carried on where no wall stands under them, or else plain soffit ends
-        const gapCladding = showWallCladding ? gableGapCladding(geometry) : [];
-        for (const stretch of gapCladding) {
-          const { wall } = stretch.piece;
-          const mesh = claddingMesh({ ...stretch, courses: firstCourse - elevation }, [], target);
-          if (mesh) group.add(lineGroup(wall.from, wall.to, elevation).add(mesh));
-        }
-        for (const part of [
-          ...roofEdgeFinishes(geometry),
-          ...roofFlashings(geometry),
-          ...roofRidgeFlashings(geometry),
-        ]) {
-          if (part.kind === "soffitEnd" && gapCladding.length > 0) continue;
-          const mesh = new THREE.Mesh(
-            roofFinishGeometry(part, elevation),
-            new THREE.MeshStandardMaterial({ color: finishColours[part.kind], side: THREE.DoubleSide }),
-          );
-          mesh.name = part.kind;
-          mesh.userData.item = geometry.roof;
-          mesh.userData.target = target;
-          group.add(mesh);
-        }
-        const gutter = geometry.roof.gutter();
-        const gutters = roofGutters(geometry);
-        if (gutter && gutters) {
-          const mesh = new THREE.Mesh(
-            roofGuttersGeometry(gutters, elevation),
-            new THREE.MeshStandardMaterial({ color: colourOf(gutter.colour) }),
-          );
-          mesh.name = "gutter";
-          mesh.userData.item = geometry.roof;
-          mesh.userData.target = target;
-          group.add(mesh);
-        }
-        if (!roofing) continue;
-        const colour = roofingColour;
-        for (const face of geometry.faces) {
-          const { top, underside } = roofingGeometry(geometry, face, roofing, elevation);
-          for (const [part, side] of [
-            [top, "top"],
-            [underside, "underside"],
-          ] as const) {
-            const mesh = new THREE.Mesh(part, new THREE.MeshStandardMaterial({ color: colour }));
-            mesh.name = `roofing-${side}`;
-            mesh.userData.item = geometry.roof;
-            mesh.userData.target = target;
-            group.add(mesh);
-          }
-        }
+        group.add(roofMeshGroup(plan, geometry, elevation, firstCourse - elevation, showWallCladding));
       }
     }
     for (const level of building.levels) {
@@ -1552,6 +1707,7 @@ export const createPlanGeometry = (
             clad,
             environment,
             raisedWalls.get(wall),
+            loweredWalls.get(wall),
           ),
         );
       }
@@ -1656,7 +1812,8 @@ export const highlightSelection = (group: THREE.Group, selection: SelectionState
         material.emissive.setHex(isActive ? 0x8b1111 : selected ? 0x155177 : 0);
       }
     }
-    if (object.material instanceof THREE.MeshBasicMaterial) {
+    // An opening's surface for clicking on, shown only when it is selected; not a translucent sheet
+    if (object.material instanceof THREE.MeshBasicMaterial && object.material.userData.translucent === undefined) {
       object.material.color.setHex(isActive ? 0xd64545 : 0x2680c2);
       object.material.opacity = selected ? 0.3 : 0;
     }

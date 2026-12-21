@@ -43,7 +43,67 @@ const planWith = (roofs: JsonRoof[], defaults = {}) =>
 const edges = (refs: string[], gables: string[] = []) =>
   refs.map((ref) => (gables.includes(ref) ? { ref, type: "gable" as const } : { ref }));
 
+// A lean-to on the south side of the box, 2.5m deep, at its east end
+const leanTo = [
+  wall("ltWest", [6000, 0], [6000, -2500]),
+  wall("ltFront", [6000, -2500], [10000, -2500]),
+  wall("ltEast", [10000, -2500], [10000, 0]),
+];
+
+const leanToPlan = (pitch: number) =>
+  Plan.fromJson({
+    defaults: { roof: { eavesOverhang: 500, gableOverhang: 300 } },
+    buildings: [
+      {
+        name: "Test",
+        levels: [{ number: 0, name: "Ground", totalHeight: 2400, walls: [...box, ...leanTo] }],
+        roofs: [
+          { id: "house", name: "House", level: 0, pitch: 30, edges: edges(["south", "east", "north", "west"]) },
+          {
+            id: "leanTo",
+            name: "Lean-to",
+            level: 0,
+            pitch,
+            overhang: 0,
+            eavesHeight: 2000,
+            edges: edges(["ltWest", "ltFront", "ltEast", "south"], ["ltWest", "ltEast", "south"]),
+          },
+        ],
+      },
+    ],
+  } as JsonPlan).buildings[0];
+
 describe("roofGeometry", () => {
+  it("rises from its own eaves height, where the roof sets one", () => {
+    const geometry = roofGeometry(leanToPlan(8.5).roofs[1])!;
+    expect(geometry.base).toBeCloseTo(2);
+    const [face] = geometry.faces;
+    expect(faceHeight(geometry, face, { x: 8, y: -2.545 })).toBeCloseTo(2);
+  });
+
+  it("is cut away under the eaves of another roof whose fascia it runs into", () => {
+    // At 8.5° it reaches the house's eaves line, 2m back, at about 2.3m: between the bottom of its 200mm fascia and
+    // its top, at 2.4m
+    const building = leanToPlan(8.5);
+    const leanToRoof = roofGeometry(building.roofs[1])!;
+    expect(leanToRoof.cuts).toHaveLength(1);
+    expect(leanToRoof.wallCuts).toHaveLength(0);
+    const covered = (x: number, y: number) =>
+      leanToRoof.faces.some((face) => face.pieces.some((piece) => pointInPolygon({ x, y }, piece)));
+    expect(covered(8, -1.5)).toBe(true);
+    // It stops at the house's fascia, 545mm out from the wall's line
+    expect(covered(8, -0.6)).toBe(true);
+    expect(covered(8, -0.5)).toBe(false);
+    expect(covered(8, -0.2)).toBe(false);
+    // The house's roof isn't cut by it
+    expect(roofGeometry(building.roofs[0])!.cuts).toHaveLength(0);
+  });
+
+  it("isn't cut under another roof's eaves that it passes below or above", () => {
+    // At 2°, about 2.07m at the house's eaves line, below its fascia; at 20°, about 2.73m, above it
+    for (const pitch of [2, 20]) expect(roofGeometry(leanToPlan(pitch).roofs[1])!.cuts).toHaveLength(0);
+  });
+
   it("rises from the eaves at the level above's floor, over the joists carried out to them", () => {
     const building = planWith([
       { id: "r", name: "Roof", level: 0, pitch: 45, edges: edges(["south", "east", "north", "west"]) },

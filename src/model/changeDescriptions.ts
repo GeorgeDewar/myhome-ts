@@ -3,7 +3,7 @@ import type { Fence } from "./Fence";
 import { Level } from "./Level";
 import type { Opening, OpeningItem } from "./Opening";
 import type { Plan } from "./Plan";
-import type { Roof } from "./Roof";
+import { Roof } from "./Roof";
 import type { Room } from "./Room";
 import type { Wall } from "./Wall";
 
@@ -46,14 +46,15 @@ export const openingItemName = (item: OpeningItem, opening: Opening | undefined)
 };
 
 /** Names the plan, a building, a level or a room as the holder of defaults, briefly. */
-export const defaultsOwnerShortName = (owner: Plan | Building | Level | Room, plan: Plan) =>
-  owner === plan ? "the plan" : (owner as Building | Level | Room).name;
+export const defaultsOwnerShortName = (owner: Plan | Building | Level | Room | Roof, plan: Plan) =>
+  owner === plan ? "the plan" : (owner as Building | Level | Room | Roof).name;
 
-/** Names the plan, a building, a level or a room as the holder of defaults. */
-export const defaultsOwnerName = (owner: Plan | Building | Level | Room, plan: Plan) => {
+/** Names the plan, a building, a level, a room or a roof as the holder of defaults. */
+export const defaultsOwnerName = (owner: Plan | Building | Level | Room | Roof, plan: Plan) => {
   if (owner === plan) return "the plan";
   if (owner instanceof Building) return buildingName(owner);
   if (owner instanceof Level) return levelName(owner);
+  if (owner instanceof Roof) return `roof ${owner.name}${onLevel(owner.level)}`;
   return roomName(owner as Room);
 };
 

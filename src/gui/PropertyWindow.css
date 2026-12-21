@@ -11,6 +11,11 @@
   overflow-y: auto;
 }
 
+/* A roof's, for its table of edges, so that wall names fit; phones lay it out their own way */
+.app-shell:not(.is-phone) .property-window.is-wide {
+  width: min(420px, calc(100vw - 24px));
+}
+
 .property-window-titlebar {
   display: flex;
   align-items: center;
@@ -173,14 +178,14 @@
 }
 
 .property-roof-edges .property-roof-edge-wall {
-  width: 27%;
+  width: 40%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .property-roof-edges .property-roof-edge-type {
-  width: 27%;
+  width: 22%;
 }
 
 .property-roof-edges th {

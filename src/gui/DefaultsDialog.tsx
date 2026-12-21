@@ -25,6 +25,7 @@ import { trimHasLinings, type TrimElementName } from "../model/interiorTrim";
 import { Opening, type Post, type Window } from "../model/Opening";
 import { resolveSetting, settingById, windowShape, type SettingSource } from "../model/openingSettings";
 import { Plan } from "../model/Plan";
+import { Roof } from "../model/Roof";
 import type { PlanEditor } from "../model/PlanEditor";
 import { Wall } from "../model/Wall";
 import type { FieldView } from "./openingDraft";
@@ -48,7 +49,15 @@ type WindowEntry = { opening: Opening; window: Window; label: string };
 
 const capitalise = (text: string) => text[0].toUpperCase() + text.slice(1);
 const ownerKind = (owner: DefaultsOwner) =>
-  owner instanceof Plan ? "Plan" : owner instanceof Building ? "Building" : owner instanceof Level ? "Level" : "Room";
+  owner instanceof Plan
+    ? "Plan"
+    : owner instanceof Building
+      ? "Building"
+      : owner instanceof Level
+        ? "Level"
+        : owner instanceof Roof
+          ? "Roof"
+          : "Room";
 const ownerName = (owner: DefaultsOwner) => owner.defaultsScopeNames()[0];
 
 /** The levels whose windows a scope's defaults reach. */
@@ -170,7 +179,10 @@ const parse = (field: DefaultsField, text: string): { value?: string | number; e
 export type DefaultsDialogHandle = { show: (request: DefaultsRequest) => void };
 
 const levelOf = (owner: DefaultsOwner) =>
-  owner instanceof Level ? owner : isRoomOwner(owner) ? owner.level : undefined;
+  owner instanceof Level ? owner : isRoomOwner(owner) || owner instanceof Roof ? owner.level : undefined;
+
+/** A level's roofs, which are listed under it beside its rooms. */
+const levelRoofs = (level: Level) => level.building?.roofs.filter((roof) => roof.level === level) ?? [];
 
 export const DefaultsDialog = ({
   ref,
@@ -244,7 +256,7 @@ export const DefaultsDialog = ({
       setErrors({});
       setOwner(next);
       setShownNote(undefined);
-      if (isRoomOwner(next)) setPage("general");
+      if (isRoomOwner(next) || next instanceof Roof) setPage("general");
       const level = levelOf(next);
       if (level) setExpandedLevels((current) => new Set([...current, level]));
     }
@@ -270,7 +282,8 @@ export const DefaultsDialog = ({
     plan.buildings.some(
       (building) =>
         building === owner ||
-        building.levels.some((level) => level === owner || level.rooms.some((room) => room === owner)),
+        building.levels.some((level) => level === owner || level.rooms.some((room) => room === owner)) ||
+        building.roofs.some((roof) => roof === owner),
     );
   if (!ownerExists) {
     setOwner(plan);
@@ -476,7 +489,8 @@ export const DefaultsDialog = ({
 
   const setCount = (candidate: DefaultsOwner) => countDefaults(candidate === owner ? pending : candidate.defaults);
   const roomScope = isRoomOwner(owner);
-  const shownPage: DefaultsPage = roomScope ? "general" : page;
+  const roofScope = owner instanceof Roof;
+  const shownPage: DefaultsPage = roomScope || roofScope ? "general" : page;
   const pageSections = defaultsPageSections[shownPage];
   const overridden = fields.filter(
     (target) => pageSections.includes(target.section) && views.get(target.id)!.ownCount > 0,
@@ -487,7 +501,9 @@ export const DefaultsDialog = ({
       ? `Plan · applies everywhere unless a building, level or room sets its own`
       : roomScope
         ? `Room on ${owner.level?.building?.name ?? ""} › ${owner.level?.name ?? ""} · colours only, as rooms differ`
-        : `${ownerKind(owner)}${owner instanceof Level ? ` of ${owner.building?.name ?? ""}` : ""} · applies to ${windowCount} ${windowCount === 1 ? "window" : "windows"}`;
+        : owner instanceof Roof
+          ? `Roof on ${owner.level.building?.name ?? ""} › ${owner.level.name} · its own roofing and finishes`
+          : `${ownerKind(owner)}${owner instanceof Level ? ` of ${owner.building?.name ?? ""}` : ""} · applies to ${windowCount} ${windowCount === 1 ? "window" : "windows"}`;
 
   const removedTrim = Object.keys(draft).some((id) => {
     const target = defaultsFieldById.get(id);
@@ -780,7 +796,9 @@ const ScopeSelect = ({
       { scope: building, label: building.name },
       ...building.levels.flatMap((level) => [
         { scope: level, label: `\u2003${level.name}` },
-        ...(showRooms ? level.rooms.map((room) => ({ scope: room, label: `\u2003\u2003${room.name}` })) : []),
+        ...(showRooms
+          ? [...level.rooms, ...levelRoofs(level)].map((scope) => ({ scope, label: `\u2003\u2003${scope.name}` }))
+          : []),
       ]),
     ]),
   ];
@@ -857,7 +875,7 @@ const ScopeTree = ({
                   level,
                   level.name,
                   1,
-                  showRooms && level.rooms.length > 0 ? (
+                  showRooms && level.rooms.length + levelRoofs(level).length > 0 ? (
                     <button
                       type="button"
                       aria-label={`${open ? "Hide" : "Show"} rooms of ${level.name}`}
@@ -869,6 +887,10 @@ const ScopeTree = ({
                   ) : undefined,
                 )}
                 {open && level.rooms.map((room, roomIndex) => <div key={roomIndex}>{row(room, room.name, 2)}</div>)}
+                {open &&
+                  levelRoofs(level).map((roof, roofIndex) => (
+                    <div key={`roof${roofIndex}`}>{row(roof, roof.name, 2)}</div>
+                  ))}
               </div>
             );
           })}
@@ -876,7 +898,7 @@ const ScopeTree = ({
       ))}
       {!showRooms && (
         <p className="defaults-dialog-scopes-note">
-          Rooms have no window or lining settings, so they're listed on the General page only.
+          Rooms and roofs have no window or lining settings, so they're listed on the General page only.
         </p>
       )}
     </nav>

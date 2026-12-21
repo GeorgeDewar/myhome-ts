@@ -41,6 +41,8 @@ type PropertyValues = {
   pitch?: string;
   /** A roof's overhang in millimetres, or blank to inherit. */
   overhang?: string;
+  /** A roof's eaves height in millimetres, or blank for the level above's floor. */
+  eavesHeight?: string;
   edges?: RoofEdgeValues[];
 };
 
@@ -50,7 +52,17 @@ export type DistanceField =
   "width" | "studCentreSpacing" | "height" | "heightAboveGround" | "startX" | "startY" | "endX" | "endY";
 export type PropertyErrors = Partial<
   Record<
-    DistanceField | "id" | "name" | "fontSize" | "rotation" | "colour" | "blockingRows" | "pitch" | "overhang" | "form",
+    | DistanceField
+    | "id"
+    | "name"
+    | "fontSize"
+    | "rotation"
+    | "colour"
+    | "blockingRows"
+    | "pitch"
+    | "overhang"
+    | "eavesHeight"
+    | "form",
     string
   >
 >;
@@ -118,6 +130,7 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
         name: target.item.name,
         pitch: target.item.explicitPitch === undefined ? "" : String(target.item.explicitPitch),
         overhang: target.item.explicitOverhang === undefined ? "" : String(target.item.explicitOverhang.toJson()),
+        eavesHeight: target.item.eavesHeight === undefined ? "" : String(target.item.eavesHeight.toJson()),
         edges: target.item.edges.map((edge) => ({
           type: edge.type,
           pitch: edge.explicitPitch === undefined ? "" : String(edge.explicitPitch),
@@ -225,6 +238,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
           name: values.name !== initialValues.name ? values.name?.trim() : undefined,
           pitch: optional(values.pitch, initialValues.pitch),
           overhang: optional(values.overhang, initialValues.overhang),
+          eavesHeight: optional(values.eavesHeight, initialValues.eavesHeight),
         }),
       );
       if (Object.keys(errors).length > 0) break;

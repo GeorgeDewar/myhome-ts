@@ -39,6 +39,13 @@ import {
   BUILT_IN_GUTTER_HEIGHT_MM,
   BUILT_IN_GUTTER_WIDTH_MM,
   BUILT_IN_SOFFIT_LIP_MM,
+  BUILT_IN_POLYCARBONATE_THICKNESS_MM,
+  BUILT_IN_POLYCARBONATE_COLOUR,
+  BUILT_IN_GLAZING_BAR_CENTRES_MM,
+  BUILT_IN_GLAZING_BAR_WIDTH_MM,
+  BUILT_IN_GLAZING_BAR_DEPTH_MM,
+  BUILT_IN_GLAZING_BAR_COLOUR,
+  Roof,
 } from "./Roof";
 import {
   BUILT_IN_LINING_COLOUR,
@@ -317,6 +324,7 @@ export const gutterTypeOptions = [
 export const roofingTypeOptions = [
   ["none", "None"],
   ["profiledMetal", "Profiled metal"],
+  ["polycarbonate", "Polycarbonate"],
 ] as const;
 
 export const defaultsFields: readonly DefaultsField[] = [
@@ -523,6 +531,43 @@ export const defaultsFields: readonly DefaultsField[] = [
     overrideLabel: "Roofing sheet colour",
     description: "Seen where the roof isn't painted.",
     builtIn: () => ({ colour: BUILT_IN_ROOFING_COLOUR }),
+  }),
+  field(["roof", "roofing", "polycarbonate", "thickness"], "roofs", "Sheet thickness", {
+    group: "Polycarbonate roofing",
+    overrideLabel: "Polycarbonate sheet thickness",
+    description: "Twin-wall polycarbonate, on aluminium glazing bars down the slope.",
+    builtIn: () => ({ value: BUILT_IN_POLYCARBONATE_THICKNESS_MM }),
+  }),
+  field(["roof", "roofing", "polycarbonate", "colour"], "roofs", "Sheet colour", {
+    group: "Polycarbonate roofing",
+    kind: "colour",
+    overrideLabel: "Polycarbonate sheet colour",
+    description: "Its tint. It isn't painted.",
+    builtIn: () => ({ colour: BUILT_IN_POLYCARBONATE_COLOUR }),
+  }),
+  field(["roof", "roofing", "polycarbonate", "bars", "centreSpacing"], "roofs", "Bar centres", {
+    group: "Polycarbonate roofing",
+    overrideLabel: "Glazing bar centres",
+    description:
+      "The most the bars are apart, centre to centre; they're spaced evenly across each plane, edge to edge.",
+    builtIn: () => ({ value: BUILT_IN_GLAZING_BAR_CENTRES_MM }),
+  }),
+  field(["roof", "roofing", "polycarbonate", "bars", "width"], "roofs", "Bar width", {
+    group: "Polycarbonate roofing",
+    overrideLabel: "Glazing bar width",
+    builtIn: () => ({ value: BUILT_IN_GLAZING_BAR_WIDTH_MM }),
+  }),
+  field(["roof", "roofing", "polycarbonate", "bars", "depth"], "roofs", "Bar depth", {
+    group: "Polycarbonate roofing",
+    overrideLabel: "Glazing bar depth",
+    description: "Under the sheet. Walls under the roof stop at the bars' underside.",
+    builtIn: () => ({ value: BUILT_IN_GLAZING_BAR_DEPTH_MM }),
+  }),
+  field(["roof", "roofing", "polycarbonate", "bars", "colour"], "roofs", "Bar colour", {
+    group: "Polycarbonate roofing",
+    kind: "colour",
+    overrideLabel: "Glazing bar colour",
+    builtIn: () => ({ colour: BUILT_IN_GLAZING_BAR_COLOUR }),
   }),
   field(["roof", "fascia", "depth"], "roofs", "Fascia depth", {
     group: "Fascia and soffits",
@@ -818,19 +863,32 @@ export const defaultsFieldById = new Map(defaultsFields.map((candidate) => [cand
 
 export const isRoomOwner = (owner: DefaultsOwner): owner is Room => owner instanceof Room;
 
+// The finishes a roof can set for itself, as paths' starts
+const ROOF_OWN_PATHS = [
+  ["roof", "colour"],
+  ["roof", "roofing"],
+  ["roof", "fascia"],
+  ["roof", "soffit"],
+  ["roof", "gutter"],
+];
+
 /**
  * The fields a scope can hold: everything, or for a room only what can differ between rooms, with exterior wall
  * settings only in an outdoor room. An attic space doesn't hold them: a face against it is clad above the roof by its
  * level's settings, and bare below the roof.
  */
 export const ownerFields = (owner: DefaultsOwner) =>
-  isRoomOwner(owner)
-    ? defaultsFields.filter(
-        (candidate) => candidate.room || (candidate.exteriorRoom === true && owner.outdoor === true),
+  owner instanceof Roof
+    ? defaultsFields.filter((candidate) =>
+        ROOF_OWN_PATHS.some((start) => start.every((key, index) => candidate.path[index] === key)),
       )
-    : owner instanceof Plan
-      ? defaultsFields.filter((candidate) => !candidate.roomOnly)
-      : defaultsFields.filter((candidate) => !candidate.planOnly && !candidate.roomOnly);
+    : isRoomOwner(owner)
+      ? defaultsFields.filter(
+          (candidate) => candidate.room || (candidate.exteriorRoom === true && owner.outdoor === true),
+        )
+      : owner instanceof Plan
+        ? defaultsFields.filter((candidate) => !candidate.roomOnly)
+        : defaultsFields.filter((candidate) => !candidate.planOnly && !candidate.roomOnly);
 
 export const readDefault = (defaults: object | undefined, path: readonly string[]): string | number | undefined => {
   let value: unknown = defaults;

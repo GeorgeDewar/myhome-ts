@@ -349,7 +349,7 @@ const RoofFields = ({
   const edges = values.edges ?? [];
   const setEdge = (index: number, change: Partial<RoofEdgeValues>) =>
     onChange({ edges: edges.map((edge, other) => (other === index ? { ...edge, ...change } : edge)) });
-  const error = (field: "name" | "pitch" | "overhang") =>
+  const error = (field: "name" | "pitch" | "overhang" | "eavesHeight") =>
     errors[field] && (
       <span className="property-error" id={`property-${field}-error`} role="alert">
         {errors[field]}
@@ -392,6 +392,23 @@ const RoofFields = ({
         />
         {error("overhang")}
       </label>
+      <label>
+        Eaves height (mm)
+        <input
+          type="number"
+          step="1"
+          value={values.eavesHeight ?? ""}
+          placeholder={String(roof.level.height.toJson())}
+          aria-invalid={!!errors.eavesHeight}
+          aria-describedby="property-eaves-height-description"
+          onChange={(event) => onChange({ eavesHeight: event.target.value })}
+        />
+        {error("eavesHeight")}
+      </label>
+      <span className="property-hint" id="property-eaves-height-description">
+        From the level's floor to the top of the fascia. Blank is the floor of the level above, as on joists carried out
+        over the walls; set it for a lean-to lower than that.
+      </span>
       <span className="property-hint">
         Blank uses the defaults. Each edge can set its own below; edges in line, as a wall and the virtual wall carrying
         on from it, are one edge, set by the longest.
@@ -453,6 +470,9 @@ const RoofFields = ({
     </>
   );
 };
+
+// The width of a roof's properties window, as in the CSS
+const WIDE_WINDOW_PIXELS = 420;
 
 export const PropertyWindow = ({
   target,
@@ -553,11 +573,16 @@ export const PropertyWindow = ({
     }
   };
 
+  // A roof's window is wider, for its table of edges, and kept on the screen
+  const wide = target.kind === "roof";
+  const left = wide
+    ? Math.max(12, Math.min(position.x, (globalThis.innerWidth ?? 1024) - WIDE_WINDOW_PIXELS - 12))
+    : position.x;
   return (
     <section
       ref={sheetRef}
-      className="property-window"
-      style={phone ? undefined : { left: position.x, top: position.y }}
+      className={`property-window${wide ? " is-wide" : ""}`}
+      style={phone ? undefined : { left, top: position.y }}
       aria-label={title}
     >
       <header className="property-window-titlebar" onMouseDown={phone ? undefined : startDrag}>
@@ -658,6 +683,11 @@ export const PropertyWindow = ({
         {target.kind === "roof" && onChangeRoofOutline && (
           <button type="button" className="property-wide-button" onClick={() => onChangeRoofOutline(target.item)}>
             Change outline…
+          </button>
+        )}
+        {target.kind === "roof" && onOpenDefaults && (
+          <button type="button" className="property-wide-button" onClick={() => onOpenDefaults(target.item)}>
+            Defaults…
           </button>
         )}
         {target.kind === "roomLabel" && (

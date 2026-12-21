@@ -18,6 +18,7 @@ export const renameColourReferences = (plan: Plan, from: string, to: string) => 
   for (const fence of plan.fences) fence.explicitColour = rename(fence.explicitColour);
   for (const building of plan.buildings) {
     renameInJson(building.defaults, from, to);
+    for (const roof of building.roofs) renameInJson(roof.defaults, from, to);
     for (const level of building.levels) {
       renameInJson(level.defaults, from, to);
       for (const room of level.rooms) renameInJson(room.defaults, from, to);
@@ -76,6 +77,7 @@ export const colourUses = (plan: Plan, id: string): string[] => {
   defaultsUse("Plan", plan.defaults);
   for (const building of plan.buildings) {
     defaultsUse(building.name, building.defaults);
+    for (const roof of building.roofs) defaultsUse(roof.name, roof.defaults);
     for (const level of building.levels) {
       defaultsUse(`${building.name} ${level.name}`, level.defaults);
       for (const room of level.rooms) defaultsUse(room.name, room.defaults);

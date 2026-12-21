@@ -1,5 +1,6 @@
 import { difference, union, type Polygon, type Ring } from "polygon-clipping";
 import type { Roof, RoofEdge } from "../Roof";
+import type { Level } from "../Level";
 import type { Wall } from "../Wall";
 import { pointInPolygon, wallsPolygon } from "./roomPolygon";
 import { frame } from "./wallLinings";
@@ -50,8 +51,10 @@ export type RoofGeometry = {
   lines: RoofLine[];
   /** The eaves and verges, in plan. */
   outline: Vec[];
-  /** Where the roof is cut away, inside the walls of higher roofs. */
+  /** Where the roof is cut away: inside the walls of higher roofs, and under other roofs' eaves (`roofCuts`). */
   cuts: Vec[][];
+  /** The cuts inside the walls of higher roofs, which rise through the roof, and are flashed. */
+  wallCuts: Vec[][];
   /** The lines of the outline, in order round it. */
   outlineLines: RoofOutlineLine[];
 };
@@ -275,6 +278,69 @@ export const segmentParts = (from: Vec, to: Vec, polygons: readonly Vec[][], ins
   return parts;
 };
 
+/** The height of a level's floor above another's, in metres, as levels are stacked by their heights. */
+const levelRise = (from: Level, to: Level) => {
+  const levels = from.building?.levels ?? [from, to];
+  const between = (level: Level) =>
+    level.number >= Math.min(from.number, to.number) && level.number < Math.max(from.number, to.number);
+  const rise = levels.filter(between).reduce((sum, level) => sum + level.height.metres, 0);
+  return to.number >= from.number ? rise : -rise;
+};
+
+/** Where another roof's eaves pass over a roof's outline: the other roof, its fascia's top and bottom above this roof's level's floor, and points along its sloped eaves lines over the outline. */
+export type EavesMeeting = { other: Roof; fasciaTop: number; fasciaBottom: number; points: Vec[] };
+
+/**
+ * For each other roof of the building, the points of its sloped eaves lines over a roof's outline, where the roof
+ * would run into its fascia: the ends and middle of each stretch over the outline.
+ */
+export const eavesMeetings = (roof: Roof, outline: Vec[]): EavesMeeting[] =>
+  (roof.building?.roofs ?? []).flatMap((other) => {
+    if (other === roof) return [];
+    const otherLines = edgeLines(other);
+    if (!otherLines) return [];
+    // The top and bottom of the other's fascia, above this roof's level's floor
+    const fasciaTop = levelRise(roof.level, other.level) + other.effectiveEavesHeight.metres;
+    const fasciaBottom = fasciaTop - other.fascia().depth.metres;
+    const inside = (point: Vec) => pointInPolygon(point, outline);
+    // Each line's side of the outline, between where it meets its neighbours, or steps across to a parallel one at its
+    // joint, as in `polygonOf`
+    const onto = (line: EdgeLine, joint: Vec) => {
+      const offset = line.c - (line.n.x * joint.x + line.n.y * joint.y);
+      return { x: joint.x + line.n.x * offset, y: joint.y + line.n.y * offset };
+    };
+    const count = otherLines.length;
+    const points = otherLines.flatMap((line, index) => {
+      if (line.speed === 0) return [];
+      const previous = otherLines[(index - 1 + count) % count];
+      const next = otherLines[(index + 1) % count];
+      const start = meet(previous, line) ?? onto(line, line.joint);
+      const end = meet(line, next) ?? onto(line, next.joint);
+      return segmentParts(start, end, [outline], inside).flatMap(([a, b]) =>
+        [a, (a + b) / 2, b].map((t) => ({ x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t })),
+      );
+    });
+    return points.length > 0 ? [{ other, fasciaTop, fasciaBottom, points }] : [];
+  });
+
+/**
+ * The outlines of the other roofs of the building whose eaves a roof would run into: where, at their eaves lines, over
+ * it, it is between the bottom and the top of their fascias. It is cut away under them, so that it stops at their
+ * fascias, under their gutters, as a lean-to does under the eaves of the house. A roof that passes below another's
+ * eaves, as a skirt roof does under an upper storey's, isn't, nor one that passes over them.
+ */
+const roofCutsFor = (roof: Roof, outline: Vec[], height: (point: Vec) => number | undefined): Vec[][] =>
+  eavesMeetings(roof, outline).flatMap(({ other, fasciaTop, fasciaBottom, points }) => {
+    const runsInto = points.some((point) => {
+      const here = height(point);
+      return here !== undefined && here > fasciaBottom + 1e-3 && here < fasciaTop + 1e-3;
+    });
+    if (!runsInto) return [];
+    const otherLines = edgeLines(other);
+    const otherOutline = otherLines ? polygonOf(otherLines) : [];
+    return otherOutline.length < 3 ? [] : [otherOutline];
+  });
+
 /** A roof's planes and lines, or undefined if its edges don't make an outline or none of them slopes. */
 export const roofGeometry = (roof: Roof): RoofGeometry | undefined => {
   const lines = edgeLines(roof);
@@ -286,7 +352,21 @@ export const roofGeometry = (roof: Roof): RoofGeometry | undefined => {
   // Where each edge's eaves or verge are
   const outline = polygonOf(lines);
   if (outline.length < 3) return undefined;
-  const cuts = cutsFor(roof, lines);
+  // At the eaves, on the joists that carry the level above, which carry on out past the walls: so the next level's
+  // floor, unless the roof sets its own eaves height
+  const base = roof.effectiveEavesHeight.metres;
+  // The planes' height at a point, before any cuts, nudged in a little so that a point on the outline is found
+  const wholeHeight = (point: Vec) => {
+    for (const quad of skeleton.quads) {
+      const line = lines[quad.edge];
+      if (line.speed === 0) continue;
+      if (!pointInPolygon(point, quad.points) && distanceToOutline(point, quad.points) > 1e-6) continue;
+      return base + (line.n.x * point.x + line.n.y * point.y - line.c) / line.speed;
+    }
+    return undefined;
+  };
+  const wallCuts = cutsFor(roof, lines);
+  const cuts = [...wallCuts, ...roofCutsFor(roof, outline, wholeHeight)];
   const keep = (points: Vec[]): Vec[][] => {
     let polygons: Polygon[] = [[toRing(points)]];
     try {
@@ -296,8 +376,6 @@ export const roofGeometry = (roof: Roof): RoofGeometry | undefined => {
     }
     return polygons.flatMap((polygon) => (polygon.length === 1 ? [fromRing(polygon[0])] : polygon.map(fromRing)));
   };
-  // At the eaves, on the joists that carry the level above, which carry on out past the walls: so the next level's floor
-  const base = roof.level.height.metres;
   const faces: RoofFace[] = [];
   lines.forEach((line, index) => {
     if (line.speed === 0) return;
@@ -329,7 +407,7 @@ export const roofGeometry = (roof: Roof): RoofGeometry | undefined => {
   for (const ridge of skeleton.ridges) addLine("ridge", ridge.from, ridge.to, ridge.time, ridge.time);
   const gables = lines.filter((line) => line.speed === 0).flatMap((line) => line.edges);
   const outlineLines = lines.map(({ edges, n, c, face, speed, joint }) => ({ edges, n, c, face, speed, joint }));
-  return { roof, base, faces, gables, lines: roofLines, outline, cuts, outlineLines };
+  return { roof, base, faces, gables, lines: roofLines, outline, cuts, wallCuts, outlineLines };
 };
 
 /**

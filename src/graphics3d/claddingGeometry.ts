@@ -343,12 +343,13 @@ const topLine = (top: WallTop, from: number, to: number) => {
   return { slope: 0, offset: top.height };
 };
 
-type Corner = { position: THREE.Vector3; normal: THREE.Vector3; uv: THREE.Vector2 };
+type Corner = { position: THREE.Vector3; normal: THREE.Vector3; uv: THREE.Vector2; colour: THREE.Vector3 };
 
 const lerpCorner = (a: Corner, b: Corner, t: number): Corner => ({
   position: a.position.clone().lerp(b.position, t),
   normal: a.normal.clone().lerp(b.normal, t).normalize(),
   uv: a.uv.clone().lerp(b.uv, t),
+  colour: a.colour.clone().lerp(b.colour, t),
 });
 
 // Keeps the part of a convex polygon where `side` is at least 0
@@ -384,13 +385,16 @@ const clipAtLine = (geometry: THREE.BufferGeometry, top: WallTop, keep: 1 | -1):
   const position = geometry.getAttribute("position") as THREE.BufferAttribute;
   const normal = geometry.getAttribute("normal") as THREE.BufferAttribute;
   const uv = geometry.getAttribute("uv") as THREE.BufferAttribute | undefined;
+  const colour = geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
+  const colours: number[] = [];
   const corner = (index: number): Corner => ({
     position: new THREE.Vector3().fromBufferAttribute(position, index),
     normal: new THREE.Vector3().fromBufferAttribute(normal, index),
     uv: uv ? new THREE.Vector2().fromBufferAttribute(uv, index) : new THREE.Vector2(),
+    colour: colour ? new THREE.Vector3().fromBufferAttribute(colour, index) : new THREE.Vector3(),
   });
   const bounds = [-Infinity, ...breaks, Infinity];
   for (let first = 0; first < position.count; first += 3) {
@@ -414,6 +418,7 @@ const clipAtLine = (geometry: THREE.BufferGeometry, top: WallTop, keep: 1 | -1):
           positions.push(c.position.x, c.position.y, c.position.z);
           normals.push(c.normal.x, c.normal.y, c.normal.z);
           uvs.push(c.uv.x, c.uv.y);
+          colours.push(c.colour.x, c.colour.y, c.colour.z);
         }
       }
     }
@@ -422,5 +427,6 @@ const clipAtLine = (geometry: THREE.BufferGeometry, top: WallTop, keep: 1 | -1):
   clipped.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   clipped.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   if (uv) clipped.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  if (colour) clipped.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
   return clipped;
 };

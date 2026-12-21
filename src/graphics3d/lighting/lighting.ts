@@ -11,6 +11,7 @@ import { roomLights, type RoomLight } from "./roomLights";
 import { MAX_ROOMS, planOpenings, roomContaining } from "./roomMap";
 import { createSkyLight } from "./skyLight";
 import { createSurfaceLight } from "./surfaceLight";
+import { TRANSLUCENT_TRANSMITTANCE } from "./translucent";
 
 /**
  * The 3D view's lighting: either simple, even light, or daylight from the sun and sky that comes in through the windows
@@ -82,6 +83,9 @@ export const createLighting = (
   let geometry: THREE.Object3D | undefined;
   const bounds = new THREE.Sphere(new THREE.Vector3(), 20);
   let lights: RoomLight[] = [];
+  let translucent: THREE.MeshBasicMaterial[] = [];
+  // How bright translucent sheets are, as the light through them, by their colour
+  let sheetLux = 1;
   // The plan's geometry that the rooms, the sky and the room lights' shadows were last worked out for, which is only
   // done once they are to be shown
   let roomsWorkedOutFor: THREE.Object3D | undefined;
@@ -148,12 +152,24 @@ export const createLighting = (
     }
   };
 
+  const lightSheet = (material: THREE.MeshBasicMaterial) =>
+    material.color.setHex(material.userData.translucent as number).multiplyScalar(sheetLux);
+
   const apply = () => {
     const isRealistic = settings.mode === "realistic";
     simple.visible = !isRealistic;
     simpleOnly.forEach((object) => (object.visible = !isRealistic));
     realisticObjects.forEach((object) => (object.visible = isRealistic));
-    if (!isRealistic) return;
+    // Translucent sheets in simple light are their colour, and in daylight as bright as the light they let through,
+    // which is mostly the sky's, as it reaches them from all over it
+    const throughSheets = (lux: number) => {
+      sheetLux = lux;
+      translucent.forEach(lightSheet);
+    };
+    if (!isRealistic) {
+      throughSheets(1);
+      return;
+    }
     if (plan && geometry && roomsWorkedOutFor !== geometry) {
       roomsWorkedOutFor = geometry;
       lights = roomLights(plan);
@@ -168,6 +184,9 @@ export const createLighting = (
     daylight = daylightAt(settings.date, plan?.georeference);
     const { direction, sunLux, sunColour, skyLux } = daylight;
     sun.intensity = settings.sun ? sunLux : 0;
+    throughSheets(
+      (TRANSLUCENT_TRANSMITTANCE * ((settings.sky ? skyLux : 0) + (settings.sun ? sunLux * 0.5 : 0))) / Math.PI,
+    );
     sun.color.copy(sunColour);
     aimSun();
     skyLight.light.uniforms.skyLight.value.copy(SKY_COLOUR).multiplyScalar(settings.sky ? skyLux : 0);
@@ -199,27 +218,45 @@ export const createLighting = (
   setUpMode();
   apply();
 
+  /** Sets up the materials and shadows of meshes added to the plan's geometry. */
+  const prepare = (added: THREE.Object3D) =>
+    added.traverse((object) => {
+      const materials = materialsOf(object);
+      if (materials.length === 0) return;
+      for (const material of materials) {
+        if (material instanceof THREE.MeshBasicMaterial && material.userData.translucent !== undefined) {
+          translucent.push(material);
+          lightSheet(material);
+        }
+      }
+      // Glass and highlights let light through
+      const opaque = materials.every((material) => !material.transparent);
+      object.castShadow = opaque;
+      object.receiveShadow = opaque;
+      for (const material of materials) {
+        // Both sides, as walls are open at the top without a roof, and light would otherwise pass down through them
+        material.shadowSide = THREE.DoubleSide;
+        if (!material.transparent) surfaceLight.apply(material);
+        else if (material instanceof THREE.MeshStandardMaterial) applyHighlight(material);
+      }
+    });
+
   return {
+    /**
+     * Lights meshes added to the plan's geometry for a while, such as a roof drawn again as its handles are dragged,
+     * without working out the light again: they are lit by the light worked out for the plan as it was.
+     */
+    addToPlan(added: THREE.Object3D) {
+      prepare(added);
+    },
     /** Sets the plan whose geometry is in the scene, after it has been added. */
     setPlan(next: Plan, nextGeometry: THREE.Object3D) {
       // Until there is a plan there is nothing to adapt to
       if (!geometry) adaptation = undefined;
       plan = next;
       geometry = nextGeometry;
-      nextGeometry.traverse((object) => {
-        const materials = materialsOf(object);
-        if (materials.length === 0) return;
-        // Glass and highlights let light through
-        const opaque = materials.every((material) => !material.transparent);
-        object.castShadow = opaque;
-        object.receiveShadow = opaque;
-        for (const material of materials) {
-          // Both sides, as walls are open at the top without a roof, and light would otherwise pass down through them
-          material.shadowSide = THREE.DoubleSide;
-          if (!material.transparent) surfaceLight.apply(material);
-          else if (material instanceof THREE.MeshStandardMaterial) applyHighlight(material);
-        }
-      });
+      translucent = [];
+      prepare(nextGeometry);
       const box = new THREE.Box3().setFromObject(nextGeometry);
       if (!box.isEmpty()) box.getBoundingSphere(bounds);
       bounds.radius = Math.max(bounds.radius, 5);

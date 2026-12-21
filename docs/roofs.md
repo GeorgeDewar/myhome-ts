@@ -184,6 +184,159 @@ Downpipes, designed separately, as each needs a place: which eaves, how far alon
 
 Later: half-round gutters, whose outside brackets are part of their look; gutters on single edges; valley gutters.
 
+## The conservatory roof (approved and built 2026-12-21)
+
+Approved with its schema changes on 2026-12-21, and built as described here, with the changes noted. The user's conservatory, from photos (2026-12-21): a lean-to of twin-wall polycarbonate on white aluminium bars, at a very low pitch. It starts just under the lower roof's gutter and falls to a small gutter on an aluminium beam along its front, with no overhang at its sides. Inside, the lower roof's level eaves soffit carries on back to the kitchen wall (dsWestExtWall3), and past the lower roof's fascia the room is open to the polycarbonate. The kitchen wall inside it is weatherboarded and painted, as it was outside before the conservatory was built. Its walls are aluminium glazing frames on a low block base; they come later (see Left for later), and nothing here waits for them.
+
+Before this it was drawn as a weatherboard box with a plasterboard ceiling at the house's ceiling height, with the lower roof's eaves running across its inner part, and no roof of its own. The walls are named here as the user renamed them on 2026-12-21: conservatoryWestWall (the front), conservatoryNorthWall, conservatorySouthWall, and dsWestExtWall3 (the kitchen wall).
+
+### How the roof is described
+
+An ordinary roof, over the conservatory's own walls: conservatoryWestWall (the front) sloped, and conservatorySouthWall, conservatoryNorthWall and dsWestExtWall3 gables with no overhang, which makes a skillion. It sits on Floor 0, as the lower roof does. Three things are new.
+
+- **Eaves height:** a roof can set the height of its eaves, above its level's floor, in place of the level above's floor. It is the height of the roof's plane at the eaves line, the top of the fascia under the roofing, as the built-in height is now. The conservatory's front is well below Floor 0's plates. The pitch then comes from where the roof meets the lower roof, so the user's measurements give both. Rejected: a height at the roof's high edge (suggested 2026-12-17), as only a skillion has one, while every sloped roof has eaves.
+- **Cut under another roof:** a roof is cut away under the outline of another roof of the building that it would run into: where, at the other roof's eaves line, it is between the bottom and the top of that roof's fascia. (As proposed it was only "higher than the bottom"; a roof above the other's fascia, as an upper roof over a lower one's eaves, must not be cut, and an existing test caught it.) Heights on different levels are compared by adding the heights of the levels between. The conservatory's roof is then described over its whole room, back to dsWestExtWall3, and stops at the face of the lower roof's fascia, under its gutter, and follows if the lower roof's eaves change. The lower roof isn't cut by the upper roof's eaves this way, as it passes well below their fascia, on to the upper storey's walls. Nothing is drawn along the cut: no flashing, no barge end. Its barge boards stop at it. Rejected: a virtual wall placed by hand on the fascia line, as it wouldn't follow the eaves, and would split the side walls.
+- **The roof's own settings:** roofing, fascia, soffit and gutter are set by plan, building and level, so now the conservatory's roof would get the lower roof's tiles, fascia and soffit. A roof gets a scope of defaults of its own, nearest of all, as a room has. It holds only roof settings, without pitch and overhangs, which the roof already sets for itself. The roof's properties window gets **Defaults…**, which opens the defaults dialog on the roof, showing the Roofs section only, as a room shows only what a room can set.
+
+### Walls meet the roof
+
+This is the rule the earlier Proposed notes describe, built only as far as the conservatory needs. A wall of the roof's level under a roof, other than a virtual or attic wall, stops at the roof's underside wherever that is lower than the wall's top. Under a gable it is still raised to the roof, as now. So the conservatory's front wall is cut down to the low eaves, and its side walls are raked down with the roof from the lower roof's fascia to the front. On an ordinary roof nothing changes, as the roof is above the plates at every wall.
+
+- **Where:** along the wall's centreline, as a gable is raised, under the parts of the roof that aren't cut away. Where two roofs cover a wall one after the other, as conservatoryNorthWall is under the lower roof's gable and then the conservatory's roof, each gives the wall's top for its own stretch. So conservatoryNorthWall is raised to the lower roof's rake back from its eaves, and steps down there to the conservatory's roof.
+- **The roof's underside** is its plane, less the depth of the bars under polycarbonate. Rafters and purlins (Phase 4) would later go under it too.
+- **Framing** is built as now, then cut along the top, with a top plate along the cut, raked where it slopes, as on a gable. Cladding and linings are cut along the same line. As built, the roof's profile is followed 150 mm past the wall's ends (`LOWERED_PAST_METRES`), for framing and cladding that reach round corners, and a wall whose top is higher than its plates nowhere is left alone.
+- **Openings** are left as they are. One that reaches above the cut is drawn through it: windows in the conservatory's timber walls may need lowering until the glazed walls replace them.
+
+### Polycarbonate roofing
+
+A new roofing type, `polycarbonate`, beside `none` and `profiledMetal`:
+
+- **The sheet:** a flat twin-wall sheet on the plane, 10 mm thick unless set, translucent and slightly milky, white unless set. It isn't painted with the roof's colour. Like window glass it lets light through: it casts no shadow, and the room under it gets the sky's light. As built, it is unlit and as bright as the daylight shining through it (`lighting.md`, Translucent sheets), as a lit surface looked dark grey from under it, lit only by the room. The faint rib lines weren't drawn; they can come with a texture later.
+- **Bars:** aluminium glazing bars down the slope under the sheet, spaced evenly across each plane from edge to edge, no further apart than the set centres (600 mm unless set), so there is a bar along each side. Each is 50 mm wide and 60 mm deep unless set, with a flat cap on top over the sheet's joint. They are drawn in the bars' colour, white unless set, and they cast shadows.
+- **Not drawn:** ridge and hip caps (polycarbonate roofs here have none; one with a ridge would show none until it's needed). Wall flashings are drawn where a wall cuts the roof, as on any roofing, but not along a cut under another roof.
+- **Gutters and fascia** are the usual ones. The conservatory's roof sets a narrow fascia for the aluminium front beam, no soffit, and a small quarter-round gutter. The roofing reaches into the gutter as metal roofing does.
+
+### Schema changes
+
+Approved 2026-12-21, and in `schema.json` as shown. Each adds optional properties, so existing plans don't change, and the format version stays as it is.
+
+```jsonc
+// $defs/roof: two new properties
+"eavesHeight": {
+  "type": "number",
+  "minimum": 0,
+  "description": "Height of the roof's eaves above its level's floor, in millimetres: of its plane at the eaves line, the top of the fascia. Missing means the height of the level above's floor."
+},
+"defaults": { "$ref": "#/$defs/roofDefaults" }
+
+// $defs/roofDefaults: new
+"roofDefaults": {
+  "type": "object",
+  "description": "Default properties for a roof's own finishes, nearer than its level's",
+  "unevaluatedProperties": false,
+  "properties": {
+    "roof": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "properties": {
+        "colour": { "$ref": "#/$defs/colourRef" },
+        "roofing": { "$ref": "#/$defs/roofingDefaults" },
+        "fascia": { "$ref": "#/$defs/roofProperties/properties/fascia" },
+        "soffit": { "$ref": "#/$defs/roofProperties/properties/soffit" },
+        "gutter": { "$ref": "#/$defs/roofProperties/properties/gutter" }
+      }
+    }
+  }
+}
+
+// $defs/roofingDefaults: a new type, and its settings
+"type": { "enum": ["none", "profiledMetal", "polycarbonate"], "default": "profiledMetal" },
+"polycarbonate": {
+  "type": "object",
+  "description": "Twin-wall polycarbonate sheet on aluminium glazing bars running down the slope",
+  "unevaluatedProperties": false,
+  "properties": {
+    "thickness": { "type": "number", "exclusiveMinimum": 0, "default": 10, "description": "Thickness of the sheet, in millimetres" },
+    "colour": { "$ref": "#/$defs/colourRef", "description": "Tint of the sheet. Missing means white." },
+    "bars": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "properties": {
+        "centreSpacing": { "type": "number", "exclusiveMinimum": 0, "default": 600, "description": "Distance between the bars' centres, in millimetres" },
+        "width": { "type": "number", "exclusiveMinimum": 0, "default": 50, "description": "Width of each bar, in millimetres" },
+        "depth": { "type": "number", "exclusiveMinimum": 0, "default": 60, "description": "Depth of each bar under the sheet, in millimetres" },
+        "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the bars and their caps. Missing means white." }
+      }
+    }
+  }
+}
+```
+
+The fascia, soffit and gutter definitions move out of `roofProperties` into `$defs` of their own, so that both can reference them. The defaults dialog's Roofs section gets the polycarbonate settings under Roofing, shown when it's the type.
+
+### The user's plan
+
+Done once this is built, not by the code:
+
+- **A Conservatory roof:** edges conservatoryWestWall (sloped), conservatoryNorthWall, dsWestExtWall3 and conservatorySouthWall (gables, overhang 0), with its eaves height and pitch from the user's measurements, and in its own defaults polycarbonate roofing, a fascia about 120 mm deep for the front beam, no soffit, and a quarter-round gutter about 100 mm wide.
+- **The Conservatory room marked Outdoors:** the lower roof's soffit then carries on inside back to dsWestExtWall3, as over the verandahs, and dsWestExtWall3 is weatherboarded on its side, as it is. Its plasterboard ceiling goes, and the room's exterior wall colour can be set to its yellow. The conservatory's own walls are then clad inside as well as out, which the glazed walls will replace. Rejected: a new rule that carries the soffit into rooms with no ceiling, as a garage open to its trusses would get it too.
+- **The lower roof is unchanged.** conservatoryNorthWall stays one of its edges: it closes its outline, and the house's gable carries on over the conservatory's side to the eaves, weatherboarded, as the photos show.
+- **Measurements wanted:** the height of the top of the front beam above the conservatory's floor, and the height of the polycarbonate where it meets the lower roof, under its gutter.
+
+### Checks
+
+- Unit tests: the eaves height; the cut under another roof (a lean-to against a house's eaves, cut at a pitch that meets the fascia and not at pitches that pass under or over it); the roof's defaults scope, its saving, validation and colours; the eaves height in the editor; polycarbonate sheet and bars. Walls cut down are drawing code, checked in renders and to be covered by the visual test.
+- The visual test waits for the user's plan: the test plan is the user's own, so the conservatory roof will be in it once the user sets it up and the test plan is refreshed. Views of it from outside and inside are then added. The existing references didn't change.
+- Renders of the user's conservatory, set up in a copy of the plan.
+
+### Left for later
+
+- **Glazed aluminium walls:** a wall type of aluminium frames with fixed panes, awning sashes and a sliding door, a low base, and top panes cut to the roof's slope. It touches the schema, 3D, 2D and the opening editor.
+- **A lean-to against a wall** (set aside 2026-12-17) still isn't needed: a roof that runs into a wall below another roof's eaves would stop at it.
+- Glass roofing, and opal or tinted polycarbonate, as colours of the same sheet.
+
+## Dragging a roof's pitch (approved and built 2026-12-21)
+
+Approved by the user as designed, to try out (2026-12-21), and built as described here, with the notes under How it's built. Asked for by the user after setting up the conservatory roof: typing a pitch and an eaves height until the roof meets the lower roof's fascia was awkward, as missing by a little gives absurd geometry. Dragging the roof in 3D, seeing it move, is more satisfying than entering values. The schema doesn't change: a drag sets the same `pitch` and `eavesHeight` the properties window does.
+
+### Where
+
+In the 3D view, on a selected roof, as the 2D plan has handles on a selected wall. Not in the 2D plan, as a roof whose edges have the same pitch looks the same from above whatever it is. Handles show unless the roofs layer is hidden. Rejected: a section diagram in the properties window, like the opening editor's, as it would show the slope but not what it meets, which is the point.
+
+### Handles
+
+- **Pitch:** a red arrow on each sloped plane, a little up the slope from the middle of its eaves, pointing up it. Dragging it turns the plane about its eaves line, the handle staying under the pointer: the pointer's ray meets the upright plane across the eaves through the handle, and the pitch is the angle from the eaves to that point. The edge's pitch is what changes: its own if it sets one, otherwise the roof's. So on an ordinary roof every plane moves together, and on a roof whose edges set their own pitches only that plane does.
+- **Eaves height:** a red dot on the fascia, in the middle of a sloped edge, for roofs on any level. Dragging it up or down moves the whole roof, keeping its pitch, along the upright line through the dot. Dragging it back to the level above's floor clears `eavesHeight`, so the roof follows the level again.
+- Optional, left out unless wanted: a handle at the end of a gable's ridge, raising the ridge and working out the pitch from it, for roofs set out by ridge height.
+
+### Snapping
+
+As walls snap in the 2D plan, within 10 pixels, with a magenta guide and a label of what it snapped to. Hold Alt to drag without snapping.
+
+- **Whole degrees,** and half degrees under 5°. The pitch shows beside the handle as it changes, as "10.0°".
+- **Meeting another roof:** the pitch, or eaves height, at which the roof's highest point under another roof's eaves line meets the bottom of that roof's fascia, under its gutter, labelled "Meets Lower roof". This is the conservatory's case: drag the eaves to the front beam's height, then the pitch until it snaps to the lower roof.
+- **Eaves height:** the level above's floor (clearing it), whole 10 mm steps otherwise.
+- **The same pitch** as another roof of the building, labelled with its name.
+
+### While dragging
+
+- The roof and its finishes are worked out again and drawn each frame. The walls cut down or raised under it, and the other roofs it cuts, follow on release, as working out the whole plan each frame would be too slow on a phone. Realistic light is worked out again after release, as after any change.
+- One undo step per drag, described as editing the roof's pitch or eaves height ("Edit Conservatory roof: pitch").
+- Escape, or a second finger, cancels the drag and puts the roof back.
+- Touch: the handles have the larger hit areas the 2D handles have, and take a one-finger drag that starts on them in place of turning the camera.
+
+### How it's built
+
+- The handles are drawn over the 3D canvas, in screen space, from their 3D points projected through the camera, as an overlay like the 2D plan's, so they stay the same size at any distance and are hit-tested in pixels. Hidden handles (behind the roof, or off screen) aren't drawn.
+- A small module, like `lineHandles.ts`, holds the handles' positions, hit-testing and the drag's maths, with unit tests: the pitch from a pointer ray, the eaves height from one, and each snap.
+- `PlanView3D` gets a drag state; the roof's meshes are swapped for a preview while dragging, and `PlanEditor.updateRoof` is called once on release.
+- As built: the maths and snaps are in `src/graphics3d/roofHandles.ts`, and drawing, hit-testing and dragging in `roofHandleControls.ts`, which `PlanView3D` wires to its pointer events. A roof's meshes are drawn by `roofMeshGroup` in `planGeometry.ts`, in a group of their own that notes what they were drawn from, so that the dragged roof alone is drawn again; `Lighting.addToPlan` lights the new meshes with the light already worked out. Where another roof's eaves pass over a roof is `eavesMeetings` in `roofGeometry.ts`, shared with the cut under another roof. A free drag keeps pitches to 0.1° and eaves heights to 10mm; a snap to another roof is kept to 0.01° or 1mm, and meets the other roof 5mm above the bottom of its fascia, so that rounding leaves it cut away under it. Losing the pointer or the window also puts the roof back.
+
+### Checks
+
+- Unit tests for the maths and snaps (`roofHandles.test.ts`). Dragging was tried in the app, on the GPU, with the user's conservatory: the roof follows the arrow and dot, snaps to the lower roof's fascia with its guide, and is changed once on release.
+- Not done: a visual test of the handles, as the visual tests copy only the 3D canvas, and the handles are drawn on another over it.
+
 ## The test plan's roofs
 
 Read from a street view, an aerial photo and photos of two corners, and confirmed by the user (2026-12-17). Pitches aren't known; the test plan uses a guess, and the user's own plan will set them.
@@ -191,7 +344,7 @@ Read from a street view, an aerial photo and photos of two corners, and confirme
 - **Upper roof:** a hip roof over the upper storey, with a short ridge, sitting on Floor 1's wall plates, with wide eaves all round, lined underneath with a level soffit, and a fascia carrying spouting.
 - **Lower roof:** one roof over the whole ground floor, sitting on Floor 0's wall plates, cut into by the upper storey, leaving a skirt that slopes down and out from the upper storey's walls to eaves along the ground floor's outside walls. Its ends are gables: the end walls are clad up to the roof with the weatherboards, and the verge overhangs, with a barge board and a lined soffit under it. At one end the upper storey's wall is in line with the gable wall below, and the barge runs up to it. The roof covers the front verandah, held up by its posts. The Lower Attic (on Floor 1, between the upper storey's outer walls and the attic walls over the ground floor's outline) is the space under it.
 - **Roofing:** concrete tiles, painted green, on both.
-- **Conservatory:** a glazed lean-to at a very low pitch against the house's gable end wall, from just under the lower roof's eaves down to spouting along its front. The house's ground floor wall behind it stops at the eaves, and the Lower Attic's wall carries on above as the gable. Its front wall is lower than Floor 0's plates, and its side walls are raked to the roof. Its walls are aluminium glazing frames, and its roof glass between aluminium bars.
+- **Conservatory:** a glazed lean-to at a very low pitch against the house's gable end wall, from just under the lower roof's eaves down to spouting along its front. The house's ground floor wall behind it stops at the eaves, and the Lower Attic's wall carries on above as the gable. Its front wall is lower than Floor 0's plates, and its side walls are raked to the roof. Its walls are aluminium glazing frames, and its roof twin-wall polycarbonate between aluminium bars (corrected 2026-12-21 from glass, from photos). See The conservatory roof.
 - **Pergola** over the back doors: out of scope for now.
 - **Shed:** corrugated iron, a low-pitched skillion or gable, to be confirmed.
 

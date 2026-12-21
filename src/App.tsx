@@ -1,6 +1,7 @@
 import { areasWithin, wallAreas, type EnclosedSpace } from "./model/geom/enclosedSpaces";
 import { roofWallCorners } from "./model/geom/roofGeometry";
-import type { Roof } from "./model/Roof";
+import type { Roof, RoofEdge } from "./model/Roof";
+import type { RoofHandleChange } from "./graphics3d/roofHandleControls";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import "./App.css";
@@ -351,6 +352,13 @@ function Workspace({
           : { targets: [target], activeIndex: 0 },
     );
   };
+  // Dragging a roof's handles in 3D: its pitch, an edge's own pitch, or its eaves height
+  const changeRoof = useCallback(
+    (roof: Roof, change: RoofHandleChange, edge?: RoofEdge) => {
+      editPlan.updateRoof(roof, change, edge);
+    },
+    [editPlan],
+  );
   const toggleRoom = useCallback(
     (room: Room) => {
       setSelection((current) => toggleRoomSelection(current, room));
@@ -746,7 +754,10 @@ function Workspace({
   const menuTarget = contextMenu?.target;
   const editableMenuTarget = menuTarget && canEdit(menuTarget) ? menuTarget : undefined;
   const menuOwner: DefaultsOwner | undefined =
-    menuTarget?.kind === "level" || menuTarget?.kind === "building" || menuTarget?.kind === "room"
+    menuTarget?.kind === "level" ||
+    menuTarget?.kind === "building" ||
+    menuTarget?.kind === "room" ||
+    menuTarget?.kind === "roof"
       ? menuTarget.item
       : menuTarget?.kind === "roomLabel"
         ? menuTarget.item
@@ -1018,6 +1029,7 @@ function Workspace({
                 onToggleOpening={toggleOpening}
                 onEdit={editTarget}
                 onContextMenu={openContextMenu}
+                onRoofChange={changeRoof}
                 lightingSettings={lightingSettings}
                 onLightingSettingsChange={setLightingSettings}
                 version={planVersion}

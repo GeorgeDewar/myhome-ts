@@ -1,12 +1,13 @@
 import { GREY, WHITE } from "./builtInColours";
 import { claddingDepth, resolveWallCladding } from "./cladding";
-import type { DefaultsScopes } from "./defaults";
+import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import { resolveDefault, resolveDefaultPath } from "./defaults";
 import { Distance } from "./geom/Distance";
 import type {
   GutterType,
   JsonColourRef,
   JsonRoof,
+  JsonRoofDefaults,
   JsonRoofEdge,
   RoofEdgeType,
   RoofingType,
@@ -30,6 +31,12 @@ export const BUILT_IN_SOFFIT_LIP_MM = 20;
 export const BUILT_IN_GUTTER_TYPE: GutterType = "ogee";
 export const BUILT_IN_GUTTER_WIDTH_MM = 125;
 export const BUILT_IN_GUTTER_HEIGHT_MM = 90;
+export const BUILT_IN_POLYCARBONATE_THICKNESS_MM = 10;
+export const BUILT_IN_POLYCARBONATE_COLOUR = WHITE;
+export const BUILT_IN_GLAZING_BAR_CENTRES_MM = 600;
+export const BUILT_IN_GLAZING_BAR_WIDTH_MM = 50;
+export const BUILT_IN_GLAZING_BAR_DEPTH_MM = 60;
+export const BUILT_IN_GLAZING_BAR_COLOUR = WHITE;
 /** Fascia, soffits and gutters fall back to the exterior trim colour, and then to this. */
 export const BUILT_IN_ROOF_TRIM_COLOUR = WHITE;
 
@@ -89,13 +96,49 @@ export const resolveGutter = (scopes: DefaultsScopes): Gutter | undefined => {
 };
 
 /** Profiled metal roofing, with its corrugations running down the slope. */
-export type Roofing = ProfiledMetalSheet & { type: "profiledMetal"; colour: JsonColourRef };
+export type ProfiledMetalRoofing = ProfiledMetalSheet & { type: "profiledMetal"; colour: JsonColourRef };
+
+/** The aluminium glazing bars under polycarbonate roofing, running down the slope, with caps over the sheet's joints. */
+export type GlazingBars = { centreSpacing: Distance; width: Distance; depth: Distance; colour: JsonColourRef };
+
+/**
+ * Twin-wall polycarbonate sheet, flat on the roof's planes, on glazing bars. `depth` is how far it stands above the
+ * planes, its thickness, as profiled metal's is its crests'.
+ */
+export type PolycarbonateRoofing = {
+  type: "polycarbonate";
+  thickness: Distance;
+  depth: Distance;
+  colour: JsonColourRef;
+  bars: GlazingBars;
+};
+
+export type Roofing = ProfiledMetalRoofing | PolycarbonateRoofing;
 
 /** The roofing that scopes of defaults give, nearest first, or undefined for none. */
 export const resolveRoofing = (scopes: DefaultsScopes): Roofing | undefined => {
   const type =
     (resolveDefaultPath(scopes, ["roof", "roofing", "type"]) as RoofingType | undefined) ?? BUILT_IN_ROOFING_TYPE;
   if (type === "none") return undefined;
+  if (type === "polycarbonate") {
+    const path = ["roof", "roofing", "polycarbonate"];
+    const value = (keys: string[]) => resolveDefaultPath(scopes, [...path, ...keys]);
+    const length = (keys: string[], builtIn: number) =>
+      Distance.fromJson((value(keys) as number | undefined) ?? builtIn);
+    const thickness = length(["thickness"], BUILT_IN_POLYCARBONATE_THICKNESS_MM);
+    return {
+      type,
+      thickness,
+      depth: thickness,
+      colour: (value(["colour"]) as JsonColourRef | undefined) ?? BUILT_IN_POLYCARBONATE_COLOUR,
+      bars: {
+        centreSpacing: length(["bars", "centreSpacing"], BUILT_IN_GLAZING_BAR_CENTRES_MM),
+        width: length(["bars", "width"], BUILT_IN_GLAZING_BAR_WIDTH_MM),
+        depth: length(["bars", "depth"], BUILT_IN_GLAZING_BAR_DEPTH_MM),
+        colour: (value(["bars", "colour"]) as JsonColourRef | undefined) ?? BUILT_IN_GLAZING_BAR_COLOUR,
+      },
+    };
+  }
   const path = ["roof", "roofing", "profiledMetal"];
   const colour = resolveDefaultPath(scopes, [...path, "colour"]) as JsonColourRef | undefined;
   return { type, ...resolveProfiledMetalSheet(scopes, path), colour: colour ?? BUILT_IN_ROOFING_COLOUR };
@@ -147,6 +190,10 @@ export class Roof {
     /** Degrees, for the sloped edges that don't set their own. */
     public explicitPitch?: number,
     public explicitOverhang?: Distance,
+    /** Above the level's floor, in place of the level above's floor. */
+    public eavesHeight?: Distance,
+    /** The roof's own scope of defaults, nearest of all: only its finishes. */
+    public defaults?: JsonRoofDefaults,
   ) {}
 
   static fromJson(json: JsonRoof, levels: readonly Level[]): Roof {
@@ -160,6 +207,8 @@ export class Roof {
       json.edges.map((edge) => RoofEdge.fromJson(edge, walls)),
       json.pitch,
       json.overhang === undefined ? undefined : Distance.fromJson(json.overhang),
+      json.eavesHeight === undefined ? undefined : Distance.fromJson(json.eavesHeight),
+      json.defaults === undefined ? undefined : structuredClone(json.defaults),
     );
   }
 
@@ -170,12 +219,30 @@ export class Roof {
       level: this.level.number,
       ...(this.explicitPitch === undefined ? {} : { pitch: this.explicitPitch }),
       ...(this.explicitOverhang === undefined ? {} : { overhang: this.explicitOverhang.toJson() }),
+      ...(this.eavesHeight === undefined ? {} : { eavesHeight: this.eavesHeight.toJson() }),
       edges: this.edges.map((edge) => edge.toJson()),
+      ...(this.defaults === undefined ? {} : { defaults: structuredClone(this.defaults) }),
     };
   }
 
+  /** The roof's own scope, then its level's. */
   defaultsScopes(): DefaultsScopes {
-    return this.level.defaultsScopes();
+    return [this.defaults, ...this.level.defaultsScopes()];
+  }
+
+  /** Names for the scopes from `defaultsScopes`, in the same order. */
+  defaultsScopeNames(): string[] {
+    return [`${this.name} defaults`, ...this.level.defaultsScopeNames()];
+  }
+
+  /** What holds each scope from `defaultsScopes`, in the same order. */
+  defaultsOwners(): DefaultsOwner[] {
+    return [this, ...this.level.defaultsOwners()];
+  }
+
+  /** The height of the eaves above the level's floor: its own, or the level above's floor. */
+  get effectiveEavesHeight(): Distance {
+    return this.eavesHeight ?? this.level.height;
   }
 
   /** The pitch of a sloped edge, in degrees. */
@@ -211,6 +278,12 @@ export class Roof {
 
   roofing(): Roofing | undefined {
     return resolveRoofing(this.defaultsScopes());
+  }
+
+  /** How far below its planes the roof reaches over the walls under it: its glazing bars, under polycarbonate. */
+  undersideDepth(): Distance {
+    const roofing = this.roofing();
+    return roofing?.type === "polycarbonate" ? roofing.bars.depth : Distance.fromJson(0);
   }
 
   fascia(): Fascia {

@@ -149,9 +149,19 @@ export type JsonWallCladdingDefaults = {
 };
 /** Profiled metal roofing, such as corrugated iron, with its corrugations running down the slope. */
 export type JsonProfiledMetalRoofingDefaults = JsonProfiledMetalSheet & { colour?: JsonColourRef };
-export type RoofingType = "none" | "profiledMetal";
+export type RoofingType = "none" | "profiledMetal" | "polycarbonate";
+/** Twin-wall polycarbonate sheet on aluminium glazing bars running down the slope. Millimetres. */
+export type JsonPolycarbonateRoofingDefaults = {
+  thickness?: number;
+  colour?: JsonColourRef;
+  bars?: { centreSpacing?: number; width?: number; depth?: number; colour?: JsonColourRef };
+};
 /** Roofing defaults: the type, and the other values grouped by type. */
-export type JsonRoofingDefaults = { type?: RoofingType; profiledMetal?: JsonProfiledMetalRoofingDefaults };
+export type JsonRoofingDefaults = {
+  type?: RoofingType;
+  profiledMetal?: JsonProfiledMetalRoofingDefaults;
+  polycarbonate?: JsonPolycarbonateRoofingDefaults;
+};
 export type JsonRoofProperties = {
   colour?: JsonColourRef;
   /** Degrees. */
@@ -229,7 +239,15 @@ export type JsonRoof = {
   level: number;
   pitch?: number;
   overhang?: number;
+  /** Millimetres above the level's floor, of the plane at the eaves line. */
+  eavesHeight?: number;
   edges: JsonRoofEdge[];
+  defaults?: JsonRoofDefaults;
+};
+
+/** A roof's own scope of defaults: only its finishes, as its pitch and overhangs are set on the roof. */
+export type JsonRoofDefaults = {
+  roof?: Pick<JsonRoofProperties, "colour" | "roofing" | "fascia" | "soffit" | "gutter">;
 };
 
 export type JsonLevel = {

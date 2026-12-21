@@ -16,6 +16,7 @@ import type {
   JsonOpeningItem,
   JsonPlan,
   JsonRoof,
+  JsonRoofDefaults,
   JsonRoom,
   JsonRoomDefaults,
   JsonWall,
@@ -74,7 +75,13 @@ const validateGeoreference = ajv.compile<JsonGeoreference>(schema.properties.geo
 const validateColour = ajv.compile<JsonColour>(schema.properties.colours.items);
 const validateFence = ajv.compile<JsonFence>({ ...schema.properties.fences.items, $defs: schema.$defs });
 const validateBuilding = ajv.compile<BuildingShell>(shallowSchema(buildingSchema, ["levels", "roofs"]));
-const validateRoof = ajv.compile<JsonRoof>({ ...schema.$defs.roof, $defs: schema.$defs });
+// A roof's defaults are checked on their own, as a room's are, so that a mistake in them doesn't lose the roof
+const validateRoof = ajv.compile<JsonRoof>({
+  ...schema.$defs.roof,
+  properties: { ...schema.$defs.roof.properties, defaults: {} },
+  $defs: schema.$defs,
+});
+const validateRoofDefaults = ajv.compile<JsonRoofDefaults>({ ...schema.$defs.roofDefaults, $defs: schema.$defs });
 const validateLevel = ajv.compile<LevelShell>(shallowSchema(levelSchema, ["walls", "rooms"]));
 const validateWall = ajv.compile<WallShell>(shallowSchema(wallSchema, ["openings"]));
 const validateRoom = ajv.compile<RoomShell>(shallowSchema(roomSchema, []));
@@ -224,12 +231,18 @@ const validDefaults = <T extends JsonDefaults>(
  */
 export const defaultsProblems = (
   input: object,
-  scope: "plan" | "room" | "other",
+  scope: "plan" | "room" | "roof" | "other",
   colourIds: ReadonlySet<string>,
 ): string[] => {
   const warnings: string[] = [];
-  const validator =
-    scope === "plan" ? validatePlanDefaults : scope === "room" ? validateRoomDefaults : validateDefaults;
+  const validator: ValidateFunction<JsonDefaults> =
+    scope === "plan"
+      ? validatePlanDefaults
+      : scope === "room"
+        ? validateRoomDefaults
+        : scope === "roof"
+          ? (validateRoofDefaults as ValidateFunction<JsonDefaults>)
+          : validateDefaults;
   const valid = validDefaults(validator, input, "defaults", colourIds, warnings);
   return valid === undefined && warnings.length === 0 ? ["These defaults can't be saved."] : warnings;
 };
@@ -446,7 +459,12 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
         return;
       }
       if (duplicate(roofIds, roofValue.id, "roof id", roofPath, warnings)) return;
-      roofs.push(roofValue);
+      roofs.push(
+        withDefaults(
+          roofValue,
+          validDefaults(validateRoofDefaults, roofValue.defaults, `${roofPath}.defaults`, colourIds, warnings),
+        ),
+      );
     });
     buildings.push(
       withDefaults(

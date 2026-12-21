@@ -2,10 +2,11 @@ import type { Building } from "./Building";
 import type { JsonDefaults, JsonGlazingBars, JsonLiningSideDefaults, JsonSash, LiningSide } from "./json/Document";
 import type { Level } from "./Level";
 import type { Plan } from "./Plan";
+import type { Roof } from "./Roof";
 import type { Room } from "./Room";
 
-/** Something that holds a scope of defaults: the plan, a building, a level or a room. */
-export type DefaultsOwner = Plan | Building | Level | Room;
+/** Something that holds a scope of defaults: the plan, a building, a level, a room or a roof. */
+export type DefaultsOwner = Plan | Building | Level | Room | Roof;
 
 /** Defaults set at one level of the hierarchy (room, level, building, plan, or an item's own overrides). */
 export type DefaultsScope = JsonDefaults | undefined;
