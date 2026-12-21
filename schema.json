@@ -106,7 +106,8 @@
                   "description": "Height of the level in millimetres, from its structural floor surface (the top of the decking or slab, before any floor covering) to the structural floor surface of the level above. When it is not set, it is this level's ceiling height plus the thickness of its ceiling lining and the depth of the floor structure that the level above sets for itself, not for its rooms. A larger value leaves a cavity between the ceiling and the floor structure above."
                 },
                 "walls": { "type": "array", "items": { "$ref": "#/$defs/wall" } },
-                "rooms": { "type": "array", "items": { "$ref": "#/$defs/room" } }
+                "rooms": { "type": "array", "items": { "$ref": "#/$defs/room" } },
+                "ceilingLights": { "type": "array", "items": { "$ref": "#/$defs/ceilingLight" } }
               }
             }
           },
@@ -289,6 +290,11 @@
         "attic": {
           "type": "boolean",
           "description": "If true, this wall is classified by Home Designer as an attic wall"
+        },
+        "lights": {
+          "type": "array",
+          "description": "Lights mounted on the faces of the wall",
+          "items": { "$ref": "#/$defs/wallLight" }
         }
       }
     },
@@ -888,6 +894,70 @@
         }
       }
     },
+    "lightProperties": {
+      "type": "object",
+      "description": "Properties of a fixed light, mounted on or hung from a ceiling or mounted on a wall",
+      "properties": {
+        "lumens": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "How much light it gives out, in lumens",
+          "default": 800
+        },
+        "colourTemperature": {
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 10000,
+          "description": "Colour temperature of its light in kelvin, from warm (low) to cool (high), within the range of electric lights",
+          "default": 3000
+        }
+      }
+    },
+    "ceilingLight": {
+      "type": "object",
+      "description": "A light on a ceiling, in the room whose outline its position is in, at that room's ceiling height",
+      "required": ["id", "position"],
+      "unevaluatedProperties": false,
+      "allOf": [{ "$ref": "#/$defs/lightProperties" }],
+      "properties": {
+        "id": { "type": "string" },
+        "position": {
+          "$ref": "#/$defs/position",
+          "description": "Position of the centre of the light within the level, in millimetres"
+        },
+        "mount": {
+          "enum": ["recessed", "surface", "pendant"],
+          "description": "How it is fixed to the ceiling: set into it, as a downlight, mounted on its surface, or hung below it",
+          "default": "surface"
+        },
+        "drop": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "For a pendant, the distance in millimetres from the ceiling to where its light comes from",
+          "default": 500
+        }
+      }
+    },
+    "wallLight": {
+      "type": "object",
+      "description": "A light mounted on a face of a wall",
+      "required": ["id", "face", "distanceAlongWall"],
+      "unevaluatedProperties": false,
+      "allOf": [{ "$ref": "#/$defs/lightProperties" }],
+      "properties": {
+        "id": { "type": "string" },
+        "face": { "enum": ["A", "B"], "description": "Which face of the wall it is mounted on" },
+        "distanceAlongWall": {
+          "type": "integer",
+          "description": "Position of the centre of the light along the wall, in millimetres from the start of the wall"
+        },
+        "distanceFromFloor": {
+          "type": "integer",
+          "description": "Height of the centre of the light, in millimetres from the level's structural floor surface",
+          "default": 1800
+        }
+      }
+    },
     "postProperties": {
       "type": "object",
       "description": "A post between the items of an opening, which windows and doors are hung from and close against. It stands on the bottom lining and runs up to the head lining.",
@@ -1107,8 +1177,15 @@
         "exteriorTrim": { "$ref": "#/$defs/trimProperties", "unevaluatedProperties": false },
         "openingLining": { "$ref": "#/$defs/liningDefaults", "unevaluatedProperties": false },
         "window": { "$ref": "#/$defs/windowProperties", "unevaluatedProperties": false },
-        "post": { "$ref": "#/$defs/postProperties", "unevaluatedProperties": false }
+        "post": { "$ref": "#/$defs/postProperties", "unevaluatedProperties": false },
+        "light": { "$ref": "#/$defs/lightProperties", "unevaluatedProperties": false },
+        "defaultLighting": { "$ref": "#/$defs/defaultLighting" }
       }
+    },
+    "defaultLighting": {
+      "type": "boolean",
+      "description": "Whether an indoor room with no lights of its own is lit as if it had one, just below its ceiling where its label is, giving about 200 lumens per square metre of floor. A room with any lights of its own never has this light.",
+      "default": true
     },
     "roomDefaults": {
       "type": "object",
@@ -1123,7 +1200,13 @@
         },
         "ceiling": { "$ref": "#/$defs/ceilingProperties", "unevaluatedProperties": false },
         "floor": { "$ref": "#/$defs/roomFloorDefaults" },
-        "interiorTrim": { "$ref": "#/$defs/interiorTrimProperties", "unevaluatedProperties": false }
+        "interiorTrim": { "$ref": "#/$defs/interiorTrimProperties", "unevaluatedProperties": false },
+        "light": {
+          "$ref": "#/$defs/lightProperties",
+          "unevaluatedProperties": false,
+          "description": "Lights in the room: those on its ceiling and on the faces of walls against it"
+        },
+        "defaultLighting": { "$ref": "#/$defs/defaultLighting" }
       }
     },
     "openingFace": {

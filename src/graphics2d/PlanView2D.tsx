@@ -90,6 +90,21 @@ import {
   type LineHandle,
   type SnapTargets,
 } from "./lineHandles";
+import type { FixedLight } from "../model/Light";
+import type { LightUpdate } from "../model/PlanEditor";
+import {
+  applyLightMove,
+  drawLightSelection,
+  drawLights,
+  lightAtPoint,
+  lightDragUpdate,
+  lightNudge,
+  lightPlacementAt,
+  lightPoint,
+  lightsOn,
+  placedLight,
+  type LightPlacement,
+} from "./lightSymbols";
 import "./PlanView2D.css";
 
 type Point = { x: number; y: number };
@@ -102,7 +117,7 @@ type Viewport = { offsetX: number; offsetY: number; scale: number };
 export type RoofPick = { level: Level; ids: readonly string[]; roof?: Roof; room?: Room };
 
 /** The tools; `outline` picks areas for a room's outline, from its properties window, and isn't in the Add menu. */
-export type PlanTool = "wall" | "fence" | "opening" | "room" | "roof" | "outline";
+export type PlanTool = "wall" | "fence" | "opening" | "room" | "roof" | "light" | "outline";
 /** `position` is where the view is looking, once it has been fitted to the plan or placed. */
 export type PlanView2DStatus = { cursor: Point; offset: Point; scale: number; position?: PlanView2DPosition };
 export type MapAlignment = {
@@ -157,6 +172,7 @@ export const PlanView2D = ({
   onDrawLine,
   onPlaceOpening,
   onPlaceRoom,
+  onPlaceLight = () => false,
   roofPick,
   onRoofPickChange = () => {},
   editPlan,
@@ -188,6 +204,8 @@ export const PlanView2D = ({
   onPlaceOpening: (wall: Wall, distanceAlongWall: number) => boolean;
   /** Called with the space clicked with the room tool. */
   onPlaceRoom: (space: EnclosedSpace) => boolean;
+  /** Called with where the light tool would put a light, when clicked. */
+  onPlaceLight?: (placement: LightPlacement) => boolean;
   /** With the roof tool, the areas picked for a roof, or to change an existing roof's outline to. */
   roofPick?: RoofPick;
   onRoofPickChange?: (pick: RoofPick | undefined) => void;
@@ -292,6 +310,14 @@ export const PlanView2D = ({
         ? visibleWalls(plan.getWallsOnLevel(level + (ghostLevel.level === "above" ? 1 : -1)), layerVisibility)
         : [];
     const rooms = plan.getRoomsOnLevel(level);
+    const lights = layerVisibility.lights
+      ? lightsOn(
+          plan.buildings.flatMap((building) =>
+            building.levels.filter((candidate) => candidate.number === level).flatMap((item) => item.ceilingLights),
+          ),
+          walls,
+        )
+      : [];
     // Roofs on this level or below it, as they are over it or seen from it
     const roofs = layerVisibility.roofs
       ? plan.buildings.flatMap((building) =>
@@ -416,6 +442,10 @@ export const PlanView2D = ({
           preview?: ReturnType<PlanEditor["previewLineMove"]>;
         }
       | undefined;
+    // The selected light, when it is shown, which can be dragged: one on a ceiling anywhere, one on a wall along it
+    const activeLight = !tool && active?.kind === "light" && lights.includes(active.item) ? active.item : undefined;
+    let lightDrag: { light: FixedLight; startClient: Point; moved: boolean; update?: LightUpdate } | undefined;
+    let lightHover: LightPlacement | undefined;
     let labelDrag:
       | {
           room: Room;
@@ -508,7 +538,9 @@ export const PlanView2D = ({
         ? applyLineChanges(preview.changes)
         : groupDrag?.moved && groupDrag.result
           ? applyLevelsMove(groupDrag.group.levels, groupDrag.result.delta)
-          : undefined;
+          : lightDrag?.update
+            ? applyLightMove(lightDrag.light, lightDrag.update)
+            : undefined;
       try {
         renderScene();
       } finally {
@@ -682,6 +714,23 @@ export const PlanView2D = ({
           if (layout) {
             drawRoomLabel(context, layout, selectedLabelRef.current === room, viewport.scale, floating.has(room));
           }
+        }
+      }
+      if (lights.length > 0 || (tool === "light" && lightHover)) {
+        drawLights(
+          context,
+          lights,
+          viewport.scale,
+          tool === "light" && lightHover
+            ? { light: placedLight(lightHover), at: lightPoint(placedLight(lightHover))! }
+            : undefined,
+        );
+        for (const target of selectedTargets(selection)) {
+          if (target.kind !== "light" || !lights.includes(target.item)) continue;
+          const isActive = active !== undefined && isSelectionTarget(active, target);
+          context.strokeStyle = isActive ? "#d64545" : "#2680c2";
+          context.lineWidth = (isActive ? 3 : 1.5) / viewport.scale;
+          drawLightSelection(context, target.item, viewport.scale);
         }
       }
       if (tool === "opening" && openingHover) drawOpeningPreview(context, openingHover, viewport.scale);
@@ -871,6 +920,17 @@ export const PlanView2D = ({
         canvas.setPointerCapture(event.pointerId);
         return;
       }
+      if (activeLight && !event.metaKey && !event.ctrlKey) {
+        const hit = lightAtPoint([activeLight], worldPoint(event), viewport.scale, isTouch(event) ? 12 : 0);
+        if (hit) {
+          lightDrag = { light: activeLight, startClient: { x: event.clientX, y: event.clientY }, moved: false };
+          dragOrigin = { x: event.clientX, y: event.clientY };
+          dragStart = dragOrigin;
+          hasPanned = false;
+          canvas.setPointerCapture(event.pointerId);
+          return;
+        }
+      }
       if (activeLine && !event.metaKey) {
         const point = worldPoint(event);
         const handle = lineHandleAt(activeLine, point, viewport.scale, handleRadius(event));
@@ -1001,6 +1061,22 @@ export const PlanView2D = ({
         reportStatus();
         return;
       }
+      if (lightDrag) {
+        if (
+          !lightDrag.moved &&
+          Math.hypot(event.clientX - lightDrag.startClient.x, event.clientY - lightDrag.startClient.y) <=
+            dragSlop(event)
+        ) {
+          reportStatus();
+          return;
+        }
+        lightDrag.moved = true;
+        canvas.style.cursor = "grabbing";
+        lightDrag.update = lightDragUpdate(lightDrag.light, cursor);
+        render();
+        reportStatus();
+        return;
+      }
       if (lineDrag) {
         if (
           !lineDrag.moved &&
@@ -1021,7 +1097,8 @@ export const PlanView2D = ({
       if (!tool && !currentAlignment && !dragOrigin && !labelDrag) {
         canvas.style.cursor =
           (activeLine && lineHandleAt(activeLine, cursor, viewport.scale)) ||
-          (activeGroup && isOnLines(groupWalls, cursor, viewport.scale))
+          (activeGroup && isOnLines(groupWalls, cursor, viewport.scale)) ||
+          (activeLight && lightAtPoint([activeLight], cursor, viewport.scale))
             ? "move"
             : "";
       }
@@ -1041,6 +1118,7 @@ export const PlanView2D = ({
       }
       if (tool) {
         if (tool === "opening") openingHover = wallPositionAtPoint(walls, cursor, hoverTolerance());
+        if (tool === "light") lightHover = lightPlacementAt(walls, rooms, cursor, hoverTolerance());
         if (tool === "room") roomHover = spaceAt(cursor);
         if (picking) roofHover = roofAreaAt(cursor)?.area;
         render();
@@ -1154,6 +1232,21 @@ export const PlanView2D = ({
           return;
         }
       }
+      if (lightDrag) {
+        const { light, moved, update } = lightDrag;
+        lightDrag = undefined;
+        if (moved) {
+          canvas.style.cursor = "move";
+          dragOrigin = undefined;
+          dragStart = undefined;
+          if (update) {
+            const outcome = editPlan.updateLight(light, update);
+            if (!outcome.ok) window.alert(outcome.error);
+          }
+          render();
+          return;
+        }
+      }
       if (lineDrag) {
         const { item, handle, moved, preview, result, detach } = lineDrag;
         lineDrag = undefined;
@@ -1217,6 +1310,14 @@ export const PlanView2D = ({
             dragOrigin = undefined;
             return;
           }
+          if (tool === "light") {
+            const placement = lightPlacementAt(walls, rooms, point, hoverTolerance());
+            if (placement) onPlaceLight(placement);
+            lightHover = undefined;
+            dragOrigin = undefined;
+            render();
+            return;
+          }
           if (picking) {
             pickRoofArea(point);
             dragOrigin = undefined;
@@ -1237,6 +1338,7 @@ export const PlanView2D = ({
             layerVisibility.roomLabels,
             viewport.scale,
             roofs,
+            lights,
           );
           const targets = next.targets;
           selectedLabelRef.current = undefined;
@@ -1254,6 +1356,7 @@ export const PlanView2D = ({
       dragOrigin = undefined;
     };
     const cancelLineDrag = () => {
+      lightDrag = undefined;
       lineDrag = undefined;
       groupDrag = undefined;
       dragOrigin = undefined;
@@ -1279,6 +1382,14 @@ export const PlanView2D = ({
         }
         return;
       }
+      if (lightDrag) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelLineDrag();
+        }
+        return;
+      }
       if (lineDrag) {
         // Escape cancels the drag rather than clearing the selection, and Alt detaches rather than cycling it
         if (event.key === "Escape") {
@@ -1300,7 +1411,7 @@ export const PlanView2D = ({
       const key = arrowKeys[event.key];
       if (
         !key ||
-        !(activeLine || activeGroup) ||
+        !(activeLine || activeGroup || activeLight) ||
         alignmentRef.current ||
         event.altKey ||
         event.metaKey ||
@@ -1319,6 +1430,11 @@ export const PlanView2D = ({
         return;
       event.preventDefault();
       const step = event.ctrlKey ? 1 : 10;
+      if (activeLight) {
+        const outcome = editPlan.updateLight(activeLight, lightNudge(activeLight, key, step));
+        if (!outcome.ok) window.alert(outcome.error);
+        return;
+      }
       if (activeGroup) {
         const outcome = activeGroup.move([key.x * step, key.y * step]);
         if (!outcome.ok) window.alert(outcome.error);
@@ -1360,7 +1476,7 @@ export const PlanView2D = ({
       pointerCancel();
     };
     const pointerCancel = () => {
-      if (lineDrag || groupDrag) {
+      if (lineDrag || groupDrag || lightDrag) {
         cancelLineDrag();
         return;
       }
@@ -1376,8 +1492,9 @@ export const PlanView2D = ({
       render();
     };
     const pointerLeave = () => {
-      if (!openingHover) return;
+      if (!openingHover && !lightHover) return;
       openingHover = undefined;
+      lightHover = undefined;
       render();
     };
     // Double taps are recognised from the taps instead, as not all browsers send this event for them
@@ -1399,6 +1516,7 @@ export const PlanView2D = ({
         layerVisibility.roomLabels,
         viewport.scale,
         roofs,
+        lights,
       );
       const top = hits.targets[hits.activeIndex];
       const otherLabelHasPriority = top?.kind === "roomLabel" && top.item !== priorActive?.item;
@@ -1429,7 +1547,9 @@ export const PlanView2D = ({
         }
       }
       const roofHits = { geometries: roofs, tolerance: 6 / viewport.scale };
-      const hits = [
+      const light = lightAtPoint(lights, point, viewport.scale, touch ? 12 : 0);
+      const hits: SelectionTarget[] = [
+        ...(light ? [{ kind: "light" as const, item: light }] : []),
         ...(touch ? targetsAtPoint(touchPoint(point), walls, rooms, fences, roofHits) : []),
         ...targetsAtPoint(point, walls, rooms, fences, roofHits),
       ];
@@ -1516,6 +1636,7 @@ export const PlanView2D = ({
     onDrawLine,
     onPlaceOpening,
     onPlaceRoom,
+    onPlaceLight,
     roofPick,
     onRoofPickChange,
     onEdit,

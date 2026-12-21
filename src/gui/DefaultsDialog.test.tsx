@@ -165,6 +165,9 @@ describe("defaults dialog", () => {
       "Colour",
       "Footing width mmInwards from the slab's edge, under walls with no floor beyond them.",
       "Footing depth mmDown from the floor surface. A footing needs a width and a depth more than the slab's thickness.",
+      "Brightness lmHow much light each light gives out.",
+      "Colour temperature KFrom warm (low) to cool (high): 2700 K is warm white, 4000 K cool white.",
+      "Default lightingLights an indoor room that has no lights of its own as if it had one, for about 150 lux.",
     ]);
     // Without linings, the room has no skirting or cornice
     expect(host.textContent).toContain("This room has no wall lining, so it has no skirting or cornice.");

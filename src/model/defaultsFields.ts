@@ -22,6 +22,7 @@ import {
   type InheritedSetting,
   type SettingSource,
 } from "./openingSettings";
+import { BUILT_IN_COLOUR_TEMPERATURE, BUILT_IN_LIGHT_LUMENS, COLOUR_TEMPERATURE_RANGE } from "./Light";
 import { Room } from "./Room";
 import { Plan } from "./Plan";
 import { BUILT_IN_FENCE_COLOUR } from "./Fence";
@@ -64,7 +65,18 @@ import {
 
 export type DefaultsPage = "general" | "windows";
 export type DefaultsSection =
-  "colours" | "walls" | "floor" | "roofs" | "trim" | "doors" | "sash" | "glazingBars" | "profiles" | "post" | "lining";
+  | "colours"
+  | "walls"
+  | "floor"
+  | "roofs"
+  | "trim"
+  | "doors"
+  | "lights"
+  | "sash"
+  | "glazingBars"
+  | "profiles"
+  | "post"
+  | "lining";
 
 export const defaultsSectionNames: Record<DefaultsSection, string> = {
   colours: "Colours",
@@ -73,6 +85,7 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
   roofs: "Roofs",
   trim: "Skirting and cornices",
   doors: "Doors",
+  lights: "Lights",
   sash: "Sash",
   glazingBars: "Glazing bars",
   profiles: "Profiles",
@@ -81,7 +94,7 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
 };
 
 export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
-  general: ["colours", "walls", "floor", "roofs", "trim", "doors"],
+  general: ["colours", "walls", "floor", "roofs", "trim", "doors", "lights"],
   windows: ["sash", "glazingBars", "profiles", "post", "lining"],
 };
 
@@ -152,8 +165,13 @@ export type DefaultsField = {
   description?: string;
   /** The label used away from the field's section, such as in the list of what a scope sets. */
   overrideLabel: string;
-  /** A length is in millimetres; an angle is in degrees, from 0 up to 180; a count is a whole number from 0. */
-  kind: "colour" | "length" | "angle" | "count" | "choice";
+  /**
+   * A length is in millimetres; an angle is in degrees, from 0 up to 180; a count is a whole number from 0; lumens and
+   * kelvin are numbers in those units, within `range` if given. A choice of `booleanOptions` is stored as true or false.
+   */
+  kind: "colour" | "length" | "angle" | "count" | "choice" | "lumens" | "kelvin";
+  /** For lumens or kelvin, the least and greatest values allowed. */
+  range?: { min: number; max: number };
   /** For a choice, its values and their names. */
   options?: readonly (readonly [string, string])[];
   /** Whether zero is allowed for a length or an angle; lengths must be finite and not negative. */
@@ -305,6 +323,12 @@ const windowSettings = inheritedSettings.filter(
 const doorGlazingSettings = inheritedSettings.filter(
   (setting) => setting.kind === "length" && setting.itemKind === "door" && setting.storage.kind !== "doorThickness",
 );
+
+/** The options of a choice stored as true or false, which are read as these strings. */
+export const booleanOptions = [
+  ["true", "On"],
+  ["false", "Off"],
+] as const;
 
 /** The types of soffit, and their names. */
 export const soffitTypeOptions = [
@@ -857,6 +881,29 @@ export const defaultsFields: readonly DefaultsField[] = [
   ...windowSettings.filter((setting) => setting.section === "post").map(windowField),
   ...liningFields(),
   ...liningSides.flatMap(liningFields),
+  field(["light", "lumens"], "lights", "Brightness", {
+    kind: "lumens",
+    room: true,
+    overrideLabel: "Light brightness",
+    description: "How much light each light gives out.",
+    builtIn: () => ({ value: BUILT_IN_LIGHT_LUMENS }),
+  }),
+  field(["light", "colourTemperature"], "lights", "Colour temperature", {
+    kind: "kelvin",
+    range: COLOUR_TEMPERATURE_RANGE,
+    room: true,
+    overrideLabel: "Light colour temperature",
+    description: "From warm (low) to cool (high): 2700 K is warm white, 4000 K cool white.",
+    builtIn: () => ({ value: BUILT_IN_COLOUR_TEMPERATURE }),
+  }),
+  field(["defaultLighting"], "lights", "Default lighting", {
+    kind: "choice",
+    options: booleanOptions,
+    room: true,
+    overrideLabel: "Default lighting",
+    description: "Lights an indoor room that has no lights of its own as if it had one, for about 150 lux.",
+    builtIn: () => ({ name: "On" }),
+  }),
 ];
 
 export const defaultsFieldById = new Map(defaultsFields.map((candidate) => [candidate.id, candidate]));
@@ -890,12 +937,14 @@ export const ownerFields = (owner: DefaultsOwner) =>
         ? defaultsFields.filter((candidate) => !candidate.roomOnly)
         : defaultsFields.filter((candidate) => !candidate.planOnly && !candidate.roomOnly);
 
+/** The value at a path; true and false are read as strings, as the options of a choice. */
 export const readDefault = (defaults: object | undefined, path: readonly string[]): string | number | undefined => {
   let value: unknown = defaults;
   for (const key of path) {
     if (typeof value !== "object" || value === null) return undefined;
     value = (value as Record<string, unknown>)[key];
   }
+  if (typeof value === "boolean") return String(value);
   return typeof value === "string" || typeof value === "number" ? value : undefined;
 };
 
@@ -906,7 +955,7 @@ export const readDefault = (defaults: object | undefined, path: readonly string[
 export const writeDefault = <T extends object>(
   defaults: T | undefined,
   path: readonly string[],
-  value: string | number | undefined,
+  value: string | number | boolean | undefined,
 ): T | undefined => {
   const root = structuredClone(defaults ?? {}) as Record<string, unknown>;
   const parents: Record<string, unknown>[] = [root];

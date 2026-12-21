@@ -5,7 +5,15 @@ import type { Room } from "../model/Room";
 import { availableColours, colourChoiceName, findColour } from "../model/builtInColours";
 import { WALL_WIDTH_DESCRIPTION } from "../model/defaultsFields";
 import { resolveDefault } from "../model/defaults";
-import type { RoofEdgeType } from "../model/json/Document";
+import type { CeilingLightMount, RoofEdgeType } from "../model/json/Document";
+import {
+  CeilingLight,
+  DEFAULT_PENDANT_DROP_MM,
+  DEFAULT_WALL_LIGHT_HEIGHT_MM,
+  type FixedLight,
+  type WallLight,
+} from "../model/Light";
+import type { WallFace } from "../model/Wall";
 import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
 import {
@@ -19,6 +27,7 @@ import {
   applyPropertyDraft,
   createPropertyDraft,
   inheritedFenceColour,
+  inheritedLightSetting,
   inheritedWallSetting,
   inheritedWidth,
   type DistanceField as DistanceFieldName,
@@ -244,6 +253,181 @@ const WallFramingSettingField = ({
       )}
     </div>
   );
+};
+
+/**
+ * A light's lumens or colour temperature, which is inherited when blank, like a wall's width: the inherited value shows
+ * as the placeholder, with where it comes from, or "set here" with a reset when the light has its own.
+ */
+const LightSettingField = ({
+  light,
+  field,
+  values,
+  errors,
+  onChange,
+  onOpenDefaults,
+}: {
+  light: FixedLight;
+  field: "lumens" | "colourTemperature";
+  values: Values;
+  errors: PropertyErrors;
+  onChange: (values: Partial<Values>) => void;
+  onOpenDefaults?: OpenDefaults;
+}) => {
+  const inherited = inheritedLightSetting(light, field);
+  const own = (values[field] ?? "").trim() !== "";
+  const id = `property-${field}`;
+  return (
+    <div className="property-field">
+      <label htmlFor={id}>{field === "lumens" ? "Brightness (lm)" : "Colour temperature (K)"}</label>
+      {field === "colourTemperature" && (
+        <span className="property-hint" id={`${id}-description`}>
+          From warm (low) to cool (high): 2700 K is warm white, 4000 K cool white.
+        </span>
+      )}
+      <input
+        id={id}
+        type="number"
+        step="any"
+        className={own ? "is-own" : undefined}
+        value={values[field] ?? ""}
+        placeholder={String(inherited.value)}
+        aria-invalid={!!errors[field]}
+        aria-describedby={
+          [field === "colourTemperature" ? `${id}-description` : "", errors[field] ? `${id}-error` : ""]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
+        onChange={(event) => onChange({ [field]: event.target.value })}
+      />
+      {errors[field] ? (
+        <span className="property-error" id={`${id}-error`} role="alert">
+          {errors[field]}
+        </span>
+      ) : (
+        <span className="property-source">
+          {own ? (
+            <>
+              <span className="property-own">● set here</span>
+              <button type="button" onClick={() => onChange({ [field]: "" })}>
+                Reset to {inherited.value}
+              </button>
+            </>
+          ) : (
+            <SourceText source={inherited.source} field={`light.${field}`} onOpenDefaults={onOpenDefaults} />
+          )}
+        </span>
+      )}
+    </div>
+  );
+};
+
+/** The mountings of a light on a ceiling, and their names. */
+const mountOptions = [
+  ["surface", "On the ceiling"],
+  ["recessed", "Recessed (downlight)"],
+  ["pendant", "Pendant"],
+] as const;
+
+/** A light's own fields: where it is, how it is mounted, and its brightness and colour. */
+const LightFields = ({
+  light,
+  values,
+  errors,
+  onChange,
+  onOpenDefaults,
+  autoFocus,
+}: {
+  light: FixedLight;
+  values: Values;
+  errors: PropertyErrors;
+  onChange: (values: Partial<Values>) => void;
+  onOpenDefaults?: OpenDefaults;
+  autoFocus: boolean;
+}) => (
+  <>
+    <IdField label="Light ID" values={values} error={errors.id} onChange={onChange} />
+    {light instanceof CeilingLight ? (
+      <>
+        <label>
+          Mounting
+          <select
+            value={values.mount ?? "surface"}
+            autoFocus={autoFocus}
+            onChange={(event) => onChange({ mount: event.target.value as CeilingLightMount })}
+          >
+            {mountOptions.map(([value, name]) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {values.mount === "pendant" && (
+          <DistanceField
+            label="Drop below ceiling (mm)"
+            field="drop"
+            placeholder={String(DEFAULT_PENDANT_DROP_MM)}
+            values={values}
+            errors={errors}
+            onChange={onChange}
+          />
+        )}
+        <DistanceField label="X (mm)" field="positionX" values={values} errors={errors} onChange={onChange} />
+        <DistanceField label="Y (mm)" field="positionY" values={values} errors={errors} onChange={onChange} />
+      </>
+    ) : (
+      <>
+        <label>
+          Wall
+          <input value={light.wall?.id ?? ""} readOnly />
+        </label>
+        <label>
+          Face
+          <select
+            value={values.face ?? "A"}
+            autoFocus={autoFocus}
+            onChange={(event) => onChange({ face: event.target.value as WallFace })}
+          >
+            <option value="A">A{faceRoomName(light, "A")}</option>
+            <option value="B">B{faceRoomName(light, "B")}</option>
+          </select>
+        </label>
+        <DistanceField
+          label="Distance along wall (mm)"
+          field="distanceAlongWall"
+          values={values}
+          errors={errors}
+          onChange={onChange}
+        />
+        <DistanceField
+          label="Height of centre (mm)"
+          field="distanceFromFloor"
+          placeholder={String(DEFAULT_WALL_LIGHT_HEIGHT_MM)}
+          values={values}
+          errors={errors}
+          onChange={onChange}
+        />
+      </>
+    )}
+    {(["lumens", "colourTemperature"] as const).map((field) => (
+      <LightSettingField
+        key={field}
+        light={light}
+        field={field}
+        values={values}
+        errors={errors}
+        onChange={onChange}
+        onOpenDefaults={onOpenDefaults}
+      />
+    ))}
+  </>
+);
+
+/** ", facing the Lounge", for the room against a face of a wall light's wall, where it is. */
+const faceRoomName = (light: WallLight, face: WallFace) => {
+  const room = light.wall?.roomAgainst(face, light.distanceAlongWall.metres);
+  return room ? `, facing the ${room.name}` : ", facing outside";
 };
 
 /**
@@ -503,7 +687,10 @@ export const PropertyWindow = ({
   const phone = usePhoneLayout();
   const sheetRef = useRef<HTMLElement>(null);
   const dragCleanupRef = useRef<() => void>(() => undefined);
-  const title = `${selectionTargetNames[target.kind]} Properties`;
+  const title =
+    target.kind === "light"
+      ? `${target.item instanceof CeilingLight ? "Ceiling" : "Wall"} Light Properties`
+      : `${selectionTargetNames[target.kind]} Properties`;
 
   const startDrag = (event: MouseEvent<HTMLDivElement>) => {
     dragOriginRef.current = {
@@ -783,6 +970,16 @@ export const PropertyWindow = ({
                 />
               ))}
           </>
+        )}
+        {target.kind === "light" && (
+          <LightFields
+            light={target.item}
+            values={draft.values}
+            errors={errors}
+            onChange={updateValues}
+            onOpenDefaults={onOpenDefaults}
+            autoFocus={!phone}
+          />
         )}
         {target.kind === "fence" && (
           <>

@@ -15,18 +15,32 @@ import { replaceInShader } from "../shaderPatch";
  */
 
 /**
- * A room light that is on: where it is, how far it reaches, and how far until its shadows are worked out, when it would
- * go through walls, in metres, and its intensity in candela.
+ * A light that is on: where it is, how far it reaches, and how far until its shadows are worked out, when it would go
+ * through walls, in metres, its intensity in candela, its colour, the way it faces if it lights only what is in front
+ * of it, and whether it lights anything above it, which its shadows then need to cover.
  */
-export type ShownRoomLight = { position: THREE.Vector3; reach: number; shadowlessReach: number; candela: number };
+export type ShownRoomLight = {
+  position: THREE.Vector3;
+  reach: number;
+  shadowlessReach: number;
+  candela: number;
+  colour: THREE.Color;
+  facing?: THREE.Vector3;
+  upward: boolean;
+};
+
+/** How many depth pictures a light's shadows take: one for each way it shines, of the six along the axes. */
+export const shadowPictures = (light: ShownRoomLight) => (light.upward ? 6 : 5);
 
 // Each room's light is looked up this far in front of a surface, so that a wall's face gets the room it faces
 const PROBE_METRES = 0.15;
-const LAMP_COLOUR = new THREE.Color(0xffe2b8);
 // Light also gets this far past an opening's sides and top, fading out, where a wall is solid and so hides where it ends
 const OPEN_FADE_METRES = 0.05;
+const WHITE = new THREE.Color(1, 1, 1);
 // Bounce light falls off over about this far through an opening
 const SPREAD_METRES = 1.5;
+// The rows of the texture of what shaders look up about rooms and lights
+const INFO_ROWS = 6;
 
 /**
  * GLSL for `roomAt(point)`, the room at a point in world space by its index from 1, or 0 outside any room, and
@@ -102,31 +116,38 @@ float roomWay(vec3 point, int room, vec3 other, int otherRoom) {
  */
 const SPREAD_AT_GLSL = `uniform highp sampler2DArray bounceSpread;
 uniform vec4 bounceSpreadGrid;
-float bounceSpreadAt(vec3 point, int room, float roomLight) {
-  if (room == 0) return roomLight;
+// A room's bounce light from its lights, in lux, coloured by them, by its index from 1
+vec3 roomLampBounce(int room) {
+  vec4 lamps = texelFetch(roomInfo, ivec2(room, 5), 0);
+  return lamps.rgb * lamps.a;
+}
+vec3 bounceSpreadAt(vec3 point, int room, float roomLight) {
+  vec3 roomBounce = vec3(roomLight) + roomLampBounce(room);
+  if (room == 0) return roomBounce;
   // As a room is also on the levels it reaches up to, a room with a lower floor is next to the rooms on those levels
   int level = roomLayerAt(point);
-  if (level < 0) return roomLight;
+  if (level < 0) return roomBounce;
   ivec2 size = textureSize(bounceSpread, 0).xy;
   vec2 at = (point.xz - bounceSpreadGrid.xy) / bounceSpreadGrid.z - 0.5;
   ivec2 base = ivec2(floor(at));
   vec2 fraction = at - vec2(base);
-  float light = 0.0;
+  vec3 light = vec3(0.0);
   float weight = 0.0;
   for (int corner = 0; corner < 4; corner++) {
     ivec2 offset = ivec2(corner & 1, corner >> 1);
     ivec2 index = clamp(base + offset, ivec2(0), size - 1);
-    vec2 cell = texelFetch(bounceSpread, ivec3(index, level), 0).rg;
+    // Bounce light from daylight, the room, and bounce light from lights, coloured by the cell's room's lights
+    vec3 cell = texelFetch(bounceSpread, ivec3(index, level), 0).rgb;
     int cellRoom = int(cell.g + 0.5);
     vec2 share = mix(1.0 - fraction, fraction, vec2(offset));
     if (cellRoom == 0) continue;
     vec2 centre = bounceSpreadGrid.xy + (vec2(index) + 0.5) * bounceSpreadGrid.z;
     float cellWeight = share.x * share.y * roomWay(point, room, vec3(centre.x, point.y, centre.y), cellRoom);
-    light += cell.r * cellWeight;
+    light += (cell.r + texelFetch(roomInfo, ivec2(cellRoom, 5), 0).rgb * cell.b) * cellWeight;
     weight += cellWeight;
   }
   // The room's light on average where none of the cells are in it, as in a narrow cupboard
-  return (light + roomLight * 0.01) / (weight + 0.01);
+  return (light + roomBounce * 0.01) / (weight + 0.01);
 }`;
 
 /** GLSL that adds the bounce light and the `extra` light at `surfaceProbe`, and sets `surfaceLift`. */
@@ -136,7 +157,7 @@ const ROOM_LIGHT_GLSL = (extra: string) => `
   vec4 surfaceRoomInfo = texelFetch(roomInfo, ivec2(surfaceRoom, 0), 0);
   // Points in and under the floor are lit differently, which would show along the bottom of walls and doors
   if (surfaceRoom > 0) surfaceProbe.y = max(surfaceProbe.y, surfaceRoomInfo.g + ${PROBE_METRES.toFixed(2)});
-  irradiance += vec3(bounceSpreadAt(surfaceProbe, surfaceRoom, surfaceRoomInfo.r));
+  irradiance += bounceSpreadAt(surfaceProbe, surfaceRoom, surfaceRoomInfo.r);
   surfaceLift = max(1.0, surfaceRoomInfo.a);
   ${extra}`;
 
@@ -178,21 +199,25 @@ const LIT_GLSL = (extra: string) => `{
     vec4 lamp = texelFetch(roomInfo, ivec2(i, 1), 0);
     vec3 toLamp = lamp.xyz - vSurfaceWorld;
     float lampSquared = dot(toLamp, toLamp);
-    vec2 lampInfo = texelFetch(roomInfo, ivec2(i, 2), 0).rg;
+    vec4 lampInfo = texelFetch(roomInfo, ivec2(i, 2), 0);
     bool lampShadowed = i <= lampShadowCount;
     float lampReach = lampShadowed ? lamp.w : lampInfo.g;
     if (lampSquared >= lampReach * lampReach || dot(toLamp, surfaceNormal) <= 0.0) continue;
+    // A light on a ceiling or wall lights only what is in front of it, with an edge too narrow to see
+    vec4 lampFacing = texelFetch(roomInfo, ivec2(i, 4), 0);
+    float lampFront = lampFacing.w > 0.5
+      ? smoothstep(-0.01, 0.01, dot(-toLamp, lampFacing.xyz) * inversesqrt(max(lampSquared, 1e-6)))
+      : 1.0;
+    if (lampFront <= 0.0) continue;
     float lampShare = 1.0;
     if (lampShadowed) {
-      float lampCeiling = texelFetch(roomInfo, ivec2(i, 0), 0).b - lamp.y;
-      lampShare = lampSeen(i, -toLamp, surfaceNormal, lampCeiling, lamp.w);
+      lampShare = lampSeen(int(lampInfo.b + 0.5), lampInfo.a > 0.5, -toLamp, surfaceNormal, lamp.w);
       if (lampShare <= 0.0) continue;
     }
     float lampFade = 1.0 - pow2(lampSquared / (lampReach * lampReach));
     IncidentLight lampLight;
-    lampLight.color = vec3(${LAMP_COLOUR.toArray()
-      .map((value) => value.toFixed(4))
-      .join(", ")}) * lampInfo.r * lampShare * lampFade * lampFade / max(lampSquared, 0.01);
+    lampLight.color = texelFetch(roomInfo, ivec2(i, 3), 0).rgb * lampInfo.r * lampFront * lampShare * lampFade *
+      lampFade / max(lampSquared, 0.01);
     lampLight.direction = normalize((viewMatrix * vec4(toLamp, 0.0)).xyz);
     lampLight.visible = true;
     RE_Direct(
@@ -243,15 +268,17 @@ export const createSurfaceLight = (extra: ExtraLight, lampShadows: RoomLightShad
     // Minimum x and z of the map, and one over its size, in metres
     roomGrid: { value: new THREE.Vector4() },
     roomFloors: { value: new Float32Array(MAX_LEVELS).fill(1e6) },
-    // Each room's bounce light in lux, its floor and ceiling heights, and how much brighter it is shown, by its index
-    // from 1. The rows after that are the room lights: where each is and how far it reaches, and its intensity, its reach
-    // without shadows. They share a texture as some devices only allow 16 in a shader
+    // Each room's bounce light from daylight in lux, its floor and ceiling heights, and how much brighter it is shown, by
+    // its index from 1. The next four rows are the lights, by their index from 1: where each is and how far it reaches;
+    // its intensity, its reach without shadows, its first shadow picture and whether it has one looking up; its colour;
+    // and the way it faces and whether it does. The last row is each room's bounce light from its lights, as a colour
+    // and lux. They share a texture as some devices only allow 16 in a shader
     roomInfo: {
       value: (() => {
         const texture = new THREE.DataTexture(
-          new Float32Array((MAX_ROOMS + 1) * 4 * 3),
+          new Float32Array((MAX_ROOMS + 1) * 4 * INFO_ROWS),
           MAX_ROOMS + 1,
-          3,
+          INFO_ROWS,
           THREE.RGBAFormat,
           THREE.FloatType,
         );
@@ -267,6 +294,7 @@ export const createSurfaceLight = (extra: ExtraLight, lampShadows: RoomLightShad
   let enabled = false;
   let lifted = 1;
   let field = new Float32Array(0);
+  let lampField = new Float32Array(0);
 
   const patch = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     // Even while off, as three.js keeps a material's latest uniforms when it goes back to an earlier shader
@@ -370,22 +398,34 @@ ${lampShadows.declarations}`,
 
       spread = map.spread;
       field = new Float32Array(spread.rooms.length);
-      const spreadData = new Float32Array(spread.rooms.length * 2);
-      spread.shown.rooms.forEach((room, index) => (spreadData[index * 2 + 1] = room));
+      lampField = new Float32Array(spread.rooms.length);
+      const spreadData = new Float32Array(spread.rooms.length * 4);
+      spread.shown.rooms.forEach((room, index) => (spreadData[index * 4 + 1] = room));
       uniforms.bounceSpread.value?.dispose();
-      uniforms.bounceSpread.value = lookupTexture(spreadData, spread.width, spread.height, layers, THREE.RGFormat);
+      uniforms.bounceSpread.value = lookupTexture(spreadData, spread.width, spread.height, layers, THREE.RGBAFormat);
       uniforms.bounceSpreadGrid.value.set(min.x, min.y, spread.cell, 0);
     },
-    /** Sets each room's bounce light in lux, in the order of the rooms, and spreads it through openings. */
-    show(lux: number[]) {
-      for (let index = 0; index < rooms.length; index++) info[(index + 1) * 4] = lux[index] ?? 0;
+    /**
+     * Sets each room's bounce light in lux, from daylight and from its lights, with the colour of its lights, in the
+     * order of the rooms, and spreads it through openings.
+     */
+    show(daylightLux: number[], lampLux: number[] = [], lampColours: THREE.Color[] = []) {
+      for (let index = 0; index < rooms.length; index++) {
+        info[(index + 1) * 4] = daylightLux[index] ?? 0;
+        const colour = lampColours[index] ?? WHITE;
+        info.set([colour.r, colour.g, colour.b, lampLux[index] ?? 0], ((MAX_ROOMS + 1) * 5 + index + 1) * 4);
+      }
       uniforms.roomInfo.value.needsUpdate = true;
       const texture = uniforms.bounceSpread.value;
       if (!spread || !texture) return;
-      spreadLight(spread, lux, SPREAD_METRES, field);
+      spreadLight(spread, daylightLux, SPREAD_METRES, field);
+      spreadLight(spread, lampLux, SPREAD_METRES, lampField);
       const spreadData = texture.image.data as Float32Array;
       // A room with a lower floor shows the same light on each level it reaches up to
-      spread.shown.cells.forEach((from, index) => (spreadData[index * 2] = from < 0 ? 0 : field[from]));
+      spread.shown.cells.forEach((from, index) => {
+        spreadData[index * 4] = from < 0 ? 0 : field[from];
+        spreadData[index * 4 + 2] = from < 0 ? 0 : lampField[from];
+      });
       texture.needsUpdate = true;
     },
     /** Sets how much brighter to show every room than its light. */
@@ -398,9 +438,15 @@ ${lampShadows.declarations}`,
     /** Sets the room lights that are on. */
     setLamps(lamps: ShownRoomLight[]) {
       const shown = lamps.slice(0, MAX_ROOMS);
-      shown.forEach(({ position, reach, shadowlessReach, candela }, index) => {
-        info.set([position.x, position.y, position.z, reach], (MAX_ROOMS + 1 + index + 1) * 4);
-        info.set([candela, shadowlessReach], ((MAX_ROOMS + 1) * 2 + index + 1) * 4);
+      let picture = 0;
+      shown.forEach((lamp, index) => {
+        const { position, reach, shadowlessReach, candela, colour, facing, upward } = lamp;
+        const row = (number: number) => ((MAX_ROOMS + 1) * number + index + 1) * 4;
+        info.set([position.x, position.y, position.z, reach], row(1));
+        info.set([candela, shadowlessReach, picture, upward ? 1 : 0], row(2));
+        info.set([colour.r, colour.g, colour.b, 0], row(3));
+        info.set(facing ? [facing.x, facing.y, facing.z, 1] : [0, 0, 0, 0], row(4));
+        picture += shadowPictures(lamp);
       });
       uniforms.lampCount.value = shown.length;
       uniforms.roomInfo.value.needsUpdate = true;

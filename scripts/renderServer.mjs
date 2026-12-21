@@ -16,8 +16,9 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const VITE_PORT = 5190;
-export const CONTROL_PORT = 5191;
+// RENDER_PORT moves both ports, so that another checkout can run its own render page at the same time
+const VITE_PORT = Number(process.env.RENDER_PORT || 5190);
+export const CONTROL_PORT = VITE_PORT + 1;
 const software = process.argv.includes("--software") || !fs.existsSync("/dev/dxg");
 
 const vite = await createServer({

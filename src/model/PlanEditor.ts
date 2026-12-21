@@ -19,6 +19,8 @@ import {
   type LineMoveOptions,
 } from "./geom/lineMove";
 import { Fence } from "./Fence";
+import { CeilingLight, COLOUR_TEMPERATURE_RANGE, WallLight, type FixedLight } from "./Light";
+import type { CeilingLightMount } from "./json/Document";
 import type {
   DoorGlazingType,
   DoorPart,
@@ -86,6 +88,7 @@ import {
   openingName,
   roomName,
   wallName,
+  lightName,
   type Rename,
 } from "./changeDescriptions";
 
@@ -183,6 +186,19 @@ type WindowUpdate = {
   sashColour?: string | null;
   glazingBarColour?: string | null;
 };
+export type LightUpdate = {
+  id?: string;
+  lumens?: number | null;
+  colourTemperature?: number | null;
+  position?: JsonPosition;
+  mount?: CeilingLightMount;
+  drop?: number | null;
+  face?: WallFace;
+  distanceAlongWall?: number;
+  distanceFromFloor?: number | null;
+};
+export type LightUpdateField =
+  "id" | "lumens" | "colourTemperature" | "drop" | "distanceAlongWall" | "distanceFromFloor";
 export type EditResult<Field extends string = never> = { ok: true } | { ok: false; error: string; field?: Field };
 type AddResult<T> = { ok: true; item: T } | { ok: false; error: string };
 
@@ -399,7 +415,8 @@ export class PlanEditor {
     );
   }
 
-  contains(item: Building | Room | Wall | Opening | OpeningItem | Fence | Roof) {
+  contains(item: Building | Room | Wall | Opening | OpeningItem | Fence | Roof | FixedLight) {
+    if (item instanceof CeilingLight || item instanceof WallLight) return this.ownsLight(item);
     if (this.plan.fences.some((fence) => fence === item)) return true;
     if (this.plan.buildings.some((building) => building.roofs.some((roof) => roof === item))) return true;
     if (this.plan.buildings.some((building) => building === item)) return true;
@@ -487,6 +504,7 @@ export class PlanEditor {
     const positions = levels.flatMap((level) => [
       ...level.walls.flatMap((wall) => [...wall.from.toJson(), ...wall.to.toJson()]),
       ...level.rooms.flatMap((room) => room.label?.position ?? []),
+      ...level.ceilingLights.flatMap((light) => [light.position.x.metres * 1000, light.position.y.metres * 1000]),
     ]);
     if (!positions.every(isValidPositionInMillimetres)) {
       restore();
@@ -646,6 +664,161 @@ export class PlanEditor {
     if (fields.size > 0) {
       this.onChange(inOpening(opening, `Edit ${openingItemName(item, opening)}: ${[...fields].join(", ")}`));
     }
+    return { ok: true };
+  }
+
+  private ownsLight(light: FixedLight) {
+    return light instanceof CeilingLight
+      ? this.levels.some((level) => level.ceilingLights.includes(light))
+      : this.levels.some((level) => level.walls.some((wall) => wall.lights.includes(light)));
+  }
+
+  /** Adds a light to the ceiling of a level, at a position in millimetres, with its other values left to defaults. */
+  addCeilingLight(level: Level, position: JsonPosition, mount: CeilingLightMount = "surface"): AddResult<CeilingLight> {
+    if (!this.levels.includes(level)) return { ok: false, error: "This level is no longer in the plan." };
+    if (!position.every(isValidPositionInMillimetres)) {
+      return { ok: false, error: "Positions must be accurately representable integer millimetres." };
+    }
+    const light = new CeilingLight(
+      nextId(
+        "light",
+        level.ceilingLights.map((item) => item.id),
+      ),
+      Point2D.fromJson(position),
+      mount,
+    );
+    light.level = level;
+    level.ceilingLights.push(light);
+    this.onChange(change(`Add light: ${light.id}`, `Add ${lightName(light)}`));
+    return { ok: true, item: light };
+  }
+
+  /** Adds a light to a face of a wall, at a distance along it in millimetres, at the default height. */
+  addWallLight(wall: Wall, face: WallFace, distanceAlongWall: number): AddResult<WallLight> {
+    if (!this.levels.some((level) => level.walls.includes(wall))) {
+      return { ok: false, error: "This wall is no longer in the plan." };
+    }
+    if (!isValidPositionInMillimetres(distanceAlongWall)) {
+      return { ok: false, error: "Positions must be accurately representable integer millimetres." };
+    }
+    const light = new WallLight(
+      nextId(
+        "light",
+        wall.lights.map((item) => item.id),
+      ),
+      face,
+      Distance.fromJson(distanceAlongWall),
+    );
+    light.wall = wall;
+    wall.lights.push(light);
+    this.onChange(change(`Add light: ${light.id}`, `Add ${lightName(light)}`));
+    return { ok: true, item: light };
+  }
+
+  deleteLight(light: FixedLight): EditResult {
+    if (!this.ownsLight(light)) return { ok: false, error: "This light is no longer in the plan." };
+    if (light instanceof CeilingLight) {
+      if (light.level) light.level.ceilingLights = light.level.ceilingLights.filter((other) => other !== light);
+    } else if (light.wall) light.wall.lights = light.wall.lights.filter((other) => other !== light);
+    this.onChange(change(`Delete ${light.id}`, `Delete ${lightName(light)}`));
+    return { ok: true };
+  }
+
+  /**
+   * Edits a light. Numbers are millimetres, lumens or kelvin; null takes the default. A ceiling light takes `position`,
+   * `mount` and `drop`, and a wall light `face`, `distanceAlongWall` and `distanceFromFloor`.
+   */
+  updateLight(light: FixedLight, update: LightUpdate): EditResult<LightUpdateField> {
+    if (!this.ownsLight(light)) return { ok: false, error: "This light is no longer in the plan." };
+    if (update.id !== undefined) {
+      const others =
+        light instanceof CeilingLight
+          ? (light.level?.ceilingLights ?? []).filter((other) => other !== light)
+          : (light.wall?.lights ?? []).filter((other) => other !== light);
+      const error = idError(update.id, others, "Another light here already has this ID.");
+      if (error) return { ok: false, field: "id", error };
+    }
+    if (
+      update.lumens !== undefined &&
+      update.lumens !== null &&
+      !(Number.isFinite(update.lumens) && update.lumens > 0)
+    ) {
+      return { ok: false, field: "lumens", error: "Brightness must be a positive number of lumens." };
+    }
+    const { min, max } = COLOUR_TEMPERATURE_RANGE;
+    const temperature = update.colourTemperature;
+    if (
+      temperature !== undefined &&
+      temperature !== null &&
+      !(Number.isFinite(temperature) && temperature >= min && temperature <= max)
+    ) {
+      return { ok: false, field: "colourTemperature", error: `Colour temperature must be from ${min} to ${max} K.` };
+    }
+    if (update.drop !== undefined && update.drop !== null) {
+      const error = positiveDistanceError(update.drop, "Drop");
+      if (error) return { ok: false, field: "drop", error };
+    }
+    for (const field of ["distanceAlongWall", "distanceFromFloor"] as const) {
+      const value = update[field];
+      if (value !== undefined && value !== null && !isValidPositionInMillimetres(value)) {
+        return { ok: false, field, error: "Enter a whole number of millimetres." };
+      }
+    }
+    if (update.position !== undefined && !update.position.every(isValidPositionInMillimetres)) {
+      return { ok: false, error: "Positions must be accurately representable integer millimetres." };
+    }
+
+    const fields = new Set<string>();
+    let rename: Rename | undefined;
+    if (update.id !== undefined && update.id !== light.id) {
+      rename = { field: "ID", from: light.id, to: update.id };
+      light.id = update.id;
+    }
+    if (update.lumens !== undefined && light.explicitLumens !== (update.lumens ?? undefined)) {
+      light.explicitLumens = update.lumens ?? undefined;
+      fields.add("brightness");
+    }
+    if (temperature !== undefined && light.explicitColourTemperature !== (temperature ?? undefined)) {
+      light.explicitColourTemperature = temperature ?? undefined;
+      fields.add("colour temperature");
+    }
+    if (light instanceof CeilingLight) {
+      if (update.position !== undefined && !light.position.equals(Point2D.fromJson(update.position))) {
+        light.position = Point2D.fromJson(update.position);
+        fields.add("position");
+      }
+      if (update.mount !== undefined && light.mount !== update.mount) {
+        light.mount = update.mount;
+        fields.add("mount");
+      }
+      if (update.drop !== undefined && !sameDistance(light.explicitDrop, update.drop)) {
+        light.explicitDrop = update.drop === null ? undefined : Distance.fromJson(update.drop);
+        fields.add("drop");
+      }
+    } else {
+      if (update.face !== undefined && light.face !== update.face) {
+        light.face = update.face;
+        fields.add("face");
+      }
+      if (
+        update.distanceAlongWall !== undefined &&
+        update.distanceAlongWall !== null &&
+        !sameDistance(light.distanceAlongWall, update.distanceAlongWall)
+      ) {
+        light.distanceAlongWall = Distance.fromJson(update.distanceAlongWall);
+        fields.add("position");
+      }
+      if (
+        update.distanceFromFloor !== undefined &&
+        !sameDistance(light.explicitDistanceFromFloor, update.distanceFromFloor)
+      ) {
+        light.explicitDistanceFromFloor =
+          update.distanceFromFloor === null ? undefined : Distance.fromJson(update.distanceFromFloor);
+        fields.add("height");
+      }
+    }
+    if (rename || fields.size > 0)
+      this.onChange(describeEdit("light", light.id, lightName(light), [...fields], rename));
     return { ok: true };
   }
 

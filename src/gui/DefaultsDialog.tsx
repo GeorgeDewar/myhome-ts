@@ -17,6 +17,7 @@ import {
   type DefaultsField,
   type DefaultsPage,
   type DefaultsSection,
+  booleanOptions,
 } from "../model/defaultsFields";
 import { Point2D } from "../model/geom/Point2D";
 import type { JsonDefaults } from "../model/json/Document";
@@ -146,10 +147,23 @@ const previewWindow = (
 const optionName = (field: DefaultsField, value: string | number) =>
   field.options?.find(([option]) => option === value)?.[1];
 
-const parse = (field: DefaultsField, text: string): { value?: string | number; error?: string } => {
+const parse = (field: DefaultsField, text: string): { value?: string | number | boolean; error?: string } => {
   if (text.trim() === "") return {};
+  if (field.options === booleanOptions) return { value: text === "true" };
   if (field.kind === "colour" || field.kind === "choice") return { value: text };
   const number = Number(text);
+  if (field.kind === "lumens" || field.kind === "kelvin") {
+    const unit = field.kind === "lumens" ? "lumens" : "kelvin";
+    const { min, max } = field.range ?? { min: 0, max: Infinity };
+    if (!Number.isFinite(number) || number <= 0 || number < min || number > max) {
+      return {
+        error: field.range
+          ? `Enter a number of ${unit} from ${min} to ${max}, or leave it blank to inherit.`
+          : `Enter a positive number of ${unit}, or leave it blank to inherit.`,
+      };
+    }
+    return { value: number };
+  }
   if (field.kind === "count") {
     return Number.isInteger(number) && number >= 0
       ? { value: number }
@@ -942,6 +956,8 @@ const summaryOf = (section: DefaultsSection, views: Map<string, FieldView>) => {
         .join(" · ");
     case "doors":
       return `${value("door.thickness")} thick`;
+    case "lights":
+      return `${value("light.lumens")} lm · ${value("light.colourTemperature")} K · default lighting ${value("defaultLighting").toLowerCase()}`;
     case "colours":
       return "";
   }
@@ -1019,7 +1035,12 @@ const SectionList = ({
                   id: target.id,
                   label: target.label,
                   description: target.description,
-                  ...(target.kind === "angle" || target.kind === "count" ? { kind: target.kind } : {}),
+                  ...(target.kind === "angle" ||
+                  target.kind === "count" ||
+                  target.kind === "lumens" ||
+                  target.kind === "kelvin"
+                    ? { kind: target.kind }
+                    : {}),
                 }}
                 view={view}
                 error={errors[target.id]}

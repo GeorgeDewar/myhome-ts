@@ -197,6 +197,9 @@ export type JsonDefaults = {
   openingLining?: JsonLiningDefaults;
   window?: JsonWindowProperties;
   post?: JsonPostProperties;
+  light?: JsonLightProperties;
+  /** Whether a room with no lights of its own is lit as if it had one. */
+  defaultLighting?: boolean;
   /** Only in the plan's defaults, as fences belong to the plan. */
   fence?: JsonColourProperties;
 };
@@ -208,6 +211,26 @@ export type JsonRoomDefaults = {
   ceiling?: JsonCeilingProperties;
   floor?: JsonRoomFloorDefaults;
   interiorTrim?: JsonInteriorTrimProperties;
+  light?: JsonLightProperties;
+  defaultLighting?: boolean;
+};
+
+/** A fixed light's output in lumens and colour temperature in kelvin. */
+export type JsonLightProperties = { lumens?: number; colourTemperature?: number };
+export type CeilingLightMount = "recessed" | "surface" | "pendant";
+export type JsonCeilingLight = JsonLightProperties & {
+  id: string;
+  position: JsonPosition;
+  mount?: CeilingLightMount;
+  /** Millimetres from the ceiling to where a pendant's light comes from. */
+  drop?: number;
+};
+export type JsonWallLight = JsonLightProperties & {
+  id: string;
+  face: "A" | "B";
+  distanceAlongWall: number;
+  /** Millimetres from the level's structural floor surface to the light's centre. */
+  distanceFromFloor?: number;
 };
 
 export type JsonOpeningFace = { trim?: JsonTrimProperties };
@@ -257,6 +280,7 @@ export type JsonLevel = {
   totalHeight?: number;
   walls?: JsonWall[];
   rooms?: JsonRoom[];
+  ceilingLights?: JsonCeilingLight[];
 };
 
 export type JsonWall = {
@@ -271,6 +295,7 @@ export type JsonWall = {
   openings?: JsonOpening[];
   virtual?: boolean;
   attic?: boolean;
+  lights?: JsonWallLight[];
 };
 
 export type JsonOpening = {

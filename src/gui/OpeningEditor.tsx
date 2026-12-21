@@ -1471,6 +1471,9 @@ const SettingSections = ({
   );
 };
 
+const settingUnit = (kind: "length" | "angle" | "lumens" | "kelvin" | undefined) =>
+  kind === "angle" ? "°" : kind === "lumens" ? "lm" : kind === "kelvin" ? "K" : "mm";
+
 export const SettingRow = ({
   setting,
   view,
@@ -1486,7 +1489,7 @@ export const SettingRow = ({
     id: string;
     label: string;
     description?: string;
-    kind?: "length" | "angle" | "count" | "colour" | "choice";
+    kind?: "length" | "angle" | "count" | "colour" | "choice" | "lumens" | "kelvin";
     options?: readonly (readonly [string, string])[];
   };
   view: FieldView;
@@ -1536,7 +1539,7 @@ export const SettingRow = ({
       <label htmlFor={fieldId(setting.id, prefix)}>
         {setting.label}{" "}
         {setting.kind !== "colour" && setting.kind !== "choice" && setting.kind !== "count" && (
-          <span className="opening-editor-unit">{setting.kind === "angle" ? "°" : "mm"}</span>
+          <span className="opening-editor-unit">{settingUnit(setting.kind)}</span>
         )}
         {setting.description && <span className="opening-editor-setting-description">{setting.description}</span>}
       </label>

@@ -1,5 +1,5 @@
 export type ViewKind = "2d" | "3d";
-export const layerGroups = ["Structure", "Finishes", "Annotations"] as const;
+export const layerGroups = ["Structure", "Finishes", "Electrical", "Annotations"] as const;
 export type LayerGroup = (typeof layerGroups)[number];
 
 /**
@@ -22,6 +22,7 @@ export const layers = [
   { id: "ceilings", label: "Ceilings", group: "Finishes", views: ["3d"] },
   { id: "cornices", label: "Cornices", group: "Finishes", views: ["3d"], attachesTo: ["wallLinings", "ceilings"] },
   { id: "wallCladding", label: "Wall cladding", group: "Finishes", views: ["2d", "3d"] },
+  { id: "lights", label: "Lights", group: "Electrical", views: ["2d", "3d"] },
   { id: "roomLabels", label: "Room labels", group: "Annotations", views: ["2d"] },
   { id: "compass", label: "Compass", group: "Annotations", views: ["2d"] },
   { id: "camera", label: "Camera", group: "Annotations", views: ["2d"] },
@@ -61,6 +62,7 @@ export const defaultLayerVisibility: LayerVisibility = {
   cornices: true,
   roofs: true,
   roomLabels: true,
+  lights: true,
   doors: true,
   compass: true,
   camera: true,

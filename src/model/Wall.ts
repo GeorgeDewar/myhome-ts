@@ -8,6 +8,7 @@ import { Point2D } from "./geom/Point2D";
 import { pointInPolygon, roomPolygon } from "./geom/roomPolygon";
 import type { JsonColourRef, JsonWall, WallLiningType, WallType } from "./json/Document";
 import type { Level } from "./Level";
+import { WallLight } from "./Light";
 import { Opening } from "./Opening";
 import type { Room } from "./Room";
 
@@ -46,6 +47,7 @@ export const resolveWallLining = (scopes: DefaultsScopes): WallLining | undefine
 
 export class Wall {
   public openings: Opening[];
+  public lights: WallLight[] = [];
   public level?: Level;
   public type: WallType = "timberFramed";
   /** The colour of the bare core, overriding the defaults for its type. */
@@ -196,6 +198,8 @@ export class Wall {
     if (json.blockingRows !== undefined) wall.explicitBlockingRows = json.blockingRows;
     wall.openings = (json.openings ?? []).map(Opening.fromJson);
     wall.openings.forEach((opening) => (opening.wall = wall));
+    wall.lights = (json.lights ?? []).map(WallLight.fromJson);
+    wall.lights.forEach((light) => (light.wall = wall));
     return wall;
   }
 
@@ -212,6 +216,7 @@ export class Wall {
       ...(this.openings.length > 0 ? { openings: this.openings.map((opening) => opening.toJson()) } : {}),
       ...(this.virtual === undefined ? {} : { virtual: this.virtual }),
       ...(this.attic === undefined ? {} : { attic: this.attic }),
+      ...(this.lights.length > 0 ? { lights: this.lights.map((light) => light.toJson()) } : {}),
     };
   }
 

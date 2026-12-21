@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { highlightMarker, lightMarkers, unusedMarkerMaterials } from "./lightMarkers";
 import { markTranslucent } from "./lighting/translucent";
 import {
   isSelectionTarget,
@@ -1618,6 +1619,7 @@ export const createPlanGeometry = (
     showSkirting = true,
     showCornices = true,
     showRoofs = true,
+    showLights = true,
     checkJoists = false,
   }: {
     environment?: THREE.Texture;
@@ -1630,6 +1632,8 @@ export const createPlanGeometry = (
     showSkirting?: boolean;
     showCornices?: boolean;
     showRoofs?: boolean;
+    /** Whether the fittings of lights are drawn. */
+    showLights?: boolean;
     /** Whether joists with a floating end are drawn red: the Unsupported joists plan integrity check. */
     checkJoists?: boolean;
   } = {},
@@ -1794,6 +1798,7 @@ export const createPlanGeometry = (
     });
     group.add(fenceGroup);
   }
+  if (showLights) group.add(lightMarkers(plan));
   return group;
 };
 
@@ -1806,7 +1811,11 @@ export const highlightSelection = (group: THREE.Group, selection: SelectionState
     if (!target) return;
     const isActive = active !== undefined && isSelectionTarget(active, target);
     const selected = targets.some((candidate) => isSelectionTarget(candidate, target));
-    const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material];
+    highlightMarker(object, isActive, selected, new THREE.Color(isActive ? 0xd64545 : 0x2680c2));
+    const materials: THREE.Material[] = [
+      ...(Array.isArray(object.material) ? object.material : [object.material]),
+      ...unusedMarkerMaterials(object),
+    ];
     for (const material of materials) {
       if (material instanceof THREE.MeshStandardMaterial) {
         material.emissive.setHex(isActive ? 0x8b1111 : selected ? 0x155177 : 0);
@@ -1826,5 +1835,6 @@ export const disposePlanGeometry = (group: THREE.Group) => {
     object.geometry.dispose();
     if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
     else object.material.dispose();
+    unusedMarkerMaterials(object).forEach((material) => material.dispose());
   });
 };

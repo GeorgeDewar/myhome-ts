@@ -1,3 +1,4 @@
+import { CeilingLight, type FixedLight } from "./Light";
 import { Building } from "./Building";
 import type { Fence } from "./Fence";
 import { Level } from "./Level";
@@ -34,6 +35,10 @@ export const wallName = (wall: Wall) => `wall ${wall.id}${onLevel(wall.level)}`;
 export const roomName = (room: Room) => `room ${room.name}${onLevel(room.level)}`;
 export const roofName = (roof: Roof) =>
   `roof ${roof.name}${(roof.building?.plan?.buildings.length ?? 1) > 1 && roof.building ? ` of ${roof.building.name}` : ""}`;
+export const lightName = (light: FixedLight) =>
+  light instanceof CeilingLight
+    ? `ceiling light ${light.id}${onLevel(light.level)}`
+    : `wall light ${light.id}${light.wall ? ` on wall ${light.wall.id}${onLevel(light.wall.level)}` : ""}`;
 export const openingName = (opening: Opening) => `opening ${opening.id}${onLevel(opening.wall?.level)}`;
 
 /** "window in opening frontDoor on Floor 0", numbered when the opening has more than one window. */

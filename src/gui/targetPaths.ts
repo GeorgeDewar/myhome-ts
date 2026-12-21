@@ -1,6 +1,7 @@
 import { Building } from "../model/Building";
 import type { DefaultsOwner } from "../model/defaults";
 import { Level } from "../model/Level";
+import { CeilingLight } from "../model/Light";
 import type { Opening } from "../model/Opening";
 import { Plan } from "../model/Plan";
 import type { Room } from "../model/Room";
@@ -8,7 +9,7 @@ import type { Wall } from "../model/Wall";
 import { selectionTargetForOpeningItem, type SelectionState, type SelectionTarget } from "./selection";
 
 // Paths find a plan's objects again in a replacement plan, such as the result of an undo. They use IDs
-// where objects have them: building names, level numbers, and wall, fence and opening IDs. Rooms and
+// where objects have them: building names, level numbers, and wall, fence, opening and light IDs. Rooms and
 // an opening's items have no IDs, so they go by their position in their level or opening.
 
 export type LevelPath = { building: string; level: number };
@@ -22,6 +23,8 @@ export type TargetPath =
   | { kind: "wall"; wall: WallPath }
   | { kind: "fence"; id: string }
   | { kind: "roof"; building: string; id: string }
+  | { kind: "ceilingLight"; level: LevelPath; id: string }
+  | { kind: "wallLight"; wall: WallPath; id: string }
   | { kind: "opening"; opening: OpeningPath }
   | { kind: "door" | "slidingDoor" | "window" | "post"; opening: OpeningPath; index: number };
 
@@ -77,6 +80,15 @@ export function targetPath(target: SelectionTarget): TargetPath | undefined {
     case "opening": {
       const opening = openingPath(target.item);
       return opening && { kind: "opening", opening };
+    }
+    case "light": {
+      const light = target.item;
+      if (light instanceof CeilingLight) {
+        const level = levelPath(light.level);
+        return level && { kind: "ceilingLight", level, id: light.id };
+      }
+      const wall = wallPath(light.wall);
+      return wall && { kind: "wallLight", wall, id: light.id };
     }
     default: {
       const opening = openingPath(target.opening);
@@ -134,6 +146,14 @@ export function findTarget(plan: Plan, path: TargetPath): SelectionTarget | unde
     case "opening": {
       const item = findOpening(plan, path.opening);
       return item && { kind: "opening", item };
+    }
+    case "ceilingLight": {
+      const item = findLevel(plan, path.level)?.ceilingLights.find((light) => light.id === path.id);
+      return item && { kind: "light", item };
+    }
+    case "wallLight": {
+      const item = findWall(plan, path.wall)?.lights.find((light) => light.id === path.id);
+      return item && { kind: "light", item };
     }
     default: {
       const opening = findOpening(plan, path.opening);

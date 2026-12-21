@@ -20,6 +20,8 @@ import type {
   JsonRoom,
   JsonRoomDefaults,
   JsonWall,
+  JsonCeilingLight,
+  JsonWallLight,
 } from "./Document";
 
 type PlanShell = Omit<JsonPlan, "buildings" | "fences" | "georeference" | "colours" | "defaults"> & {
@@ -34,12 +36,13 @@ type BuildingShell = Omit<JsonBuilding, "levels" | "roofs" | "defaults"> & {
   roofs?: unknown[];
   defaults?: unknown;
 };
-type LevelShell = Omit<JsonLevel, "walls" | "rooms" | "defaults"> & {
+type LevelShell = Omit<JsonLevel, "walls" | "rooms" | "defaults" | "ceilingLights"> & {
   walls?: unknown[];
   rooms?: unknown[];
+  ceilingLights?: unknown[];
   defaults?: unknown;
 };
-type WallShell = Omit<JsonWall, "openings"> & { openings?: unknown[] };
+type WallShell = Omit<JsonWall, "openings" | "lights"> & { openings?: unknown[]; lights?: unknown[] };
 type OpeningShell = Omit<JsonOpening, "contents"> & { contents?: unknown[] };
 type RoomShell = Omit<JsonRoom, "defaults"> & { defaults?: unknown };
 
@@ -82,8 +85,10 @@ const validateRoof = ajv.compile<JsonRoof>({
   $defs: schema.$defs,
 });
 const validateRoofDefaults = ajv.compile<JsonRoofDefaults>({ ...schema.$defs.roofDefaults, $defs: schema.$defs });
-const validateLevel = ajv.compile<LevelShell>(shallowSchema(levelSchema, ["walls", "rooms"]));
-const validateWall = ajv.compile<WallShell>(shallowSchema(wallSchema, ["openings"]));
+const validateLevel = ajv.compile<LevelShell>(shallowSchema(levelSchema, ["walls", "rooms", "ceilingLights"]));
+const validateWall = ajv.compile<WallShell>(shallowSchema(wallSchema, ["openings", "lights"]));
+const validateCeilingLight = ajv.compile<JsonCeilingLight>({ ...schema.$defs.ceilingLight, $defs: schema.$defs });
+const validateWallLight = ajv.compile<JsonWallLight>({ ...schema.$defs.wallLight, $defs: schema.$defs });
 const validateRoom = ajv.compile<RoomShell>(shallowSchema(roomSchema, []));
 const validateOpening = ajv.compile<OpeningShell>(shallowSchema(openingSchema, ["contents"]));
 const openingItemSchemas = openingSchema.properties.contents.items.anyOf;
@@ -410,7 +415,26 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
           });
           openings.push({ ...withKnownColours(openingValue, openingPath, colourIds, warnings), contents });
         });
-        walls.push({ ...withKnownColours(wallValue, wallPath, colourIds, warnings), openings });
+        const lights: JsonWallLight[] = [];
+        const lightIds = new Set<string>();
+        (wallValue.lights ?? []).forEach((lightValue, lightIndex) => {
+          const lightPath = `${wallPath}.lights[${lightIndex}]`;
+          if (!isValid(validateWallLight, lightValue, lightPath, warnings)) return;
+          if (
+            !isValidPositionInMillimetres(lightValue.distanceAlongWall) ||
+            (lightValue.distanceFromFloor !== undefined && !isValidPositionInMillimetres(lightValue.distanceFromFloor))
+          ) {
+            warnings.push(`${lightPath}: position cannot be accurately represented in integer millimetres; ignored.`);
+            return;
+          }
+          if (duplicate(lightIds, lightValue.id, "light id", lightPath, warnings)) return;
+          lights.push(lightValue);
+        });
+        walls.push({
+          ...withKnownColours(wallValue, wallPath, colourIds, warnings),
+          openings,
+          lights: wallValue.lights === undefined ? undefined : lights,
+        });
       });
 
       const rooms: JsonRoom[] = [];
@@ -436,9 +460,27 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
           ),
         );
       });
+      const ceilingLights: JsonCeilingLight[] = [];
+      const ceilingLightIds = new Set<string>();
+      (levelValue.ceilingLights ?? []).forEach((lightValue, lightIndex) => {
+        const lightPath = `${levelPath}.ceilingLights[${lightIndex}]`;
+        if (!isValid(validateCeilingLight, lightValue, lightPath, warnings)) return;
+        if (!validDimensions({ drop: lightValue.drop }, lightPath, warnings)) return;
+        if (!lightValue.position.every(isValidPositionInMillimetres)) {
+          warnings.push(`${lightPath}: position cannot be accurately represented in integer millimetres; ignored.`);
+          return;
+        }
+        if (duplicate(ceilingLightIds, lightValue.id, "light id", lightPath, warnings)) return;
+        ceilingLights.push(lightValue);
+      });
       levels.push(
         withDefaults(
-          { ...levelValue, walls, rooms },
+          {
+            ...levelValue,
+            walls,
+            rooms,
+            ceilingLights: levelValue.ceilingLights === undefined ? undefined : ceilingLights,
+          },
           validDefaults(validateDefaults, levelValue.defaults, `${levelPath}.defaults`, colourIds, warnings),
         ),
       );

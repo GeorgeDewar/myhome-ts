@@ -113,6 +113,8 @@ import type { Room } from "./model/Room";
 import { roomPolygon } from "./model/geom/roomPolygon";
 import type { Opening } from "./model/Opening";
 import type { Wall } from "./model/Wall";
+import { CeilingLight } from "./model/Light";
+import type { LightPlacement } from "./graphics2d/lightSymbols";
 
 // Room labels go with their rooms, and buildings and levels can't be deleted yet
 const canDelete = (target: SelectionTarget) =>
@@ -140,6 +142,8 @@ const targetLevel = (target: SelectionTarget | undefined, number: number): Level
       return target.item.level;
     case "opening":
       return target.item.wall?.level;
+    case "light":
+      return target.item instanceof CeilingLight ? target.item.level : target.item.wall?.level;
     default:
       return target.opening.wall?.level;
   }
@@ -409,6 +413,20 @@ function Workspace({
     [editPlan, failTool, setSelection, setToolMessage],
   );
 
+  const placeLight = useCallback(
+    (placement: LightPlacement) => {
+      const result =
+        placement.kind === "wall"
+          ? editPlan.addWallLight(placement.wall, placement.face, placement.distanceAlongWall)
+          : editPlan.addCeilingLight(placement.level, placement.position);
+      if (!result.ok) return failTool(result.error);
+      setSelection({ targets: [{ kind: "light", item: result.item }], activeIndex: 0 });
+      setToolMessage(undefined);
+      return true;
+    },
+    [editPlan, failTool, setSelection, setToolMessage],
+  );
+
   const placeRoom = useCallback(
     (space: EnclosedSpace) => {
       const result = editPlan.addRoom(space.level, space.walls);
@@ -517,7 +535,9 @@ function Workspace({
                 ? editPlan.deleteRoof(target.item)
                 : target.kind === "opening"
                   ? editPlan.deleteOpening(target.item)
-                  : editPlan.deleteOpeningItem(target.item);
+                  : target.kind === "light"
+                    ? editPlan.deleteLight(target.item)
+                    : editPlan.deleteOpeningItem(target.item);
       setContextMenu(undefined);
       if (!result.ok) {
         window.alert(result.error);
@@ -733,23 +753,25 @@ function Workspace({
   const toolHint =
     tool === "opening"
       ? `Add opening — ${click} the wall where its centre should go${finish}`
-      : tool === "room"
-        ? `Add room — ${click} a shaded space enclosed by walls${finish}`
-        : tool === "roof" || tool === "outline"
-          ? !roofPick
-            ? `Add roof — ${click} inside walls to pick their outline${finish}`
-            : roofPickOutline
-              ? `${roofPick.room ? `Change ${roofPick.room.name}` : roofPick.roof ? `Change ${roofPick.roof.name}` : "Add roof"} — ${click} areas to leave out or put back${finish}`
-              : roofPick.ids.length === 0
-                ? `${click[0].toUpperCase()}${click.slice(1)} an area to pick it`
-                : "The areas picked must join up, without holes"
-          : tool
-            ? `Add ${tool} — ${click} the start point, then the end point${finish}`
-            : phone && mapDraft && activeView.kind === "2d"
-              ? choosingMapPivot
-                ? "Tap the point to rotate the map about"
-                : "Drag the map to align it — open the panels to apply"
-              : undefined;
+      : tool === "light"
+        ? `Add light — ${click} inside a room for a ceiling light, or beside a wall for a wall light${finish}`
+        : tool === "room"
+          ? `Add room — ${click} a shaded space enclosed by walls${finish}`
+          : tool === "roof" || tool === "outline"
+            ? !roofPick
+              ? `Add roof — ${click} inside walls to pick their outline${finish}`
+              : roofPickOutline
+                ? `${roofPick.room ? `Change ${roofPick.room.name}` : roofPick.roof ? `Change ${roofPick.roof.name}` : "Add roof"} — ${click} areas to leave out or put back${finish}`
+                : roofPick.ids.length === 0
+                  ? `${click[0].toUpperCase()}${click.slice(1)} an area to pick it`
+                  : "The areas picked must join up, without holes"
+            : tool
+              ? `Add ${tool} — ${click} the start point, then the end point${finish}`
+              : phone && mapDraft && activeView.kind === "2d"
+                ? choosingMapPivot
+                  ? "Tap the point to rotate the map about"
+                  : "Drag the map to align it — open the panels to apply"
+                : undefined;
 
   const menuTarget = contextMenu?.target;
   const editableMenuTarget = menuTarget && canEdit(menuTarget) ? menuTarget : undefined;
@@ -796,6 +818,7 @@ function Workspace({
             opening: toolsUnavailable || !currentLevel,
             room: toolsUnavailable,
             roof: toolsUnavailable,
+            light: toolsUnavailable,
           }}
           onToolChange={chooseTool}
           layout={panelLayout}
@@ -972,6 +995,7 @@ function Workspace({
                 onDrawLine={drawLine}
                 onPlaceOpening={placeOpening}
                 onPlaceRoom={placeRoom}
+                onPlaceLight={placeLight}
                 roofPick={roofPick}
                 onRoofPickChange={changeRoofPick}
                 editPlan={editPlan}
@@ -1040,6 +1064,7 @@ function Workspace({
                 showDecking={shown3D.decking}
                 showSkirting={shown3D.skirting}
                 showCornices={shown3D.cornices}
+                showLights={shown3D.lights}
                 showRoofs={shown3D.roofs}
                 checkJoists={integrityChecks.unsupportedJoists}
               />

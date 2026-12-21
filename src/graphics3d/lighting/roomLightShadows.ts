@@ -1,13 +1,13 @@
 import * as THREE from "three";
-import type { ShownRoomLight } from "./surfaceLight";
+import { shadowPictures, type ShownRoomLight } from "./surfaceLight";
 import { createDepthScene } from "./depthDrawing";
 
 /**
- * Shadows from the room lights, worked out once for a plan rather than each frame.
+ * Shadows from the lights, worked out once for a plan rather than each frame.
  *
- * The plan is drawn from each light in five directions, as depth pictures like shadow maps, side by side in one
- * texture. A surface looks up whether each light in reach sees it. Lights are just under their ceilings, so the sixth
- * direction, up, would only see the ceiling.
+ * The plan is drawn from each light in the six directions along the axes, as depth pictures like shadow maps, side by
+ * side in one texture. A surface looks up whether each light in reach sees it. A light on a ceiling shines only
+ * downwards, so it has no picture looking up.
  */
 
 // Which way each picture looks, and which way is up in it
@@ -17,6 +17,7 @@ const FACES = [
   { forward: [0, 0, 1], up: [0, 1, 0] },
   { forward: [0, 0, -1], up: [0, 1, 0] },
   { forward: [0, -1, 0], up: [0, 0, -1] },
+  { forward: [0, 1, 0], up: [0, 0, 1] },
 ].map(({ forward, up }) => ({ forward: new THREE.Vector3(...forward), up: new THREE.Vector3(...up) }));
 const TEXTURE_SIZE = 4096;
 const MAX_PICTURE_SIZE = 512;
@@ -37,9 +38,9 @@ uniform highp sampler2DShadow lampDepth;
 uniform int lampShadowCount;
 // The pictures' size in pixels, how many are in each row, and one over the texture's size
 uniform vec3 lampPictures;
-// How much of a lamp, by its index from 1, a surface sees, from 0 to 1, given where it is from the lamp, its normal,
-// how far above the lamp the ceiling is, and how far the lamp reaches
-float lampSeen(int lamp, vec3 from, vec3 normal, float ceiling, float reach) {
+// How much of a lamp a surface sees, from 0 to 1, given the lamp's first picture, whether it has one looking up, where
+// the surface is from the lamp, its normal, and how far the lamp reaches
+float lampSeen(int firstPicture, bool upward, vec3 from, vec3 normal, float reach) {
   float inner = lampPictures.x - ${(BORDER_PIXELS * 2).toFixed(1)};
   vec3 size = abs(from);
   // Clear of the surface by as much as is averaged
@@ -50,9 +51,13 @@ float lampSeen(int lamp, vec3 from, vec3 normal, float ceiling, float reach) {
   int face;
   vec3 forward;
   vec3 up = vec3(0.0, 1.0, 0.0);
-  if (size.y >= ahead) {
-    // Straight up is only the ceiling
-    if (from.y > 0.0) return from.y > ceiling + 0.05 ? 0.0 : 1.0;
+  if (size.y >= ahead && from.y > 0.0) {
+    // A lamp that lights nothing above it has no picture looking up
+    if (!upward) return 0.0;
+    face = 5;
+    forward = vec3(0.0, 1.0, 0.0);
+    up = vec3(0.0, 0.0, 1.0);
+  } else if (size.y >= ahead) {
     face = 4;
     forward = vec3(0.0, -1.0, 0.0);
     up = vec3(0.0, 0.0, -1.0);
@@ -64,7 +69,7 @@ float lampSeen(int lamp, vec3 from, vec3 normal, float ceiling, float reach) {
     forward = vec3(0.0, 0.0, sign(from.z));
   }
   vec2 at = vec2(dot(from, cross(forward, up)), dot(from, up)) / ahead * 0.5 * inner + 0.5 * lampPictures.x;
-  int picture = (lamp - 1) * ${FACES.length} + face;
+  int picture = firstPicture + face;
   int columns = int(lampPictures.y + 0.5);
   at += vec2(picture % columns, picture / columns) * lampPictures.x;
   float near = ${NEAR_METRES.toFixed(2)};
@@ -109,7 +114,10 @@ export const createRoomLightShadows = () => {
   const depthScene = createDepthScene();
   const camera = new THREE.PerspectiveCamera();
   let target: THREE.WebGLRenderTarget | undefined;
-  let job: { geometry: THREE.Object3D; lamps: ShownRoomLight[]; done: number } | undefined;
+  // The pictures to draw, each from a lamp in a direction, and how many of the lamps have all theirs drawn after each
+  let job:
+    | { geometry: THREE.Object3D; pictures: { lamp: ShownRoomLight; face: number; lampsDone: number }[]; done: number }
+    | undefined;
 
   const clear = () => {
     job = undefined;
@@ -130,10 +138,17 @@ export const createRoomLightShadows = () => {
         target.scissorTest = true;
         uniforms.lampDepth.value = depthTexture;
       }
-      const columns = Math.ceil(Math.sqrt(lamps.length * FACES.length));
+      const pictures = lamps.flatMap((lamp, index) =>
+        Array.from({ length: shadowPictures(lamp) }, (_, face) => ({
+          lamp,
+          face,
+          lampsDone: face === shadowPictures(lamp) - 1 ? index + 1 : index,
+        })),
+      );
+      const columns = Math.ceil(Math.sqrt(pictures.length));
       const size = Math.min(MAX_PICTURE_SIZE, Math.floor(target.width / columns));
       uniforms.lampPictures.value.set(size, columns, 1 / target.width);
-      job = { geometry, lamps, done: 0 };
+      job = { geometry, pictures, done: 0 };
     },
     /** Whether some of the shadows are still to be worked out. */
     get working() {
@@ -142,7 +157,7 @@ export const createRoomLightShadows = () => {
     /** Works out more of the shadows, for about `budget` milliseconds. Returns whether there was anything to do. */
     step(renderer: THREE.WebGLRenderer, budget: number) {
       if (!job || !target) return false;
-      const { geometry, lamps } = job;
+      const { geometry, pictures: wanted } = job;
       const current = job;
       const pictures = target;
       const { x: size, y: columns } = uniforms.lampPictures.value;
@@ -151,8 +166,9 @@ export const createRoomLightShadows = () => {
       camera.near = NEAR_METRES;
       depthScene.draw(renderer, geometry, () => {
         do {
-          const { position, reach } = lamps[Math.floor(current.done / FACES.length)];
-          const { forward, up } = FACES[current.done % FACES.length];
+          const { lamp, face } = wanted[current.done];
+          const { position, reach } = lamp;
+          const { forward, up } = FACES[face];
           camera.far = reach;
           camera.updateProjectionMatrix();
           camera.position.copy(position);
@@ -167,10 +183,10 @@ export const createRoomLightShadows = () => {
           renderer.clear(false, true, false);
           renderer.render(depthScene.scene, camera);
           current.done++;
-        } while (current.done < lamps.length * FACES.length && performance.now() < until);
+        } while (current.done < wanted.length && performance.now() < until);
       });
-      uniforms.lampShadowCount.value = Math.floor(current.done / FACES.length);
-      if (current.done === lamps.length * FACES.length) job = undefined;
+      uniforms.lampShadowCount.value = current.done === 0 ? 0 : wanted[current.done - 1].lampsDone;
+      if (current.done === wanted.length) job = undefined;
       return true;
     },
     dispose() {

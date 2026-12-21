@@ -1,6 +1,7 @@
 import type { Building } from "../model/Building";
 import type { Opening, OpeningItem, Post, SlidingDoor, StandardDoor, Window } from "../model/Opening";
 import type { Fence } from "../model/Fence";
+import type { FixedLight } from "../model/Light";
 import type { Level } from "../model/Level";
 import type { Roof } from "../model/Roof";
 import type { Room } from "../model/Room";
@@ -14,6 +15,7 @@ export type SelectionTarget =
   | { kind: "wall"; item: Wall }
   | { kind: "fence"; item: Fence }
   | { kind: "roof"; item: Roof }
+  | { kind: "light"; item: FixedLight }
   | { kind: "opening"; item: Opening }
   | { kind: "door"; item: StandardDoor; opening: Opening }
   | { kind: "slidingDoor"; item: SlidingDoor; opening: Opening }
@@ -30,6 +32,7 @@ export const selectionTargetNames: Record<SelectionTarget["kind"], string> = {
   wall: "Wall",
   fence: "Fence",
   roof: "Roof",
+  light: "Light",
   opening: "Opening",
   door: "Standard Door",
   slidingDoor: "Sliding Door",

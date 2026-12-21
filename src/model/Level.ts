@@ -12,6 +12,7 @@ import {
   type CeilingLining,
   type FloorStructure,
 } from "./levelStructure";
+import { CeilingLight } from "./Light";
 import { liningOuterRectangle } from "./geom/openingLining";
 import { polygonsOverlap, roomPolygon } from "./geom/roomPolygon";
 import { Room } from "./Room";
@@ -20,6 +21,7 @@ import { Wall } from "./Wall";
 export class Level {
   public walls: Wall[];
   public rooms: Room[];
+  public ceilingLights: CeilingLight[] = [];
   public building?: Building;
   public defaults?: JsonDefaults;
 
@@ -46,6 +48,8 @@ export class Level {
     level.rooms.forEach((room) => {
       room.level = level;
     });
+    level.ceilingLights = (json.ceilingLights ?? []).map(CeilingLight.fromJson);
+    level.ceilingLights.forEach((light) => (light.level = level));
     return level;
   }
 
@@ -57,6 +61,7 @@ export class Level {
       ...(this.totalHeight ? { totalHeight: this.totalHeight.toJson() } : {}),
       ...(this.walls.length > 0 ? { walls: this.walls.map((wall) => wall.toJson()) } : {}),
       ...(this.rooms.length > 0 ? { rooms: this.rooms.map((room) => room.toJson()) } : {}),
+      ...(this.ceilingLights.length > 0 ? { ceilingLights: this.ceilingLights.map((light) => light.toJson()) } : {}),
     };
   }
 

@@ -3,13 +3,15 @@ import { DEFAULT_FENCE_WIDTH_MM } from "../model/Fence";
 import type { SettingSource } from "../model/openingSettings";
 import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
-import type { RoofEdgeType } from "../model/json/Document";
+import type { CeilingLightMount, RoofEdgeType } from "../model/json/Document";
+import { CeilingLight, type FixedLight } from "../model/Light";
+import type { WallFace } from "../model/Wall";
 import type { SelectionTarget } from "./selection";
 
 /** The targets edited in the property window; openings and their items have the opening editor. */
 export type PropertyTarget = Extract<
   SelectionTarget,
-  { kind: "building" | "room" | "roomLabel" | "wall" | "fence" | "roof" }
+  { kind: "building" | "room" | "roomLabel" | "wall" | "fence" | "roof" | "light" }
 >;
 
 /** A roof edge's settings in the property window; blank pitch and overhang inherit. */
@@ -44,12 +46,37 @@ type PropertyValues = {
   /** A roof's eaves height in millimetres, or blank for the level above's floor. */
   eavesHeight?: string;
   edges?: RoofEdgeValues[];
+  /** A ceiling light's mounting, and for a pendant its drop in millimetres, or blank for the default. */
+  mount?: CeilingLightMount;
+  drop?: string;
+  /** A light's lumens and colour temperature in kelvin, or blank to inherit. */
+  lumens?: string;
+  colourTemperature?: string;
+  /** A ceiling light's position, in millimetres. */
+  positionX?: string;
+  positionY?: string;
+  /** A wall light's face, and its position along the wall and height, in millimetres, the height blank for default. */
+  face?: WallFace;
+  distanceAlongWall?: string;
+  distanceFromFloor?: string;
 };
 
 export type PropertyDraft = { target: PropertyTarget; values: PropertyValues; initialValues: PropertyValues };
 
 export type DistanceField =
-  "width" | "studCentreSpacing" | "height" | "heightAboveGround" | "startX" | "startY" | "endX" | "endY";
+  | "width"
+  | "studCentreSpacing"
+  | "height"
+  | "heightAboveGround"
+  | "startX"
+  | "startY"
+  | "endX"
+  | "endY"
+  | "drop"
+  | "positionX"
+  | "positionY"
+  | "distanceAlongWall"
+  | "distanceFromFloor";
 export type PropertyErrors = Partial<
   Record<
     | DistanceField
@@ -62,6 +89,8 @@ export type PropertyErrors = Partial<
     | "pitch"
     | "overhang"
     | "eavesHeight"
+    | "lumens"
+    | "colourTemperature"
     | "form",
     string
   >
@@ -97,6 +126,24 @@ export const inheritedWidth = (
     level?.defaultsScopes() ?? [],
     level?.defaultsScopeNames() ?? [],
     level?.defaultsOwners() ?? [],
+    () => undefined,
+  );
+  return { value: Number(resolved.value), source: resolved.source };
+};
+
+/** A light's lumens or colour temperature when it doesn't set its own, and where that comes from. */
+export const inheritedLightSetting = (
+  light: FixedLight,
+  field: "lumens" | "colourTemperature",
+): { value: number; source: SettingSource } => {
+  const room = light.room;
+  const level = light instanceof CeilingLight ? light.level : light.wall?.level;
+  const owner = room ?? level;
+  const resolved = resolveDefaultField(
+    defaultsFieldById.get(`light.${field}`)!,
+    owner?.defaultsScopes() ?? [],
+    owner?.defaultsScopeNames() ?? [],
+    owner?.defaultsOwners() ?? [],
     () => undefined,
   );
   return { value: Number(resolved.value), source: resolved.source };
@@ -148,6 +195,33 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
         rotation: target.item.label?.rotation?.toString() ?? "",
       };
       break;
+    case "light": {
+      const light = target.item;
+      const shared = {
+        id: light.id,
+        lumens: light.explicitLumens === undefined ? "" : String(light.explicitLumens),
+        colourTemperature: light.explicitColourTemperature === undefined ? "" : String(light.explicitColourTemperature),
+      };
+      values =
+        light instanceof CeilingLight
+          ? {
+              ...shared,
+              mount: light.mount,
+              drop: light.explicitDrop === undefined ? "" : String(light.explicitDrop.toJson()),
+              positionX: String(light.position.x.toPositionJson()),
+              positionY: String(light.position.y.toPositionJson()),
+            }
+          : {
+              ...shared,
+              face: light.face,
+              distanceAlongWall: String(light.distanceAlongWall.toPositionJson()),
+              distanceFromFloor:
+                light.explicitDistanceFromFloor === undefined
+                  ? ""
+                  : String(light.explicitDistanceFromFloor.toPositionJson()),
+            };
+      break;
+    }
     case "wall":
     case "fence":
       values = {
@@ -192,7 +266,9 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     }
     return value;
   };
-  const optionalDistance = (field: "width" | "studCentreSpacing" | "height" | "heightAboveGround") => {
+  const optionalDistance = (
+    field: "width" | "studCentreSpacing" | "height" | "heightAboveGround" | "drop" | "distanceFromFloor",
+  ) => {
     if (values[field] === undefined || values[field] === initialValues[field]) return undefined;
     return values[field].trim() === "" ? null : parseDistance(field);
   };
@@ -324,6 +400,46 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
           editPlan.updateWall(target.item, { id, width, studCentreSpacing, blockingRows, start, end, virtual, attic }),
         );
       }
+      break;
+    }
+    case "light": {
+      const changed = (field: keyof PropertyValues) =>
+        values[field] !== undefined && values[field] !== initialValues[field];
+      const optionalNumber = (field: "lumens" | "colourTemperature") => {
+        if (!changed(field)) return undefined;
+        const text = (values[field] ?? "").trim();
+        if (text === "") return null;
+        const value = Number(text);
+        if (!Number.isFinite(value)) errors[field] = "Enter a number, or leave it blank to inherit.";
+        return value;
+      };
+      const whole = (field: "positionX" | "positionY" | "distanceAlongWall") =>
+        changed(field) ? parseDistance(field) : undefined;
+      const lumens = optionalNumber("lumens");
+      const colourTemperature = optionalNumber("colourTemperature");
+      const drop = optionalDistance("drop");
+      const distanceFromFloor = optionalDistance("distanceFromFloor");
+      const distanceAlongWall = whole("distanceAlongWall");
+      const x = whole("positionX");
+      const y = whole("positionY");
+      const position: [number, number] | undefined =
+        x === undefined && y === undefined
+          ? undefined
+          : [x ?? Number(initialValues.positionX), y ?? Number(initialValues.positionY)];
+      if (Object.keys(errors).length > 0) break;
+      report(
+        editPlan.updateLight(target.item, {
+          id,
+          lumens,
+          colourTemperature,
+          drop,
+          distanceFromFloor,
+          distanceAlongWall,
+          position,
+          mount: changed("mount") ? values.mount : undefined,
+          face: changed("face") ? values.face : undefined,
+        }),
+      );
       break;
     }
     case "fence": {

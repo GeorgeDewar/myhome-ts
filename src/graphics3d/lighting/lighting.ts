@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { isLightMarker, switchMarkers, unusedMarkerMaterials } from "../lightMarkers";
 import type { Plan } from "../../model/Plan";
 import { createBounce } from "./bounce";
 import { daylightAt } from "./daylight";
@@ -7,7 +8,7 @@ import { createGround } from "./ground";
 import { applyHighlight } from "./highlight";
 import { createRoomLightShadows } from "./roomLightShadows";
 import { changesLight, initialLightingSettings, type LightingSettings } from "./lightingSettings";
-import { roomLights, type RoomLight } from "./roomLights";
+import { planLights, type Lamp, type LitRoom } from "./planLights";
 import { MAX_ROOMS, planOpenings, roomContaining } from "./roomMap";
 import { createSkyLight } from "./skyLight";
 import { createSurfaceLight } from "./surfaceLight";
@@ -15,7 +16,8 @@ import { TRANSLUCENT_TRANSMITTANCE } from "./translucent";
 
 /**
  * The 3D view's lighting: either simple, even light, or daylight from the sun and sky that comes in through the windows
- * and bounces around the rooms, with a light in each room. docs/lighting.md explains it.
+ * and bounces around the rooms, and the plan's lights, or one standing in for those of each room without any.
+ * docs/lighting.md explains it.
  *
  * Light is in physical units: illuminance in lux for the sun and sky, and lumens for room lights. Exposure then adapts,
  * like an eye or camera, to how bright the view is (see `exposure.ts`).
@@ -82,7 +84,10 @@ export const createLighting = (
   let plan: Plan | undefined;
   let geometry: THREE.Object3D | undefined;
   const bounds = new THREE.Sphere(new THREE.Vector3(), 20);
-  let lights: RoomLight[] = [];
+  let rooms: LitRoom[] = [];
+  let lights: Lamp[] = [];
+  // The colour of each room's lights together, weighted by their lumens
+  let roomLampColours: THREE.Color[] = [];
   let translucent: THREE.MeshBasicMaterial[] = [];
   // How bright translucent sheets are, as the light through them, by their colour
   let sheetLux = 1;
@@ -137,15 +142,25 @@ export const createLighting = (
   /** Puts on the room lights, or none, and starts working out their shadows the first time. */
   const showLamps = () => {
     const lamps = settings.lightsOn
-      ? lights.slice(0, MAX_ROOMS).map(({ position, lumens, radius }) => {
-          const candela = lumens / (4 * Math.PI);
+      ? lights.slice(0, MAX_ROOMS).map(({ position, lumens, radius, colour, facing }) => {
+          // Spread over the half of all directions in front of it, or all of them
+          const candela = lumens / ((facing ? 2 : 4) * Math.PI);
           const shadowlessReach = radius * 1.6 + 1;
           // Through doorways and windows, for as far as it makes much difference
           const reach = Math.max(shadowlessReach, Math.sqrt(candela / FAINTEST_LAMP_LUX));
-          return { position, candela, reach, shadowlessReach };
+          return {
+            position,
+            candela,
+            reach,
+            shadowlessReach,
+            colour,
+            ...(facing ? { facing } : {}),
+            upward: !facing || facing.y > -0.5,
+          };
         })
       : [];
     surfaceLight.setLamps(lamps);
+    if (geometry) switchMarkers(geometry, lamps.length > 0 && settings.mode === "realistic");
     if (lamps.length > 0 && geometry && lampsWorkedOutFor !== geometry) {
       lampsWorkedOutFor = geometry;
       roomLightShadows.start(renderer, geometry, lamps);
@@ -172,9 +187,16 @@ export const createLighting = (
     }
     if (plan && geometry && roomsWorkedOutFor !== geometry) {
       roomsWorkedOutFor = geometry;
-      lights = roomLights(plan);
-      bounce.setPlan(lights, geometry);
-      surfaceLight.setPlan(lights, planOpenings(plan));
+      ({ rooms, lamps: lights } = planLights(plan));
+      roomLampColours = rooms.map((_, index) => {
+        const colour = new THREE.Color(0, 0, 0);
+        for (const lamp of lights)
+          if (lamp.room === index) colour.add((lamp.bounceColour ?? lamp.colour).clone().multiplyScalar(lamp.lumens));
+        const luminance = 0.2126 * colour.r + 0.7152 * colour.g + 0.0722 * colour.b;
+        return luminance > 0 ? colour.multiplyScalar(1 / luminance) : new THREE.Color(1, 1, 1);
+      });
+      bounce.setPlan(rooms, geometry);
+      surfaceLight.setPlan(rooms, planOpenings(plan));
     }
     showLamps();
     if (geometry && skyWorkedOutFor !== geometry) {
@@ -201,10 +223,11 @@ export const createLighting = (
     surfaceLight.show(
       settings.bounce
         ? measured.sun.map(
-            (sunPart, index) =>
-              ((settings.sun ? sunPart : 0) + (settings.sky ? measured.sky[index] : 0) + lamps(index)) * strength,
+            (sunPart, index) => ((settings.sun ? sunPart : 0) + (settings.sky ? measured.sky[index] : 0)) * strength,
           )
         : [],
+      settings.bounce ? measured.sun.map((_, index) => lamps(index) * strength) : [],
+      roomLampColours,
     );
   };
   /** Sets up the renderer and the materials for the mode. */
@@ -213,7 +236,9 @@ export const createLighting = (
     renderer.shadowMap.enabled = isRealistic;
     renderer.toneMapping = isRealistic ? THREE.AgXToneMapping : THREE.NoToneMapping;
     surfaceLight.enable(isRealistic);
-    scene.traverse((object) => materialsOf(object).forEach((material) => (material.needsUpdate = true)));
+    scene.traverse((object) =>
+      [...materialsOf(object), ...unusedMarkerMaterials(object)].forEach((material) => (material.needsUpdate = true)),
+    );
   };
   setUpMode();
   apply();
@@ -221,7 +246,17 @@ export const createLighting = (
   /** Sets up the materials and shadows of meshes added to the plan's geometry. */
   const prepare = (added: THREE.Object3D) =>
     added.traverse((object) => {
-      const materials = materialsOf(object);
+      const materials = [...materialsOf(object), ...unusedMarkerMaterials(object)];
+      // The fittings of lights cast no shadows, so that they don't block their own light
+      if (isLightMarker(object)) {
+        object.castShadow = false;
+        object.receiveShadow = false;
+        for (const material of materials) {
+          material.shadowSide = THREE.DoubleSide;
+          if (material instanceof THREE.MeshStandardMaterial) surfaceLight.apply(material);
+        }
+        return;
+      }
       if (materials.length === 0) return;
       for (const material of materials) {
         if (material instanceof THREE.MeshBasicMaterial && material.userData.translucent !== undefined) {
@@ -299,7 +334,7 @@ export const createLighting = (
         if (!adaptation || jumped) {
           // Until the view has been measured, what it was set to by hand, or else a first guess from the daylight
           // outdoors or the room's light on average
-          const room = roomContaining(lights, position);
+          const room = roomContaining(rooms, position);
           adaptation = createAdaptation(
             manual
               ? drawnExposure - settings.exposureStops

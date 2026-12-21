@@ -32,6 +32,7 @@ export const allLayers: LayerVisibility = {
   wallLinings: true,
   wallCladding: true,
   roomLabels: true,
+  lights: true,
   doors: true,
   compass: true,
   camera: false,
@@ -205,6 +206,7 @@ export const show3D = async ({ camera, lighting, layers }: View3D) => {
       showSkirting: shown.skirting && shown.wallLinings,
       showCornices: shown.cornices && shown.wallLinings && shown.ceilings,
       showRoofs: shown.roofs,
+      showLights: shown.lights,
       // Drawing in software is slow, so the light is worked out in big steps rather than a little each frame
       lightingWorkBudget: 500,
     }),

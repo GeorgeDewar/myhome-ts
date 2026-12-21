@@ -20,7 +20,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const CONTROL = "http://127.0.0.1:5191";
+// RENDER_PORT as given to the render page, if it was
+const CONTROL = `http://127.0.0.1:${Number(process.env.RENDER_PORT || 5190) + 1}`;
 const DEFAULT_DATE = "2026-12-12";
 const DEFAULT_TIME = "14:00:00";
 const DEFAULT_OFFSET = "+13:00";

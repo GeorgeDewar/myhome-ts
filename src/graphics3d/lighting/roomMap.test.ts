@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Plan } from "../../model/Plan";
 import { mapRooms, planOpenings, type MappedRoom } from "./roomMap";
-import { roomLights } from "./roomLights";
+import { planLights } from "./planLights";
 import { spreadLight } from "./bounceSpread";
 
 /** A room 3m square whose nearest corner is `x` metres along. */
@@ -157,7 +157,7 @@ describe("a room with a lower floor", () => {
   };
 
   it("lights it from its own floor, up to a ceiling measured from the level's", () => {
-    const [lounge, garage] = roomLights(plan());
+    const [lounge, garage] = planLights(plan()).rooms;
     expect([lounge.floor, lounge.ceiling]).toEqual([0, 2.4]);
     expect(garage.floor).toBeCloseTo(-0.1);
     expect(garage.ceiling).toBeCloseTo(2.4);
@@ -175,7 +175,7 @@ describe("a room with a lower floor", () => {
   });
 
   it("shares bounce light through the doorway, the same on both its layers", () => {
-    const map = mapRooms(roomLights(plan()), planOpenings(plan()));
+    const map = mapRooms(planLights(plan()).rooms, planOpenings(plan()));
     const { spread } = map;
     const field = new Float32Array(spread.rooms.length);
     spreadLight(spread, [100, 10], 1.5, field);

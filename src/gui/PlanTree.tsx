@@ -8,6 +8,13 @@ import {
   type SelectionTarget,
 } from "./selection";
 import { PressTracker } from "./touchGestures";
+import { WallLight, type FixedLight } from "../model/Light";
+
+/** A level's lights: those on its ceilings, then those on its walls. */
+const lightsOf = (level: Level): FixedLight[] => [
+  ...level.ceilingLights,
+  ...level.walls.flatMap((wall) => wall.lights),
+];
 import "./PlanTree.css";
 
 // The left padding and the arrow of a building's or level's row, in pixels
@@ -200,6 +207,25 @@ export const PlanTree = ({
                   </div>
                 ))}
               </details>
+              {lightsOf(level).length > 0 && (
+                <details className="tree-group tree-category">
+                  <summary className="tree-row">
+                    <span>Lights</span>
+                    <span className="tree-count">{lightsOf(level).length}</span>
+                  </summary>
+                  {lightsOf(level).map((light) => (
+                    <div
+                      className={`${rowClassName({ kind: "light", item: light })} tree-room`}
+                      key={light instanceof WallLight ? `wall-${light.wall?.id}-${light.id}` : `ceiling-${light.id}`}
+                      onClick={() => select({ kind: "light", item: light })}
+                      onDoubleClick={() => edit({ kind: "light", item: light })}
+                      onContextMenu={(event) => contextMenu(event, { kind: "light", item: light })}
+                    >
+                      <span>{light instanceof WallLight ? `${light.id} on ${light.wall?.id}` : light.id}</span>
+                    </div>
+                  ))}
+                </details>
+              )}
               {building.roofs.some((roof) => roof.level === level) && (
                 <details className="tree-group tree-category">
                   <summary className="tree-row">

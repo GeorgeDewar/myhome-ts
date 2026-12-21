@@ -57,6 +57,7 @@ export const PlanView3D = ({
   showDecking = true,
   showSkirting = true,
   showCornices = true,
+  showLights = true,
   showRoofs = true,
   checkJoists = false,
   lightingWorkBudget,
@@ -83,6 +84,8 @@ export const PlanView3D = ({
   showDecking?: boolean;
   showSkirting?: boolean;
   showCornices?: boolean;
+  /** Whether the fittings of lights are drawn. */
+  showLights?: boolean;
   showRoofs?: boolean;
   /** The Unsupported joists plan integrity check. */
   checkJoists?: boolean;
@@ -651,6 +654,7 @@ export const PlanView3D = ({
       showSkirting,
       showCornices,
       showRoofs,
+      showLights,
       checkJoists,
     });
     group.add(geometry);
@@ -685,6 +689,7 @@ export const PlanView3D = ({
     showSkirting,
     showCornices,
     showRoofs,
+    showLights,
     checkJoists,
   ]);
 
@@ -704,6 +709,7 @@ export const PlanView3D = ({
     showSkirting,
     showCornices,
     showRoofs,
+    showLights,
     checkJoists,
   ]);
 

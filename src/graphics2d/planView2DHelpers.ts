@@ -1,3 +1,5 @@
+import type { FixedLight } from "../model/Light";
+import { lightAtPoint, lightPoint } from "./lightSymbols";
 import type { EnclosedSpace, WallArea } from "../model/geom/enclosedSpaces";
 import type { FloatingJoist } from "../model/geom/joistSupport";
 import { difference, union, type Polygon } from "polygon-clipping";
@@ -561,6 +563,10 @@ export const targetPoints = (target: SelectionTarget): Point[] => {
       return roomPolygon(target.item);
     case "roof":
       return roofGeometry(target.item)?.outline ?? [];
+    case "light": {
+      const at = lightPoint(target.item);
+      return at ? [at] : [];
+    }
     default: {
       const opening = target.kind === "opening" ? target.item : target.opening;
       return opening.wall ? openingPolygon(opening.wall, opening) : [];
@@ -627,8 +633,10 @@ export const selectionAtPoint = (
   showLabels: boolean,
   scale: number,
   roofs: readonly RoofGeometry[] = [],
+  lights: readonly FixedLight[] = [],
 ): SelectionState => {
   const hits = targetsAtPoint(point, walls, rooms, fences, { geometries: roofs, tolerance: 6 / scale });
+  const light = lightAtPoint(lights, point, scale);
   const insideLabels: SelectionTarget[] = [];
   const outsideLabels: SelectionTarget[] = [];
   if (showLabels) {
@@ -641,7 +649,12 @@ export const selectionAtPoint = (
       }
     }
   }
-  const targets = [...insideLabels, ...hits, ...outsideLabels];
+  const targets: SelectionTarget[] = [
+    ...insideLabels,
+    ...hits,
+    ...outsideLabels,
+    ...(light ? [{ kind: "light" as const, item: light }] : []),
+  ];
   return { targets, activeIndex: targets.length - 1 };
 };
 
@@ -676,12 +689,14 @@ export const isVisibleTarget = (
   fences: Fence[],
   showDoors: boolean,
   roofs: readonly Roof[] = [],
+  lights: readonly FixedLight[] = [],
 ) => {
   if (target.kind === "room") return rooms.includes(target.item);
   if (target.kind === "roomLabel" || target.kind === "building" || target.kind === "level") return false;
   if (target.kind === "fence") return fences.includes(target.item);
   if (target.kind === "wall") return walls.includes(target.item);
   if (target.kind === "roof") return roofs.includes(target.item);
+  if (target.kind === "light") return lights.includes(target.item);
   if ((target.kind === "door" || target.kind === "slidingDoor") && !showDoors) return false;
   const wall = target.kind === "opening" ? target.item.wall : target.opening.wall;
   return wall !== undefined && walls.includes(wall);
@@ -719,6 +734,8 @@ export const drawSelection = (
       context.stroke();
       return;
     }
+    // Lights are drawn over everything else, with their own selection (`lightSymbols.ts`)
+    if (target.kind === "light") return;
     if (target.kind === "roof") {
       // Worked out already for drawing, as this is drawn on every frame while panning
       const geometry = roofs.find((candidate) => candidate.roof === target.item) ?? roofGeometry(target.item);

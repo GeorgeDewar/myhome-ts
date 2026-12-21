@@ -4,6 +4,7 @@ import { Distance } from "./geom/Distance";
 import { BUILT_IN_CEILING_HEIGHT_MM, resolveCeilingLining, resolveFloorStructure } from "./levelStructure";
 import type { JsonRoom, JsonRoomDefaults, JsonRoomLabel } from "./json/Document";
 import type { Level } from "./Level";
+import { resolveDefaultLighting, type FixedLight } from "./Light";
 import type { Wall } from "./Wall";
 
 export class Room {
@@ -95,6 +96,21 @@ export class Room {
 
   get ceilingLining() {
     return resolveCeilingLining(this.defaultsScopes());
+  }
+
+  /** Whether the room, with no lights of its own, is lit as if it had one. */
+  get defaultLighting(): boolean {
+    return resolveDefaultLighting(this.defaultsScopes());
+  }
+
+  /** The lights in the room: those on its ceiling and on the faces of walls against it. */
+  get lights(): FixedLight[] {
+    const level = this.level;
+    if (!level) return [];
+    return [
+      ...level.ceilingLights.filter((light) => light.room === this),
+      ...level.walls.flatMap((wall) => wall.lights.filter((light) => light.room === this)),
+    ];
   }
 
   /** The room's floor structure, below its structural floor surface: its own, or its level's. */

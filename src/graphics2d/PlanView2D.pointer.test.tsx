@@ -90,6 +90,7 @@ const mount = async (
           wallLinings: true,
           wallCladding: true,
           roomLabels: true,
+          lights: true,
           doors: true,
           compass: true,
           camera: true,
