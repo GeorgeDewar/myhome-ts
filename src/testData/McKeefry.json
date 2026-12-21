@@ -519,9 +519,9 @@
                   "id": "conservatorySouthWindow",
                   "distanceAlongWall": 1333,
                   "width": 2398,
-                  "height": 1200,
-                  "distanceFromFloor": 800,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "height": 2000,
+                  "distanceFromFloor": 0,
+                  "contents": [{ "type": "Window", "windowType": "awning", "lites": { "columns": 3, "rows": 2 } }]
                 }
               ]
             },
@@ -551,9 +551,9 @@
                   "id": "conservatoryWestWindow",
                   "distanceAlongWall": 1702,
                   "width": 3202,
-                  "height": 1200,
-                  "distanceFromFloor": 800,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "height": 2000,
+                  "distanceFromFloor": 0,
+                  "contents": [{ "type": "Window", "windowType": "awning", "lites": { "columns": 3, "rows": 2 } }]
                 }
               ]
             },
@@ -567,9 +567,9 @@
                   "id": "conservatoryNorthWindow",
                   "distanceAlongWall": 1300,
                   "width": 2398,
-                  "height": 1200,
-                  "distanceFromFloor": 800,
-                  "contents": [{ "type": "Window", "windowType": "awning" }]
+                  "height": 2000,
+                  "distanceFromFloor": 0,
+                  "contents": [{ "type": "Window", "windowType": "awning", "lites": { "columns": 3, "rows": 2 } }]
                 }
               ]
             },
@@ -797,6 +797,7 @@
             },
             {
               "name": "Conservatory",
+              "defaults": { "ceiling": { "lining": { "type": "none" } } },
               "walls": [
                 { "ref": "conservatorySouthWall" },
                 { "ref": "conservatoryWestWall" },
@@ -1513,6 +1514,22 @@
             { "ref": "dsWestVirtualWall2" },
             { "ref": "conservatoryNorthWall" }
           ]
+        },
+        {
+          "id": "roof3",
+          "name": "Conservatory Roof",
+          "level": 0,
+          "pitch": 11.7,
+          "eavesHeight": 2270,
+          "edges": [
+            { "ref": "dsWestExtWall3", "type": "gable", "overhang": 0 },
+            { "ref": "conservatorySouthWall", "type": "gable", "overhang": 20 },
+            { "ref": "conservatoryWestWall", "overhang": 0 },
+            { "ref": "conservatoryNorthWall", "type": "gable", "overhang": 20 }
+          ],
+          "defaults": {
+            "roof": { "soffit": { "type": "none" }, "fascia": { "depth": 120 }, "roofing": { "type": "polycarbonate" } }
+          }
         }
       ]
     },
