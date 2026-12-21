@@ -124,7 +124,6 @@ Explained in lighting.md, with its known limits. Possible improvements, not yet 
 - **Lights, phase 2: fittings and beams** (planned, 2026-12-22). A type of fitting for each light, such as a downlight, a batten, an oyster, a pendant shade or an uplighter on a wall, each with the shape of its beam: a downlight's narrow cone, a shade that lets some light up and some down, and a wall light that washes its own wall. Phase 1 has lights shining over half of all directions, or all ways for a pendant, so a wall light doesn't light the wall it is on.
 - **Lights, phase 3: 3D models of fittings,** replacing the stand-in shapes (`lightMarkers.ts`).
 - **Lights, phase 4: switching,** so lights can be switched in groups, and shown on or off by switch rather than all at once.
-- **Adapting to warm light,** as the exposure adapts to brightness: the default 3000 K lights look orange beside the old stand-in, where an eye would see them as near white after a while. Not yet agreed.
 - **Downlights leave the ceiling dark.** They shine only downwards, so the ceiling gets only the bounce light, which has no shadows and is the same at every height.
 - **Closed doors** holding back bounce light.
 - **Keeping the sky light** where a change to the plan doesn't affect it, rather than working it all out again.

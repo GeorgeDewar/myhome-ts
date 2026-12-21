@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colourOfTemperature } from "./colourTemperature";
+import { colourOfTemperature, drawnLampTemperature, LAMP_ADAPTATION_MIREDS } from "./colourTemperature";
 
 describe("colour of a temperature", () => {
   it("is white at daylight's, warmer below and cooler above, with the same luminance", () => {
@@ -13,5 +13,11 @@ describe("colour of a temperature", () => {
     for (const colour of [warm, cool, colourOfTemperature(1000)]) {
       expect(0.2126 * colour.r + 0.7152 * colour.g + 0.0722 * colour.b).toBeCloseTo(1);
     }
+  });
+
+  it("draws lamps cooler by a fixed step in mireds, a smaller step in kelvin the warmer they are", () => {
+    expect(drawnLampTemperature(3000)).toBeCloseTo(1e6 / (1e6 / 3000 - LAMP_ADAPTATION_MIREDS));
+    expect(drawnLampTemperature(6500) - 6500).toBeGreaterThan(drawnLampTemperature(3000) - 3000);
+    expect(drawnLampTemperature(10000)).toBe(15000);
   });
 });

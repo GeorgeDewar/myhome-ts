@@ -5,7 +5,7 @@ import type { Room } from "../../model/Room";
 import { defaultLabelPosition } from "../../model/geom/labelPosition";
 import { pointInPolygon, roomPolygon } from "../../model/geom/roomPolygon";
 import { levelElevations } from "../planGeometry";
-import { colourOfTemperature } from "./colourTemperature";
+import { colourOfTemperature, drawnLampTemperature } from "./colourTemperature";
 import type { MappedRoom } from "./roomMap";
 
 /**
@@ -91,7 +91,7 @@ export const planLights = (plan: Plan): { rooms: LitRoom[]; lamps: Lamp[] } => {
         lamps.push({
           position,
           lumens: light.lumens,
-          colour: colourOfTemperature(light.colourTemperature),
+          colour: colourOfTemperature(drawnLampTemperature(light.colourTemperature)),
           ...(facing ? { facing } : {}),
           room,
           radius: radiusFrom({ x: position.x, y: position.z }, rooms[room]?.polygon),

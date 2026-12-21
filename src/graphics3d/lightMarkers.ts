@@ -109,10 +109,11 @@ export const unusedMarkerMaterials = (object: THREE.Object3D): THREE.Material[] 
   return [materials.on, materials.off].filter((material) => material !== object.material);
 };
 
-/** Shows which markers are selected while they glow, by their colour, as surfaces are by their glow. */
+/** Shows which markers are selected while they glow, by their colour, as surfaces are by their glow. Returns whether the mesh is a glowing part of a marker. */
 export const highlightMarker = (mesh: THREE.Mesh, active: boolean, selected: boolean, colour: THREE.Color) => {
   const materials = markerMaterialsOf(mesh);
-  if (!materials) return;
+  if (!materials) return false;
   if (!materials.on.userData.colour) materials.on.userData.colour = materials.on.color.clone();
   materials.on.color.copy(active || selected ? colour : materials.on.userData.colour);
+  return true;
 };

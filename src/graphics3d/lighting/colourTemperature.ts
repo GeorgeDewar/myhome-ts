@@ -21,3 +21,16 @@ export const colourOfTemperature = (kelvin: number): THREE.Color => {
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   return new THREE.Color(r / luminance, g / luminance, b / luminance);
 };
+
+/**
+ * How much cooler lamps are drawn than their colour temperature, in mireds (a million over the kelvin, in which equal
+ * steps look about equally different): a fixed stand-in for an eye adapting to warm light, as the view is otherwise
+ * balanced for daylight (lighting.md).
+ */
+export const LAMP_ADAPTATION_MIREDS = 35;
+
+/** The colour temperature a lamp is drawn at, cooler than its own by `LAMP_ADAPTATION_MIREDS`. */
+export const drawnLampTemperature = (kelvin: number) => {
+  const mireds = 1e6 / kelvin - LAMP_ADAPTATION_MIREDS;
+  return mireds > 1e6 / 15000 ? 1e6 / mireds : 15000;
+};

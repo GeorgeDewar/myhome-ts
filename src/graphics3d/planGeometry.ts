@@ -1811,7 +1811,7 @@ export const highlightSelection = (group: THREE.Group, selection: SelectionState
     if (!target) return;
     const isActive = active !== undefined && isSelectionTarget(active, target);
     const selected = targets.some((candidate) => isSelectionTarget(candidate, target));
-    highlightMarker(object, isActive, selected, new THREE.Color(isActive ? 0xd64545 : 0x2680c2));
+    const marker = highlightMarker(object, isActive, selected, new THREE.Color(isActive ? 0xd64545 : 0x2680c2));
     const materials: THREE.Material[] = [
       ...(Array.isArray(object.material) ? object.material : [object.material]),
       ...unusedMarkerMaterials(object),
@@ -1821,6 +1821,8 @@ export const highlightSelection = (group: THREE.Group, selection: SelectionState
         material.emissive.setHex(isActive ? 0x8b1111 : selected ? 0x155177 : 0);
       }
     }
+    // A light's fitting glows unlit, like the surface below, but is always shown
+    if (marker) return;
     // An opening's surface for clicking on, shown only when it is selected; not a translucent sheet
     if (object.material instanceof THREE.MeshBasicMaterial && object.material.userData.translucent === undefined) {
       object.material.color.setHex(isActive ? 0xd64545 : 0x2680c2);
