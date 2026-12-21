@@ -144,7 +144,7 @@
               ]
             },
             {
-              "id": "wall1",
+              "id": "dsEastWall3",
               "type": "timberFramed",
               "start": [25134, 15867],
               "end": [16995, 15867],
@@ -245,9 +245,9 @@
                 }
               ]
             },
-            { "id": "wall2", "type": "timberFramed", "start": [16995, 15867], "end": [16995, 16599] },
+            { "id": "dsEastWall2", "type": "timberFramed", "start": [16995, 15867], "end": [16995, 16599] },
             {
-              "id": "dsVirtualWall4",
+              "id": "verandahVirtualWall2",
               "type": "timberFramed",
               "start": [25129, 15867],
               "end": [25129, 16599],
@@ -286,14 +286,14 @@
               ]
             },
             {
-              "id": "dsVirtualWall1",
+              "id": "dsWestVirtualWall1",
               "type": "timberFramed",
               "start": [18145, 6250],
               "end": [21773, 6250],
               "virtual": true
             },
             {
-              "id": "wall6",
+              "id": "dsWestExtWall2",
               "type": "timberFramed",
               "start": [18145, 6250],
               "end": [18145, 7357],
@@ -503,20 +503,20 @@
             { "id": "wall22", "type": "timberFramed", "start": [15190, 10924], "end": [16170, 10924] },
             { "id": "wall23", "type": "timberFramed", "start": [16170, 10924], "end": [16170, 10497] },
             {
-              "id": "dsVirtualWall3",
+              "id": "verandahVirtualWall1",
               "type": "timberFramed",
               "start": [25129, 16599],
               "end": [16995, 16599],
               "virtual": true
             },
             {
-              "id": "wall25",
+              "id": "conservatorySouthWall",
               "type": "timberFramed",
               "start": [21773, 7357],
               "end": [21773, 4725],
               "openings": [
                 {
-                  "id": "window11",
+                  "id": "conservatorySouthWindow",
                   "distanceAlongWall": 1333,
                   "width": 2398,
                   "height": 1200,
@@ -526,7 +526,7 @@
               ]
             },
             {
-              "id": "garageEastWall",
+              "id": "dsEastWall1",
               "type": "timberFramed",
               "start": [16995, 16599],
               "end": [10786, 16599],
@@ -542,13 +542,13 @@
               ]
             },
             {
-              "id": "wall27",
+              "id": "conservatoryWestWall",
               "type": "timberFramed",
               "start": [21773, 4725],
               "end": [25134, 4725],
               "openings": [
                 {
-                  "id": "window14",
+                  "id": "conservatoryWestWindow",
                   "distanceAlongWall": 1702,
                   "width": 3202,
                   "height": 1200,
@@ -558,13 +558,13 @@
               ]
             },
             {
-              "id": "wall28",
+              "id": "conservatoryNorthWall",
               "type": "timberFramed",
               "start": [25134, 4725],
               "end": [25134, 7357],
               "openings": [
                 {
-                  "id": "window17",
+                  "id": "conservatoryNorthWindow",
                   "distanceAlongWall": 1300,
                   "width": 2398,
                   "height": 1200,
@@ -574,7 +574,7 @@
               ]
             },
             {
-              "id": "wall29",
+              "id": "dsWestExtWall3",
               "type": "timberFramed",
               "start": [18145, 7357],
               "end": [25134, 7357],
@@ -619,7 +619,7 @@
               ]
             },
             {
-              "id": "wall30",
+              "id": "dsWestExtWall1",
               "type": "timberFramed",
               "start": [10786, 6250],
               "end": [18145, 6250],
@@ -727,7 +727,7 @@
               ]
             },
             {
-              "id": "dsVirtualWall2",
+              "id": "dsWestVirtualWall2",
               "type": "timberFramed",
               "start": [21773, 6250],
               "end": [25134, 6250],
@@ -754,7 +754,7 @@
           "rooms": [
             {
               "name": "Lounge",
-              "walls": [{ "ref": "wall1" }, { "ref": "wall10" }, { "ref": "wall11" }, { "ref": "dsNorthExtWall" }]
+              "walls": [{ "ref": "dsEastWall3" }, { "ref": "wall10" }, { "ref": "wall11" }, { "ref": "dsNorthExtWall" }]
             },
             {
               "name": "Garage",
@@ -771,23 +771,38 @@
                 { "ref": "wall23" },
                 { "ref": "wall8" },
                 { "ref": "wall9" },
-                { "ref": "wall2" },
-                { "ref": "garageEastWall" }
+                { "ref": "dsEastWall2" },
+                { "ref": "dsEastWall1" }
               ]
             },
             {
               "name": "Family Room",
               "defaults": { "interiorWall": { "colour": "olive" } },
-              "walls": [{ "ref": "wall13" }, { "ref": "wall8" }, { "ref": "dsSouthExtWall" }, { "ref": "wall30" }]
+              "walls": [
+                { "ref": "wall13" },
+                { "ref": "wall8" },
+                { "ref": "dsSouthExtWall" },
+                { "ref": "dsWestExtWall1" }
+              ]
             },
             {
               "name": "Dining Room",
-              "walls": [{ "ref": "dsNorthExtWall" }, { "ref": "wall11" }, { "ref": "wall12" }, { "ref": "wall29" }],
+              "walls": [
+                { "ref": "dsNorthExtWall" },
+                { "ref": "wall11" },
+                { "ref": "wall12" },
+                { "ref": "dsWestExtWall3" }
+              ],
               "label": { "position": [23447, 8929] }
             },
             {
               "name": "Conservatory",
-              "walls": [{ "ref": "wall25" }, { "ref": "wall27" }, { "ref": "wall28" }, { "ref": "wall29" }]
+              "walls": [
+                { "ref": "conservatorySouthWall" },
+                { "ref": "conservatoryWestWall" },
+                { "ref": "conservatoryNorthWall" },
+                { "ref": "dsWestExtWall3" }
+              ]
             },
             {
               "name": "Kitchen",
@@ -797,7 +812,7 @@
                 { "ref": "wall10" },
                 { "ref": "wall16" },
                 { "ref": "wall14" },
-                { "ref": "wall29" }
+                { "ref": "dsWestExtWall3" }
               ],
               "label": { "position": [19917, 8958] }
             },
@@ -809,7 +824,7 @@
                 { "ref": "wall14" },
                 { "ref": "wall15" },
                 { "ref": "wall10" },
-                { "ref": "wall1" },
+                { "ref": "dsEastWall3" },
                 { "ref": "wall9" },
                 { "ref": "wall34" },
                 { "ref": "wall7" },
@@ -838,8 +853,8 @@
             {
               "name": "Laundry",
               "walls": [
-                { "ref": "wall30" },
-                { "ref": "wall6" },
+                { "ref": "dsWestExtWall1" },
+                { "ref": "dsWestExtWall2" },
                 { "ref": "wall14" },
                 { "ref": "wall18" },
                 { "ref": "wall13" },
@@ -852,7 +867,7 @@
               "name": "Toilet",
               "defaults": { "interiorWall": { "colour": "olive" } },
               "walls": [
-                { "ref": "wall30" },
+                { "ref": "dsWestExtWall1" },
                 { "ref": "dsToiletLaundryWall2" },
                 { "ref": "dsToiletLaundryWall1" },
                 { "ref": "wall13" }
@@ -867,17 +882,22 @@
               "name": "Verandah",
               "outdoor": true,
               "walls": [
-                { "ref": "wall2" },
-                { "ref": "wall1" },
-                { "ref": "dsVirtualWall4" },
-                { "ref": "dsVirtualWall3" }
+                { "ref": "dsEastWall2" },
+                { "ref": "dsEastWall3" },
+                { "ref": "verandahVirtualWall2" },
+                { "ref": "verandahVirtualWall1" }
               ],
               "label": { "position": [21062, 16265] }
             },
             {
               "name": "Mini-verandah",
               "outdoor": true,
-              "walls": [{ "ref": "wall25" }, { "ref": "wall29" }, { "ref": "wall6" }, { "ref": "dsVirtualWall1" }],
+              "walls": [
+                { "ref": "conservatorySouthWall" },
+                { "ref": "dsWestExtWall3" },
+                { "ref": "dsWestExtWall2" },
+                { "ref": "dsWestVirtualWall1" }
+              ],
               "label": { "position": [19934, 6771] }
             }
           ]
@@ -893,8 +913,8 @@
             {
               "id": "usWestExtWall",
               "type": "timberFramed",
-              "start": [10786, 8027],
-              "end": [22847, 8027],
+              "start": [10786, 7547],
+              "end": [22847, 7547],
               "openings": [
                 {
                   "id": "sophiesRoomMainWindow",
@@ -969,8 +989,8 @@
             {
               "id": "usNorthExtWall",
               "type": "timberFramed",
-              "start": [22847, 8027],
-              "end": [22847, 15416],
+              "start": [22847, 7547],
+              "end": [22847, 14936],
               "openings": [
                 {
                   "id": "lowerAtticDoor",
@@ -1009,8 +1029,8 @@
             {
               "id": "usEastExtWall",
               "type": "timberFramed",
-              "start": [22847, 15416],
-              "end": [10786, 15416],
+              "start": [22847, 14936],
+              "end": [10786, 14936],
               "openings": [
                 {
                   "id": "officeMainWindow",
@@ -1079,8 +1099,8 @@
             {
               "id": "usSouthExtWall",
               "type": "timberFramed",
-              "start": [10786, 15416],
-              "end": [10786, 8027],
+              "start": [10786, 14936],
+              "end": [10786, 7547],
               "openings": [
                 {
                   "id": "ciaransRoomSideWindow",
@@ -1100,12 +1120,12 @@
                 }
               ]
             },
-            { "id": "wall39", "type": "timberFramed", "start": [14317, 8027], "end": [14317, 10957] },
+            { "id": "wall39", "type": "timberFramed", "start": [14317, 7547], "end": [14317, 10477] },
             {
               "id": "wall40",
               "type": "timberFramed",
-              "start": [10786, 10957],
-              "end": [18954, 10957],
+              "start": [10786, 10477],
+              "end": [18954, 10477],
               "openings": [
                 {
                   "id": "sophiesRoomClosetDoor",
@@ -1149,12 +1169,12 @@
                 }
               ]
             },
-            { "id": "wall41", "type": "timberFramed", "start": [22847, 12017], "end": [19649, 12017] },
+            { "id": "wall41", "type": "timberFramed", "start": [22847, 11537], "end": [19649, 11537] },
             {
               "id": "wall42",
               "type": "timberFramed",
-              "start": [18954, 10957],
-              "end": [19649, 12017],
+              "start": [18954, 10477],
+              "end": [19649, 11537],
               "openings": [
                 {
                   "id": "masterBedroomDoor",
@@ -1166,12 +1186,12 @@
                 }
               ]
             },
-            { "id": "wall43", "type": "timberFramed", "start": [18165, 8027], "end": [18165, 10957] },
+            { "id": "wall43", "type": "timberFramed", "start": [18165, 7547], "end": [18165, 10477] },
             {
               "id": "wall44",
               "type": "timberFramed",
-              "start": [17099, 8027],
-              "end": [17099, 10957],
+              "start": [17099, 7547],
+              "end": [17099, 10477],
               "openings": [
                 {
                   "id": "showerRoomDoor",
@@ -1183,12 +1203,12 @@
                 }
               ]
             },
-            { "id": "wall45", "type": "timberFramed", "start": [17099, 10107], "end": [18165, 10107] },
+            { "id": "wall45", "type": "timberFramed", "start": [17099, 9627], "end": [18165, 9627] },
             {
               "id": "wall46",
               "type": "timberFramed",
-              "start": [14317, 9877],
-              "end": [16034, 9877],
+              "start": [14317, 9397],
+              "end": [16034, 9397],
               "openings": [
                 {
                   "id": "usToiletOpening",
@@ -1199,12 +1219,12 @@
                 }
               ]
             },
-            { "id": "wall47", "type": "timberFramed", "start": [16034, 9877], "end": [16034, 10957] },
+            { "id": "wall47", "type": "timberFramed", "start": [16034, 9397], "end": [16034, 10477] },
             {
               "id": "wall48",
               "type": "timberFramed",
-              "start": [19649, 12017],
-              "end": [19649, 15416],
+              "start": [19649, 11537],
+              "end": [19649, 14936],
               "openings": [
                 {
                   "id": "officeDoor",
@@ -1216,16 +1236,16 @@
                 }
               ]
             },
-            { "id": "wall49", "type": "timberFramed", "start": [17002, 15416], "end": [17002, 12017] },
-            { "id": "wall50", "type": "timberFramed", "start": [25134, 6340], "end": [25134, 15913], "attic": true },
-            { "id": "wall51", "type": "timberFramed", "start": [19649, 13188], "end": [18105, 13188], "virtual": true },
-            { "id": "wall52", "type": "timberFramed", "start": [13985, 12017], "end": [13985, 15416] },
-            { "id": "wall53", "type": "timberFramed", "start": [18105, 12017], "end": [17002, 12017], "virtual": true },
+            { "id": "wall49", "type": "timberFramed", "start": [17002, 14936], "end": [17002, 11537] },
+            { "id": "wall50", "type": "timberFramed", "start": [25134, 6250], "end": [25134, 15433], "attic": true },
+            { "id": "wall51", "type": "timberFramed", "start": [19649, 12708], "end": [18105, 12708], "virtual": true },
+            { "id": "wall52", "type": "timberFramed", "start": [13985, 11537], "end": [13985, 14936] },
+            { "id": "wall53", "type": "timberFramed", "start": [18105, 11537], "end": [17002, 11537], "virtual": true },
             {
               "id": "wall54",
               "type": "timberFramed",
-              "start": [10786, 12437],
-              "end": [12672, 12437],
+              "start": [10786, 11957],
+              "end": [12672, 11957],
               "openings": [
                 {
                   "id": "ciaransRoomClosetDoor",
@@ -1237,13 +1257,13 @@
                 }
               ]
             },
-            { "id": "wall55", "type": "timberFramed", "start": [12672, 12437], "end": [12672, 10957] },
-            { "id": "wall56", "type": "timberFramed", "start": [10786, 11697], "end": [12672, 11697] },
+            { "id": "wall55", "type": "timberFramed", "start": [12672, 11957], "end": [12672, 10477] },
+            { "id": "wall56", "type": "timberFramed", "start": [10786, 11217], "end": [12672, 11217] },
             {
               "id": "wall57",
               "type": "timberFramed",
-              "start": [13985, 12717],
-              "end": [15652, 12717],
+              "start": [13985, 12237],
+              "end": [15652, 12237],
               "openings": [
                 {
                   "id": "spareBedroomClosetDoorway",
@@ -1253,17 +1273,17 @@
                 }
               ]
             },
-            { "id": "wall58", "type": "timberFramed", "start": [15652, 12017], "end": [15652, 12717] },
+            { "id": "wall58", "type": "timberFramed", "start": [15652, 11537], "end": [15652, 12237] },
             {
               "id": "wall59",
               "type": "timberFramed",
-              "start": [18915, 8027],
-              "end": [18915, 10957],
+              "start": [18915, 7547],
+              "end": [18915, 10477],
               "openings": [
                 {
                   "id": "masterBedroomClosetDoor2",
-                  "distanceAlongWall": 890,
-                  "width": 1500,
+                  "distanceAlongWall": 840,
+                  "width": 1300,
                   "height": 2100,
                   "distanceFromFloor": 0,
                   "contents": [{ "type": "SlidingDoor" }]
@@ -1281,8 +1301,8 @@
             {
               "id": "wall60",
               "type": "timberFramed",
-              "start": [12672, 12017],
-              "end": [17002, 12017],
+              "start": [12672, 11537],
+              "end": [17002, 11537],
               "openings": [
                 {
                   "id": "ciaransRoomDoor",
@@ -1302,17 +1322,17 @@
                 }
               ]
             },
-            { "id": "wall61", "type": "timberFramed", "start": [18105, 13188], "end": [18105, 12017], "virtual": true },
-            { "id": "wall62", "type": "timberFramed", "start": [10786, 6340], "end": [25134, 6340], "virtual": true },
-            { "id": "wall64", "type": "timberFramed", "start": [25129, 16497], "end": [10786, 16497], "virtual": true },
-            { "id": "wall65", "type": "timberFramed", "start": [25129, 15913], "end": [25129, 16497], "attic": true },
-            { "id": "wall66", "type": "timberFramed", "start": [10786, 8027], "end": [10786, 6340], "attic": true },
-            { "id": "wall67", "type": "timberFramed", "start": [10786, 16497], "end": [10786, 15416], "attic": true },
+            { "id": "wall61", "type": "timberFramed", "start": [18105, 12708], "end": [18105, 11537], "virtual": true },
+            { "id": "wall62", "type": "timberFramed", "start": [10786, 6250], "end": [25134, 6250], "virtual": true },
+            { "id": "wall64", "type": "timberFramed", "start": [25129, 16599], "end": [10786, 16599], "virtual": true },
+            { "id": "wall65", "type": "timberFramed", "start": [25129, 15433], "end": [25129, 16599], "attic": true },
+            { "id": "wall66", "type": "timberFramed", "start": [10786, 7547], "end": [10786, 6250], "attic": true },
+            { "id": "wall67", "type": "timberFramed", "start": [10786, 16599], "end": [10786, 14936], "attic": true },
             {
               "id": "garageLowerAtticBoundary",
               "type": "timberFramed",
-              "start": [17002, 15416],
-              "end": [16995, 16497],
+              "start": [17002, 14936],
+              "end": [16995, 16017],
               "virtual": true
             }
           ],
@@ -1357,12 +1377,12 @@
                 { "ref": "wall39" },
                 { "ref": "usWestExtWall" }
               ],
-              "label": { "position": [15745, 8928] }
+              "label": { "position": [15745, 8448] }
             },
             {
               "name": "Shower",
               "walls": [{ "ref": "wall45" }, { "ref": "wall44" }, { "ref": "usWestExtWall" }, { "ref": "wall43" }],
-              "label": { "position": [17632, 8539], "fontSize": 210 }
+              "label": { "position": [17632, 8059], "fontSize": 210 }
             },
             {
               "name": "HWC",
@@ -1412,17 +1432,17 @@
             {
               "name": "Closet",
               "walls": [{ "ref": "usSouthExtWall" }, { "ref": "wall56" }, { "ref": "wall55" }, { "ref": "wall54" }],
-              "label": { "position": [11722, 12091], "fontSize": 240 }
+              "label": { "position": [11722, 11611], "fontSize": 240 }
             },
             {
               "name": "Closet",
               "walls": [{ "ref": "wall52" }, { "ref": "wall60" }, { "ref": "wall58" }, { "ref": "wall57" }],
-              "label": { "position": [14806, 12378], "fontSize": 240 }
+              "label": { "position": [14806, 11898], "fontSize": 240 }
             },
             {
               "name": "Closet",
               "walls": [{ "ref": "usWestExtWall" }, { "ref": "wall59" }, { "ref": "wall40" }, { "ref": "wall43" }],
-              "label": { "position": [18556, 9420], "rotation": 90, "fontSize": 240 }
+              "label": { "position": [18556, 8940], "rotation": 90, "fontSize": 240 }
             },
             {
               "name": "Lower Attic",
@@ -1443,7 +1463,7 @@
                 { "ref": "usNorthExtWall" },
                 { "ref": "usWestExtWall" }
               ],
-              "label": { "position": [24022, 11498] }
+              "label": { "position": [24022, 11018] }
             },
             {
               "name": "Hallway",
@@ -1457,7 +1477,7 @@
                 { "ref": "wall51" },
                 { "ref": "wall61" }
               ],
-              "label": { "position": [16143, 11484] }
+              "label": { "position": [16143, 11004] }
             }
           ]
         },
@@ -1480,18 +1500,18 @@
           "id": "roof2",
           "name": "Lower roof",
           "level": 0,
-          "pitch": 18,
+          "pitch": 16,
           "overhang": 440,
           "edges": [
             { "ref": "dsNorthExtWall", "type": "gable" },
-            { "ref": "dsVirtualWall4" },
-            { "ref": "dsVirtualWall3", "overhang": 1300 },
-            { "ref": "garageEastWall", "overhang": 1300 },
-            { "ref": "dsSouthExtWall", "type": "gable" },
-            { "ref": "wall30" },
-            { "ref": "dsVirtualWall1" },
-            { "ref": "dsVirtualWall2" },
-            { "ref": "wall28" }
+            { "ref": "verandahVirtualWall2" },
+            { "ref": "verandahVirtualWall1", "overhang": 1300 },
+            { "ref": "dsEastWall1", "overhang": 1300 },
+            { "ref": "dsSouthExtWall", "type": "gable", "overhang": 40 },
+            { "ref": "dsWestExtWall1" },
+            { "ref": "dsWestVirtualWall1" },
+            { "ref": "dsWestVirtualWall2" },
+            { "ref": "conservatoryNorthWall" }
           ]
         }
       ]
@@ -1506,7 +1526,8 @@
           "colour": "roof-green",
           "roofing": { "type": "profiledMetal", "profiledMetal": { "profile": "corrugate" } },
           "fascia": { "depth": 1 },
-          "soffit": { "type": "none" }
+          "soffit": { "type": "none" },
+          "gutter": { "type": "none" }
         },
         "door": { "colour": "trim-green" }
       },

@@ -52,7 +52,7 @@ describe("PlanEditor's descriptions", () => {
 
   it("summarise changes inside an opening as an edit of the opening", () => {
     const { editor, changes, wall } = setUp();
-    const opening = wall("wall1").openings.find((candidate) => candidate.id === "frontDoor")!;
+    const opening = wall("dsEastWall3").openings.find((candidate) => candidate.id === "frontDoor")!;
     const door = opening.contents[2] as StandardDoor;
     editor.updateWindow(opening.contents[4] as Window, { liteColumns: 7 });
     editor.updateDoor(door, { hingeSide: door.hingeSide === "left" ? "right" : "left", openAngle: 30 });

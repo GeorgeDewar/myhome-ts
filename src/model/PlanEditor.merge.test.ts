@@ -50,7 +50,7 @@ const setup = () => {
 
 const unmergedFamilyPlan = () => {
   const plan = Plan.fromJson(testPlan);
-  const wall = plan.buildings[0].levels[0].walls.find((item) => item.id === "wall30")!;
+  const wall = plan.buildings[0].levels[0].walls.find((item) => item.id === "dsWestExtWall1")!;
   const json: JsonOpening[] = [
     {
       id: "door16",
@@ -114,7 +114,7 @@ describe("merging rooms", () => {
   describe("merging openings", () => {
     it("merges the family-room openings into a bounding rectangle and preserves their contents in wall order", () => {
       const plan = unmergedFamilyPlan();
-      const wall = plan.buildings[0].levels[0].walls.find((item) => item.id === "wall30")!;
+      const wall = plan.buildings[0].levels[0].walls.find((item) => item.id === "dsWestExtWall1")!;
       const selected = ["door16", "door17", "window22", "window23"].map((id) =>
         wall.openings.find((opening) => opening.id === id)!,
       );
@@ -140,7 +140,7 @@ describe("merging rooms", () => {
       expect(reloaded.loadWarnings).toEqual([]);
       expect(
         reloaded.buildings[0].levels[0].walls
-          .find((item) => item.id === "wall30")!
+          .find((item) => item.id === "dsWestExtWall1")!
           .openings.find((opening) => opening.id === "door17")!
           .toJson(),
       ).toEqual(retained.toJson());
@@ -181,7 +181,7 @@ describe("merging rooms", () => {
     it("rejects foreign, duplicate, stale and obstructed selections without changes", () => {
       const plan = unmergedFamilyPlan();
       const level = plan.buildings[0].levels[0];
-      const wall = level.walls.find((item) => item.id === "wall30")!;
+      const wall = level.walls.find((item) => item.id === "dsWestExtWall1")!;
       const [a, b, between] = wall.openings;
       const otherWall = level.walls.find((item) => item !== wall && item.openings.length)!;
       const notify = vi.fn();
