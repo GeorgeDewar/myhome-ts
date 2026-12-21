@@ -59,8 +59,12 @@ export const createAdaptation = (initial: number) => {
         exposure = rounded(suitable);
         speed = 0;
         goal = undefined;
-      } else if (how === "settle" || goal !== undefined || Math.abs(suitable - exposure) > TOLERANCE)
-        goal = rounded(suitable);
+      } else if (how === "settle" || goal !== undefined || Math.abs(suitable - exposure) > TOLERANCE) {
+        const next = rounded(suitable);
+        // Measuring the view on the way, at a slightly different exposure, can put it on the other side of a step, and
+        // chasing each in turn would never settle; a step either way isn't worth turning for
+        if (how === "settle" || goal === undefined || Math.abs(next - goal) > STEP * 1.5) goal = next;
+      }
     },
     /** Moves on by some time, at a speed that adapts most of the way in `adaptSeconds`. */
     step(seconds: number, adaptSeconds: number) {

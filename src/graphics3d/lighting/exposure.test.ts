@@ -43,6 +43,22 @@ describe("exposure", () => {
     expect(settle(0, 1 / 30)).toBe(exposure);
   });
 
+  it("settles where measuring at each exposure on the way suits the step on the other side", () => {
+    const start = suitableExposure(livingRoom + 6);
+    // Between two steps of what it adapts to, and the levels just either side, where the brightness is a little
+    // different measured at different exposures
+    const boundary = (Math.floor(start / 0.1) + 0.5) * 0.1;
+    const levelFor = (exposure: number) => livingRoom + 6 - (exposure - start) / 0.85;
+    const adaptation = createAdaptation(suitableExposure(livingRoom));
+    adaptation.see(levelFor(boundary + 0.02), "settle");
+    for (let frame = 0; frame < 2000 && !adaptation.settled; frame++) {
+      adaptation.step(1 / 60, 5);
+      if (frame % 30 === 0)
+        adaptation.see(levelFor(adaptation.exposure > boundary ? boundary - 0.02 : boundary + 0.02));
+    }
+    expect(adaptation.settled).toBe(true);
+  });
+
   it("shows dark places darker than bright ones, even once adapted", () => {
     expect(livingRoom + suitableExposure(livingRoom)).toBeGreaterThan(2 + suitableExposure(2));
   });
