@@ -8,6 +8,10 @@ Planned and possible work, with the decisions already made about it. See as-buil
 
 - Review design language, e.g. adopt consistent sensible buttons
 
+## Schedules
+
+Proposed; see schedules.md. Tables of rooms, doors, windows and later other items, shown in a Schedules view beside the 2D and 3D views and exported as Excel workbooks or CSV files.
+
 ## Visual tests
 
 Built; see visual-tests.md.
