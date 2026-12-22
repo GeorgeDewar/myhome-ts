@@ -25,13 +25,40 @@ const plan = planJson as JsonPlan;
 const buildings = plan.buildings ?? [];
 
 let server: PreviewServer;
+// How long each step took, and how much of it the page spent in long tasks (over 50ms), in seconds, logged at the end
+// to see where the time goes
+const timings: [string, number, number][] = [];
+let busySeconds = async () => 0;
+const timed = async <T>(name: string, step: () => Promise<T>): Promise<T> => {
+  const start = performance.now();
+  const busy = await busySeconds();
+  try {
+    return await step();
+  } finally {
+    timings.push([name, (performance.now() - start) / 1000, (await busySeconds()) - busy]);
+  }
+};
 let outDir: string;
 let browser: Browser;
 
 beforeAll(async () => {
   // The built app, as the dev server reloads the page when it first finds dependencies to optimise
   outDir = fs.mkdtempSync(path.join(os.tmpdir(), "myhome-ui-build-"));
-  await build({ configFile: "vite.config.ts", logLevel: "error", build: { outDir, emptyOutDir: true } });
+  // A production build, as users have: Vitest sets NODE_ENV to test, which would build React's development version
+  const nodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    await timed("Build the app", () =>
+      build({
+        configFile: "vite.config.ts",
+        mode: "production",
+        logLevel: "error",
+        build: { outDir, emptyOutDir: true },
+      }),
+    );
+  } finally {
+    process.env.NODE_ENV = nodeEnv;
+  }
   server = await preview({ configFile: "vite.config.ts", build: { outDir }, preview: { port: 0 }, logLevel: "warn" });
   browser = await chromium.launch();
 });
@@ -55,6 +82,17 @@ it("builds the test plan through the UI", async () => {
       void dialog.dismiss();
     }
   });
+  await page.addInitScript(() => {
+    const record = window as unknown as { busyMilliseconds: number };
+    record.busyMilliseconds = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) record.busyMilliseconds += entry.duration;
+    }).observe({ type: "longtask", buffered: true });
+  });
+  busySeconds = async () =>
+    page.isClosed()
+      ? 0
+      : (await page.evaluate(() => (window as unknown as { busyMilliseconds: number }).busyMilliseconds)) / 1000;
   await page.goto(server.resolvedUrls!.local[0]);
   const app = new AppDriver(page);
   try {
@@ -64,7 +102,7 @@ it("builds the test plan through the UI", async () => {
     await page.screenshot({ path: path.join(os.tmpdir(), "myhome-ui-build-failure.png") });
     throw error;
   }
-  const file = unzipSync(await app.downloadCopy());
+  const file = unzipSync(await timed("Download a copy", () => app.downloadCopy()));
   const saved = JSON.parse(strFromU8(file["plan.json"]));
   fs.writeFileSync(path.join(os.tmpdir(), "myhome-ui-build-plan.json"), strFromU8(file["plan.json"]));
   // The app doesn't name the schema in the plans it saves
@@ -72,6 +110,15 @@ it("builds the test plan through the UI", async () => {
   const differences = planDifferences(expected, saved);
   fs.writeFileSync(path.join(os.tmpdir(), "myhome-ui-build-differences.txt"), differences.join("\n"));
   console.log(`Ends typed: ${app.typedEnds}. Differences: ${differences.length}`);
+  const report = [
+    "  total    busy  step",
+    ...timings.map(
+      ([name, total, busy]) => `${total.toFixed(1).padStart(6)}s ${busy.toFixed(1).padStart(6)}s  ${name}`,
+    ),
+  ].join("\n");
+  // Vitest hides the output of a test that passes
+  fs.writeFileSync(path.join(os.tmpdir(), "myhome-ui-build-timings.txt"), report);
+  console.log(report);
   expect(errors).toEqual([]);
   expect(differences).toEqual([]);
 });
@@ -81,26 +128,42 @@ const skipped = new Set((process.env.UI_BUILD_SKIP ?? "").split(",").filter(Bool
 
 /** Builds the plan through the UI, step by step. */
 async function buildThroughUi(app: AppDriver) {
-  await app.newPlan("UI build");
-  await app.setLayer("Virtual walls", true);
-  await app.setLayer("Attic walls", true);
-  await buildPlanSettings(app, plan);
+  await timed("New plan and layers", async () => {
+    await app.newPlan("UI build");
+    await app.setLayer("Virtual walls", true);
+    await app.setLayer("Attic walls", true);
+  });
+  await timed("Plan settings", () => buildPlanSettings(app, plan));
   const extent = planExtent(plan);
   const model = Plan.fromJson(planJson as JsonPlan);
   for (const [index, building] of buildings.entries()) {
-    await buildBuilding(app, building, index === 0);
+    await timed(`${building.name}: building and levels`, () => buildBuilding(app, building, index === 0));
     for (const level of building.levels) {
-      if (level.walls) await buildWalls(app, { building: building.name, level: level.name }, level.walls, extent);
+      const walls = level.walls;
+      if (!walls) continue;
+      await timed(`${building.name}, ${level.name}: ${walls.length} walls`, () =>
+        buildWalls(app, { building: building.name, level: level.name }, walls, extent),
+      );
     }
   }
   for (const [buildingIndex, building] of buildings.entries()) {
     for (const [levelIndex, level] of building.levels.entries()) {
       const place = { building: building.name, level: level.name };
       const shown = model.buildings[buildingIndex].levels[levelIndex];
-      if (!skipped.has("rooms")) await buildRooms(app, place, level, shown, extent);
-      if (!skipped.has("openings")) await buildOpenings(app, place, level, shown, extent);
+      const where = `${building.name}, ${level.name}`;
+      const openings = (level.walls ?? []).reduce((sum, wall) => sum + (wall.openings?.length ?? 0), 0);
+      if (!skipped.has("rooms")) {
+        await timed(`${where}: ${level.rooms?.length ?? 0} rooms`, () => buildRooms(app, place, level, shown, extent));
+      }
+      if (!skipped.has("openings")) {
+        await timed(`${where}: ${openings} openings`, () => buildOpenings(app, place, level, shown, extent));
+      }
     }
-    if (!skipped.has("roofs")) await buildRoofs(app, building, model.buildings[buildingIndex], extent);
+    if (!skipped.has("roofs")) {
+      await timed(`${building.name}: ${building.roofs?.length ?? 0} roofs`, () =>
+        buildRoofs(app, building, model.buildings[buildingIndex], extent),
+      );
+    }
   }
-  if (!skipped.has("fences")) await buildFences(app, plan, extent);
+  if (!skipped.has("fences")) await timed(`${plan.fences?.length ?? 0} fences`, () => buildFences(app, plan, extent));
 }

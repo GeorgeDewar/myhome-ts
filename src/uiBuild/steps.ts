@@ -99,6 +99,9 @@ export async function buildPlanSettings(app: AppDriver, plan: JsonPlan) {
   if (plan.georeference) {
     const { latitude, longitude, bearing } = plan.georeference;
     await app.alignMap(latitude, longitude, bearing);
+    // The basemap is for lining the plan up. Drawn in software, as in a headless browser, it slows every change down
+    // so much that the test would take several times as long with it showing
+    await app.setLayer("Show basemap", false);
   }
   if (plan.colours?.length) {
     for (const colour of plan.colours) await app.addColour(colour);

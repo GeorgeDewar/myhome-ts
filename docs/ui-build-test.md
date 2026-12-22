@@ -1,9 +1,9 @@
 # Building the test plan through the UI (proposal)
 
 **Status:** agreed on 2026-12-22. Adding, renaming and deleting levels are built. The test (`pnpm test:ui-build`) builds
-the whole plan and passes. It takes about 6 minutes. `UI_BUILD_SKIP=rooms,openings,roofs,fences` leaves out steps while
+the whole plan and passes. It takes about 2 minutes. `UI_BUILD_SKIP=rooms,openings,roofs,fences` leaves out steps while
 working on it. Building it needed corrections to the plan: two walls that didn't quite meet (Master Bedroom, Lower
-Attic), and the hallway's walls, now with a room for the under-stair storage (the stairs aren't a room yet). Still to do: make it faster and run it in CI.
+Attic), and the hallway's walls, now with a room for the under-stair storage (the stairs aren't a room yet). It isn't run in CI yet.
 
 A browser test that starts from a new, blank plan and uses only the app's UI (menus, tools, clicks in the 2D plan, property windows and dialogs) to build the user's plan, `src/testData/McKeefry.json`. Then it checks that the result matches. If the plan uses something the UI can't do, the test fails, so we never rely on a feature that exists only in JSON.
 
@@ -90,3 +90,22 @@ Building the test may turn up more: things that look possible in the UI but don'
 - **Speed:** only the 2D view is needed, so it doesn't wait for WebGL rendering. I expect a few minutes for around 70 walls, 60 openings and 30 rooms, mostly in dialogs. I'll measure it.
 - **Command:** `pnpm test:ui-build`, left out of `pnpm test` like the visual tests, with a CI job of its own.
 - **If mounting the app inside Vitest gets in the way** (for example the start screen or the plan's address in the page URL), drive the built app with Playwright directly instead. This would be a second kind of browser test.
+
+## Speed
+
+Measured on 2026-12-22, two runs each, on the WSL PC (`/tmp/myhome-ui-build-timings.txt` lists each step's time, and how
+much of it the page spent in long tasks):
+
+- **At first, 350s.** Rooms took 152s and openings 119s, the page busy for most of it. A profile of the ground floor's
+  rooms put 48s of 75s in drawing the LINZ basemap: the 2D plan copies the map's WebGL canvas into its own on every
+  redraw, clipped to the rooms, and headless Chromium draws WebGL in software, so reading it back is slow. The app was
+  also built with React's development version, as Vitest sets `NODE_ENV` to `test`.
+- **Basemap off after aligning, production build: 134–137s.** The test unticks Show basemap once the plan is aligned,
+  as the map is only for lining the plan up. Rooms dropped to 33s.
+- **Fewer round trips to the page: 122–123s.** The view (scale, offset and the canvas's place) is read in one call
+  before each click in the plan, and the opening editor's fields and sections in one call before setting them.
+
+What's left (122s): walls 29s, half of it the page busy; rooms 29s and openings 50s, the page busy for under 5s of each.
+The rest is Playwright's own overhead of about 0.1–0.25s an action, as it waits for each element to be visible and
+stable before acting. An opening takes about 0.9s: choosing the tool and clicking 0.23s, opening the editor 0.26s,
+and adding and setting each item 0.25s.

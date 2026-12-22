@@ -9,6 +9,9 @@ export type Position = readonly [number, number];
  * Drives the app as a user would: through its menus, the 2D plan, the hierarchy and its windows. It knows nothing of
  * the plan being built; `buildPlan.uibuild.ts` says what to build.
  */
+/** Where the 2D plan is looking: its scale in pixels a metre, the plan position at its corner, and where it is. */
+type PlanView = { scale: number; offset: Position; box: { x: number; y: number; width: number; height: number } };
+
 export class AppDriver {
   /** Ends of walls and fences that clicking didn't put in the right place, and that were typed instead. */
   typedEnds = 0;
@@ -40,18 +43,31 @@ export class AppDriver {
   }
 
   /** Where the 2D plan is looking, from the status bar: its scale in pixels a metre, and the plan position at its corner. */
-  async #view(): Promise<{ scale: number; offset: Position; box: { x: number; y: number } }> {
-    const text = await this.page.locator(".status-bar").innerText();
+  async #view(): Promise<{
+    scale: number;
+    offset: Position;
+    box: { x: number; y: number; width: number; height: number };
+  }> {
+    // In one call, as the test reads it before every click in the plan
+    const { text, box } = await this.page.evaluate(() => {
+      const rectangle = document.querySelector("canvas.plan-view-2d")!.getBoundingClientRect();
+      return {
+        text: (document.querySelector(".status-bar") as HTMLElement).innerText,
+        box: { x: rectangle.x, y: rectangle.y, width: rectangle.width, height: rectangle.height },
+      };
+    });
     const scale = /Scale: ([\d.]+)/.exec(text);
     const offset = /Offset: \((-?\d+)mm, (-?\d+)mm\)/.exec(text);
     if (!scale || !offset) throw new Error(`The status bar doesn't show the 2D plan's view: ${text}`);
-    const box = (await this.canvas.boundingBox())!;
     return { scale: Number(scale[1]), offset: [Number(offset[1]), Number(offset[2])], box };
   }
 
   /** Where a plan position is on the screen. */
   async screen(position: Position) {
-    const { scale, offset, box } = await this.#view();
+    return this.#toScreen(await this.#view(), position);
+  }
+
+  #toScreen({ scale, offset, box }: PlanView, position: Position) {
     return {
       x: box.x + ((position[0] - offset[0]) / 1000) * scale,
       y: box.y + ((position[1] - offset[1]) / 1000) * scale,
@@ -75,12 +91,12 @@ export class AppDriver {
    */
   async ensureVisible(positions: readonly Position[], extent: readonly [Position, Position]) {
     const inside = async () => {
-      const box = (await this.canvas.boundingBox())!;
-      for (const position of positions) {
-        const { x, y } = await this.screen(position);
-        if (x < box.x + 20 || y < box.y + 20 || x > box.x + box.width - 20 || y > box.y + box.height - 20) return false;
-      }
-      return true;
+      const view = await this.#view();
+      const { box } = view;
+      return positions.every((position) => {
+        const { x, y } = this.#toScreen(view, position);
+        return x >= box.x + 20 && y >= box.y + 20 && x <= box.x + box.width - 20 && y <= box.y + box.height - 20;
+      });
     };
     if (await inside()) return;
     const box = (await this.canvas.boundingBox())!;
@@ -107,8 +123,9 @@ export class AppDriver {
 
   /** Drags in the 2D plan from one plan position to another. */
   async dragPlan(from: Position, to: Position) {
-    const start = await this.screen(from);
-    const end = await this.screen(to);
+    const view = await this.#view();
+    const start = this.#toScreen(view, from);
+    const end = this.#toScreen(view, to);
     await this.page.mouse.move(start.x, start.y);
     await this.page.mouse.down();
     await this.page.mouse.move(end.x, end.y, { steps: 10 });
@@ -363,23 +380,49 @@ export class AppDriver {
    */
   async setOpeningFields(fields: Record<string, string>, sections: Record<string, string> = {}) {
     const editor = this.openingEditor;
-    for (const [field, value] of Object.entries(fields)) {
+    // What each field and section shows, read in one call rather than field by field
+    const ids = Object.keys(fields).map((field) => fieldId(field));
+    const names = [...new Set(Object.keys(fields).flatMap((field) => sections[field] ?? []))];
+    const shown = await editor.evaluate(
+      (element, [ids, names]) => ({
+        fields: ids.map((id) => {
+          const input = element.querySelector<HTMLInputElement | HTMLSelectElement>(`#${CSS.escape(id)}`);
+          return input && { select: input.tagName === "SELECT", value: input.value };
+        }),
+        open: names.filter((name) =>
+          [...element.querySelectorAll<HTMLDetailsElement>("details.opening-editor-settings")].some(
+            (details) =>
+              details.open &&
+              details.querySelector(":scope > summary .opening-editor-settings-name")?.textContent === name,
+          ),
+        ),
+      }),
+      [ids, names] as const,
+    );
+    const opened = new Set(shown.open);
+    for (const [index, [field, value]] of Object.entries(fields).entries()) {
       const section = sections[field];
-      if (section) {
-        const details = editor
+      if (section && !opened.has(section)) {
+        await editor
           .locator("details.opening-editor-settings")
           .filter({
             has: this.page.locator(":scope > summary .opening-editor-settings-name", {
               hasText: new RegExp(`^${escape(section)}$`),
             }),
-          });
-        if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) {
-          await details.locator(":scope > summary").click();
-        }
+          })
+          .locator(":scope > summary")
+          .click();
+        opened.add(section);
       }
-      const input = editor.locator(`#${fieldId(field)}`);
-      if ((await input.evaluate((element) => element.tagName)) === "SELECT") await input.selectOption(value);
-      else if ((await input.inputValue()) !== value) await input.fill(value);
+      const input = editor.locator(`#${ids[index]}`);
+      // A field in a section opened just now wasn't there to read
+      const before = shown.fields[index] ?? {
+        select: (await input.evaluate((element) => element.tagName)) === "SELECT",
+        value: await input.inputValue(),
+      };
+      if (before.value === value) continue;
+      if (before.select) await input.selectOption(value);
+      else await input.fill(value);
     }
     const apply = editor.getByRole("button", { name: "Apply", exact: true });
     if (await apply.isEnabled()) await apply.click();
