@@ -415,8 +415,9 @@ export class PlanEditor {
     );
   }
 
-  contains(item: Building | Room | Wall | Opening | OpeningItem | Fence | Roof | FixedLight) {
+  contains(item: Building | Level | Room | Wall | Opening | OpeningItem | Fence | Roof | FixedLight) {
     if (item instanceof CeilingLight || item instanceof WallLight) return this.ownsLight(item);
+    if (item instanceof Level) return this.levels.includes(item);
     if (this.plan.fences.some((fence) => fence === item)) return true;
     if (this.plan.buildings.some((building) => building.roofs.some((roof) => roof === item))) return true;
     if (this.plan.buildings.some((building) => building === item)) return true;
@@ -476,6 +477,57 @@ export class PlanEditor {
         ? change(`Rename ${from} to ${rename}`, `Rename building ${from} to ${rename}`)
         : change(`Set ${from}'s height above ground`, `Set building ${from}'s height above ground`),
     );
+    return { ok: true };
+  }
+
+  /** Adds an empty level above a building's top level, numbered one more than it. */
+  addLevel(building: Building, name: string): AddResult<Level> | { ok: false; error: string; field: "name" } {
+    if (!this.plan.buildings.includes(building)) return { ok: false, error: "This building is no longer in the plan." };
+    const error = nameError(name, building.levels, "Another level of this building has this name.");
+    if (error) return { ok: false, field: "name", error };
+    const top = Math.max(...building.levels.map((level) => level.number));
+    const level = new Level(top + 1, name);
+    level.building = building;
+    building.levels.push(level);
+    this.onChange(change(`Add ${name}`, `Add level ${levelName(level)}`));
+    return { ok: true, item: level };
+  }
+
+  /** Renames a level. */
+  updateLevel(level: Level, update: { name?: string }): EditResult<"name"> {
+    if (!this.levels.includes(level)) return { ok: false, error: "This level is no longer in the plan." };
+    if (update.name === undefined || update.name === level.name) return { ok: true };
+    const others = (level.building?.levels ?? []).filter((other) => other !== level);
+    const error = nameError(update.name, others, "Another level of this building has this name.");
+    if (error) return { ok: false, field: "name", error };
+    const from = levelName(level);
+    level.name = update.name;
+    this.onChange(change(`Rename ${from} to ${update.name}`, `Rename level ${from} to ${update.name}`));
+    return { ok: true };
+  }
+
+  /**
+   * Why a level can't be deleted, or undefined if it can: only a building's top level, with nothing on it. A roof sits on
+   * its level's walls, so an empty level has no roofs.
+   */
+  levelDeleteError(level: Level): string | undefined {
+    const building = level.building;
+    if (!building || !this.levels.includes(level)) return "This level is no longer in the plan.";
+    if (building.levels.length === 1) return "A building needs at least one level.";
+    if (building.levels.some((other) => other.number > level.number)) return "Only the top level can be deleted.";
+    if (level.walls.length || level.rooms.length || level.ceilingLights.length) {
+      return "Only an empty level can be deleted. Delete its walls, rooms and lights first.";
+    }
+  }
+
+  /** Deletes a building's top level, which must have nothing on it. */
+  deleteLevel(level: Level): EditResult {
+    const error = this.levelDeleteError(level);
+    if (error) return { ok: false, error };
+    const name = levelName(level);
+    const building = level.building!;
+    building.levels = building.levels.filter((other) => other !== level);
+    this.onChange(change(`Delete ${level.name}`, `Delete level ${name}`));
     return { ok: true };
   }
 

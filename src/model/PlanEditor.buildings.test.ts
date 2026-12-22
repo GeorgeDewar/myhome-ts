@@ -167,3 +167,64 @@ describe("buildings", () => {
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ summary: "Move Floor 1" }));
   });
 });
+
+describe("levels", () => {
+  it("adds an empty level above the top level, which stacks on it", () => {
+    const { plan, editor, notify } = setup();
+    const [house] = plan.buildings;
+    const result = editor.addLevel(house, "Upstairs");
+    if (!result.ok) throw new Error(result.error);
+    expect(result.item).toMatchObject({ number: 1, name: "Upstairs", building: house });
+    expect(house.levelNumbered(0)?.levelAbove).toBe(result.item);
+    expect(editor.addWall(result.item, [0, 0], [2000, 0]).ok).toBe(true);
+    expect(plan.toJson().buildings?.[0].levels.map(({ number, name }) => [number, name])).toEqual([
+      [-1, "Basement"],
+      [0, "Ground"],
+      [1, "Upstairs"],
+    ]);
+    expect(notify.mock.calls[0][0]).toMatchObject({ summary: "Add Upstairs" });
+  });
+
+  it("refuses blank level names, or names another level of the building has", () => {
+    const { plan, editor, notify } = setup();
+    const [house] = plan.buildings;
+    expect(editor.addLevel(house, "Ground")).toMatchObject({ ok: false, field: "name" });
+    expect(editor.addLevel(house, " ")).toMatchObject({ ok: false, field: "name" });
+    expect(editor.updateLevel(house.levels[0], { name: "Ground" })).toMatchObject({ ok: false, field: "name" });
+    expect(editor.updateLevel(house.levels[0], { name: "" })).toMatchObject({ ok: false, field: "name" });
+    expect(house.levels).toHaveLength(2);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("renames a level, which another building's level may share", () => {
+    const { plan, editor, notify } = setup();
+    expect(editor.addBuilding("Shed", "Floor 0").ok).toBe(true);
+    const ground = plan.buildings[0].levelNumbered(0)!;
+    expect(editor.updateLevel(ground, { name: "Floor 0" })).toEqual({ ok: true });
+    expect(ground.name).toBe("Floor 0");
+    expect(notify.mock.calls[1][0]).toMatchObject({ summary: "Rename Ground of House to Floor 0" });
+    expect(editor.updateLevel(ground, { name: "Floor 0" })).toEqual({ ok: true });
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+
+  it("deletes only a building's top level, and only when nothing is on it", () => {
+    const { plan, editor } = setup();
+    const [house] = plan.buildings;
+    const added = editor.addLevel(house, "Upstairs");
+    if (!added.ok) throw new Error(added.error);
+    const upstairs = added.item;
+    const ground = house.levelNumbered(0)!;
+    expect(editor.levelDeleteError(ground)).toBe("Only the top level can be deleted.");
+
+    const wall = editor.addWall(upstairs, [0, 0], [2000, 0]);
+    if (!wall.ok) throw new Error(wall.error);
+    expect(editor.deleteLevel(upstairs)).toMatchObject({ ok: false, error: expect.stringContaining("empty") });
+    expect(editor.deleteWall(wall.item).ok).toBe(true);
+
+    expect(editor.deleteLevel(upstairs)).toEqual({ ok: true });
+    expect(house.levels.map((level) => level.name)).toEqual(["Basement", "Ground"]);
+    expect(editor.contains(upstairs)).toBe(false);
+    expect(editor.deleteLevel(ground)).toEqual({ ok: true });
+    expect(editor.levelDeleteError(house.levels[0])).toBe("A building needs at least one level.");
+  });
+});

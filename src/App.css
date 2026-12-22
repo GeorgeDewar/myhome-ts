@@ -138,6 +138,11 @@
   background: #edf6ff;
   outline: none;
 }
+.object-context-menu button:disabled {
+  color: #bcccdc;
+  background: transparent;
+  cursor: default;
+}
 .plan-view-3d {
   display: block;
   width: 100%;

@@ -140,6 +140,7 @@ export const PlanTree = ({
                 className={`${rowClassName({ kind: "level", item: level })}${level === activeLevel ? " is-level-active" : ""}`}
                 // One selected earlier that isn't the active level now is made active again, rather than deselected
                 onClick={(event) => selectParent(event, { kind: "level", item: level }, level === activeLevel)}
+                onDoubleClick={() => edit({ kind: "level", item: level })}
                 onContextMenu={(event) => contextMenu(event, { kind: "level", item: level })}
               >
                 <span>{level.name}</span>

@@ -1,0 +1,89 @@
+# Building the test plan through the UI (proposal)
+
+**Status:** agreed on 2026-12-22. Adding, renaming and deleting levels are built; the test isn't yet.
+
+A browser test that starts from a new, blank plan and uses only the app's UI (menus, tools, clicks in the 2D plan, property windows and dialogs) to build the user's plan, `src/testData/McKeefry.json`. Then it checks that the result matches. If the plan uses something the UI can't do, the test fails, so we never rely on a feature that exists only in JSON.
+
+## How it works
+
+1. **Start like a user.** Open the app on its start screen with empty browser storage. Choose New plan… and keep the plan in this browser. The app starts with a House that has one level, Ground.
+2. **Follow the plan file.** The test doesn't hard-code a list of steps. It reads McKeefry.json and works through it in the order a person would, doing each part with the UI. When the plan is refreshed from the user's copy, the test follows it without changes. A refresh only fails the test if it uses something new that the UI can't do yet.
+3. **Check the result the way a user would get it.** Use File → Download a copy…, unzip the `.myhome` file, and compare its `plan.json` with McKeefry.json. Any difference is reported by its path, for example `buildings[0].levels[1].walls[12].end: expected [14806, 11898], got [14800, 11898]`. This also tests saving and downloading.
+
+## The order of the steps
+
+Roughly how someone would build the house:
+
+1. **Location:** Layers panel → basemap alignment: type the latitude and longitude, then the bearing.
+2. **Colours:** Edit → Colours…: add each colour with its name, ID, value and description.
+3. **Plan defaults:** Edit → Plan defaults…, page by page.
+4. **Buildings and levels:** rename House and set its height above ground. Add the levels it needs. Add the Shed with Add → Building…. Set each building's defaults.
+5. **For each level, ground floor first:**
+   - **Walls:** Add → Wall, clicking each start and end in the 2D plan. Then, in the wall's properties window, set its ID, Virtual or Attic, and the endpoints if the clicks missed.
+   - **Rooms:** Add → Room, clicking inside each space. Then set the room's name, Outdoors or Attic space, and its defaults. Set label text, size and rotation in the label's properties, and drag the label into place.
+   - **Openings:** Add → Opening, clicking the wall where the opening's centre is. In the opening editor, set position, size, shape and lining, and add the windows, doors and posts with their settings.
+   - **Level defaults.**
+6. **Roofs:** Add → Roof, clicking the areas. In the roof's properties, set the name, pitch, overhang, eaves height and the edges table. Set the roof's defaults.
+7. **Fences:** Add → Fence, then the fence's properties.
+
+### Clicking in the right place
+
+A user zooms in and clicks roughly where things go, and the app snaps to the ends of other walls. The test does the same.
+
+- After drawing the first wall, the test reads the wall's endpoints back from its properties window. From that it works out how millimetres map to the screen. As long as the view isn't moved, that tells it where to click for everything else.
+- Clicks land within a few millimetres, and snapping makes shared corners exact. If an end still isn't exact, the test types it into the properties window, as a user would.
+- The test reports how many ends it had to type, as a rough measure of how much drawing exactly by hand still needs.
+
+## What it compares, and what it allows
+
+- **Most things must match exactly:** IDs, coordinates, sizes, settings and defaults. Lists must also be in the same order: walls, rooms, openings, roofs and fences are created in the plan's order, so they come out in it.
+- **A room may start its list of walls at a different wall,** or go round the other way, because the Room tool chooses where to start. The test treats these as the same room.
+- **Room label positions:** may be up to 20mm out, as a dragged label can't land on the exact millimetre.
+
+## Gaps, and how to fill them
+
+I went through every setting the plan uses (2026-12-22). The defaults dialog, the opening editor and the property windows cover nearly all of them. Two things are missing, and both are about levels.
+
+### 1. Add a level
+
+The House needs Floor 1 and the empty Floor 2. A new plan, and Add → Building…, give a building only its first level, and nothing adds another.
+
+- **Proposed: Add → Level…,** next to Building… in the Add menu. It adds a level above the top level of the active building and opens a small dialog like Add building's. The dialog asks only for the level's name, filled in as "Level 1", "Level 2" and so on. The new level becomes the active one.
+- It starts empty. Its height comes from the level below, as it does now.
+- **Model:** `PlanEditor.addLevel(building, name)` takes the next number up. It is one change, so it is one undo step, and the history names it, for example "Add level Floor 1".
+- `schema.json` doesn't change, as plans can already have any number of levels.
+- **Not included:** adding a level below the ground floor, as a basement would need numbers below 0. Also not included: copying the outside walls up from the level below, which would save a lot of drawing but is a feature of its own. Both could come later.
+
+### 2. Rename a level
+
+The plan's ground floor is called "Floor 0", but a new plan's is "Ground". Levels can be selected, but they are the only item that has no properties window.
+
+- **Proposed: a properties window for levels,** opened the same ways as other items' windows: Edit → Edit, Enter, double-clicking the level in the hierarchy, or the level's context menu. It holds the level's name.
+- A name must not be blank, and must be different from the names of the building's other levels.
+- **Model:** `PlanEditor.updateLevel(level, { name })`.
+
+### 3. Delete a level
+
+With levels added through the UI, a level added by mistake can be undone but not deleted later. Delete removes the top level of a building, when it has nothing on it and the building has other levels (agreed 2026-12-22). Elsewhere, Delete is greyed out in the level's context menu, with the reason as its tooltip.
+
+### Not gaps
+
+- **Location:** typed into the basemap alignment while the plan is still empty. The point you type is then the plan's origin, so the latitude, longitude and bearing come out as typed, give or take rounding in the last few digits. The test compares them to within a billionth of a degree, about 0.1mm. The LINZ map is expected to load, using the key the app makes for itself.
+- **Room label positions:** dragged into place, and counted as matching within 20mm, as you agreed.
+
+### More gaps
+
+Building the test may turn up more: things that look possible in the UI but don't work out in practice, such as the Room tool not offering a space the plan has a room for. For each one, I'll suggest a fix and check it with you before building it. While they're open, they go in `docs/todo.md`.
+
+### Order of work
+
+1. Add a level, then rename a level, each with unit tests. Check them in the app on the dev server, and send you pictures.
+2. Then the test itself, as described above.
+
+## Where it runs
+
+- **Runner:** Vitest's browser mode with Playwright's Chromium, the same as the visual tests, so there is still only one test runner. It mounts the whole app, not single views.
+- **Pointer input:** clicks and drags in the plan use Playwright's real mouse, through a Vitest browser command.
+- **Speed:** only the 2D view is needed, so it doesn't wait for WebGL rendering. I expect a few minutes for around 70 walls, 60 openings and 30 rooms, mostly in dialogs. I'll measure it.
+- **Command:** `pnpm test:ui-build`, left out of `pnpm test` like the visual tests, with a CI job of its own.
+- **If mounting the app inside Vitest gets in the way** (for example the start screen or the plan's address in the page URL), drive the built app with Playwright directly instead. This would be a second kind of browser test.

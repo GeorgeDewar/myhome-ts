@@ -787,7 +787,7 @@ export const PropertyWindow = ({
           apply(true);
         }}
       >
-        {target.kind === "building" && (
+        {(target.kind === "building" || target.kind === "level") && (
           <label>
             Name
             <input

@@ -76,7 +76,7 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 
 ## Buildings and levels
 
-- Delete a building; add levels to a building.
+- Delete a building. Levels can be added, renamed and deleted (2026-12-22); adding one below the ground floor, and copying the outside walls up from the level below, are not built.
 - A base height for a building, e.g. a shed on lower ground.
 
 ## Roofs

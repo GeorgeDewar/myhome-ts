@@ -1,5 +1,6 @@
 import * as Menubar from "@radix-ui/react-menubar";
 import {
+  ArrowUpFromLine,
   BrickWall,
   Check,
   DoorOpen,
@@ -62,6 +63,8 @@ export type MenuBarProps = {
   activeLevel?: Level;
   onLevelSelect: (level: Level) => void;
   onAddBuilding: () => void;
+  /** Adds a level above the active building's top level; unavailable without an active building. */
+  onAddLevel?: () => void;
   gridSpacing: GridSpacing;
   onGridSpacingChange: (spacing: GridSpacing) => void;
   integrityChecks: IntegrityChecks;
@@ -168,6 +171,7 @@ export const MenuBar = ({
   activeLevel,
   onLevelSelect,
   onAddBuilding,
+  onAddLevel,
   gridSpacing,
   onGridSpacingChange,
   integrityChecks,
@@ -246,6 +250,9 @@ export const MenuBar = ({
       <Menubar.Separator className="menu-separator" />
       <Item onSelect={onAddBuilding} icon={House}>
         Building…
+      </Item>
+      <Item onSelect={onAddLevel} icon={ArrowUpFromLine}>
+        Level…
       </Item>
     </>
   );

@@ -37,6 +37,7 @@ import { PropertyWindow } from "./gui/PropertyWindow";
 import { OpeningEditor } from "./gui/OpeningEditor";
 import { ColoursDialog } from "./gui/ColoursDialog";
 import { AddBuildingDialog } from "./gui/AddBuildingDialog";
+import { AddLevelDialog } from "./gui/AddLevelDialog";
 import { DefaultsDialog, type DefaultsDialogHandle, type DefaultsRequest } from "./gui/DefaultsDialog";
 // After the styles it adjusts
 import "./gui/PhoneDialogs.css";
@@ -116,13 +117,12 @@ import type { Wall } from "./model/Wall";
 import { CeilingLight } from "./model/Light";
 import type { LightPlacement } from "./graphics2d/lightSymbols";
 
-// Room labels go with their rooms, and buildings and levels can't be deleted yet
-const canDelete = (target: SelectionTarget) =>
-  target.kind !== "roomLabel" && target.kind !== "building" && target.kind !== "level";
+// Room labels go with their rooms, buildings can't be deleted yet, and levels only when empty (`levelDeleteError`)
+const canDelete = (target: SelectionTarget) => target.kind !== "roomLabel" && target.kind !== "building";
 
-/** The targets with properties to edit; a level has only its defaults. */
-type EditableTarget = Exclude<SelectionTarget, { kind: "level" }>;
-const canEdit = (target: SelectionTarget): target is EditableTarget => target.kind !== "level";
+/** Every target has properties to edit: a level has its name. */
+type EditableTarget = SelectionTarget;
+const canEdit = (target: SelectionTarget): target is EditableTarget => !!target;
 
 /** The level a selected item is on, or for a building, its level nearest the given number. */
 const targetLevel = (target: SelectionTarget | undefined, number: number): Level | undefined => {
@@ -227,6 +227,7 @@ function Workspace({
   const [editingTarget, setEditingTarget] = useState<EditableTarget>();
   const [managingColours, setManagingColours] = useState(false);
   const [addingBuilding, setAddingBuilding] = useState(false);
+  const [addingLevel, setAddingLevel] = useState(false);
   const [tool, setTool] = useState<PlanTool>();
   const [roofPick, setRoofPick] = useState<RoofPick>();
   const [toolMessage, setToolMessage] = useState<string>();
@@ -521,6 +522,12 @@ function Workspace({
     [selection.targets, selection.rooms, selection.openings, setSelection, setContextMenu],
   );
 
+  const deletable = useCallback(
+    (target: SelectionTarget) =>
+      canDelete(target) && (target.kind !== "level" || !editPlan.levelDeleteError(target.item)),
+    [editPlan],
+  );
+
   const deleteTarget = useCallback(
     (target: SelectionTarget) => {
       if (!canDelete(target)) return;
@@ -533,11 +540,13 @@ function Workspace({
               ? editPlan.deleteRoom(target.item)
               : target.kind === "roof"
                 ? editPlan.deleteRoof(target.item)
-                : target.kind === "opening"
-                  ? editPlan.deleteOpening(target.item)
-                  : target.kind === "light"
-                    ? editPlan.deleteLight(target.item)
-                    : editPlan.deleteOpeningItem(target.item);
+                : target.kind === "level"
+                  ? editPlan.deleteLevel(target.item)
+                  : target.kind === "opening"
+                    ? editPlan.deleteOpening(target.item)
+                    : target.kind === "light"
+                      ? editPlan.deleteLight(target.item)
+                      : editPlan.deleteOpeningItem(target.item);
       setContextMenu(undefined);
       if (!result.ok) {
         window.alert(result.error);
@@ -545,6 +554,14 @@ function Workspace({
       }
       setSelection({ targets: [], activeIndex: -1 });
       setEditingTarget((current) => (current && editPlan.contains(current.item) ? current : undefined));
+      // The level below becomes active, as the deleted one was the building's top level
+      if (target.kind === "level") {
+        setCurrentLevel((current) =>
+          current === target.item
+            ? target.item.building?.levels.reduce((top, level) => (level.number > top.number ? level : top))
+            : current,
+        );
+      }
     },
     [editPlan, setContextMenu, setSelection, setEditingTarget],
   );
@@ -663,7 +680,8 @@ function Workspace({
         !event.ctrlKey &&
         !event.metaKey &&
         !event.shiftKey &&
-        activeTarget
+        activeTarget &&
+        deletable(activeTarget)
       ) {
         event.preventDefault();
         deleteTarget(activeTarget);
@@ -674,6 +692,7 @@ function Workspace({
   }, [
     activeTarget,
     chooseTool,
+    deletable,
     deleteTarget,
     onUndo,
     onRedo,
@@ -798,7 +817,7 @@ function Workspace({
           redoLabel={sync?.redo}
           onRedo={sync?.redo ? onRedo : undefined}
           onEditSelected={activeTarget && canEdit(activeTarget) ? () => setEditingTarget(activeTarget) : undefined}
-          onDeleteSelected={activeTarget && canDelete(activeTarget) ? () => deleteTarget(activeTarget) : undefined}
+          onDeleteSelected={activeTarget && deletable(activeTarget) ? () => deleteTarget(activeTarget) : undefined}
           onMergeRooms={
             activeTarget?.kind === "room" && selection.rooms && editPlan.canMergeRooms(selection.rooms)
               ? () => mergeRooms(activeTarget.item)
@@ -828,6 +847,7 @@ function Workspace({
           activeLevel={currentLevel}
           onLevelSelect={selectLevel}
           onAddBuilding={() => setAddingBuilding(true)}
+          onAddLevel={currentLevel?.building ? () => setAddingLevel(true) : undefined}
           gridSpacing={gridSpacing}
           onGridSpacingChange={setGridSpacing}
           integrityChecks={integrityChecks}
@@ -1135,7 +1155,13 @@ function Workspace({
               </button>
             )}
             {menuTarget && canDelete(menuTarget) && (
-              <button type="button" role="menuitem" onClick={() => deleteTarget(menuTarget)}>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!deletable(menuTarget)}
+                title={menuTarget.kind === "level" ? editPlan.levelDeleteError(menuTarget.item) : undefined}
+                onClick={() => deleteTarget(menuTarget)}
+              >
                 Delete
               </button>
             )}
@@ -1223,6 +1249,18 @@ function Workspace({
             plan={plan}
             editor={editPlan}
             onClose={() => setManagingColours(false)}
+          />
+        )}
+        {addingLevel && currentLevel?.building && (
+          <AddLevelDialog
+            key={`addLevel-${replacements}`}
+            editor={editPlan}
+            building={currentLevel.building}
+            onAdd={(level) => {
+              setAddingLevel(false);
+              selectLevel(level);
+            }}
+            onClose={() => setAddingLevel(false)}
           />
         )}
         {addingBuilding && (

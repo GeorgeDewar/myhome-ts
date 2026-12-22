@@ -11,7 +11,7 @@ import type { SelectionTarget } from "./selection";
 /** The targets edited in the property window; openings and their items have the opening editor. */
 export type PropertyTarget = Extract<
   SelectionTarget,
-  { kind: "building" | "room" | "roomLabel" | "wall" | "fence" | "roof" | "light" }
+  { kind: "building" | "level" | "room" | "roomLabel" | "wall" | "fence" | "roof" | "light" }
 >;
 
 /** A roof edge's settings in the property window; blank pitch and overhang inherit. */
@@ -164,6 +164,9 @@ export const inheritedFenceColour = (plan: Plan): { value: string; source: Setti
 export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
   let values: PropertyValues;
   switch (target.kind) {
+    case "level":
+      values = { name: target.item.name };
+      break;
     case "building":
       values = {
         name: target.item.name,
@@ -292,6 +295,13 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
   };
 
   switch (target.kind) {
+    case "level":
+      report(
+        editPlan.updateLevel(target.item, {
+          name: values.name !== initialValues.name ? values.name?.trim() : undefined,
+        }),
+      );
+      break;
     case "building":
       // Spaces around a name are almost certainly a mistake too
       {
