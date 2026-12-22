@@ -35,6 +35,7 @@ import {
   CLADDING_ROOF_CLEARANCE_METRES,
   eavesSoffitHeight,
   indoorSoffitHeights,
+  indoorSoffits,
   gableGaps,
   SOFFIT_THICKNESS_METRES,
   roofEdgeFinishes,
@@ -1732,7 +1733,8 @@ export const createPlanGeometry = (
         const groups = new Map<string, TrimRun[]>();
         const ids = new Map<Room, number>();
         // Hidden linings still set where the trim is
-        for (const run of trimRuns(level, showWallLinings ? linings : undefined)) {
+        const soffitsHere = indoorSoffits(roofs.filter((geometry) => geometry.roof.level === level));
+        for (const run of trimRuns(level, showWallLinings ? linings : undefined, soffitsHere)) {
           if (!(run.element === "skirting" ? showSkirting : showCornices)) continue;
           if (!ids.has(run.room)) ids.set(run.room, ids.size);
           const key = `${ids.get(run.room)}:${run.element}`;

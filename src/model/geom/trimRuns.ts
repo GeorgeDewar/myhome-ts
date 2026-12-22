@@ -1,9 +1,10 @@
 import { difference, type Polygon, type Ring } from "polygon-clipping";
 import type { Level } from "../Level";
-import { resolveCornice, resolveSkirting, type TrimElement } from "../interiorTrim";
+import { resolveCornice, resolveCorniceUnderSoffit, resolveSkirting, type TrimElement } from "../interiorTrim";
 import type { Room } from "../Room";
 import type { Wall } from "../Wall";
 import { liningOuterRectangle } from "./openingLining";
+import type { IndoorSoffit } from "./roofFinishes";
 import { framingOutline, roomInterior, wallLiningPieces, type WallLiningPiece } from "./wallLinings";
 
 type Point = [number, number];
@@ -165,13 +166,83 @@ export const cutRun = (
 };
 
 /**
+ * The parts of a run inside any of the polygons. A closed run that is inside all the way round stays closed; the
+ * others are open.
+ */
+export const keepInside = (
+  points: readonly Point[],
+  closed: boolean,
+  polygons: readonly Polygon[],
+): { points: Point[]; closed: boolean }[] => {
+  const count = closed ? points.length : points.length - 1;
+  const edges = polygons.flatMap((polygon) =>
+    polygon.flatMap((ring) =>
+      ring.slice(0, -1).map((p, index): [Point, Point] => [p as Point, ring[index + 1] as Point]),
+    ),
+  );
+  const cross = (u: Point, v: Point) => u[0] * v[1] - u[1] * v[0];
+  const runs: Point[][] = [];
+  let current: Point[] | undefined;
+  let whole = true;
+  for (let index = 0; index < count; index++) {
+    const a = points[index];
+    const b = points[(index + 1) % points.length];
+    const ab: Point = [b[0] - a[0], b[1] - a[1]];
+    // Where the segment crosses the polygons' edges
+    const ts = [0, 1];
+    for (const [p, q] of edges) {
+      const pq: Point = [q[0] - p[0], q[1] - p[1]];
+      const denominator = cross(ab, pq);
+      if (Math.abs(denominator) < EPSILON) continue;
+      const ap: Point = [p[0] - a[0], p[1] - a[1]];
+      const t = cross(ap, pq) / denominator;
+      const u = cross(ap, ab) / denominator;
+      if (t > EPSILON && t < 1 - EPSILON && u >= -EPSILON && u <= 1 + EPSILON) ts.push(t);
+    }
+    ts.sort((first, second) => first - second);
+    const at = (t: number): Point => [a[0] + ab[0] * t, a[1] + ab[1] * t];
+    for (let step = 0; step + 1 < ts.length; step++) {
+      const [start, end] = [ts[step], ts[step + 1]];
+      if (end - start < EPSILON) continue;
+      if (inPolygons(at((start + end) / 2), polygons)) {
+        if (current) current.push(at(end));
+        else current = [at(start), at(end)];
+      } else {
+        whole = false;
+        if (current) runs.push(current);
+        current = undefined;
+      }
+    }
+  }
+  if (current) runs.push(current);
+  if (whole) return [{ points: [...points], closed }];
+  if (closed && runs.length > 1) {
+    // The run that reaches the end carries on into the one from the start
+    const first = runs[0];
+    const last = runs.at(-1)!;
+    const end = last.at(-1)!;
+    const atStart = (point: Point) => Math.hypot(point[0] - points[0][0], point[1] - points[0][1]) < EPSILON;
+    if (atStart(end) && atStart(first[0])) {
+      runs[0] = [...last, ...first.slice(1)];
+      runs.pop();
+    }
+  }
+  return runs.map((run) => ({ points: run, closed: false }));
+};
+
+/**
  * The skirting and cornice runs of a level's rooms. They follow each room's finished wall faces: its outline inside
  * the wall framing and its own wall linings, along edges with a wall beyond them, so not along virtual walls. They
  * stop where an opening, with its lining, reaches the height they are at: skirting at doors, and a cornice at an
- * opening that reaches up to it. Outdoor rooms have none. The level's wall linings can be passed in if they have
- * been worked out already.
+ * opening that reaches up to it. Outdoor rooms have none. In a room that an eaves soffit is carried across
+ * (`indoorSoffits`), the soffit stands in for the ceiling: the cornice runs only where the soffit is, up against it.
+ * The level's wall linings can be passed in if they have been worked out already.
  */
-export const trimRuns = (level: Level, linings?: readonly WallLiningPiece[]): TrimRun[] => {
+export const trimRuns = (
+  level: Level,
+  linings?: readonly WallLiningPiece[],
+  soffits: ReadonlyMap<Room, IndoorSoffit> = new Map(),
+): TrimRun[] => {
   const framing = framingOutline(level.walls);
   if (!framing) return [];
   const liningPieces = linings ?? wallLiningPieces(level);
@@ -180,10 +251,17 @@ export const trimRuns = (level: Level, linings?: readonly WallLiningPiece[]): Tr
   for (const room of level.rooms) {
     if (room.outdoor) continue;
     const scopes = room.defaultsScopes();
+    const soffit = soffits.get(room);
     const elements = [
       // Skirting sits where the wall starts, set for each edge below
       { element: "skirting" as const, trim: resolveSkirting(scopes), base: 0 },
-      { element: "cornice" as const, trim: resolveCornice(scopes), base: level.drawnRoomCeilingHeight(room).metres },
+      soffit
+        ? { element: "cornice" as const, trim: resolveCorniceUnderSoffit(scopes), base: soffit.height }
+        : {
+            element: "cornice" as const,
+            trim: resolveCornice(scopes),
+            base: level.drawnRoomCeilingHeight(room).metres,
+          },
     ].filter((entry): entry is typeof entry & { trim: TrimElement } => entry.trim !== undefined);
     if (elements.length === 0) continue;
     solid ??= [...framing.map(snap), ...liningPieces.map((piece) => snap(piece.polygon))];
@@ -260,7 +338,11 @@ export const trimRuns = (level: Level, linings?: readonly WallLiningPiece[]): Tr
         const left = edges[0].left;
         const baseOf = (index: number) => (element === "skirting" ? edges[index].floor : elementBase);
         const add = (path: Point[], closed: boolean, base: number) => {
-          for (const run of cutRun(path, closed, cuts(base))) runs.push({ room, element, trim, ...run, left, base });
+          const pieces =
+            soffit && element === "cornice" ? keepInside(path, closed, soffit.polygons) : [{ points: path, closed }];
+          for (const piece of pieces)
+            for (const run of cutRun(piece.points, piece.closed, cuts(base)))
+              runs.push({ room, element, trim, ...run, left, base });
         };
         // A run breaks where there is no wall beyond an edge, or where skirting changes height with the wall's bottom
         const breaksBefore = (index: number) =>

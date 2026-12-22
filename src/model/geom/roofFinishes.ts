@@ -382,11 +382,22 @@ const underEaves = (room: Room, eavesWalls: readonly Wall[]) => {
  * soffit.
  */
 export const soffitRooms = (geometry: RoofGeometry): Room[] => {
-  const { roof, outlineLines: lines } = geometry;
-  if (!roof.soffit()) return [];
-  const eavesWalls = lines.filter((line) => line.speed > 0).flatMap((line) => line.edges.map((edge) => edge.wall));
-  return roof.level.rooms.filter((room) => room.outdoor || (!room.ceilingLining && underEaves(room, eavesWalls)));
+  if (!geometry.roof.soffit()) return [];
+  const eavesWalls = eavesLineWalls(geometry);
+  return geometry.roof.level.rooms.filter(
+    (room) => room.outdoor || (!room.ceilingLining && underEaves(room, eavesWalls)),
+  );
 };
+
+const eavesLineWalls = (geometry: RoofGeometry) =>
+  geometry.outlineLines.filter((line) => line.speed > 0).flatMap((line) => line.edges.map((edge) => edge.wall));
+
+/**
+ * Whether a roof's eaves soffit would be carried across an indoor room of its level if the room had no ceiling, as
+ * where one of its eaves lines on a virtual wall crosses or runs along the room.
+ */
+export const soffitWouldCross = (geometry: RoofGeometry, room: Room) =>
+  geometry.roof.soffit() !== undefined && !room.outdoor && underEaves(room, eavesLineWalls(geometry));
 
 /**
  * A roof's fascia, barge boards and soffits. The fascia runs along each sloped edge's eaves, plumb, with its outer face
@@ -596,6 +607,27 @@ export const indoorSoffitHeights = (geometries: readonly RoofGeometry[]): Map<Ro
     for (const room of soffitRooms(geometry)) if (!room.outdoor) heights.set(room, height);
   }
   return heights;
+};
+
+/** An eaves soffit carried across an indoor room: its underside's height above the level's floor, and its plan. */
+export type IndoorSoffit = { height: number; polygons: Polygon[] };
+
+/**
+ * The indoor rooms that roofs' eaves soffits are carried across (`soffitRooms`), with the soffit over them, which
+ * stands in for their ceiling for cornices.
+ */
+export const indoorSoffits = (geometries: readonly RoofGeometry[]): Map<Room, IndoorSoffit> => {
+  const soffits = new Map<Room, IndoorSoffit>();
+  for (const geometry of geometries) {
+    const height = eavesSoffitHeight(geometry);
+    const rooms = soffitRooms(geometry).filter((room) => !room.outdoor);
+    if (height === undefined || rooms.length === 0) continue;
+    const polygons = roofEdgeFinishes(geometry)
+      .filter((part) => part.kind === "eavesSoffit")
+      .flatMap((part) => part.polygons);
+    for (const room of rooms) soffits.set(room, { height, polygons });
+  }
+  return soffits;
 };
 
 /**

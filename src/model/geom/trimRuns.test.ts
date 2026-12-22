@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { JsonPlan } from "../json/Document";
 import { Plan } from "../Plan";
 import { resolveCornice, resolveSkirting, trimProfile } from "../interiorTrim";
+import { eavesSoffitHeight, indoorSoffits } from "./roofFinishes";
+import { roofGeometry } from "./roofGeometry";
 import { cleanRing, cutRun, trimRuns } from "./trimRuns";
 
 // A room 4m by 3m inside walls 90mm wide, lined with 10mm plasterboard, with a doorway 900mm wide in the south wall
@@ -144,6 +146,85 @@ describe("skirting and cornice runs", () => {
   it("are left out when the type is none, as by default", () => {
     const runs = trimRuns(plan({ defaults: { interiorTrim: {} } }).buildings[0].levels[0]);
     expect(runs).toEqual([]);
+  });
+});
+
+describe("cornice runs under an eaves soffit", () => {
+  // A house 10m by 4m with no ceiling, and a sunroom 3m deep on its south side, with no ceiling, built under the
+  // eave: the eaves line is on a virtual wall that crosses the sunroom a metre out, with a 500mm overhang
+  const building = () => {
+    const wall = (id: string, start: [number, number], end: [number, number]) => ({
+      id,
+      type: "timberFramed",
+      start,
+      end,
+    });
+    return Plan.fromJson({
+      defaults: {
+        roof: { eavesOverhang: 500 },
+        interiorWall: { lining: { type: "plasterboard" } },
+        ceiling: { lining: { type: "none" } },
+        interiorTrim: { cornice: { type: "bevelled", height: 55, depth: 55 } },
+      },
+      buildings: [
+        {
+          name: "Test",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              totalHeight: 2400,
+              walls: [
+                wall("south", [0, 0], [10000, 0]),
+                wall("east", [10000, 0], [10000, 4000]),
+                wall("north", [10000, 4000], [0, 4000]),
+                wall("west", [0, 4000], [0, 0]),
+                wall("sEast", [10000, 0], [10000, -3000]),
+                wall("sSouth", [10000, -3000], [0, -3000]),
+                wall("sWest", [0, -3000], [0, 0]),
+                { ...wall("eaves", [0, -1000], [10000, -1000]), virtual: true },
+              ],
+              rooms: [
+                { name: "House", walls: ["south", "east", "north", "west"].map((ref) => ({ ref })) },
+                { name: "Sunroom", walls: ["south", "sEast", "sSouth", "sWest"].map((ref) => ({ ref })) },
+              ],
+            },
+          ],
+          roofs: [
+            {
+              id: "r",
+              name: "Roof",
+              level: 0,
+              pitch: 20,
+              edges: ["eaves", "sEast", "north", "sWest"].map((ref) => ({ ref })),
+            },
+          ],
+        },
+      ],
+    } as JsonPlan).buildings[0];
+  };
+
+  it("run along the walls only where the soffit is, up against it", () => {
+    const house = building();
+    const geometry = roofGeometry(house.roofs[0])!;
+    const level = house.levels[0];
+    const runs = trimRuns(level, undefined, indoorSoffits([geometry])).filter((run) => run.element === "cornice");
+    // Only in the sunroom: the house has no ceiling, and no soffit is carried across it
+    expect(runs).toHaveLength(1);
+    const [run] = runs;
+    expect(run.room).toBe(level.rooms[1]);
+    expect(run.closed).toBe(false);
+    expect(run.base).toBeCloseTo(eavesSoffitHeight(geometry)!);
+    // The whole face of the house's wall, and out along each side wall to the back of the fascia, 500mm past the
+    // eaves line's face, less the fascia's thickness: 1.52m out
+    const [minX, maxX, minY, maxY] = extent(run.points);
+    expect([minX, maxX, maxY]).toEqual([0.055, 9.945, -0.055]);
+    expect(minY).toBeCloseTo(-1.52, 2);
+  });
+
+  it("are left out without the soffit, where the room has no ceiling", () => {
+    const level = building().levels[0];
+    expect(trimRuns(level).filter((run) => run.element === "cornice")).toEqual([]);
   });
 });
 

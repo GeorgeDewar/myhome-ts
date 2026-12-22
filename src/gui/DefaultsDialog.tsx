@@ -20,6 +20,8 @@ import {
   booleanOptions,
 } from "../model/defaultsFields";
 import { Point2D } from "../model/geom/Point2D";
+import { soffitWouldCross } from "../model/geom/roofFinishes";
+import { roofGeometry } from "../model/geom/roofGeometry";
 import type { JsonDefaults } from "../model/json/Document";
 import { Level } from "../model/Level";
 import { trimHasLinings, type TrimElementName } from "../model/interiorTrim";
@@ -321,12 +323,20 @@ export const DefaultsDialog = ({
     }
     return result;
   };
-  // In a room, skirting needs a wall lining and a cornice a ceiling lining too, as the edits leave them. Without
-  // them, their fields are hidden, and applying removes any the room sets.
+  // In a room, skirting needs a wall lining and a cornice a ceiling lining too, as the edits leave them, or for a
+  // cornice, an eaves soffit carried across the room in its place. Without them, their fields are hidden, and applying
+  // removes any the room sets.
+  const underSoffit =
+    isRoomOwner(owner) &&
+    (owner.level?.building?.roofs ?? []).some((roof) => {
+      const geometry = roof.level === owner.level ? roofGeometry(roof) : undefined;
+      return geometry !== undefined && soffitWouldCross(geometry, owner);
+    });
   const missingTrim = isRoomOwner(owner)
-    ? (["skirting", "cornice"] as const).filter(
-        (element) => !trimHasLinings([pendingWith(edits), ...owner.defaultsScopes().slice(1)], element),
-      )
+    ? (["skirting", "cornice"] as const).filter((element) => {
+        const scopes = [pendingWith(edits), ...owner.defaultsScopes().slice(1)];
+        return !trimHasLinings(scopes, element) && !(underSoffit && trimHasLinings(scopes, "skirting"));
+      })
     : [];
   const trimHidden = (target: DefaultsField) =>
     target.path[0] === "interiorTrim" && missingTrim.includes(target.path[1] as TrimElementName);

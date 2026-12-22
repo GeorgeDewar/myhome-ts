@@ -334,6 +334,30 @@ Only the conservatory: the lower roof's soffit across the strip between dsWestVi
 - **A ceiling only under the roof above, at a set height:** more general, but the user would have to match the soffit's height and lining by hand.
 - **Marking the room outdoors, with a wall face set to interior:** the conservatory's own walls would then be clad inside, and it would lose its skirting and cornices.
 
+## The cornice along a soffit (approved and built 2026-12-22)
+
+Asked for by the user (2026-12-22): in the real conservatory, a cornice runs along the top of three of its four walls, wherever they meet the lower roof's soffit, which is the kitchen wall's whole length and each side wall back to the fascia line. None runs under the polycarbonate, and the front wall has none. The fascia's own overlap, which looks a little like it, is the fascia and is already drawn.
+
+### The rule
+
+- **The soffit counts as the ceiling for cornices.** In an indoor room that an eaves soffit is carried across (`soffitRooms`, so a room with no ceiling), the room's cornice runs along its lined wall faces where the soffit is over them, its top against the soffit's underside (2435 mm in the user's house). It stops where the soffit ends, with a square end, as runs already end at openings. Elsewhere in the room, with no ceiling, there is none.
+- **Settings:** the room's usual cornice settings, so the House's (bevelled, 40 mm by 20 mm) carry through, and a room can set its own. A cornice otherwise needs a ceiling lining; along the soffit, the soffit stands in for it, so only a wall lining is needed (`resolveCorniceUnderSoffit`). The room's defaults window offers the cornice fields in a room that a roof's soffit would be carried across.
+- Rooms with ceilings, and outdoor rooms, are unchanged. No schema change.
+
+### How it's built
+
+- `indoorSoffits` in `roofFinishes.ts` gives each indoor room a soffit is carried across, with the soffit's height and its plan (the eaves soffit's polygons). `trimRuns` takes them, sets such a room's cornice at the soffit's height, and keeps only the parts of its runs inside the soffit's plan (`keepInside`), before cutting them at openings as before. The faces are the linings' inner faces, which the soffit covers, as only the framing is taken out of it.
+- `soffitWouldCross` tells the defaults window whether a room is under an eaves line, ignoring its ceiling, so that its cornice fields show when the room's edits leave it with no ceiling.
+
+### Checks
+
+- Unit tests in `trimRuns.test.ts`: in a sunroom built under an eave, one open run along the house's wall and out along each side wall to the back of the fascia, at the soffit's height; none without the soffit, in a room with no ceiling.
+- `3d-realistic-conservatory-day` shows it; a render inside the conservatory.
+
+### Left for later
+
+- When the conservatory's side walls become glazed aluminium frames, they have no lining, and the real cornice sits on the frame's head. The glazed-wall design must keep it there.
+
 ## Dragging a roof's pitch (approved and built 2026-12-21)
 
 Approved by the user as designed, to try out (2026-12-21), and built as described here, with the notes under How it's built. Asked for by the user after setting up the conservatory roof: typing a pitch and an eaves height until the roof meets the lower roof's fascia was awkward, as missing by a little gives absurd geometry. Dragging the roof in 3D, seeing it move, is more satisfying than entering values. The schema doesn't change: a drag sets the same `pitch` and `eavesHeight` the properties window does.

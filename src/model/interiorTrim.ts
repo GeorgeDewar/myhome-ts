@@ -78,6 +78,13 @@ export const resolveCornice = (scopes: DefaultsScopes) =>
   trimHasLinings(scopes, "cornice") ? resolve(scopes, "cornice") : undefined;
 
 /**
+ * The cornice that scopes of defaults give along an eaves soffit, which stands in for the ceiling lining, so only a
+ * wall lining is needed; or undefined for none.
+ */
+export const resolveCorniceUnderSoffit = (scopes: DefaultsScopes) =>
+  trimHasLinings(scopes, "skirting") ? resolve(scopes, "cornice") : undefined;
+
+/**
  * A trim element's section as [out, along] points in metres, anticlockwise, with the wall at out = 0. For skirting,
  * along is up from the floor; for a cornice, it is up towards the ceiling, which is at along = 0, so the cornice is
  * below it. The bevel is cut along the front face's exposed edge, and scaled down, keeping its angle, if it is bigger
