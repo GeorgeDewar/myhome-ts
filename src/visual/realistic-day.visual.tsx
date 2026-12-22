@@ -18,3 +18,8 @@ test("3D, realistic lighting, the shed's corrugated iron walls and roof by day",
   const canvas = await show3D({ camera: cameraLooking([9.8, 3.0, 14.8], [9.2, 1.4, 11.9]), lighting: dayLighting });
   await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-realistic-shed-day");
 });
+
+test("3D, realistic lighting, inside the conservatory up to its polycarbonate roof and the eave's soffit by day", async () => {
+  const canvas = await show3D({ camera: cameraLooking([22.2, 1.4, 5.0], [24.6, 2.5, 7.2]), lighting: dayLighting });
+  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-realistic-conservatory-day");
+});

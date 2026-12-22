@@ -8,6 +8,7 @@ import {
   FLASHING_UPSTAND_METRES,
   RIDGE_FLASHING_COVER_METRES,
   heightAt,
+  indoorSoffitHeights,
   roofEdgeFinishes,
   roofFlashings,
   roofPolycarbonate,
@@ -206,6 +207,79 @@ describe("roofEdgeFinishes under a verandah", () => {
     expect(covers(5, -1)).toBe(true);
     expect(covers(5, -0.06)).toBe(true);
     expect(covers(5, 1)).toBe(false);
+  });
+});
+
+describe("roofEdgeFinishes under an eave across a room", () => {
+  // A sunroom 3m deep along the box's south wall, with walls of its own, crossed 1m out by a virtual wall that is the
+  // roof's eaves line, as where a room is built under an existing eave. The house's room has no ceiling either.
+  const planWithSunroom = (sunroomCeiling: "none" | "plasterboard") =>
+    Plan.fromJson({
+      defaults: { roof: { eavesOverhang: 500 } },
+      buildings: [
+        {
+          name: "Test",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              totalHeight: 2400,
+              walls: [
+                ...box,
+                wall("sEast", [10000, 0], [10000, -3000]),
+                wall("sSouth", [10000, -3000], [0, -3000]),
+                wall("sWest", [0, -3000], [0, 0]),
+                { ...wall("eaves", [0, -1000], [10000, -1000]), virtual: true },
+              ],
+              rooms: [
+                {
+                  name: "House",
+                  walls: ["south", "east", "north", "west"].map((ref) => ({ ref })),
+                  defaults: { ceiling: { lining: { type: "none" } } },
+                },
+                {
+                  name: "Sunroom",
+                  walls: ["south", "sEast", "sSouth", "sWest"].map((ref) => ({ ref })),
+                  defaults: { ceiling: { lining: { type: sunroomCeiling } } },
+                },
+              ],
+            },
+          ],
+          roofs: [{ id: "r", name: "Roof", level: 0, pitch: 20, edges: edges(["eaves", "sEast", "north", "sWest"]) }],
+        },
+      ],
+    } as JsonPlan).buildings[0];
+  const soffitCovers = (building: ReturnType<typeof planWithSunroom>) => {
+    const [soffit] = ofKind(roofEdgeFinishes(roofGeometry(building.roofs[0])!), "eavesSoffit");
+    const inRing = (x: number, y: number, ring: [number, number][]) =>
+      pointInPolygon(
+        { x, y },
+        ring.slice(0, -1).map(([px, py]) => ({ x: px, y: py })),
+      );
+    return (x: number, y: number) =>
+      soffit.polygons.some(([outer, ...holes]) => inRing(x, y, outer) && !holes.some((hole) => inRing(x, y, hole)));
+  };
+
+  it("carries the soffit back across a room with no ceiling that the eaves line crosses, to its walls", () => {
+    const building = planWithSunroom("none");
+    const covers = soffitCovers(building);
+    // Under the eave outside the eaves line, inside the room back to the south wall, but not past the fascia, nor over
+    // the house's room with no ceiling, which no eaves line crosses
+    expect(covers(5, -1.3)).toBe(true);
+    expect(covers(5, -0.5)).toBe(true);
+    expect(covers(5, -0.06)).toBe(true);
+    expect(covers(5, -2)).toBe(false);
+    expect(covers(5, 1)).toBe(false);
+    const sunroom = building.levels[0].rooms[1];
+    expect([...indoorSoffitHeights([roofGeometry(building.roofs[0])!]).keys()]).toEqual([sunroom]);
+  });
+
+  it("isn't carried over the room's ceiling", () => {
+    const building = planWithSunroom("plasterboard");
+    const covers = soffitCovers(building);
+    expect(covers(5, -1.3)).toBe(true);
+    expect(covers(5, -0.5)).toBe(false);
+    expect(indoorSoffitHeights([roofGeometry(building.roofs[0])!]).size).toBe(0);
   });
 });
 

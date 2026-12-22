@@ -11,6 +11,7 @@ import {
 } from "./roofGeometry";
 import type { Vec } from "./roofSkeleton";
 import { pointInPolygon, roomPolygon } from "./roomPolygon";
+import type { Room } from "../Room";
 import type { Wall } from "../Wall";
 import { isFreeEnd } from "./wallFraming";
 import { frame, framingOutline, strip } from "./wallLinings";
@@ -354,14 +355,48 @@ export const gableGaps = (geometry: RoofGeometry): GableGap[] => {
 };
 
 /**
+ * Whether one of a roof's eaves lines on a virtual wall runs along a room, as one of its walls, or crosses it, as where
+ * the house's walls carry on under the eave past the eaves line.
+ */
+const underEaves = (room: Room, eavesWalls: readonly Wall[]) => {
+  const corners = roomPolygon(room);
+  if (corners.length < 3) return false;
+  // Crossing: somewhere along it, the room is on both sides of it, which it isn't where the wall only meets its edge
+  const inside = ([x, y]: [number, number]) => pointInPolygon({ x, y }, corners);
+  const crosses = (wall: Wall) => {
+    const { length, at } = frame(wall);
+    const steps = Math.max(1, Math.ceil(length / 0.1));
+    for (let step = 0; step <= steps; step++) {
+      const along = (length * step) / steps;
+      if (inside(at(along, 0.005)) && inside(at(along, -0.005))) return true;
+    }
+    return false;
+  };
+  return eavesWalls.some((wall) => wall.virtual && (room.walls.includes(wall) || crosses(wall)));
+};
+
+/**
+ * The rooms of a roof's level that its eaves soffit carries on back across, to their walls: the outdoor rooms under it,
+ * which it lines, and the rooms with no ceiling that an eaves line on a virtual wall crosses or runs along, as a room
+ * built under an eave leaves the soffit there. A room's ceiling hides it, so it isn't carried over one. None without a
+ * soffit.
+ */
+export const soffitRooms = (geometry: RoofGeometry): Room[] => {
+  const { roof, outlineLines: lines } = geometry;
+  if (!roof.soffit()) return [];
+  const eavesWalls = lines.filter((line) => line.speed > 0).flatMap((line) => line.edges.map((edge) => edge.wall));
+  return roof.level.rooms.filter((room) => room.outdoor || (!room.ceilingLining && underEaves(room, eavesWalls)));
+};
+
+/**
  * A roof's fascia, barge boards and soffits. The fascia runs along each sloped edge's eaves, plumb, with its outer face
  * on the outline and its top at the plane; the barge boards do the same along the verges, following the rake. They meet
  * with mitres at the outline's corners, and stop where the roof is cut away, where a board closes the verge's end. The eaves soffit is level, the lip above
  * the fascia's bottom edge, from the outside face of the walls' framing (virtual walls' included), over the top of their
  * cladding, out to the back of the fascia. Under each verge, from the gable wall out to the back of the barge and between the outline's
  * corners, the verge soffit follows the rake instead, the lip above the barge's bottom edge, and soffit ends close the
- * step between it and the level eaves soffit where no wall stands under the gable (`gableGaps`). The eaves soffit carries on back across the outdoor rooms under
- * the roof, such as verandahs, as their ceiling, to their walls. Without a soffit, only the boards.
+ * step between it and the level eaves soffit where no wall stands under the gable (`gableGaps`). The eaves soffit carries on back across
+ * the rooms under the eaves to their walls (`soffitRooms`). Without a soffit, only the boards.
  */
 export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
   const { roof, outlineLines: lines, base } = geometry;
@@ -490,11 +525,12 @@ export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
       }
     }
   });
-  // Carried back across the outdoor rooms under the roof, such as verandahs, to their walls: from each room's outline
-  // out past its virtual walls to the eaves soffit, less the framing
+  // Carried back across the rooms under an eave to their walls: those an eaves line on a virtual wall crosses or runs
+  // along, as a room built under the eave leaves the soffit there, and the outdoor rooms under the roof, such as
+  // verandahs, which it lines. From each room's outline out past its virtual walls to the eaves soffit, less the
+  // framing. Not over a room's ceiling, which hides it.
   const outdoor: Polygon[] = [];
-  for (const room of roof.level.rooms) {
-    if (!room.outdoor) continue;
+  for (const room of soffitRooms(geometry)) {
     const corners = roomPolygon(room);
     if (corners.length < 3) continue;
     outdoor.push([ring(corners)]);
@@ -546,6 +582,20 @@ export const eavesSoffitHeight = (geometry: RoofGeometry): number | undefined =>
   const soffit = geometry.roof.soffit();
   if (!soffit) return undefined;
   return geometry.base - geometry.roof.fascia().depth.metres + soffit.lip.metres;
+};
+
+/**
+ * The indoor rooms that roofs' eaves soffits are carried across (`soffitRooms`), with the height of the soffit's
+ * underside above their level's floor, which their linings run up to and their space reaches.
+ */
+export const indoorSoffitHeights = (geometries: readonly RoofGeometry[]): Map<Room, number> => {
+  const heights = new Map<Room, number>();
+  for (const geometry of geometries) {
+    const height = eavesSoffitHeight(geometry);
+    if (height === undefined) continue;
+    for (const room of soffitRooms(geometry)) if (!room.outdoor) heights.set(room, height);
+  }
+  return heights;
 };
 
 /**

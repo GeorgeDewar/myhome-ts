@@ -34,6 +34,7 @@ import {
 import {
   CLADDING_ROOF_CLEARANCE_METRES,
   eavesSoffitHeight,
+  indoorSoffitHeights,
   gableGaps,
   SOFFIT_THICKNESS_METRES,
   roofEdgeFinishes,
@@ -834,7 +835,7 @@ const LOWERED_PAST_METRES = 0.15;
 
 /**
  * A wall: its framing up to `height`, the given stretches of lining, each up to the ceiling of its room
- * (`liningHeight`), its cladding, and its openings. Along each of `drops` it starts that far below the level's floor, where the rooms
+ * (`liningHeight`, which may be past its top under a soffit), its cladding, and its openings. Along each of `drops` it starts that far below the level's floor, where the rooms
  * against it have lower floors. Its framing reaches past its ends by `ends` (see `framingEnds`), and has extra studs
  * whose left sides are at `extraStuds` (see `junctionStuds`).
  */
@@ -930,7 +931,7 @@ const wallGroup = (
     // A painted lining shows its paint
     const paint = resolveDefault(piece.room.defaultsScopes(), "interiorWall", "colour");
     const colour = hexColour(planColourValue(wall, paint ?? piece.lining.colour), FALLBACK_COLOUR);
-    const top = Math.min(height, liningHeight(piece));
+    const top = liningHeight(piece);
     // A lining below the framing's top stops at the ceiling, so holes are cut only up to there
     const liningHoles = holes
       .filter((hole) => hole.bottom < top)
@@ -1688,7 +1689,10 @@ export const createPlanGeometry = (
       const height = level.framingHeight.metres;
       const linings = showWallLinings ? wallLiningPieces(level) : [];
       const ceilings = new Map(level.rooms.map((room) => [room, level.drawnRoomCeilingHeight(room).metres]));
-      const liningHeight = (piece: WallLiningPiece) => ceilings.get(piece.room) ?? height;
+      // Under an eaves soffit carried across a room, its linings run up to the soffit, even past the framing's top
+      const soffits = indoorSoffitHeights(roofs.filter((geometry) => geometry.roof.level === level));
+      const liningHeight = (piece: WallLiningPiece) =>
+        soffits.get(piece.room) ?? Math.min(height, ceilings.get(piece.room) ?? height);
       const framed = level.walls.filter((wall) => !wall.virtual && !wall.attic);
       const cladding = fitCladdingToRoofs(claddings.get(level)!, level, roofs, elevations).map((stretch) => ({
         ...stretch,

@@ -4,6 +4,8 @@ import type { Plan } from "../../model/Plan";
 import type { Room } from "../../model/Room";
 import { defaultLabelPosition } from "../../model/geom/labelPosition";
 import { pointInPolygon, roomPolygon } from "../../model/geom/roomPolygon";
+import { indoorSoffitHeights, SOFFIT_THICKNESS_METRES } from "../../model/geom/roofFinishes";
+import { roofGeometry } from "../../model/geom/roofGeometry";
 import { levelElevations } from "../planGeometry";
 import { colourOfTemperature, drawnLampTemperature } from "./colourTemperature";
 import type { MappedRoom } from "./roomMap";
@@ -70,6 +72,8 @@ export const planLights = (plan: Plan): { rooms: LitRoom[]; lamps: Lamp[] } => {
   const roomIndex = new Map<Room, number>();
   for (const building of plan.buildings) {
     const elevations = levelElevations(building.levels);
+    // A room with an eaves soffit carried across it reaches up to the soffit, which may be above its ceiling height
+    const soffits = indoorSoffitHeights(building.roofs.map(roofGeometry).filter((geometry) => geometry !== undefined));
     for (const level of building.levels) {
       const levelFloor = elevations.get(level) ?? 0;
       for (const room of level.rooms) {
@@ -82,7 +86,9 @@ export const planLights = (plan: Plan): { rooms: LitRoom[]; lamps: Lamp[] } => {
           room,
           polygon,
           floor: levelFloor - room.floorOffset.metres,
-          ceiling: levelFloor + level.drawnRoomCeilingHeight(room).metres,
+          ceiling:
+            levelFloor +
+            Math.max(level.drawnRoomCeilingHeight(room).metres, (soffits.get(room) ?? 0) + SOFFIT_THICKNESS_METRES),
           lumens: 0,
         });
       }

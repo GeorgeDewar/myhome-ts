@@ -186,7 +186,7 @@ Later: half-round gutters, whose outside brackets are part of their look; gutter
 
 ## The conservatory roof (approved and built 2026-12-21)
 
-Approved with its schema changes on 2026-12-21, and built as described here, with the changes noted. The user's conservatory, from photos (2026-12-21): a lean-to of twin-wall polycarbonate on white aluminium bars, at a very low pitch. It starts just under the lower roof's gutter and falls to a small gutter on an aluminium beam along its front, with no overhang at its sides. Inside, the lower roof's level eaves soffit carries on back to the kitchen wall (dsWestExtWall3), and past the lower roof's fascia the room is open to the polycarbonate. The kitchen wall inside it is weatherboarded and painted, as it was outside before the conservatory was built. Its walls are aluminium glazing frames on a low block base; they come later (see Left for later), and nothing here waits for them.
+Approved with its schema changes on 2026-12-21, and built as described here, with the changes noted. The user's conservatory, from photos (2026-12-21): a lean-to of twin-wall polycarbonate on white aluminium bars, at a very low pitch. It starts just under the lower roof's gutter and falls to a small gutter on an aluminium beam along its front, with no overhang at its sides. Inside, the lower roof's level eaves soffit carries on back to the kitchen wall (dsWestExtWall3), and past the lower roof's fascia the room is open to the polycarbonate. The kitchen wall inside it is lined, as an interior wall (corrected by the user on 2026-12-22; first taken from the photos as weatherboarded). Its walls are aluminium glazing frames on a low block base; they come later (see Left for later), and nothing here waits for them.
 
 Before this it was drawn as a weatherboard box with a plasterboard ceiling at the house's ceiling height, with the lower roof's eaves running across its inner part, and no roof of its own. The walls are named here as the user renamed them on 2026-12-21: conservatoryWestWall (the front), conservatoryNorthWall, conservatorySouthWall, and dsWestExtWall3 (the kitchen wall).
 
@@ -279,7 +279,7 @@ The fascia, soffit and gutter definitions move out of `roofProperties` into `$de
 Done once this is built, not by the code:
 
 - **A Conservatory roof:** edges conservatoryWestWall (sloped), conservatoryNorthWall, dsWestExtWall3 and conservatorySouthWall (gables, overhang 0), with its eaves height and pitch from the user's measurements, and in its own defaults polycarbonate roofing, a fascia about 120 mm deep for the front beam, no soffit, and a quarter-round gutter about 100 mm wide.
-- **The Conservatory room marked Outdoors:** the lower roof's soffit then carries on inside back to dsWestExtWall3, as over the verandahs, and dsWestExtWall3 is weatherboarded on its side, as it is. Its plasterboard ceiling goes, and the room's exterior wall colour can be set to its yellow. The conservatory's own walls are then clad inside as well as out, which the glazed walls will replace. Rejected: a new rule that carries the soffit into rooms with no ceiling, as a garage open to its trusses would get it too.
+- **The Conservatory room marked Outdoors:** proposed so that the lower roof's soffit would carry on inside back to dsWestExtWall3, as over the verandahs. Not done: the user set the room's ceiling lining to none instead, as the kitchen wall is lined inside, which marking it outdoors would have clad. That left the eave open to the lower roof's joists inside the room; see The soffit across rooms under an eave, below.
 - **The lower roof is unchanged.** conservatoryNorthWall stays one of its edges: it closes its outline, and the house's gable carries on over the conservatory's side to the eaves, weatherboarded, as the photos show.
 - **Measurements wanted:** the height of the top of the front beam above the conservatory's floor, and the height of the polycarbonate where it meets the lower roof, under its gutter.
 
@@ -294,6 +294,45 @@ Done once this is built, not by the code:
 - **Glazed aluminium walls:** a wall type of aluminium frames with fixed panes, awning sashes and a sliding door, a low base, and top panes cut to the roof's slope. It touches the schema, 3D, 2D and the opening editor.
 - **A lean-to against a wall** (set aside 2026-12-17) still isn't needed: a roof that runs into a wall below another roof's eaves would stop at it.
 - Glass roofing, and opal or tinted polycarbonate, as colours of the same sheet.
+
+## The soffit across rooms under an eave (approved and built 2026-12-22)
+
+Approved by the user as designed (2026-12-22), with the soffit left out over a room with a ceiling, and built as described here, with the notes under How it's built.
+
+Asked for by the user once their plan had the conservatory roof. The conservatory's ceiling lining is none, so inside the room, between the lower roof's eaves line (dsWestVirtualWall2) and the kitchen wall (dsWestExtWall3), you look up into the lower roof's joists and a dark cavity, where the real room has the lower roof's soffit carried on back to the kitchen wall. Marking the room outdoors would carry the soffit in, as on a verandah, but would clad the kitchen wall, which is lined inside.
+
+The user's point (2026-12-22): a soffit is there whether or not the room under it is outdoors, and whether or not it has a ceiling, unless someone takes it down. A room built under an eave doesn't remove it; a ceiling put in below only hides it. So the rule depends on neither.
+
+### The rule
+
+- **Which rooms:** every room of the roof's level that one of the roof's eaves lines crosses or runs along: a sloped edge on a virtual wall, as the house's walls carry on past it under the eave. In the user's plan that is the conservatory (crossed by dsWestVirtualWall2), the verandah (along verandahVirtualWall1 and 2) and the mini-verandah (along dsWestVirtualWall1). The garage, open to its trusses, has no eaves line through it and keeps its exposed joists, which was why a rule for rooms with no ceiling was rejected before.
+- **Outdoor rooms under the roof keep the soffit even with no eaves line through them**, as now, such as a porch recessed under the main roof: it has no ceiling of its own, and the soffit is what lines it. So nothing changes for outdoor rooms. This is the only place the outdoor setting still counts, and only for rooms the rule above doesn't reach.
+- **Where:** as on the verandahs now: the part of the room under the roof, back to its walls, joined to the eaves soffit outside across the eaves line's virtual wall, less the walls' framing. It is level with the rest of the eaves soffit, at its height. Past the roof's fascia the room is open to whatever is above, as the conservatory is to its polycarbonate.
+- **Not over a ceiling:** where the room has a ceiling drawn, its soffit isn't drawn, as the ceiling hides it, and the two would lie a few millimetres apart (in the user's house the soffit is at 2435 mm and the ceilings at 2400 mm). Outdoor rooms have no ceiling, so they always get it.
+- **Walls under it:** where the soffit is over a room, the walls' faces against it run up to the soffit's underside: cladding, as on the verandahs now, and now linings too, as on the kitchen wall in the conservatory, which stops at the room's 2400 mm ceiling height today, 35 mm short of the soffit. Framing is unchanged.
+
+The schema doesn't change: there is no setting, and the user's plan needs nothing more than it has. The room's ceiling lining stays none.
+
+### How it's built
+
+- `soffitRooms` in `roofFinishes.ts` gives the rooms a roof's eaves soffit is carried across, and `roofEdgeFinishes` carries it across them as it did across verandahs. A room is crossed where, somewhere along an eaves line's virtual wall, the room is on both sides of it, so a virtual wall that only meets a room's edge doesn't count.
+- `indoorSoffitHeights` gives the indoor ones with the soffit's height. Their linings run up to it, past the framing's top if need be (in the user's house the framing stops at 2410 mm, 25 mm under the soffit), and realistic lighting counts the room as reaching up to the soffit (`planLights`). Found while building: lighting counts a surface above its room's ceiling height as outside, so the strip of lining above 2400 mm was lit as if outdoors in the soffit's shadow, and showed as a black line.
+
+### What changes in the user's plan
+
+Only the conservatory: the lower roof's soffit across the strip between dsWestVirtualWall2 and the kitchen wall, about 1.1 m deep, and the kitchen wall's lining and the side walls' linings run up to it in that strip. The verandahs and mini-verandah are drawn as now. No other room is crossed by an eaves line.
+
+### Checks
+
+- Unit tests in `roofFinishes.test.ts`: the soffit carried across an indoor room an eaves line crosses; not over that room when it has a ceiling; not into an indoor room with no eaves line through it (the garage case); outdoor rooms as now.
+- The visual tests: the existing references didn't change. A view inside the conservatory, looking up at the soffit and the polycarbonate, is added (`3d-realistic-conservatory-day`), as planned when the user's plan had the roof.
+- A render inside the conservatory before and after.
+
+### Rejected
+
+- **A ceiling lining type "roof soffit"** chosen per room (proposed 2026-12-22): it needs a schema change and a choice the user must know to make, when the soffit is there anyway.
+- **A ceiling only under the roof above, at a set height:** more general, but the user would have to match the soffit's height and lining by hand.
+- **Marking the room outdoors, with a wall face set to interior:** the conservatory's own walls would then be clad inside, and it would lose its skirting and cornices.
 
 ## Dragging a roof's pitch (approved and built 2026-12-21)
 
