@@ -1,3 +1,4 @@
+import { planCellOpenings } from "../model/geom/glazedWalls";
 import type { FixedLight } from "../model/Light";
 import { lightAtPoint, lightPoint } from "./lightSymbols";
 import type { EnclosedSpace, WallArea } from "../model/geom/enclosedSpaces";
@@ -347,7 +348,7 @@ export const drawWalls = (
   if (walls.length === 0) return;
   const wallGeometry = walls.map((wall) => toPolygon(wall.basicPolygon2D().map(toPoint)));
   const openingGeometry = walls.flatMap((wall) =>
-    wall.openings.map((opening) => {
+    shownOpenings(wall).map((opening) => {
       const { end, normal, start } = openingPoints(wall, opening);
       const halfWallWidth = wall.width.metres / 2;
       return toPolygon([
@@ -496,9 +497,12 @@ const drawSlidingDoor = (
   }
 };
 
+/** A wall's openings as the plan shows them: for a glazed wall, the parts of its frame (`planCellOpenings`). */
+const shownOpenings = (wall: Wall) => (wall.glazed ? planCellOpenings(wall) : wall.openings);
+
 export const drawOpenings = (context: CanvasRenderingContext2D, walls: Wall[], scale: number, showDoors: boolean) => {
   for (const wall of walls) {
-    for (const opening of wall.openings) {
+    for (const opening of shownOpenings(wall)) {
       opening.contents.forEach((content) => {
         if (showDoors && content.type === "StandardDoor") drawDoor(context, wall, opening, content, scale);
         if (showDoors && content.type === "SlidingDoor") drawSlidingDoor(context, wall, opening, content, scale);

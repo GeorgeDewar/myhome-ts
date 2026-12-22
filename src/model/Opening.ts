@@ -403,6 +403,11 @@ export class Opening {
   public faceA?: JsonOpeningFace;
   public faceB?: JsonOpeningFace;
   public lining?: JsonOpeningLining;
+  /**
+   * For an opening standing in for a part of a glazed wall's frame, the frame's colour, which its doors and sashes take
+   * unless they set their own.
+   */
+  public frameColour?: string;
 
   constructor(
     public id: string,
@@ -491,7 +496,7 @@ export class Opening {
    * colour from the defaults. Room defaults don't apply.
    */
   doorColour(door: StandardDoor | SlidingDoor, face: WallFace) {
-    const own = door.partColours?.[face === "A" ? "faceA" : "faceB"] ?? door.colour;
+    const own = door.partColours?.[face === "A" ? "faceA" : "faceB"] ?? door.colour ?? this.frameColour;
     if (own !== undefined) return own;
     const scopes = this.levelScopes();
     const find = (read: (scope: NonNullable<(typeof scopes)[number]>) => string | undefined) => {
@@ -648,7 +653,7 @@ export class Opening {
   }
 
   sashColour(window: Window) {
-    return window.sashColour ?? resolveSashProperty(this.levelScopes(), "colour") ?? WHITE;
+    return window.sashColour ?? this.frameColour ?? resolveSashProperty(this.levelScopes(), "colour") ?? WHITE;
   }
 
   /**

@@ -52,6 +52,23 @@ const setup = () => {
 };
 
 describe("property drafts", () => {
+  it("turns a wall glazed, dropping its openings, and gives it its own frame material and member width", () => {
+    const { wall, editor } = setup();
+    const draft = createPropertyDraft({ kind: "wall", item: wall });
+    expect(draft.values.wallType).toBe("timberFramed");
+    draft.values = { ...draft.values, wallType: "glazed", material: "timber", memberWidth: "60" };
+    expect(applyPropertyDraft(draft, editor)).toEqual({});
+    expect(wall.glazed).toBe(true);
+    expect(wall.openings).toEqual([]);
+    expect(wall.toJson()).toMatchObject({ type: "glazed", material: "timber", memberWidth: 60 });
+    editor.updateWall(wall, { frame: { columns: [{}, { item: { type: "SlidingDoor" } }] } });
+    expect(wall.framePart.columns).toHaveLength(2);
+    // Back to timber framing, the frame and its settings go
+    editor.updateWall(wall, { type: "timberFramed" });
+    expect(wall.toJson()).not.toHaveProperty("frame");
+    expect(wall.toJson()).not.toHaveProperty("material");
+  });
+
   it("marks a room as outdoors, removing the flag when it's turned off", () => {
     const { level, editor, plan } = setup();
     const [room] = level.rooms;

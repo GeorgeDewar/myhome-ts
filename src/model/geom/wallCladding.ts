@@ -133,7 +133,8 @@ export const wallCladdingPieces = (
 const levelCladdingPieces = (walls: readonly Wall[], rooms: readonly Room[], cutOpenings: boolean) => {
   const framing = framingOutline(walls)?.map(snap);
   if (!framing) return [];
-  const framed = walls.filter((wall) => !wall.virtual);
+  // Glazed walls aren't clad
+  const framed = walls.filter((wall) => !wall.virtual && !wall.glazed);
   const levelScopes = framed[0]?.level?.defaultsScopes() ?? [];
   const regions: Region[] = [];
   const outlines: Polygon[] = [];

@@ -234,7 +234,7 @@ export const keepInside = (
  * The skirting and cornice runs of a level's rooms. They follow each room's finished wall faces: its outline inside
  * the wall framing and its own wall linings, along edges with a wall beyond them, so not along virtual walls. They
  * stop where an opening, with its lining, reaches the height they are at: skirting at doors, and a cornice at an
- * opening that reaches up to it. Outdoor rooms have none. In a room that an eaves soffit is carried across
+ * opening that reaches up to it. Glazed walls have no skirting. Outdoor rooms have none. In a room that an eaves soffit is carried across
  * (`indoorSoffits`), the soffit stands in for the ceiling: the cornice runs only where the soffit is, up against it.
  * The level's wall linings can be passed in if they have been worked out already.
  */
@@ -290,6 +290,7 @@ export const trimRuns = (
           return {
             left,
             walled: length > EPSILON && inPolygons(probe(left ? -1 : 1), solid!),
+            glazed: wallBeside(level, middle)?.wall.glazed ?? false,
             floor: lowered ? wallBottomBeside(level, middle) : 0,
           };
         });
@@ -344,9 +345,11 @@ export const trimRuns = (
             for (const run of cutRun(piece.points, piece.closed, cuts(base)))
               runs.push({ room, element, trim, ...run, left, base });
         };
-        // A run breaks where there is no wall beyond an edge, or where skirting changes height with the wall's bottom
+        // A run breaks where there is no wall beyond an edge, or where skirting changes height with the wall's bottom.
+        // A glazed wall has no skirting, as its frame comes down to the floor.
+        const walled = (index: number) => edges[index].walled && !(element === "skirting" && edges[index].glazed);
         const breaksBefore = (index: number) =>
-          !edges[index].walled || baseOf(index) !== baseOf((index + edges.length - 1) % edges.length);
+          !walled(index) || baseOf(index) !== baseOf((index + edges.length - 1) % edges.length);
         const start = edges.findIndex((_, index) => breaksBefore(index));
         if (start === -1) {
           add(points, true, baseOf(0));
@@ -361,7 +364,7 @@ export const trimRuns = (
             add(path, false, pathBase);
             path = [];
           }
-          if (edges[index].walled) {
+          if (walled(index)) {
             if (path.length === 0) {
               path.push(points[index]);
               pathBase = baseOf(index);

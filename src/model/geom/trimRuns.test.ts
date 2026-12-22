@@ -143,6 +143,19 @@ describe("skirting and cornice runs", () => {
     expect(extent(cornice.points)).toEqual([0, 3.945, 0.055, 2.945]);
   });
 
+  it("leave skirting off a glazed wall, whose frame comes down to the floor", () => {
+    const level = plan().buildings[0].levels[0];
+    const east = level.walls.find((wall) => wall.id === "east")!;
+    east.type = "glazed";
+    const skirting = trimRuns(level).filter((run) => run.element === "skirting");
+    // Nothing runs along the east face, which is 50mm from the wall's line, as glazed walls are 100mm deep and unlined
+    const alongEast = skirting.some((run) =>
+      run.points.some((point, index) => index > 0 && point[0] > 3.9 && run.points[index - 1][0] > 3.9),
+    );
+    expect(alongEast).toBe(false);
+    expect(skirting.length).toBeGreaterThan(0);
+  });
+
   it("are left out when the type is none, as by default", () => {
     const runs = trimRuns(plan({ defaults: { interiorTrim: {} } }).buildings[0].levels[0]);
     expect(runs).toEqual([]);

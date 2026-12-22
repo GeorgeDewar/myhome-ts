@@ -131,7 +131,7 @@
       "properties": {
         "id": { "type": "string" },
         "type": {
-          "enum": ["timberFramed"],
+          "enum": ["timberFramed", "glazed"],
           "description": "What the wall's core (its structure) is made of, which decides its other properties. Its width and colour are those of the core, without lining or cladding."
         },
         "start": {
@@ -145,7 +145,7 @@
         "width": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "Width of the wall's core in millimetres, excluding lining and cladding; for a timber-framed wall, its framing. Overrides the defaults for its type, such as defaults.wall.timberFramed.width."
+          "description": "Width of the wall's core in millimetres, excluding lining and cladding: for a timber-framed wall, its framing; for a glazed wall, its frame's depth. Overrides the defaults for its type, such as defaults.wall.timberFramed.width."
         },
         "colour": {
           "$ref": "#/$defs/colourRef",
@@ -160,6 +160,19 @@
           "type": "integer",
           "minimum": 0,
           "description": "Number of rows of blocking (dwangs or noggings) between the studs; 0 for none. Overrides the defaults for its type, such as defaults.wall.timberFramed.blockingRows."
+        },
+        "material": {
+          "enum": ["aluminium", "timber"],
+          "description": "For a glazed wall, what its frame is made of, which decides the built-in sizes. Overrides defaults.wall.glazed.material."
+        },
+        "memberWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "For a glazed wall, the width of its frame's members on the face, in millimetres: the sill, head, jambs, mullions and transoms. Overrides defaults.wall.glazed.memberWidth."
+        },
+        "frame": {
+          "$ref": "#/$defs/framePart",
+          "description": "For a glazed wall, what its frame holds: the space inside the sill, head and jambs, from the floor to the wall's top. Plain glass unless split or filled."
         },
         "openings": {
           "type": "array",
@@ -207,75 +220,48 @@
                       "required": ["type", "hingeSide", "swingDirection"],
                       "unevaluatedProperties": false,
                       "properties": {
-                        "type": { "const": "StandardDoor" },
                         "x": { "type": "integer", "minimum": 0 },
                         "y": { "type": "integer", "minimum": 0 },
                         "width": { "type": "number", "exclusiveMinimum": 0 },
-                        "height": { "type": "number", "exclusiveMinimum": 0 },
-                        "openAngle": { "type": "number", "minimum": 0, "maximum": 180, "default": 90 },
-                        "hingeSide": {
-                          "type": "string",
-                          "enum": ["left", "right"],
-                          "description": "Which side of the door is hinged, as viewed from the A-side of the wall the door is installed in"
-                        },
-                        "swingDirection": {
-                          "type": "string",
-                          "enum": ["in", "out"],
-                          "description": "Direction the door swings when opening, viewed from the A-side of the wall the door is installed in (in being toward the observer)"
-                        }
+                        "height": { "type": "number", "exclusiveMinimum": 0 }
                       },
-                      "allOf": [{ "$ref": "#/$defs/doorProperties" }]
+                      "allOf": [{ "$ref": "#/$defs/standardDoorItem" }]
                     },
                     {
                       "type": "object",
                       "required": ["type"],
                       "unevaluatedProperties": false,
                       "properties": {
-                        "type": { "const": "SlidingDoor" },
                         "x": { "type": "integer", "minimum": 0 },
                         "y": { "type": "integer", "minimum": 0 },
                         "width": { "type": "number", "exclusiveMinimum": 0 },
                         "height": { "type": "number", "exclusiveMinimum": 0 }
                       },
-                      "allOf": [{ "$ref": "#/$defs/doorProperties" }]
+                      "allOf": [{ "$ref": "#/$defs/slidingDoorItem" }]
                     },
                     {
                       "type": "object",
                       "required": ["type", "windowType"],
                       "unevaluatedProperties": false,
                       "properties": {
-                        "type": { "const": "Window" },
-                        "windowType": {
-                          "type": "string",
-                          "enum": ["awning", "fixed", "direct"],
-                          "description": "Type of window"
-                        },
-                        "lites": { "$ref": "#/$defs/lites" },
                         "x": { "type": "integer", "minimum": 0 },
                         "y": { "type": "integer", "minimum": 0 },
                         "width": { "type": "number", "exclusiveMinimum": 0 },
                         "height": { "type": "number", "exclusiveMinimum": 0 }
                       },
-                      "allOf": [
-                        { "$ref": "#/$defs/windowProperties" },
-                        {
-                          "if": { "properties": { "windowType": { "const": "direct" } }, "required": ["windowType"] },
-                          "then": { "not": { "required": ["sash"] } }
-                        }
-                      ]
+                      "allOf": [{ "$ref": "#/$defs/windowItem" }]
                     },
                     {
                       "type": "object",
                       "required": ["type"],
                       "unevaluatedProperties": false,
                       "properties": {
-                        "type": { "const": "Post" },
                         "x": { "type": "integer", "minimum": 0 },
                         "y": { "type": "integer", "minimum": 0 },
                         "width": { "type": "number", "exclusiveMinimum": 0 },
                         "height": { "type": "number", "exclusiveMinimum": 0 }
                       },
-                      "$ref": "#/$defs/postProperties"
+                      "allOf": [{ "$ref": "#/$defs/postItem" }]
                     }
                   ]
                 }
@@ -296,7 +282,26 @@
           "description": "Lights mounted on the faces of the wall",
           "items": { "$ref": "#/$defs/wallLight" }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "glazed" } }, "required": ["type"] },
+          "then": {
+            "not": {
+              "anyOf": [
+                { "required": ["studCentreSpacing"] },
+                { "required": ["blockingRows"] },
+                { "required": ["openings"] }
+              ]
+            }
+          },
+          "else": {
+            "not": {
+              "anyOf": [{ "required": ["material"] }, { "required": ["memberWidth"] }, { "required": ["frame"] }]
+            }
+          }
+        }
+      ]
     },
     "room": {
       "type": "object",
@@ -1012,6 +1017,28 @@
               "default": 3
             }
           }
+        },
+        "glazed": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "properties": {
+            "material": {
+              "enum": ["aluminium", "timber"],
+              "description": "What the frame is made of",
+              "default": "aluminium"
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Depth of the frame through the wall in millimetres; 100 unless set"
+            },
+            "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the frame; white unless set" },
+            "memberWidth": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Width of the frame's members on the face in millimetres; 50 for aluminium and 65 for timber unless set"
+            }
+          }
         }
       }
     },
@@ -1426,6 +1453,105 @@
           }
         }
       }
+    },
+    "standardDoorItem": {
+      "type": "object",
+      "description": "A hinged door: its own settings, without a position or size",
+      "properties": {
+        "type": { "const": "StandardDoor" },
+        "openAngle": { "type": "number", "minimum": 0, "maximum": 180, "default": 90 },
+        "hingeSide": {
+          "type": "string",
+          "enum": ["left", "right"],
+          "description": "Which side of the door is hinged, as viewed from the A-side of the wall the door is installed in"
+        },
+        "swingDirection": {
+          "type": "string",
+          "enum": ["in", "out"],
+          "description": "Direction the door swings when opening, viewed from the A-side of the wall the door is installed in (in being toward the observer)"
+        }
+      },
+      "allOf": [{ "$ref": "#/$defs/doorProperties" }]
+    },
+    "slidingDoorItem": {
+      "type": "object",
+      "description": "A sliding door of two leaves: its own settings, without a position or size",
+      "properties": { "type": { "const": "SlidingDoor" } },
+      "allOf": [{ "$ref": "#/$defs/doorProperties" }]
+    },
+    "windowItem": {
+      "type": "object",
+      "description": "A window: its own settings, without a position or size",
+      "properties": {
+        "type": { "const": "Window" },
+        "windowType": { "type": "string", "enum": ["awning", "fixed", "direct"], "description": "Type of window" },
+        "lites": { "$ref": "#/$defs/lites" }
+      },
+      "allOf": [
+        { "$ref": "#/$defs/windowProperties" },
+        {
+          "if": { "properties": { "windowType": { "const": "direct" } }, "required": ["windowType"] },
+          "then": { "not": { "required": ["sash"] } }
+        }
+      ]
+    },
+    "postItem": {
+      "type": "object",
+      "description": "A post between other items: its own settings, without a position or size",
+      "properties": { "type": { "const": "Post" } },
+      "$ref": "#/$defs/postProperties"
+    },
+    "framePart": {
+      "type": "object",
+      "description": "A part of a glazed wall's frame: split into rows or columns of smaller parts with a member between each, filled with a window or door, or else glass glazed straight into the frame",
+      "unevaluatedProperties": false,
+      "properties": {
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Clear size in millimetres between the members either side, along the part it is in: a row's height or a column's width. Parts without one share what is left equally. Not used on the frame itself."
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/framePart" },
+          "description": "Splits the part into rows, from the bottom up"
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/framePart" },
+          "description": "Splits the part into columns, from the wall's start"
+        },
+        "item": {
+          "description": "A window or door filling the part, as an opening holds them, without a position or size",
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["type", "windowType"],
+              "unevaluatedProperties": false,
+              "allOf": [{ "$ref": "#/$defs/windowItem" }]
+            },
+            {
+              "type": "object",
+              "required": ["type"],
+              "unevaluatedProperties": false,
+              "allOf": [{ "$ref": "#/$defs/slidingDoorItem" }]
+            },
+            {
+              "type": "object",
+              "required": ["type", "hingeSide", "swingDirection"],
+              "unevaluatedProperties": false,
+              "allOf": [{ "$ref": "#/$defs/standardDoorItem" }]
+            }
+          ]
+        }
+      },
+      "oneOf": [
+        { "required": ["rows"], "not": { "anyOf": [{ "required": ["columns"] }, { "required": ["item"] }] } },
+        { "required": ["columns"], "not": { "anyOf": [{ "required": ["rows"] }, { "required": ["item"] }] } },
+        { "not": { "anyOf": [{ "required": ["rows"] }, { "required": ["columns"] }] } }
+      ]
     }
   }
 }

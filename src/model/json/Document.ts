@@ -109,11 +109,14 @@ export type JsonDoorDefaults = {
   colour?: JsonColourRef;
   exterior?: JsonColourProperties;
 };
-export type WallType = "timberFramed";
+export type WallType = "timberFramed" | "glazed";
+/** What a glazed wall's frame is made of. */
+export type GlazedMaterial = "aluminium" | "timber";
 export type WallLiningType = "none" | "plasterboard";
 /** Wall defaults, grouped by the wall's type. */
 export type JsonWallDefaults = {
   timberFramed?: { width?: number; colour?: JsonColourRef; studCentreSpacing?: number; blockingRows?: number };
+  glazed?: { material?: GlazedMaterial; width?: number; colour?: JsonColourRef; memberWidth?: number };
 };
 /** Wall lining defaults: the type, and the other values grouped by type. */
 export type JsonWallLiningDefaults = {
@@ -292,6 +295,9 @@ export type JsonWall = {
   colour?: JsonColourRef;
   studCentreSpacing?: number;
   blockingRows?: number;
+  material?: GlazedMaterial;
+  memberWidth?: number;
+  frame?: JsonFramePart;
   openings?: JsonOpening[];
   virtual?: boolean;
   attic?: boolean;
@@ -310,6 +316,13 @@ export type JsonOpening = {
   lining?: JsonOpeningLining;
   contents?: JsonOpeningItem[];
 };
+
+/** A part of a glazed wall's frame: split into rows or columns, filled with an item, or else plain glass. */
+export type JsonFramePart = { size?: number; rows?: JsonFramePart[]; columns?: JsonFramePart[]; item?: JsonFrameItem };
+type WithoutGeometry<T> = Omit<T, keyof JsonItemGeometry>;
+/** A window or door filling a part of a glazed wall's frame, without a position or size. */
+export type JsonFrameItem =
+  WithoutGeometry<JsonWindow> | WithoutGeometry<JsonSlidingDoor> | WithoutGeometry<JsonStandardDoor>;
 
 export type JsonItemGeometry = { x?: number; y?: number; width?: number; height?: number };
 export type JsonOpeningItem = JsonStandardDoor | JsonSlidingDoor | JsonWindow | JsonPost;

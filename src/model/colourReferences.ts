@@ -1,3 +1,4 @@
+import { frameItems } from "./glazedFrame";
 import type { Plan } from "./Plan";
 import { defaultsFields } from "./defaultsFields";
 
@@ -28,21 +29,22 @@ export const renameColourReferences = (plan: Plan, from: string, to: string) => 
           renameInJson(opening.faceA, from, to);
           renameInJson(opening.faceB, from, to);
           renameInJson(opening.lining, from, to);
-          for (const item of opening.contents) {
-            if (item.type === "StandardDoor" || item.type === "SlidingDoor" || item.type === "Post") {
-              item.colour = rename(item.colour);
-              if (item.type !== "Post") {
-                if (item.partColours) {
-                  item.partColours = Object.fromEntries(
-                    Object.entries(item.partColours).map(([part, colour]) => [part, rename(colour)]),
-                  );
-                }
-                item.glazingBarColour = rename(item.glazingBarColour);
+        }
+        // The items in openings, and in a glazed wall's frame
+        for (const item of [...wall.openings.flatMap((opening) => opening.contents), ...frameItems(wall)]) {
+          if (item.type === "StandardDoor" || item.type === "SlidingDoor" || item.type === "Post") {
+            item.colour = rename(item.colour);
+            if (item.type !== "Post") {
+              if (item.partColours) {
+                item.partColours = Object.fromEntries(
+                  Object.entries(item.partColours).map(([part, colour]) => [part, rename(colour)]),
+                );
               }
-            } else if (item.type === "Window") {
-              item.sashColour = rename(item.sashColour);
               item.glazingBarColour = rename(item.glazingBarColour);
             }
+          } else if (item.type === "Window") {
+            item.sashColour = rename(item.sashColour);
+            item.glazingBarColour = rename(item.glazingBarColour);
           }
         }
       }
@@ -87,16 +89,16 @@ export const colourUses = (plan: Plan, id: string): string[] => {
           if ([opening.faceA, opening.faceB, opening.lining].some((part) => colourPaths(part, id).length > 0)) {
             counts.openings++;
           }
-          for (const item of opening.contents) {
-            if (item.type === "StandardDoor" || item.type === "SlidingDoor") {
-              const colours = [item.colour, item.glazingBarColour, ...Object.values(item.partColours ?? {})];
-              if (colours.includes(id)) counts.doors++;
-            } else if (item.type === "Post") {
-              if (item.colour === id) counts.posts++;
-            } else if (item.type === "Window") {
-              if (item.sashColour === id) counts.sashes++;
-              if (item.glazingBarColour === id) counts.glazingBars++;
-            }
+        }
+        for (const item of [...wall.openings.flatMap((opening) => opening.contents), ...frameItems(wall)]) {
+          if (item.type === "StandardDoor" || item.type === "SlidingDoor") {
+            const colours = [item.colour, item.glazingBarColour, ...Object.values(item.partColours ?? {})];
+            if (colours.includes(id)) counts.doors++;
+          } else if (item.type === "Post") {
+            if (item.colour === id) counts.posts++;
+          } else if (item.type === "Window") {
+            if (item.sashColour === id) counts.sashes++;
+            if (item.glazingBarColour === id) counts.glazingBars++;
           }
         }
       }

@@ -119,9 +119,11 @@ export const wallLiningPieces = (
     // Its own walls, and those of other rooms that it is against, as where a virtual wall meets an outside corner
     const bounds = boundsOf(inside);
     // Once each, though an outline that runs along a wall and back lists it twice
-    const own = [...new Set(room.walls)].filter((wall) => !wall.virtual);
+    // Glazed walls aren't lined
+    const own = [...new Set(room.walls)].filter((wall) => !wall.virtual && !wall.glazed);
     const others = level.walls.filter(
-      (wall) => !wall.virtual && !own.includes(wall) && overlaps(boundsOf([[strip(wall, -1, 1, 1)]]), bounds),
+      (wall) =>
+        !wall.virtual && !wall.glazed && !own.includes(wall) && overlaps(boundsOf([[strip(wall, -1, 1, 1)]]), bounds),
     );
     const walls = [...own, ...others];
     // The linings so far, starting with its own walls', which other walls' linings and ends only fill in around

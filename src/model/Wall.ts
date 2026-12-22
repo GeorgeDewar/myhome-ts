@@ -1,4 +1,4 @@
-import { GREY, PINE } from "./builtInColours";
+import { GREY, PINE, WHITE } from "./builtInColours";
 import { claddingDepth, resolveWallCladding, type WallCladding } from "./cladding";
 import type { DefaultsScopes } from "./defaults";
 import { resolveDefault, resolveDefaultPath } from "./defaults";
@@ -6,18 +6,19 @@ import { Distance } from "./geom/Distance";
 import { Line2D } from "./geom/Line2D";
 import { Point2D } from "./geom/Point2D";
 import { pointInPolygon, roomPolygon } from "./geom/roomPolygon";
-import type { JsonColourRef, JsonWall, WallLiningType, WallType } from "./json/Document";
+import type { GlazedMaterial, JsonColourRef, JsonWall, WallLiningType, WallType } from "./json/Document";
+import { BUILT_IN_MEMBER_WIDTH_MM, FramePart } from "./glazedFrame";
 import type { Level } from "./Level";
 import { WallLight } from "./Light";
 import { Opening } from "./Opening";
 import type { Room } from "./Room";
 
 /** A wall's width, for each type, when no scope of defaults sets one. */
-export const BUILT_IN_WALL_WIDTH_MM: Record<WallType, number> = { timberFramed: 90 };
+export const BUILT_IN_WALL_WIDTH_MM: Record<WallType, number> = { timberFramed: 90, glazed: 100 };
 /** A lining's thickness, for each type, when no scope of defaults sets one. */
 export const BUILT_IN_LINING_THICKNESS_MM: Record<Exclude<WallLiningType, "none">, number> = { plasterboard: 10 };
 /** The colour of a bare wall core, for each type, when nothing sets one. */
-export const BUILT_IN_WALL_COLOUR: Record<WallType, string> = { timberFramed: PINE };
+export const BUILT_IN_WALL_COLOUR: Record<WallType, string> = { timberFramed: PINE, glazed: WHITE };
 /** How far apart a timber-framed wall's studs' centres are, in millimetres, when nothing sets it. */
 export const BUILT_IN_STUD_CENTRE_SPACING_MM = 600;
 /** How many rows of blocking run between a timber-framed wall's plates when nothing sets it. */
@@ -56,6 +57,12 @@ export class Wall {
   public explicitStudCentreSpacing?: Distance;
   /** How many rows of blocking run between the plates, overriding the defaults for its type. */
   public explicitBlockingRows?: number;
+  /** For a glazed wall, what its frame is made of, overriding the defaults. */
+  public explicitMaterial?: GlazedMaterial;
+  /** For a glazed wall, the width of its frame's members on the face, overriding the defaults. */
+  public explicitMemberWidth?: Distance;
+  /** For a glazed wall, what its frame holds; plain glass when not set. */
+  public frame?: FramePart;
 
   constructor(
     public id: string,
@@ -105,6 +112,34 @@ export class Wall {
     );
   }
 
+  /** Whether the wall is glazed: a frame of glass, windows and doors, with no lining or cladding. */
+  get glazed() {
+    return this.type === "glazed";
+  }
+
+  /** For a glazed wall, what its frame is made of. */
+  get material(): GlazedMaterial {
+    return (
+      this.explicitMaterial ??
+      (resolveDefaultPath(this.level?.defaultsScopes() ?? [], ["wall", "glazed", "material"]) as
+        GlazedMaterial | undefined) ??
+      "aluminium"
+    );
+  }
+
+  /** For a glazed wall, the width of its frame's members on the face. */
+  get memberWidth(): Distance {
+    if (this.explicitMemberWidth) return this.explicitMemberWidth;
+    const width = resolveDefaultPath(this.level?.defaultsScopes() ?? [], ["wall", "glazed", "memberWidth"]) as
+      number | undefined;
+    return Distance.fromJson(width ?? BUILT_IN_MEMBER_WIDTH_MM[this.material]);
+  }
+
+  /** For a glazed wall, what its frame holds, plain glass when the wall doesn't say. */
+  get framePart(): FramePart {
+    return (this.frame ??= new FramePart());
+  }
+
   /**
    * The room against a face at a distance along the wall in metres (by default its middle). Face A is on the side of
    * the wall's normal: the left of the direction of travel on a y-down screen.
@@ -136,7 +171,7 @@ export class Wall {
    * room against it there; exterior faces and virtual walls have none.
    */
   liningAt(face: WallFace, along?: number): WallLining | undefined {
-    if (this.virtual) return undefined;
+    if (this.virtual || this.glazed) return undefined;
     const room = this.roomAgainst(face, along);
     return room === undefined || room.outdoor ? undefined : resolveWallLining(room.defaultsScopes());
   }
@@ -147,7 +182,7 @@ export class Wall {
    * an indoor room, and virtual walls, have none.
    */
   claddingAt(face: WallFace, along?: number): WallCladding | undefined {
-    if (this.virtual) return undefined;
+    if (this.virtual || this.glazed) return undefined;
     const room = this.roomAgainst(face, along);
     if (room && !room.makesFacesExterior) return undefined;
     return resolveWallCladding(room?.defaultsScopes() ?? this.level?.defaultsScopes() ?? []);
@@ -196,6 +231,9 @@ export class Wall {
     if (json.studCentreSpacing !== undefined)
       wall.explicitStudCentreSpacing = Distance.fromJson(json.studCentreSpacing);
     if (json.blockingRows !== undefined) wall.explicitBlockingRows = json.blockingRows;
+    if (json.material !== undefined) wall.explicitMaterial = json.material;
+    if (json.memberWidth !== undefined) wall.explicitMemberWidth = Distance.fromJson(json.memberWidth);
+    if (json.frame !== undefined) wall.frame = FramePart.fromJson(json.frame);
     wall.openings = (json.openings ?? []).map(Opening.fromJson);
     wall.openings.forEach((opening) => (opening.wall = wall));
     wall.lights = (json.lights ?? []).map(WallLight.fromJson);
@@ -213,6 +251,9 @@ export class Wall {
       ...(this.explicitColour === undefined ? {} : { colour: this.explicitColour }),
       ...(this.explicitStudCentreSpacing ? { studCentreSpacing: this.explicitStudCentreSpacing.toJson() } : {}),
       ...(this.explicitBlockingRows === undefined ? {} : { blockingRows: this.explicitBlockingRows }),
+      ...(this.explicitMaterial === undefined ? {} : { material: this.explicitMaterial }),
+      ...(this.explicitMemberWidth ? { memberWidth: this.explicitMemberWidth.toJson() } : {}),
+      ...(this.frame && this.glazed ? { frame: this.frame.toJson() } : {}),
       ...(this.openings.length > 0 ? { openings: this.openings.map((opening) => opening.toJson()) } : {}),
       ...(this.virtual === undefined ? {} : { virtual: this.virtual }),
       ...(this.attic === undefined ? {} : { attic: this.attic }),

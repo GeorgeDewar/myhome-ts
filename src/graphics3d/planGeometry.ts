@@ -14,6 +14,8 @@ import { ceilingPieces } from "../model/geom/ceilings";
 import { floatingJoists, type FloatingJoist } from "../model/geom/joistSupport";
 import { deckingUnderWalls, floorStructurePieces } from "../model/geom/floorStructures";
 import { trimRuns, type TrimRun } from "../model/geom/trimRuns";
+import { eavesSoffits, glazedWallCells, glazedWallTop } from "../model/geom/glazedWalls";
+import { cellOpening } from "../model/glazedFrame";
 import { trimProfile } from "../model/interiorTrim";
 import { frame, wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
 import { wallCladdingPieces, type WallCladdingPiece } from "../model/geom/wallCladding";
@@ -87,6 +89,7 @@ import {
   DEFAULT_OPENING_HEIGHT_METRES,
   GLASS_THICKNESS_MM,
   type Opening,
+  type OpeningItem,
   type SlidingDoor,
   type StandardDoor,
   type Window,
@@ -831,6 +834,212 @@ const clampStretch = (stretch: readonly (readonly [number, number])[], height: n
     return [[px + (x - px) * t, height], kept];
   });
 
+/**
+ * An opening's contents, its windows, doors and posts, within its clear size as clipped to the wall (`clear`), spanning
+ * the wall between its finished faces. Items are selected with their own targets unless `target` is given.
+ */
+const addOpeningContents = (
+  group: THREE.Group,
+  opening: Opening,
+  { left, right, bottom: clearBottom, top }: Rectangle,
+  environment?: THREE.Texture,
+  target?: SelectionTarget,
+) => {
+  const faceA = opening.faceOffset("A");
+  const faceB = opening.faceOffset("B");
+  const wallDepth = faceA + faceB;
+  const targetFor = (item: OpeningItem) => target ?? selectionTargetForOpeningItem(item, opening);
+  for (const item of opening.contents) {
+    const rect = itemRectangle(opening, item);
+    const openingLeft = opening.distanceAlongWall.metres - opening.width.metres / 2;
+    const openingTop =
+      (opening.distanceFromFloor?.metres ?? 0) + (opening.height?.metres ?? DEFAULT_OPENING_HEIGHT_METRES);
+    const itemLeft = Math.max(left, openingLeft + rect.x / 1000);
+    const itemRight = Math.min(right, openingLeft + (rect.x + rect.width) / 1000);
+    const itemTop = Math.min(top, openingTop - rect.y / 1000);
+    const itemBottom = Math.max(clearBottom, openingTop - (rect.y + rect.height) / 1000);
+    const width = itemRight - itemLeft;
+    const itemHeight = itemTop - itemBottom;
+    if (width <= 0 || itemHeight <= 0) continue;
+    if (item.type === "SlidingDoor") {
+      const leafThickness = opening.doorThickness(item).metres;
+      const leafWidth = width * 0.55;
+      const size = { width: leafWidth, height: itemHeight, thickness: leafThickness };
+      const target = targetFor(item);
+      const centreY = (itemBottom + itemTop) / 2;
+      const leftLeaf = doorLeaf(opening, item, size, target, environment);
+      leftLeaf.position.set(itemLeft + leafWidth / 2, centreY, -leafThickness / 2);
+      const rightLeaf = doorLeaf(opening, item, size, target, environment);
+      rightLeaf.position.set(itemRight - leafWidth / 2, centreY, leafThickness / 2);
+      group.add(leftLeaf, rightLeaf);
+    } else if (item.type === "StandardDoor") {
+      const leftHinged = item.hingeSide === "left";
+      const sweep = doorSweep(item);
+      const direction = leftHinged ? 1 : -1;
+      const dx = direction * Math.cos(sweep);
+      const dz = direction * Math.sin(sweep);
+      const thickness = opening.doorThickness(item).metres;
+      const hinge = leftHinged ? itemLeft : itemRight;
+      const hingeDepth = item.swingDirection === "out" ? -faceB : faceA;
+      const leaf = doorLeaf(opening, item, { width, height: itemHeight, thickness }, targetFor(item), environment);
+      leaf.position.set(
+        hinge + (dx * width) / 2 + (dz * thickness) / 2,
+        (itemBottom + itemTop) / 2,
+        hingeDepth + (dz * width) / 2 - (dx * thickness) / 2,
+      );
+      // A right-hinged leaf's direction points back along the wall, so the leaf is turned around to keep face A
+      // on face A's side
+      leaf.rotation.y = -Math.atan2(dz, dx) + (leftHinged ? 0 : Math.PI);
+      group.add(leaf);
+    } else {
+      const sashed = item.type === "Window" && windowTypes[item.windowType].sashRequired;
+      const sashDepth = sashed ? opening.sashDimension(item, "depth") / 1000 : 0;
+      const glassThickness = sashed ? Math.min(GLASS_THICKNESS_MM / 1000, sashDepth) : GLASS_THICKNESS_MM / 1000;
+      // The glass's offset towards the exterior from the centre of the sash, keeping it within the sash
+      const exteriorFace = opening.windowExteriorFace();
+      const exteriorSign = exteriorFace === "A" ? 1 : -1;
+      const exteriorOffset = exteriorFace === "A" ? faceA : faceB;
+      // The centre of the sash, set back from the wall's exterior face and kept within the wall
+      const sashSetback = sashed ? Math.max(0, Math.min(opening.sashSetback(item) / 1000, wallDepth - sashDepth)) : 0;
+      const sashCentre =
+        sashed && sashDepth < wallDepth
+          ? exteriorSign * (exteriorOffset - sashSetback - sashDepth / 2)
+          : (faceA - faceB) / 2;
+      const inset = sashed ? opening.glassInset(item) : undefined;
+      const glassOffset =
+        sashCentre +
+        (inset === undefined
+          ? 0
+          : exteriorSign * (Math.min(inset / 1000, sashDepth - glassThickness) + glassThickness / 2 - sashDepth / 2));
+      if (item.type === "Post") {
+        // Set back from the wall's exterior face and kept within the wall, like a sash
+        const depth = Math.min(opening.postDepth(item) / 1000, wallDepth);
+        const setback = Math.max(0, Math.min(opening.postSetback(item) / 1000, wallDepth - depth));
+        box(
+          group,
+          [width, itemHeight, depth],
+          [
+            (itemLeft + itemRight) / 2,
+            (itemBottom + itemTop) / 2,
+            exteriorSign * (exteriorOffset - setback - depth / 2),
+          ],
+          hexColour(opening.colourValue(opening.postColour(item)), FALLBACK_COLOUR),
+          targetFor(item),
+        );
+      } else {
+        box(
+          group,
+          [width, itemHeight, glassThickness],
+          [(itemLeft + itemRight) / 2, (itemBottom + itemTop) / 2, glassOffset],
+          glassMaterial(environment),
+          targetFor(item),
+        );
+      }
+      const originX = openingLeft + rect.x / 1000;
+      const originY = openingTop - rect.y / 1000;
+      if (item.type === "Window") {
+        addGlazingBars(
+          group,
+          opening,
+          item,
+          rect,
+          { x: originX, y: originY },
+          { left: itemLeft, right: itemRight, bottom: itemBottom, top: itemTop },
+          sashCentre,
+        );
+      }
+      if (item.type === "Window" && windowTypes[item.windowType].sashRequired) {
+        const glass = windowGlassRectangle(opening, item, rect);
+        addSash(
+          group,
+          opening,
+          item,
+          { left: originX, right: originX + rect.width / 1000, top: originY, bottom: originY - rect.height / 1000 },
+          {
+            left: originX + glass.x / 1000,
+            right: originX + (glass.x + glass.width) / 1000,
+            top: originY - glass.y / 1000,
+            bottom: originY - (glass.y + glass.height) / 1000,
+          },
+          { left: itemLeft, right: itemRight, bottom: itemBottom, top: itemTop },
+          sashCentre,
+        );
+      }
+    }
+  }
+};
+
+/**
+ * A glazed wall (docs/glazed-walls.md) from `from` to `to` along it: its frame, as a slab with a hole for each cell of
+ * its parts, and the glass, windows and doors in them, all cut off at its top, with the head carried along the cut.
+ * Everything selects the wall.
+ */
+const glazedWallGroup = (
+  wall: Wall,
+  from: number,
+  to: number,
+  top: { points: [number, number][]; highest: number },
+  elevation: number,
+  environment?: THREE.Texture,
+) => {
+  const group = lineGroup(wall.from, wall.to, elevation);
+  const target: SelectionTarget = { kind: "wall", item: wall };
+  const half = wall.width.metres / 2;
+  const member = wall.memberWidth.metres;
+  const colour = hexColour(planColourValue(wall, wall.colour), FALLBACK_COLOUR);
+  const cells = glazedWallCells(wall, from, to, top.highest);
+  const frameGroup = new THREE.Group();
+  const contentGroup = new THREE.Group();
+  group.add(frameGroup, contentGroup);
+  boxesAround(
+    frameGroup,
+    cells.filter((cell) => cell.right > cell.left && cell.top > cell.bottom),
+    { left: from, right: to, bottom: 0, height: top.highest, zMin: -half, zMax: half },
+    colour,
+    target,
+  );
+  for (const cell of cells) {
+    if (cell.right <= cell.left || cell.top <= cell.bottom) continue;
+    addOpeningContents(contentGroup, cellOpening(wall, cell), cell, environment, target);
+  }
+  // The frame is cut at the top, and what is in it a member's width below, under the head carried along the cut
+  clipWallMeshes(frameGroup, { height: Infinity, raised: [top.points] });
+  clipWallMeshes(contentGroup, {
+    height: Infinity,
+    raised: [top.points.map(([along, height]): [number, number] => [along, height - member])],
+  });
+  const heads = top.points.slice(1).flatMap(([x1, y1], index): [number, number][][] => {
+    const [x0, y0] = top.points[index];
+    const level = Math.max(y0, y1) > top.highest - 1e-6 && Math.abs(y1 - y0) < 1e-6;
+    return x1 - x0 < 1e-6 || level
+      ? []
+      : [
+          [
+            [x0, y0 - member],
+            [x1, y1 - member],
+            [x1, y1],
+            [x0, y0],
+          ],
+        ];
+  });
+  if (heads.length > 0) {
+    const geometries = heads.map((outline) =>
+      new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), {
+        depth: 2 * half,
+        bevelEnabled: false,
+        curveSegments: 1,
+      }).translate(0, 0, -half),
+    );
+    const head = new THREE.Mesh(mergeGeometries(geometries), new THREE.MeshStandardMaterial({ color: colour }));
+    for (const geometry of geometries) geometry.dispose();
+    head.userData.item = wall;
+    head.userData.target = target;
+    frameGroup.add(head);
+  }
+  for (const mesh of frameGroup.children) if (mesh instanceof THREE.Mesh) spansWall(mesh, half, -half);
+  return group;
+};
+
 // How far past its ends a wall's top is followed under a low roof, for its framing and cladding that reach round corners
 const LOWERED_PAST_METRES = 0.15;
 
@@ -1007,7 +1216,6 @@ const wallGroup = (
     // The reveal and contents span the framing and the wall linings on each side
     const faceA = opening.faceOffset("A");
     const faceB = opening.faceOffset("B");
-    const wallDepth = faceA + faceB;
     const lining = { wallLength: length, wallHeight: height, wallBottom: bottom, revealA: faceA, revealB: -faceB };
     const liningColour = (side: LiningSide) =>
       hexColour(opening.colourValue(opening.liningColour(side)), FALLBACK_COLOUR);
@@ -1049,130 +1257,7 @@ const wallGroup = (
     openingSurface.position.set((left + right) / 2, (clearBottom + top) / 2, 0);
     openingSurface.userData.target = { kind: "opening", item: opening } satisfies SelectionTarget;
     group.add(openingSurface);
-    for (const item of opening.contents) {
-      const rect = itemRectangle(opening, item);
-      const openingLeft = opening.distanceAlongWall.metres - opening.width.metres / 2;
-      const openingTop =
-        (opening.distanceFromFloor?.metres ?? 0) + (opening.height?.metres ?? DEFAULT_OPENING_HEIGHT_METRES);
-      const itemLeft = Math.max(left, openingLeft + rect.x / 1000);
-      const itemRight = Math.min(right, openingLeft + (rect.x + rect.width) / 1000);
-      const itemTop = Math.min(top, openingTop - rect.y / 1000);
-      const itemBottom = Math.max(clearBottom, openingTop - (rect.y + rect.height) / 1000);
-      const width = itemRight - itemLeft;
-      const itemHeight = itemTop - itemBottom;
-      if (width <= 0 || itemHeight <= 0) continue;
-      if (item.type === "SlidingDoor") {
-        const leafThickness = opening.doorThickness(item).metres;
-        const leafWidth = width * 0.55;
-        const size = { width: leafWidth, height: itemHeight, thickness: leafThickness };
-        const target = selectionTargetForOpeningItem(item, opening);
-        const centreY = (itemBottom + itemTop) / 2;
-        const leftLeaf = doorLeaf(opening, item, size, target, environment);
-        leftLeaf.position.set(itemLeft + leafWidth / 2, centreY, -leafThickness / 2);
-        const rightLeaf = doorLeaf(opening, item, size, target, environment);
-        rightLeaf.position.set(itemRight - leafWidth / 2, centreY, leafThickness / 2);
-        group.add(leftLeaf, rightLeaf);
-      } else if (item.type === "StandardDoor") {
-        const leftHinged = item.hingeSide === "left";
-        const sweep = doorSweep(item);
-        const direction = leftHinged ? 1 : -1;
-        const dx = direction * Math.cos(sweep);
-        const dz = direction * Math.sin(sweep);
-        const thickness = opening.doorThickness(item).metres;
-        const hinge = leftHinged ? itemLeft : itemRight;
-        const hingeDepth = item.swingDirection === "out" ? -faceB : faceA;
-        const leaf = doorLeaf(
-          opening,
-          item,
-          { width, height: itemHeight, thickness },
-          selectionTargetForOpeningItem(item, opening),
-          environment,
-        );
-        leaf.position.set(
-          hinge + (dx * width) / 2 + (dz * thickness) / 2,
-          (itemBottom + itemTop) / 2,
-          hingeDepth + (dz * width) / 2 - (dx * thickness) / 2,
-        );
-        // A right-hinged leaf's direction points back along the wall, so the leaf is turned around to keep face A
-        // on face A's side
-        leaf.rotation.y = -Math.atan2(dz, dx) + (leftHinged ? 0 : Math.PI);
-        group.add(leaf);
-      } else {
-        const sashed = item.type === "Window" && windowTypes[item.windowType].sashRequired;
-        const sashDepth = sashed ? opening.sashDimension(item, "depth") / 1000 : 0;
-        const glassThickness = sashed ? Math.min(GLASS_THICKNESS_MM / 1000, sashDepth) : GLASS_THICKNESS_MM / 1000;
-        // The glass's offset towards the exterior from the centre of the sash, keeping it within the sash
-        const exteriorFace = opening.windowExteriorFace();
-        const exteriorSign = exteriorFace === "A" ? 1 : -1;
-        const exteriorOffset = exteriorFace === "A" ? faceA : faceB;
-        // The centre of the sash, set back from the wall's exterior face and kept within the wall
-        const sashSetback = sashed ? Math.max(0, Math.min(opening.sashSetback(item) / 1000, wallDepth - sashDepth)) : 0;
-        const sashCentre =
-          sashed && sashDepth < wallDepth
-            ? exteriorSign * (exteriorOffset - sashSetback - sashDepth / 2)
-            : (faceA - faceB) / 2;
-        const inset = sashed ? opening.glassInset(item) : undefined;
-        const glassOffset =
-          sashCentre +
-          (inset === undefined
-            ? 0
-            : exteriorSign * (Math.min(inset / 1000, sashDepth - glassThickness) + glassThickness / 2 - sashDepth / 2));
-        if (item.type === "Post") {
-          // Set back from the wall's exterior face and kept within the wall, like a sash
-          const depth = Math.min(opening.postDepth(item) / 1000, wallDepth);
-          const setback = Math.max(0, Math.min(opening.postSetback(item) / 1000, wallDepth - depth));
-          box(
-            group,
-            [width, itemHeight, depth],
-            [
-              (itemLeft + itemRight) / 2,
-              (itemBottom + itemTop) / 2,
-              exteriorSign * (exteriorOffset - setback - depth / 2),
-            ],
-            hexColour(opening.colourValue(opening.postColour(item)), FALLBACK_COLOUR),
-            selectionTargetForOpeningItem(item, opening),
-          );
-        } else {
-          box(
-            group,
-            [width, itemHeight, glassThickness],
-            [(itemLeft + itemRight) / 2, (itemBottom + itemTop) / 2, glassOffset],
-            glassMaterial(environment),
-            selectionTargetForOpeningItem(item, opening),
-          );
-        }
-        const originX = openingLeft + rect.x / 1000;
-        const originY = openingTop - rect.y / 1000;
-        if (item.type === "Window") {
-          addGlazingBars(
-            group,
-            opening,
-            item,
-            rect,
-            { x: originX, y: originY },
-            { left: itemLeft, right: itemRight, bottom: itemBottom, top: itemTop },
-            sashCentre,
-          );
-        }
-        if (item.type === "Window" && windowTypes[item.windowType].sashRequired) {
-          const glass = windowGlassRectangle(opening, item, rect);
-          addSash(
-            group,
-            opening,
-            item,
-            { left: originX, right: originX + rect.width / 1000, top: originY, bottom: originY - rect.height / 1000 },
-            {
-              left: originX + glass.x / 1000,
-              right: originX + (glass.x + glass.width) / 1000,
-              top: originY - glass.y / 1000,
-              bottom: originY - (glass.y + glass.height) / 1000,
-            },
-            { left: itemLeft, right: itemRight, bottom: itemBottom, top: itemTop },
-            sashCentre,
-          );
-        }
-      }
-    }
+    addOpeningContents(group, opening, { left, right, bottom: clearBottom, top }, environment);
   }
   return group;
 };
@@ -1654,7 +1739,8 @@ export const createPlanGeometry = (
       const plates = geometry.roof.level.framingHeight.metres;
       const depth = geometry.roof.undersideDepth().metres;
       for (const wall of geometry.roof.level.walls) {
-        if (wall.virtual || wall.attic) continue;
+        // A glazed wall's top is worked out on its own (`glazedWallTop`)
+        if (wall.virtual || wall.attic || wall.glazed) continue;
         if (geometry.gables.some((edge) => edge.wall === wall)) {
           for (const stretch of roofProfileAlong(geometry, wall)) {
             if (stretch.some(([, height]) => height > plates + 1e-3))
@@ -1668,6 +1754,7 @@ export const createPlanGeometry = (
         }
       }
     }
+    const soffitPlans = eavesSoffits(roofs);
     const claddings = new Map(
       building.levels.map((level) => [level, showWallCladding ? claddingStretches(level) : []] as const),
     );
@@ -1700,8 +1787,15 @@ export const createPlanGeometry = (
         courses: firstCourse - elevation,
       }));
       for (const wall of framed) {
-        const own = linings.filter((piece) => piece.wall === wall);
         const ends = framingEnds(wall, framed);
+        if (wall.glazed) {
+          const from = -ends.start;
+          const to = frame(wall).length + ends.end;
+          const top = glazedWallTop(wall, from, to, roofs, soffitPlans);
+          group.add(glazedWallGroup(wall, from, to, top, elevation, environment));
+          continue;
+        }
+        const own = linings.filter((piece) => piece.wall === wall);
         const clad = cladding.filter(({ piece }) => piece.wall === wall);
         group.add(
           wallGroup(

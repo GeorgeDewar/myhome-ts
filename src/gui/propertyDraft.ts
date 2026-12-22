@@ -3,7 +3,8 @@ import { DEFAULT_FENCE_WIDTH_MM } from "../model/Fence";
 import type { SettingSource } from "../model/openingSettings";
 import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
-import type { CeilingLightMount, RoofEdgeType } from "../model/json/Document";
+import type { CeilingLightMount, GlazedMaterial, RoofEdgeType, WallType } from "../model/json/Document";
+import { BUILT_IN_MEMBER_WIDTH_MM } from "../model/glazedFrame";
 import { CeilingLight, type FixedLight } from "../model/Light";
 import type { WallFace } from "../model/Wall";
 import type { SelectionTarget } from "./selection";
@@ -31,6 +32,12 @@ type PropertyValues = {
   studCentreSpacing?: string;
   /** A wall's rows of blocking, or blank to inherit. */
   blockingRows?: string;
+  /** A wall's type. */
+  wallType?: WallType;
+  /** A glazed wall's frame material, or blank to inherit. */
+  material?: "" | GlazedMaterial;
+  /** A glazed wall's frame member width in millimetres, or blank to inherit. */
+  memberWidth?: string;
   height?: string;
   heightAboveGround?: string;
   /** A fence's colour id, or blank to inherit. */
@@ -76,7 +83,8 @@ export type DistanceField =
   | "positionX"
   | "positionY"
   | "distanceAlongWall"
-  | "distanceFromFloor";
+  | "distanceFromFloor"
+  | "memberWidth";
 export type PropertyErrors = Partial<
   Record<
     | DistanceField
@@ -97,32 +105,59 @@ export type PropertyErrors = Partial<
 >;
 
 /** The framing settings a wall can override, with their defaults fields. */
-export type WallFramingField = "studCentreSpacing" | "blockingRows";
+export type WallFramingField = "studCentreSpacing" | "blockingRows" | "memberWidth";
 
-/** A framing setting a wall has when it doesn't set its own, and where that comes from. */
+/**
+ * A framing setting a wall has when it doesn't set its own, and where that comes from, for the type and frame material
+ * being edited.
+ */
 export const inheritedWallSetting = (
   target: Extract<PropertyTarget, { kind: "wall" }>,
   field: WallFramingField,
+  type: WallType = target.item.type,
+  material: GlazedMaterial = target.item.material,
 ): { value: number; source: SettingSource } => {
   const level = target.item.level;
   const resolved = resolveDefaultField(
-    defaultsFieldById.get(`wall.${target.item.type}.${field}`)!,
+    defaultsFieldById.get(`wall.${type}.${field}`)!,
     level?.defaultsScopes() ?? [],
     level?.defaultsScopeNames() ?? [],
     level?.defaultsOwners() ?? [],
     () => undefined,
   );
+  // A glazed frame's built-in member width is its material's
+  if (field === "memberWidth" && resolved.source.kind === "builtIn")
+    return { value: BUILT_IN_MEMBER_WIDTH_MM[material], source: resolved.source };
   return { value: Number(resolved.value), source: resolved.source };
 };
 
-/** The width a wall or fence has when it doesn't set its own, and where that comes from. */
+/** The frame material a glazed wall has when it doesn't set its own, and where that comes from. */
+export const inheritedMaterial = (
+  target: Extract<PropertyTarget, { kind: "wall" }>,
+): { value: GlazedMaterial; source: SettingSource } => {
+  const level = target.item.level;
+  const resolved = resolveDefaultField(
+    defaultsFieldById.get("wall.glazed.material")!,
+    level?.defaultsScopes() ?? [],
+    level?.defaultsScopeNames() ?? [],
+    level?.defaultsOwners() ?? [],
+    () => undefined,
+  );
+  return {
+    value: resolved.source.kind === "builtIn" ? "aluminium" : (resolved.value as GlazedMaterial),
+    source: resolved.source,
+  };
+};
+
+/** The width a wall or fence has when it doesn't set its own, and where that comes from, for a wall of `type`. */
 export const inheritedWidth = (
   target: Extract<PropertyTarget, { kind: "wall" | "fence" }>,
+  type: WallType = target.kind === "wall" ? target.item.type : "timberFramed",
 ): { value: number; source: SettingSource } => {
   if (target.kind === "fence") return { value: DEFAULT_FENCE_WIDTH_MM, source: { kind: "builtIn" } };
   const level = target.item.level;
   const resolved = resolveDefaultField(
-    defaultsFieldById.get(`wall.${target.item.type}.width`)!,
+    defaultsFieldById.get(`wall.${type}.width`)!,
     level?.defaultsScopes() ?? [],
     level?.defaultsScopeNames() ?? [],
     level?.defaultsOwners() ?? [],
@@ -246,6 +281,10 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
                   : String(target.item.explicitStudCentreSpacing.toJson()),
               blockingRows:
                 target.item.explicitBlockingRows === undefined ? "" : String(target.item.explicitBlockingRows),
+              wallType: target.item.type,
+              material: target.item.explicitMaterial ?? "",
+              memberWidth:
+                target.item.explicitMemberWidth === undefined ? "" : String(target.item.explicitMemberWidth.toJson()),
             }),
         startX: String(target.item.from.x.toPositionJson()),
         startY: String(target.item.from.y.toPositionJson()),
@@ -270,7 +309,8 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     return value;
   };
   const optionalDistance = (
-    field: "width" | "studCentreSpacing" | "height" | "heightAboveGround" | "drop" | "distanceFromFloor",
+    field:
+      "width" | "studCentreSpacing" | "height" | "heightAboveGround" | "drop" | "distanceFromFloor" | "memberWidth",
   ) => {
     if (values[field] === undefined || values[field] === initialValues[field]) return undefined;
     return values[field].trim() === "" ? null : parseDistance(field);
@@ -395,9 +435,20 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       const end = point("endX", "endY");
       const virtual = values.virtual !== initialValues.virtual ? values.virtual : undefined;
       const attic = values.attic !== initialValues.attic ? values.attic : undefined;
+      const type = values.wallType !== initialValues.wallType ? values.wallType : undefined;
+      const material =
+        values.material !== undefined && values.material !== initialValues.material
+          ? values.material === ""
+            ? null
+            : values.material
+          : undefined;
+      const memberWidth = optionalDistance("memberWidth");
       if (
         Object.keys(errors).length === 0 &&
-        (width !== undefined ||
+        (type !== undefined ||
+          material !== undefined ||
+          memberWidth !== undefined ||
+          width !== undefined ||
           studCentreSpacing !== undefined ||
           blockingRows !== undefined ||
           start !== undefined ||
@@ -407,7 +458,19 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
           id !== undefined)
       ) {
         report(
-          editPlan.updateWall(target.item, { id, width, studCentreSpacing, blockingRows, start, end, virtual, attic }),
+          editPlan.updateWall(target.item, {
+            id,
+            width,
+            studCentreSpacing,
+            blockingRows,
+            start,
+            end,
+            virtual,
+            attic,
+            type,
+            material,
+            memberWidth,
+          }),
         );
       }
       break;

@@ -20,7 +20,8 @@ import {
 } from "./geom/lineMove";
 import { Fence } from "./Fence";
 import { CeilingLight, COLOUR_TEMPERATURE_RANGE, WallLight, type FixedLight } from "./Light";
-import type { CeilingLightMount } from "./json/Document";
+import type { CeilingLightMount, GlazedMaterial, JsonFramePart, WallType } from "./json/Document";
+import { FramePart } from "./glazedFrame";
 import type {
   DoorGlazingType,
   DoorPart,
@@ -104,6 +105,17 @@ type WallUpdate = {
   end?: JsonPosition;
   virtual?: boolean;
   attic?: boolean;
+  /**
+   * The wall's type. Changing it drops the settings the other type doesn't have: a timber-framed wall's framing
+   * settings and openings, or a glazed wall's frame.
+   */
+  type?: WallType;
+  /** A glazed wall's frame material, or null to inherit it from the defaults. */
+  material?: GlazedMaterial | null;
+  /** A glazed wall's frame member width in millimetres, or null to inherit it from the defaults. */
+  memberWidth?: number | null;
+  /** What a glazed wall's frame holds, or null for plain glass. */
+  frame?: JsonFramePart | null;
 };
 /** For `updateRoof`: null clears a value, so it is inherited; `type` is for an edge alone. */
 type RoofUpdate = {
@@ -1347,7 +1359,10 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  updateWall(wall: Wall, update: WallUpdate): EditResult<"id" | "width" | "studCentreSpacing" | "blockingRows"> {
+  updateWall(
+    wall: Wall,
+    update: WallUpdate,
+  ): EditResult<"id" | "width" | "studCentreSpacing" | "blockingRows" | "memberWidth"> {
     const level = this.levels.find((candidate) => candidate.walls.includes(wall));
     if (!level) return { ok: false, error: "This wall is no longer in the plan." };
 
@@ -1363,6 +1378,10 @@ export class PlanEditor {
     if (update.studCentreSpacing !== undefined && update.studCentreSpacing !== null) {
       const error = positiveDistanceError(update.studCentreSpacing, "Stud centres");
       if (error) return { ok: false, field: "studCentreSpacing", error };
+    }
+    if (update.memberWidth !== undefined && update.memberWidth !== null) {
+      const error = positiveDistanceError(update.memberWidth, "Member width");
+      if (error) return { ok: false, field: "memberWidth", error };
     }
     if (
       update.blockingRows !== undefined &&
@@ -1412,6 +1431,37 @@ export class PlanEditor {
     if (update.end !== undefined && !wall.to.equals(Point2D.fromJson(update.end))) {
       wall.to = Point2D.fromJson(update.end);
       fields.add("position");
+    }
+    if (update.type !== undefined && update.type !== wall.type) {
+      wall.type = update.type;
+      if (wall.glazed) {
+        wall.explicitStudCentreSpacing = undefined;
+        wall.explicitBlockingRows = undefined;
+        wall.openings = [];
+      } else {
+        wall.explicitMaterial = undefined;
+        wall.explicitMemberWidth = undefined;
+        wall.frame = undefined;
+      }
+      fields.add("type");
+    }
+    if (update.material !== undefined && wall.explicitMaterial !== (update.material ?? undefined)) {
+      wall.explicitMaterial = update.material ?? undefined;
+      fields.add("frame material");
+    }
+    if (
+      update.memberWidth !== undefined &&
+      wall.explicitMemberWidth?.metres !== (update.memberWidth === null ? undefined : update.memberWidth / 1000)
+    ) {
+      wall.explicitMemberWidth = update.memberWidth === null ? undefined : Distance.fromJson(update.memberWidth);
+      fields.add("member width");
+    }
+    if (update.frame !== undefined) {
+      const before = JSON.stringify(wall.frame?.toJson() ?? {});
+      if (JSON.stringify(update.frame ?? {}) !== before) {
+        wall.frame = update.frame === null ? undefined : FramePart.fromJson(update.frame);
+        fields.add("frame");
+      }
     }
     // Turning a flag off removes it, as false is the default.
     for (const flag of ["virtual", "attic"] as const) {

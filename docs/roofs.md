@@ -291,7 +291,7 @@ Done once this is built, not by the code:
 
 ### Left for later
 
-- **Glazed aluminium walls:** a wall type of aluminium frames with fixed panes, awning sashes and a sliding door, a low base, and top panes cut to the roof's slope. It touches the schema, 3D, 2D and the opening editor.
+- **Glazed aluminium walls:** proposed in `docs/glazed-walls.md`.
 - **A lean-to against a wall** (set aside 2026-12-17) still isn't needed: a roof that runs into a wall below another roof's eaves would stop at it.
 - Glass roofing, and opal or tinted polycarbonate, as colours of the same sheet.
 

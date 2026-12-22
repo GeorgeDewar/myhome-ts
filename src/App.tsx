@@ -35,6 +35,7 @@ import { shownLayers, type LayerSettings } from "./gui/layerVisibility";
 import { loadSettings, saveSettings } from "./gui/settingsStorage";
 import { PropertyWindow } from "./gui/PropertyWindow";
 import { OpeningEditor } from "./gui/OpeningEditor";
+import { FrameEditor } from "./gui/FrameEditor";
 import { ColoursDialog } from "./gui/ColoursDialog";
 import { AddBuildingDialog } from "./gui/AddBuildingDialog";
 import { AddLevelDialog } from "./gui/AddLevelDialog";
@@ -225,6 +226,7 @@ function Workspace({
   const [ghostLevel, setGhostLevel] = useState(storedSettings.ghostLevel);
   const [integrityChecks, setIntegrityChecks] = useState(storedSettings.integrityChecks);
   const [editingTarget, setEditingTarget] = useState<EditableTarget>();
+  const [editingFrame, setEditingFrame] = useState<Wall>();
   const [managingColours, setManagingColours] = useState(false);
   const [addingBuilding, setAddingBuilding] = useState(false);
   const [addingLevel, setAddingLevel] = useState(false);
@@ -1227,9 +1229,18 @@ function Workspace({
               onOpenDefaults={openDefaults}
               onChangeRoofOutline={changeRoofOutline}
               onChangeRoomOutline={changeRoomOutline}
+              onEditFrame={setEditingFrame}
               checkJoists={integrityChecks.unsupportedJoists}
             />
           )
+        )}
+        {editingFrame && (
+          <FrameEditor
+            key={`frame-${replacements}`}
+            wall={editingFrame}
+            editPlan={editPlan}
+            onClose={() => setEditingFrame(undefined)}
+          />
         )}
         {defaultsRequest && (
           <DefaultsDialog

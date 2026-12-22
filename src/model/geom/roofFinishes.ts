@@ -300,7 +300,10 @@ export type GableGap = {
   toBack: number;
 };
 
-/** The stretches of a roof's gables, out to the backs of the fascias, that its walls and their cladding don't close. */
+/**
+ * The stretches of a roof's gables, out to the backs of the fascias, that its walls and their cladding don't close, as
+ * over a verandah or a glazed wall, which stops under the soffit.
+ */
 export const gableGaps = (geometry: RoofGeometry): GableGap[] => {
   const { roof, outlineLines: lines } = geometry;
   const thickness = roof.fascia().thickness.metres;
@@ -310,16 +313,18 @@ export const gableGaps = (geometry: RoofGeometry): GableGap[] => {
     if (!side || side.line.speed !== 0) return [];
     const { line } = side;
     const walls = line.edges.map((edge) => edge.wall);
+    // A glazed wall stops under the soffit, so it doesn't close the gable above it
     const standing = walls.filter((wall) => !wall.virtual);
     const wall = (standing.length > 0 ? standing : walls).reduce((longest, candidate) =>
       frame(candidate).length > frame(longest).length ? candidate : longest,
     );
+    const closing = standing.filter((other) => !other.glazed);
     const { direction, fromX, fromY } = frame(wall);
     const along = (x: number, y: number) => (x - fromX) * direction.x + (y - fromY) * direction.y;
     const ends = [along(side.from.x, side.from.y), along(side.to.x, side.to.y)];
     const last = Math.max(...ends);
     // What the walls and their cladding close, round the corners they meet other walls at
-    const closed = standing
+    const closed = closing
       .map((other) => {
         const { length, at } = frame(other);
         const half = other.width.metres / 2;

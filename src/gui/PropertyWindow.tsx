@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { floatingJoists, JOIST_END_ALLOWANCE } from "../model/geom/joistSupport";
 import type { Room } from "../model/Room";
 import { availableColours, colourChoiceName, findColour } from "../model/builtInColours";
-import { WALL_WIDTH_DESCRIPTION } from "../model/defaultsFields";
+import { glazedMaterialOptions, WALL_WIDTH_DESCRIPTION } from "../model/defaultsFields";
 import { resolveDefault } from "../model/defaults";
-import type { CeilingLightMount, RoofEdgeType } from "../model/json/Document";
+import type { CeilingLightMount, GlazedMaterial, RoofEdgeType, WallType } from "../model/json/Document";
 import {
   CeilingLight,
   DEFAULT_PENDANT_DROP_MM,
@@ -13,7 +13,7 @@ import {
   type FixedLight,
   type WallLight,
 } from "../model/Light";
-import type { WallFace } from "../model/Wall";
+import type { Wall, WallFace } from "../model/Wall";
 import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
 import {
@@ -28,6 +28,7 @@ import {
   createPropertyDraft,
   inheritedFenceColour,
   inheritedLightSetting,
+  inheritedMaterial,
   inheritedWallSetting,
   inheritedWidth,
   type DistanceField as DistanceFieldName,
@@ -53,6 +54,8 @@ type PropertyWindowProps = {
   onOpenDefaults?: OpenDefaults;
   /** Picks a roof's areas again with the roof tool, closing this window. */
   onChangeRoofOutline?: (roof: Roof) => void;
+  /** Opens the frame editor on a glazed wall. */
+  onEditFrame?: (wall: Wall) => void;
   /** Picks a room's areas again with the outline tool, closing this window. */
   onChangeRoomOutline?: (room: Room) => void;
   /** Whether to say how many of a room's joists float: the Unsupported joists plan integrity check. */
@@ -139,13 +142,15 @@ const WidthField = ({
   onChange: (values: Partial<Values>) => void;
   onOpenDefaults?: OpenDefaults;
 }) => {
-  const inherited = inheritedWidth(target);
+  const type = target.kind === "wall" ? (values.wallType ?? target.item.type) : "timberFramed";
+  const inherited = inheritedWidth(target, type);
   const own = (values.width ?? "").trim() !== "";
   const wall = target.kind === "wall";
+  const glazed = type === "glazed";
   return (
     <div className="property-field">
-      <label htmlFor="property-width">{wall ? "Framing width (mm)" : "Width (mm)"}</label>
-      {wall && (
+      <label htmlFor="property-width">{glazed ? "Frame depth (mm)" : wall ? "Framing width (mm)" : "Width (mm)"}</label>
+      {wall && !glazed && (
         <span className="property-hint" id="property-width-description">
           {WALL_WIDTH_DESCRIPTION}
         </span>
@@ -181,7 +186,7 @@ const WidthField = ({
           ) : (
             <SourceText
               source={inherited.source}
-              field={target.kind === "wall" ? `wall.${target.item.type}.width` : "width"}
+              field={target.kind === "wall" ? `wall.${type}.width` : "width"}
               onOpenDefaults={onOpenDefaults}
             />
           )}
@@ -210,13 +215,22 @@ const WallFramingSettingField = ({
   onChange: (values: Partial<Values>) => void;
   onOpenDefaults?: OpenDefaults;
 }) => {
-  const inherited = inheritedWallSetting(target, field);
+  const type = values.wallType ?? target.item.type;
+  // Blank inherits the material
+  const material = values.material || inheritedMaterial(target).value;
+  const inherited = inheritedWallSetting(target, field, type, material);
   const own = (values[field] ?? "").trim() !== "";
   const id = `property-${field}`;
   const error = errors[field];
   return (
     <div className="property-field">
-      <label htmlFor={id}>{field === "studCentreSpacing" ? "Stud centres (mm)" : "Blocking rows"}</label>
+      <label htmlFor={id}>
+        {field === "studCentreSpacing"
+          ? "Stud centres (mm)"
+          : field === "memberWidth"
+            ? "Member width (mm)"
+            : "Blocking rows"}
+      </label>
       <input
         id={id}
         type="number"
@@ -243,12 +257,95 @@ const WallFramingSettingField = ({
               </button>
             </>
           ) : (
-            <SourceText
-              source={inherited.source}
-              field={`wall.${target.item.type}.${field}`}
-              onOpenDefaults={onOpenDefaults}
-            />
+            <SourceText source={inherited.source} field={`wall.${type}.${field}`} onOpenDefaults={onOpenDefaults} />
           )}
+        </span>
+      )}
+    </div>
+  );
+};
+
+/**
+ * A wall's type. Switching drops what the other type has, a timber-framed wall's openings and framing settings or a
+ * glazed wall's frame, so it asks first when there is something to lose.
+ */
+const WallTypeField = ({
+  target,
+  values,
+  onChange,
+}: {
+  target: Extract<PropertyTarget, { kind: "wall" }>;
+  values: Values;
+  onChange: (values: Partial<Values>) => void;
+}) => {
+  const wall = target.item;
+  const choose = (type: WallType) => {
+    const losing =
+      type === wall.type
+        ? undefined
+        : type === "glazed"
+          ? wall.openings.length > 0
+            ? `its ${wall.openings.length === 1 ? "opening" : `${wall.openings.length} openings`}`
+            : undefined
+          : wall.frame && (wall.frame.rows ?? wall.frame.columns ?? wall.frame.item)
+            ? "what its frame holds"
+            : undefined;
+    if (losing && !window.confirm(`Applying this will remove ${losing}. Continue?`)) return;
+    onChange({
+      wallType: type,
+      // The other type's settings go
+      ...(type === "glazed" ? { studCentreSpacing: "", blockingRows: "" } : { material: "", memberWidth: "" }),
+    });
+  };
+  return (
+    <div className="property-field">
+      <label htmlFor="property-wallType">Type</label>
+      <select
+        id="property-wallType"
+        value={values.wallType ?? wall.type}
+        onChange={(event) => choose(event.target.value as WallType)}
+      >
+        <option value="timberFramed">Timber-framed</option>
+        <option value="glazed">Glazed</option>
+      </select>
+    </div>
+  );
+};
+
+/** A glazed wall's frame material, which is inherited when blank. */
+const WallMaterialField = ({
+  target,
+  values,
+  onChange,
+  onOpenDefaults,
+}: {
+  target: Extract<PropertyTarget, { kind: "wall" }>;
+  values: Values;
+  onChange: (values: Partial<Values>) => void;
+  onOpenDefaults?: OpenDefaults;
+}) => {
+  const inherited = inheritedMaterial(target);
+  const value = values.material ?? "";
+  const name = (material: GlazedMaterial) => glazedMaterialOptions.find(([id]) => id === material)![1];
+  return (
+    <div className="property-field">
+      <label htmlFor="property-material">Frame material</label>
+      <select
+        id="property-material"
+        className={value !== "" ? "is-own" : undefined}
+        value={value}
+        onChange={(event) => onChange({ material: event.target.value as "" | GlazedMaterial })}
+      >
+        <option value="">{name(inherited.value)} (inherited)</option>
+        {glazedMaterialOptions.map(([id, label]) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
+      </select>
+      {value === "" && (
+        <span className="property-source">
+          <SourceText source={inherited.source} field="wall.glazed.material" onOpenDefaults={onOpenDefaults} />
         </span>
       )}
     </div>
@@ -667,6 +764,7 @@ export const PropertyWindow = ({
   onOpenDefaults,
   onChangeRoofOutline,
   onChangeRoomOutline,
+  onEditFrame,
   checkJoists = false,
 }: PropertyWindowProps) => {
   const [position, setPosition] = useState({
@@ -948,6 +1046,15 @@ export const PropertyWindow = ({
               />
               Attic
             </label>
+            <WallTypeField target={target} values={draft.values} onChange={updateValues} />
+            {draft.values.wallType === "glazed" && (
+              <WallMaterialField
+                target={target}
+                values={draft.values}
+                onChange={updateValues}
+                onOpenDefaults={onOpenDefaults}
+              />
+            )}
             <WidthField
               target={target}
               values={draft.values}
@@ -958,7 +1065,10 @@ export const PropertyWindow = ({
             {/* Virtual and attic walls have no framing */}
             {!draft.values.virtual &&
               !draft.values.attic &&
-              (["studCentreSpacing", "blockingRows"] as const).map((field) => (
+              (draft.values.wallType === "glazed"
+                ? (["memberWidth"] as const)
+                : (["studCentreSpacing", "blockingRows"] as const)
+              ).map((field) => (
                 <WallFramingSettingField
                   key={field}
                   target={target}
@@ -969,6 +1079,12 @@ export const PropertyWindow = ({
                   onOpenDefaults={onOpenDefaults}
                 />
               ))}
+            {/* Once the wall is glazed */}
+            {target.item.glazed && draft.values.wallType === "glazed" && onEditFrame && (
+              <button type="button" className="property-wide-button" onClick={() => onEditFrame(target.item)}>
+                Edit frame…
+              </button>
+            )}
           </>
         )}
         {target.kind === "light" && (

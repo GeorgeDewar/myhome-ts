@@ -1,4 +1,5 @@
 import { WHITE } from "./builtInColours";
+import { BUILT_IN_MEMBER_WIDTH_MM } from "./glazedFrame";
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import type { LiningSide } from "./json/Document";
 import {
@@ -344,6 +345,12 @@ export const gutterTypeOptions = [
   ["box", "Box"],
 ] as const;
 
+/** What a glazed wall's frame can be made of, and their names. */
+export const glazedMaterialOptions = [
+  ["aluminium", "Aluminium"],
+  ["timber", "Timber"],
+] as const;
+
 /** The types of roofing, and their names. */
 export const roofingTypeOptions = [
   ["none", "None"],
@@ -391,6 +398,36 @@ export const defaultsFields: readonly DefaultsField[] = [
     overrideLabel: "Blocking rows",
     description: "Rows of blocking (dwangs or noggings) between the studs, evenly spaced; 0 for none.",
     builtIn: () => ({ value: BUILT_IN_BLOCKING_ROWS }),
+  }),
+  field(["wall", "glazed", "material"], "walls", "Frame material", {
+    group: "Glazed walls",
+    kind: "choice",
+    options: glazedMaterialOptions,
+    overrideLabel: "Glazed frame material",
+    description: "What a glazed wall's frame is made of, which decides the built-in member width.",
+    builtIn: () => ({ name: "Aluminium" }),
+  }),
+  field(["wall", "glazed", "width"], "walls", "Frame depth", {
+    group: "Glazed walls",
+    overrideLabel: "Glazed frame depth",
+    description: "How deep a glazed wall's frame is through the wall.",
+    builtIn: () => ({ value: BUILT_IN_WALL_WIDTH_MM.glazed }),
+  }),
+  {
+    ...colour("wall.glazed", "Frame", false, "walls", BUILT_IN_WALL_COLOUR.glazed),
+    label: "Frame colour",
+    path: ["wall", "glazed", "colour"],
+    group: "Glazed walls",
+    overrideLabel: "Glazed frame colour",
+    description: "Its doors and sashes take it too, unless they set their own.",
+  },
+  field(["wall", "glazed", "memberWidth"], "walls", "Member width", {
+    group: "Glazed walls",
+    overrideLabel: "Glazed frame member width",
+    description:
+      "The width on the face of a glazed wall's sill, head, jambs, mullions and transoms; unless set, 50mm for aluminium and 65mm for timber.",
+    // For timber frames, it is 65mm
+    builtIn: () => ({ value: BUILT_IN_MEMBER_WIDTH_MM.aluminium }),
   }),
   field(["interiorWall", "lining", "type"], "walls", "Type", {
     group: "Interior wall lining",
