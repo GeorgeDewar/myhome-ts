@@ -147,6 +147,19 @@ export const drawLineHandles = (context: CanvasRenderingContext2D, item: LineIte
   context.restore();
 };
 
+/** Marks where a wall or fence being drawn starts, with a solid dot ringed in white to show over anything. */
+export const drawLineStart = (context: CanvasRenderingContext2D, start: Point, scale: number) => {
+  context.save();
+  context.beginPath();
+  context.arc(start.x, start.y, DOT_RADIUS / scale, 0, Math.PI * 2);
+  context.fillStyle = HANDLE_COLOUR;
+  context.fill();
+  context.strokeStyle = "#fff";
+  context.lineWidth = 2 / scale;
+  context.stroke();
+  context.restore();
+};
+
 export type SnapGuide = { kind: "point"; at: Point } | { kind: "line"; from: Point; to: Point };
 
 /** What a drag can snap to: the ends and centrelines of the other walls and fences that are shown. */
@@ -262,6 +275,32 @@ const snapAlongLine = (
   }
   const best = nearest(candidates, (candidate) => distance(add(origin, direction, candidate.t), raw), tolerance);
   return best ?? { t: step(t), guides: [] };
+};
+
+/**
+ * Where a wall or fence being drawn from `start` ends, for the cursor at `cursor`, both in plan metres. Unless `free`,
+ * it goes to another line's end within a few pixels, at any angle; otherwise it keeps to a multiple of 15° from the
+ * start, as dragging an end does, and along that snaps to the targets, or else to 10mm steps.
+ */
+export const drawnLineEnd = (
+  start: Point,
+  cursor: Point,
+  targets: SnapTargets,
+  scale: number,
+  free: boolean,
+): { end: JsonPosition; guides: SnapGuide[] } => {
+  if (free) return { end: toMillimetres(cursor), guides: [] };
+  const tolerance = SNAP_PIXELS / scale;
+  const point = nearest(targets.points, (candidate) => distance(candidate, cursor), tolerance);
+  if (point) return { end: toMillimetres(point), guides: [{ kind: "point", at: point }] };
+  const offset = subtract(cursor, start);
+  if (offset.x === 0 && offset.y === 0) return { end: toMillimetres(start), guides: [] };
+  const angle = roundTo(Math.atan2(offset.y, offset.x), ANGLE_STEP);
+  const direction = { x: Math.cos(angle), y: Math.sin(angle) };
+  const { t, guides } = snapAlongLine(start, direction, dot(offset, direction), targets, tolerance, (value) =>
+    roundTo(value, STEP_METRES),
+  );
+  return { end: toMillimetres(add(start, direction, t)), guides };
 };
 
 export type LineDragResult = {

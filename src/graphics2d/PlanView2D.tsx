@@ -22,7 +22,9 @@ import type { JsonPosition } from "../model/json/Document";
 import type { EditResult, PlanEditor } from "../model/PlanEditor";
 import type { Room } from "../model/Room";
 import type { Opening } from "../model/Opening";
-import type { Wall } from "../model/Wall";
+import { Wall } from "../model/Wall";
+import { Fence } from "../model/Fence";
+import { Point2D } from "../model/geom/Point2D";
 import {
   doubleClickSelection,
   drawFences,
@@ -73,6 +75,8 @@ import type { PlanView2DPosition } from "../gui/viewLocation";
 import {
   drawGroupOutline,
   drawLineHandles,
+  drawLineStart,
+  drawnLineEnd,
   drawReadout,
   drawRejectedLines,
   drawSnapGuides,
@@ -169,6 +173,8 @@ export const PlanView2D = ({
   onEdit,
   onContextMenu,
   tool,
+  drawingLevel,
+  snapLines = true,
   onDrawLine,
   onPlaceOpening,
   onPlaceRoom,
@@ -200,6 +206,10 @@ export const PlanView2D = ({
   onEdit: (target: SelectionTarget) => void;
   onContextMenu: (target: SelectionTarget, x: number, y: number) => boolean;
   tool?: PlanTool;
+  /** The level a wall drawn with the wall tool goes on, whose defaults its ghost is drawn with while drawing it. */
+  drawingLevel?: Level;
+  /** Whether a wall or fence being drawn snaps, as it does unless Ctrl is held; turned off on a phone, where it can't be. */
+  snapLines?: boolean;
   onDrawLine: (tool: "wall" | "fence", start: JsonPosition, end: JsonPosition) => boolean;
   onPlaceOpening: (wall: Wall, distanceAlongWall: number) => boolean;
   /** Called with the space clicked with the room tool. */
@@ -462,6 +472,10 @@ export const PlanView2D = ({
     let cameraDrag: { startClient: Point; start: Point; moved: boolean; touch?: boolean } | undefined;
     let suppressContextMenu = false;
     let cursor = { x: 0, y: 0 };
+    // Where the mouse is with the wall or fence tool, for showing a ghost of the line being drawn, and whether Ctrl is
+    // held so that it doesn't snap. A finger doesn't hover, so it has no ghost.
+    let lineCursor: Point | undefined;
+    let lineFree = false;
     let openingHover: WallPosition | undefined;
     let roomHover: EnclosedSpace | undefined;
     let roofHover: WallArea | undefined;
@@ -529,6 +543,20 @@ export const PlanView2D = ({
       viewport.offsetX = (canvas.clientWidth - (minX + maxX) * viewport.scale) / 2;
       viewport.offsetY = (canvas.clientHeight - (minY + maxY) * viewport.scale) / 2;
       hasFittedRef.current = true;
+    };
+
+    let lineTargets: SnapTargets | undefined;
+    /** Where the wall or fence being drawn ends, for the given point, snapping unless `free`. */
+    const drawnEnd = (point: Point, free: boolean) => {
+      const start = wallStartRef.current!;
+      lineTargets ??= lineSnapTargets([...walls, ...fences, ...ghostWalls]);
+      return drawnLineEnd(
+        { x: start[0] / 1000, y: start[1] / 1000 },
+        point,
+        lineTargets,
+        viewport.scale,
+        free || !snapLines,
+      );
     };
 
     const render = () => {
@@ -735,14 +763,35 @@ export const PlanView2D = ({
       }
       if (tool === "opening" && openingHover) drawOpeningPreview(context, openingHover, viewport.scale);
       if (drawingLine && wallStartRef.current) {
-        context.beginPath();
-        context.moveTo(wallStartRef.current[0] / 1000, wallStartRef.current[1] / 1000);
-        context.lineTo(cursor.x, cursor.y);
-        context.strokeStyle = "#d64545";
-        context.lineWidth = 2 / viewport.scale;
-        context.setLineDash([6 / viewport.scale, 4 / viewport.scale]);
-        context.stroke();
-        context.setLineDash([]);
+        const start = wallStartRef.current;
+        const drawn = lineCursor && drawnEnd(lineCursor, lineFree);
+        if (drawn && (drawn.end[0] !== start[0] || drawn.end[1] !== start[1])) {
+          context.save();
+          context.globalAlpha = 0.5;
+          if (tool === "fence") {
+            drawFences(
+              context,
+              [new Fence("ghost", Point2D.fromJson(start), Point2D.fromJson(drawn.end))],
+              viewport.scale,
+            );
+          } else {
+            const ghost = new Wall("ghost", Point2D.fromJson(start), Point2D.fromJson(drawn.end));
+            ghost.level = drawingLevel;
+            drawWalls(context, [ghost], viewport.scale);
+          }
+          context.restore();
+          // The centreline shows where it goes even when the wall is too thin to see, zoomed out
+          context.beginPath();
+          context.moveTo(start[0] / 1000, start[1] / 1000);
+          context.lineTo(drawn.end[0] / 1000, drawn.end[1] / 1000);
+          context.strokeStyle = "#d64545";
+          context.lineWidth = 1.5 / viewport.scale;
+          context.setLineDash([6 / viewport.scale, 4 / viewport.scale]);
+          context.stroke();
+          context.setLineDash([]);
+          drawSnapGuides(context, drawn.guides, viewport.scale);
+        }
+        drawLineStart(context, { x: start[0] / 1000, y: start[1] / 1000 }, viewport.scale);
       }
       const currentCamera = cameraRef.current;
       if (layerVisibility.camera && currentCamera) drawCamera(context, currentCamera, viewport.scale);
@@ -1117,6 +1166,10 @@ export const PlanView2D = ({
         return;
       }
       if (tool) {
+        if (drawingLine) {
+          lineCursor = cursor;
+          lineFree = event.ctrlKey;
+        }
         if (tool === "opening") openingHover = wallPositionAtPoint(walls, cursor, hoverTolerance());
         if (tool === "light") lightHover = lightPlacementAt(walls, rooms, cursor, hoverTolerance());
         if (tool === "room") roomHover = spaceAt(cursor);
@@ -1297,9 +1350,10 @@ export const PlanView2D = ({
           };
           if (tool === "wall" || tool === "fence") {
             cursor = point;
-            const position: JsonPosition = [Math.round(point.x * 1000), Math.round(point.y * 1000)];
-            if (!wallStartRef.current) wallStartRef.current = position;
-            else if (onDrawLine(tool, wallStartRef.current, position)) wallStartRef.current = undefined;
+            if (!wallStartRef.current) wallStartRef.current = [Math.round(point.x * 1000), Math.round(point.y * 1000)];
+            else if (onDrawLine(tool, wallStartRef.current, drawnEnd(point, event.ctrlKey).end)) {
+              wallStartRef.current = undefined;
+            }
             render();
             dragOrigin = undefined;
             return;
@@ -1365,6 +1419,10 @@ export const PlanView2D = ({
       render();
     };
     const keyDown = (event: KeyboardEvent) => {
+      if (event.key === "Control" && lineCursor && wallStartRef.current) {
+        lineFree = true;
+        render();
+      }
       if (groupDrag) {
         // Escape cancels the drag rather than clearing the selection
         if (event.key === "Escape") {
@@ -1449,6 +1507,10 @@ export const PlanView2D = ({
       if (!result.ok) window.alert(result.error);
     };
     const keyUp = (event: KeyboardEvent) => {
+      if (event.key === "Control" && lineCursor && wallStartRef.current) {
+        lineFree = false;
+        render();
+      }
       if (groupDrag && event.key === "Control") {
         event.preventDefault();
         groupDrag.free = false;
@@ -1492,9 +1554,10 @@ export const PlanView2D = ({
       render();
     };
     const pointerLeave = () => {
-      if (!openingHover && !lightHover) return;
+      if (!openingHover && !lightHover && !lineCursor) return;
       openingHover = undefined;
       lightHover = undefined;
+      lineCursor = undefined;
       render();
     };
     // Double taps are recognised from the taps instead, as not all browsers send this event for them
@@ -1627,6 +1690,8 @@ export const PlanView2D = ({
   }, [
     tool,
     drawingLine,
+    drawingLevel,
+    snapLines,
     editPlan,
     layerVisibility,
     gridSpacing,

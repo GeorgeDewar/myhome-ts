@@ -48,6 +48,7 @@ describe("local settings", () => {
       gridSpacing: 100 as const,
       ghostLevel: { level: "below" as const, opacity: 0.5 },
       integrityChecks: { unsupportedJoists: true },
+      snapLines: false,
     };
     saveSettings(settings);
     expect(loadSettings()).toEqual(settings);
@@ -87,6 +88,7 @@ describe("local settings", () => {
       gridSpacing: "auto",
       ghostLevel: defaultGhostLevel,
       integrityChecks: defaultIntegrityChecks,
+      snapLines: true,
     });
   });
 
@@ -122,6 +124,7 @@ describe("local settings", () => {
       gridSpacing: 1000,
       ghostLevel: defaultGhostLevel,
       integrityChecks: defaultIntegrityChecks,
+      snapLines: true,
     });
     expect(console.error).toHaveBeenCalled();
   });
@@ -146,6 +149,7 @@ describe("local settings", () => {
       gridSpacing: "auto",
       ghostLevel: defaultGhostLevel,
       integrityChecks: defaultIntegrityChecks,
+      snapLines: true,
     });
     saveSettings(settings);
     expect(console.error).toHaveBeenCalledTimes(2);

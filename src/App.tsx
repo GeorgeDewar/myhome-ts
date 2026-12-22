@@ -225,6 +225,7 @@ function Workspace({
   const [gridSpacing, setGridSpacing] = useState(storedSettings.gridSpacing);
   const [ghostLevel, setGhostLevel] = useState(storedSettings.ghostLevel);
   const [integrityChecks, setIntegrityChecks] = useState(storedSettings.integrityChecks);
+  const [snapLines, setSnapLines] = useState(storedSettings.snapLines);
   const [editingTarget, setEditingTarget] = useState<EditableTarget>();
   const [editingFrame, setEditingFrame] = useState<Wall>();
   const [managingColours, setManagingColours] = useState(false);
@@ -254,8 +255,9 @@ function Workspace({
       gridSpacing,
       ghostLevel,
       integrityChecks,
+      snapLines,
     });
-  }, [baseMapSettings.key, baseMapSettings.enabled, layers, gridSpacing, ghostLevel, integrityChecks]);
+  }, [baseMapSettings.key, baseMapSettings.enabled, layers, gridSpacing, ghostLevel, integrityChecks, snapLines]);
   const [mapDraft, setMapDraft] = useState<JsonGeoreference>();
   const [mapPivot, setMapPivot] = useState<Point>({ x: 0, y: 0 });
   const [choosingMapPivot, setChoosingMapPivot] = useState(false);
@@ -1014,6 +1016,9 @@ function Workspace({
                 onEdit={editTarget}
                 onContextMenu={openContextMenu}
                 tool={tool}
+                drawingLevel={currentLevel}
+                // The setting is only shown on a phone, so elsewhere drawing always snaps unless Ctrl is held
+                snapLines={!phone || snapLines}
                 onDrawLine={drawLine}
                 onPlaceOpening={placeOpening}
                 onPlaceRoom={placeRoom}
@@ -1054,6 +1059,16 @@ function Workspace({
                   {roofPick && (
                     <button type="button" disabled={!roofPickOutline} onClick={confirmRoofPick}>
                       {roofPick.roof || roofPick.room ? "Change outline" : "Add roof"}
+                    </button>
+                  )}
+                  {phone && (tool === "wall" || tool === "fence") && (
+                    <button
+                      type="button"
+                      aria-pressed={snapLines}
+                      title="Snap to 15° angles and to other walls and fences"
+                      onClick={() => setSnapLines(!snapLines)}
+                    >
+                      Snap
                     </button>
                   )}
                   {phone && tool && (

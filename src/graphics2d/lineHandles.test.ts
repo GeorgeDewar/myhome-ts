@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Plan } from "../model/Plan";
 import {
+  drawnLineEnd,
   isOnLines,
   lineDragMove,
   lineHandleAt,
@@ -108,5 +109,60 @@ describe("wall and fence handles", () => {
     ]);
     expect(isOnLines([wall], { x: 2, y: 0.05 }, 100)).toBe(true);
     expect(isOnLines([wall], { x: 2, y: 0.2 }, 100)).toBe(false);
+  });
+});
+
+describe("drawnLineEnd", () => {
+  // The ends and centrelines of the walls and fence above, at 100 pixels per metre, so snapping reaches 100mm
+  const targets = () => {
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [{ number: 0, name: "Ground", walls: [{ id: "wall", start: [0, 0], end: [4000, 0] }] }],
+        },
+      ],
+      fences: [{ id: "fence", start: [2500, 3000], end: [2500, 8000] }],
+    });
+    return lineSnapTargets([...plan.buildings[0].levels[0].walls, ...plan.fences]);
+  };
+  const start = { x: 10, y: 10 };
+
+  it("keeps to the nearest multiple of 15° and 10mm steps", () => {
+    // 3m along at 50°, which is nearer to 45°
+    const angle = (50 * Math.PI) / 180;
+    const { end, guides } = drawnLineEnd(
+      start,
+      { x: 10 + 3 * Math.cos(angle), y: 10 + 3 * Math.sin(angle) },
+      targets(),
+      100,
+      false,
+    );
+    const length = 3 * Math.cos((5 * Math.PI) / 180);
+    const along = Math.round(length * 100) / 100;
+    expect(end).toEqual([
+      Math.round((10 + along * Math.SQRT1_2) * 1000),
+      Math.round((10 + along * Math.SQRT1_2) * 1000),
+    ]);
+    expect(guides).toEqual([]);
+  });
+
+  it("goes to another line's end at any angle", () => {
+    const { end, guides } = drawnLineEnd({ x: 1, y: 3 }, { x: 4.05, y: 0.04 }, targets(), 100, false);
+    expect(end).toEqual([4000, 0]);
+    expect(guides).toEqual([{ kind: "point", at: { x: 4, y: 0 } }]);
+  });
+
+  it("lines up with another line's end along the angle", () => {
+    // Across from (0, 5m) to 30mm short of the fence's line
+    const { end } = drawnLineEnd({ x: 0, y: 5 }, { x: 2.47, y: 5.02 }, targets(), 100, false);
+    expect(end).toEqual([2500, 5000]);
+  });
+
+  it("is where the cursor is when free", () => {
+    expect(drawnLineEnd(start, { x: 12.3456, y: 10.1234 }, targets(), 100, true)).toEqual({
+      end: [12346, 10123],
+      guides: [],
+    });
   });
 });

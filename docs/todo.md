@@ -24,7 +24,6 @@ Built; see ui-build-test.md.
 
 - **Faster:** it takes about 2 minutes (see Speed in ui-build-test.md). Placing all of a level's openings with the tool before editing them would save choosing the tool each time.
 - **Run it in CI.**
-- **Snapping in the Wall and Fence tools:** to multiples of 45°, with Ctrl turning it off, and a toggle in the phone menu, on by default (asked for 2026-12-22). Today every end is typed in.
 
 ## Mobile
 

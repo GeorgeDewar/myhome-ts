@@ -260,6 +260,12 @@
   font-weight: 600;
   pointer-events: auto;
 }
+/* A toggle that is off, such as snapping while drawing walls */
+.tool-hint button[aria-pressed="false"] {
+  color: #ffffff;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px #ffffff99;
+}
 
 .busy-notice {
   position: fixed;

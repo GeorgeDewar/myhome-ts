@@ -167,7 +167,10 @@ export class AppDriver {
   async drawLine(start: Position, end: Position, extent: readonly [Position, Position]) {
     await this.ensureVisible([start, end], extent);
     await this.clickPlan(start);
+    // Ctrl keeps the end where it is clicked, rather than snapping it
+    await this.page.keyboard.down("Control");
     await this.clickPlan(end);
+    await this.page.keyboard.up("Control");
   }
 
   /** A row of the hierarchy, a `<details>` element, found by the text of its own summary within `scope`. */

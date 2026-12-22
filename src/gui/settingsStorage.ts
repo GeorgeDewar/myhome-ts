@@ -41,6 +41,8 @@ export type StoredSettings = {
   gridSpacing: GridSpacing;
   ghostLevel: GhostLevel;
   integrityChecks: IntegrityChecks;
+  /** Whether walls and fences being drawn snap, which is turned off only on a phone, where Ctrl can't be held. */
+  snapLines: boolean;
 };
 
 const isGhostLevel = (value: unknown): value is GhostLevel => {
@@ -107,6 +109,7 @@ export const loadSettings = (): StoredSettings => {
     gridSpacing: "auto",
     ghostLevel: defaultGhostLevel,
     integrityChecks: defaultIntegrityChecks,
+    snapLines: true,
   };
   try {
     const stored = window.localStorage.getItem(storageKey);
@@ -135,7 +138,9 @@ export const loadSettings = (): StoredSettings => {
       // Nor a ghost level
       (settings.ghostLevel !== undefined && !isGhostLevel(settings.ghostLevel)) ||
       // Nor integrity checks
-      (settings.integrityChecks !== undefined && !isIntegrityChecks(settings.integrityChecks))
+      (settings.integrityChecks !== undefined && !isIntegrityChecks(settings.integrityChecks)) ||
+      // Nor snapping
+      (settings.snapLines !== undefined && typeof settings.snapLines !== "boolean")
     ) {
       console.error("Some saved settings have an invalid format.");
     }
@@ -148,6 +153,7 @@ export const loadSettings = (): StoredSettings => {
       integrityChecks: isIntegrityChecks(settings.integrityChecks)
         ? settings.integrityChecks
         : defaults.integrityChecks,
+      snapLines: typeof settings.snapLines === "boolean" ? settings.snapLines : defaults.snapLines,
     };
   } catch (error) {
     console.error("Could not load saved settings.", error);
