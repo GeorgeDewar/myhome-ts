@@ -18,6 +18,14 @@ Built; see visual-tests.md.
 
 - **Bundling IBM Plex Sans for the app,** so that room labels look the same on every machine, as they do in the tests.
 
+## UI build test
+
+Built; see ui-build-test.md.
+
+- **Faster:** it takes about 6 minutes.
+- **Run it in CI.**
+- **Snapping in the Wall and Fence tools:** to multiples of 45°, with Ctrl turning it off, and a toggle in the phone menu, on by default (asked for 2026-12-22). Today every end is typed in.
+
 ## Mobile
 
 The desktop layout and mouse behaviour stay as they are; this is one responsive app, not a separate mobile one.

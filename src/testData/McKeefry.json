@@ -736,20 +736,21 @@
             {
               "id": "wall32",
               "type": "timberFramed",
-              "start": [18113, 13861],
-              "end": [16995, 13861],
+              "start": [18113, 12711],
+              "end": [16995, 12711],
               "openings": [
                 {
                   "id": "door18",
                   "distanceAlongWall": 601,
                   "width": 755,
                   "distanceFromFloor": 0,
-                  "contents": [{ "type": "StandardDoor", "hingeSide": "left", "swingDirection": "in" }]
+                  "contents": [{ "type": "StandardDoor", "hingeSide": "right", "swingDirection": "in" }]
                 }
               ]
             },
-            { "id": "wall33", "type": "timberFramed", "start": [18113, 12711], "end": [18113, 13861] },
-            { "id": "wall34", "type": "timberFramed", "start": [18961, 14843], "end": [16995, 14843] }
+            { "id": "wall33", "type": "timberFramed", "start": [18113, 12711], "end": [18113, 13601] },
+            { "id": "wall34", "type": "timberFramed", "start": [18961, 14843], "end": [16995, 14843] },
+            { "id": "wall1", "type": "timberFramed", "start": [18961, 12711], "end": [18113, 12711], "virtual": true }
           ],
           "rooms": [
             {
@@ -820,24 +821,19 @@
             {
               "name": "Hallway",
               "walls": [
-                { "ref": "wall13" },
-                { "ref": "wall18" },
-                { "ref": "wall14" },
-                { "ref": "wall15" },
-                { "ref": "wall10" },
                 { "ref": "dsEastWall3" },
                 { "ref": "wall9" },
                 { "ref": "wall34" },
                 { "ref": "wall7" },
-                { "ref": "wall7" },
-                { "ref": "wall34" },
-                { "ref": "wall9" },
-                { "ref": "wall32" },
-                { "ref": "wall33" },
-                { "ref": "wall33" },
+                { "ref": "wall1" },
                 { "ref": "wall32" },
                 { "ref": "wall9" },
-                { "ref": "wall8" }
+                { "ref": "wall8" },
+                { "ref": "wall13" },
+                { "ref": "wall18" },
+                { "ref": "wall14" },
+                { "ref": "wall15" },
+                { "ref": "wall10" }
               ],
               "label": { "position": [18608, 12082] }
             },
@@ -900,6 +896,16 @@
                 { "ref": "dsWestVirtualWall1" }
               ],
               "label": { "position": [19934, 6771] }
+            },
+            {
+              "name": "Cupboard under the stairs",
+              "walls": [
+                { "ref": "wall7" },
+                { "ref": "wall34" },
+                { "ref": "wall9" },
+                { "ref": "wall32" },
+                { "ref": "wall1" }
+              ]
             }
           ]
         },
@@ -1126,7 +1132,7 @@
               "id": "wall40",
               "type": "timberFramed",
               "start": [10786, 10477],
-              "end": [18954, 10477],
+              "end": [18915, 10477],
               "openings": [
                 {
                   "id": "sophiesRoomClosetDoor",
@@ -1174,12 +1180,12 @@
             {
               "id": "wall42",
               "type": "timberFramed",
-              "start": [18954, 10477],
+              "start": [18915, 10477],
               "end": [19649, 11537],
               "openings": [
                 {
                   "id": "masterBedroomDoor",
-                  "distanceAlongWall": 603,
+                  "distanceAlongWall": 625,
                   "width": 800,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -1333,7 +1339,7 @@
               "id": "garageLowerAtticBoundary",
               "type": "timberFramed",
               "start": [17002, 14936],
-              "end": [16995, 16017],
+              "end": [17002, 16599],
               "virtual": true
             }
           ],

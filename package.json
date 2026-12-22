@@ -13,6 +13,7 @@
     "deploy": "pnpm build && wrangler deploy",
     "test": "vitest run",
     "test:visual": "vitest run --config vitest.visual.config.ts",
+    "test:ui-build": "vitest run --config vitest.uiBuild.config.ts",
     "perf:3d": "vitest run --config vitest.perf.config.ts",
     "perf:3d:browser": "vite build && node scripts/perf3dBrowser.mjs",
     "render:serve": "node scripts/renderServer.mjs",

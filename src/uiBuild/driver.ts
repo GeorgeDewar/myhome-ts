@@ -1,0 +1,446 @@
+import type { Locator, Page } from "playwright";
+import { defaultsPage, defaultsFields, defaultsSectionNames, type DefaultsField } from "../model/defaultsFields";
+import { fieldId } from "../gui/openingFields";
+
+/** Plan coordinates in millimetres, as in plan JSON. */
+export type Position = readonly [number, number];
+
+/**
+ * Drives the app as a user would: through its menus, the 2D plan, the hierarchy and its windows. It knows nothing of
+ * the plan being built; `buildPlan.uibuild.ts` says what to build.
+ */
+export class AppDriver {
+  /** Ends of walls and fences that clicking didn't put in the right place, and that were typed instead. */
+  typedEnds = 0;
+
+  constructor(readonly page: Page) {}
+
+  get canvas(): Locator {
+    return this.page.locator("canvas.plan-view-2d");
+  }
+
+  /** Chooses an item in a menu of the menu bar, such as Add → Wall. */
+  async menu(menu: string, item: string | RegExp) {
+    await this.page.getByRole("menuitem", { name: menu, exact: true }).click();
+    // Tools are checkbox items
+    await this.page.locator("[role=menuitem], [role=menuitemcheckbox]").filter({ hasText: item }).first().click();
+  }
+
+  /** Starts a new plan kept in this browser, from the start screen. */
+  async newPlan(name: string) {
+    await this.page.getByRole("button", { name: /New plan/ }).click();
+    await this.page.getByLabel("Name").fill(name);
+    await this.page.getByRole("button", { name: "Create" }).click();
+    await this.canvas.waitFor();
+  }
+
+  /** Ticks or unticks a layer in the Layers panel. */
+  async setLayer(name: string, on: boolean) {
+    await this.page.getByRole("checkbox", { name, exact: true }).setChecked(on);
+  }
+
+  /** Where the 2D plan is looking, from the status bar: its scale in pixels a metre, and the plan position at its corner. */
+  async #view(): Promise<{ scale: number; offset: Position; box: { x: number; y: number } }> {
+    const text = await this.page.locator(".status-bar").innerText();
+    const scale = /Scale: ([\d.]+)/.exec(text);
+    const offset = /Offset: \((-?\d+)mm, (-?\d+)mm\)/.exec(text);
+    if (!scale || !offset) throw new Error(`The status bar doesn't show the 2D plan's view: ${text}`);
+    const box = (await this.canvas.boundingBox())!;
+    return { scale: Number(scale[1]), offset: [Number(offset[1]), Number(offset[2])], box };
+  }
+
+  /** Where a plan position is on the screen. */
+  async screen(position: Position) {
+    const { scale, offset, box } = await this.#view();
+    return {
+      x: box.x + ((position[0] - offset[0]) / 1000) * scale,
+      y: box.y + ((position[1] - offset[1]) / 1000) * scale,
+    };
+  }
+
+  /** Pans the 2D plan, dragging from its middle, so that a plan position is 60 pixels in from its top left. */
+  async panTo(topLeft: Position) {
+    const box = (await this.canvas.boundingBox())!;
+    const at = await this.screen(topLeft);
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await this.page.mouse.move(middle.x, middle.y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(middle.x + box.x + 60 - at.x, middle.y + box.y + 60 - at.y, { steps: 10 });
+    await this.page.mouse.up();
+  }
+
+  /**
+   * Makes sure plan positions are on the screen with a margin, zooming out with the mouse wheel and panning as a user
+   * would. `extent` is the area to show when the view has to change: the plan's walls and fences.
+   */
+  async ensureVisible(positions: readonly Position[], extent: readonly [Position, Position]) {
+    const inside = async () => {
+      const box = (await this.canvas.boundingBox())!;
+      for (const position of positions) {
+        const { x, y } = await this.screen(position);
+        if (x < box.x + 20 || y < box.y + 20 || x > box.x + box.width - 20 || y > box.y + box.height - 20) return false;
+      }
+      return true;
+    };
+    if (await inside()) return;
+    const box = (await this.canvas.boundingBox())!;
+    const wanted = Math.min(
+      ((box.width - 120) / (extent[1][0] - extent[0][0])) * 1000,
+      ((box.height - 120) / (extent[1][1] - extent[0][1])) * 1000,
+    );
+    await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let tries = 0; tries < 40 && (await this.#view()).scale > wanted; tries++) {
+      await this.page.mouse.wheel(0, 200);
+    }
+    await this.panTo(extent[0]);
+    if (!(await inside())) throw new Error(`Couldn't show ${JSON.stringify(positions)} in the 2D plan.`);
+  }
+
+  /** Zooms in with the mouse wheel on a plan position, which must be on the screen, until the scale is at least `scale`. */
+  async zoomTo(position: Position, scale: number) {
+    for (let tries = 0; tries < 40 && (await this.#view()).scale < scale; tries++) {
+      const { x, y } = await this.screen(position);
+      await this.page.mouse.move(x, y);
+      await this.page.mouse.wheel(0, -200);
+    }
+  }
+
+  /** Drags in the 2D plan from one plan position to another. */
+  async dragPlan(from: Position, to: Position) {
+    const start = await this.screen(from);
+    const end = await this.screen(to);
+    await this.page.mouse.move(start.x, start.y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(end.x, end.y, { steps: 10 });
+    await this.page.mouse.up();
+  }
+
+  async clickPlan(position: Position) {
+    const { x, y } = await this.screen(position);
+    await this.page.mouse.click(x, y);
+  }
+
+  /** The open property window. */
+  get properties(): Locator {
+    return this.page.locator(".property-window");
+  }
+
+  /** Sets text fields of the open property window by their labels, leaving those already right alone. */
+  async fill(fields: Record<string, string>, scope: Locator = this.properties) {
+    for (const [label, value] of Object.entries(fields)) {
+      const input = scope.getByLabel(label, { exact: true });
+      if ((await input.inputValue()) !== value) await input.fill(value);
+    }
+  }
+
+  async check(label: string, on: boolean, scope: Locator = this.properties) {
+    await scope.getByLabel(label, { exact: true }).setChecked(on);
+  }
+
+  /** Presses OK in the property window, failing with the window's errors if it stays open. */
+  async ok() {
+    await this.properties.getByRole("button", { name: "OK" }).click();
+    if (await this.properties.isVisible()) {
+      const errors = await this.properties.getByRole("alert").allInnerTexts();
+      throw new Error(`The property window refused the changes: ${errors.join("; ") || "(no message)"}`);
+    }
+  }
+
+  /** Clicks the two ends of a line with the Wall or Fence tool, which must be active. */
+  async drawLine(start: Position, end: Position, extent: readonly [Position, Position]) {
+    await this.ensureVisible([start, end], extent);
+    await this.clickPlan(start);
+    await this.clickPlan(end);
+  }
+
+  /** A row of the hierarchy, a `<details>` element, found by the text of its own summary within `scope`. */
+  #treeGroup(scope: Locator, className: string, text: string | RegExp) {
+    const name = typeof text === "string" ? new RegExp(`^${escape(text)}$`) : text;
+    return scope
+      .locator(`details.${className}`)
+      .filter({ has: this.page.locator(":scope > summary", { hasText: name }) })
+      .first();
+  }
+
+  /**
+   * A row of the hierarchy: a building's level's item in a category (Walls or Rooms), or with no building, a category
+   * of the plan (Fences). `nth` chooses among rows with the same name.
+   */
+  async treeRow(place: { building: string; level: string } | undefined, category: string, name: string, nth = 0) {
+    let scope = this.tree;
+    if (place) {
+      scope = this.#treeGroup(scope, "tree-building", place.building);
+      scope = this.#treeGroup(scope, "tree-level", place.level);
+    }
+    const group = this.#treeGroup(scope, "tree-category", new RegExp(`^${escape(category)}\\d*$`));
+    if (!(await group.evaluate((element) => (element as HTMLDetailsElement).open))) {
+      await group.locator(":scope > summary").click();
+    }
+    return group
+      .locator(":is(summary, .tree-room, .tree-item)")
+      .filter({ hasText: new RegExp(`^${escape(name)}$`) })
+      .nth(nth);
+  }
+
+  /** Opens an item's property window by double-clicking it in the hierarchy. */
+  async editInTree(place: { building: string; level: string } | undefined, category: string, name: string, nth = 0) {
+    await (await this.treeRow(place, category, name, nth)).dblclick();
+    await this.properties.waitFor();
+  }
+
+  /**
+   * Types a wall's or fence's ends into its open property window where the clicks didn't put them exactly, counting
+   * them in `typedEnds`.
+   */
+  async fixEnds(start: Position, end: Position) {
+    const fields: Record<string, string> = {};
+    for (const [name, position] of [
+      ["Start", start],
+      ["End", end],
+    ] as const) {
+      const x = this.properties.getByLabel(`${name} X (mm)`, { exact: true });
+      const y = this.properties.getByLabel(`${name} Y (mm)`, { exact: true });
+      if ((await x.inputValue()) !== String(position[0]) || (await y.inputValue()) !== String(position[1])) {
+        this.typedEnds++;
+        fields[`${name} X (mm)`] = String(position[0]);
+        fields[`${name} Y (mm)`] = String(position[1]);
+      }
+    }
+    await this.fill(fields);
+  }
+
+  /** Makes a level active by its button beside the Building drop-down, choosing the building first. */
+  async chooseLevel(building: string, level: string) {
+    const select = this.page.getByRole("combobox", { name: "Building" });
+    if ((await select.inputValue()) !== building) await select.selectOption({ label: building });
+    await this.page
+      .getByRole("group", { name: "Active level" })
+      .getByRole("button", { name: level, exact: true })
+      .click();
+  }
+
+  /** The hierarchy in the Plan panel. */
+  get tree(): Locator {
+    return this.page
+      .locator("nav")
+      .filter({ has: this.page.locator(".tree-group") })
+      .first();
+  }
+
+  /** Opens a building's or a level's property window by double-clicking it in the hierarchy. */
+  async editTreeParent(building: string, level?: string) {
+    let group = this.#treeGroup(this.tree, "tree-building", building);
+    if (level !== undefined) group = this.#treeGroup(group, "tree-level", level);
+    await group.locator(":scope > summary").dblclick();
+    await this.properties.waitFor();
+  }
+
+  /** Sets the plan's location: the latitude and longitude of its origin, typed in while the plan is empty, and a bearing. */
+  async alignMap(latitude: number, longitude: number, bearing: number) {
+    const panel = this.page
+      .locator("section")
+      .filter({ has: this.page.getByRole("button", { name: "Start alignment" }) });
+    await panel.getByLabel("Latitude").fill(String(latitude));
+    await panel.getByLabel("Longitude").fill(String(longitude));
+    await panel.getByRole("button", { name: "Start alignment" }).click();
+    await this.page.getByLabel("Bearing (degrees)").fill(String(bearing));
+    await this.page.getByRole("button", { name: "Apply alignment" }).click();
+  }
+
+  /** Adds a colour in Edit → Colours…, or customises the built-in colour with its ID. */
+  async addColour(colour: { id: string; name: string; value: string; description?: string }) {
+    const dialog = this.page.locator("dialog.colours-dialog");
+    if (!(await dialog.isVisible())) await this.menu("Edit", /^Colours/);
+    const builtIn = dialog.getByRole("list", { name: "Built-in colours" }).getByRole("button", { name: colour.name });
+    if ((await builtIn.count()) > 0 && colour.id === colour.name.toLowerCase()) {
+      await builtIn.first().click();
+      await dialog.getByRole("button", { name: "Customise" }).click();
+    } else {
+      await dialog.getByRole("button", { name: "+ Add colour" }).click();
+      await dialog.getByLabel("Name", { exact: true }).fill(colour.name);
+    }
+    const id = dialog.getByLabel("ID", { exact: true });
+    if ((await id.inputValue()) !== colour.id) {
+      const edit = dialog.getByRole("button", { name: /Auto · Edit/ });
+      if (await edit.isVisible()) await edit.click();
+      await id.fill(colour.id);
+    }
+    const hex = dialog.getByLabel("Hex value", { exact: true });
+    if ((await hex.inputValue()).toUpperCase() !== colour.value.toUpperCase()) await hex.fill(colour.value);
+    await dialog.getByLabel("Description", { exact: true }).fill(colour.description ?? "");
+    const apply = dialog.getByRole("button", { name: "Apply" });
+    if (await apply.isEnabled()) await apply.click();
+  }
+
+  async closeColours() {
+    await this.page.locator("dialog.colours-dialog").getByRole("button", { name: "Close", exact: true }).click();
+  }
+
+  /** The open defaults dialog. */
+  get defaultsDialog(): Locator {
+    return this.page.locator("dialog.defaults-dialog");
+  }
+
+  /**
+   * Sets a scope's defaults in the open defaults dialog, choosing the scope in its list by the names of the rows
+   * leading to it (as ["House", "Floor 0"]), with `nth` choosing among rows of the same name.
+   */
+  async setDefaults(defaults: object, scope?: { names: string[]; nth?: number }) {
+    const dialog = this.defaultsDialog;
+    if (scope) await this.#chooseScope(scope.names, scope.nth ?? 0);
+    const byPage = new Map<string, [DefaultsField, unknown][]>();
+    for (const [path, value] of leaves(defaults)) {
+      const field = defaultsFields.find((candidate) => candidate.path.join(".") === path.join("."));
+      if (!field) throw new Error(`The defaults dialog has no setting for ${path.join(".")}.`);
+      const page = defaultsPage(field);
+      byPage.set(page, [...(byPage.get(page) ?? []), [field, value]]);
+    }
+    for (const [page, settings] of byPage) {
+      await dialog
+        .getByRole("group", { name: "Defaults page" })
+        .getByRole("button", { name: page === "general" ? "General" : "Windows and linings" })
+        .click();
+      for (const [field, value] of settings) {
+        const section = dialog
+          .locator("details.opening-editor-settings")
+          .filter({
+            has: this.page.locator(":scope > summary .opening-editor-settings-name", {
+              hasText: new RegExp(`^${escape(defaultsSectionNames[field.section])}$`),
+            }),
+          });
+        if (!(await section.evaluate((element) => (element as HTMLDetailsElement).open))) {
+          await section.locator(":scope > summary").click();
+        }
+        const input = dialog.locator(`#${fieldId(field.id, "defaults-field")}`);
+        if (field.kind === "colour" || field.kind === "choice") await input.selectOption(String(value));
+        else await input.fill(String(value));
+      }
+      await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+      const errors = await dialog.getByRole("alert").allInnerTexts();
+      if (errors.length > 0) throw new Error(`The defaults dialog refused the changes: ${errors.join("; ")}`);
+    }
+  }
+
+  async #chooseScope(names: string[], nth: number) {
+    const list = this.defaultsDialog.getByRole("navigation", { name: "Defaults scopes" });
+    // A room's or roof's level lists them only when shown
+    if (names.length === 3) {
+      const show = list.getByRole("button", { name: `Show rooms of ${names[1]}` });
+      if ((await show.count()) > 0) await show.first().click();
+    }
+    await list
+      .getByRole("button", { name: names.at(-1)!, exact: true })
+      .nth(nth)
+      .click();
+  }
+
+  async closeDefaults() {
+    await this.defaultsDialog.getByRole("button", { name: "Close defaults" }).click();
+  }
+
+  /** The open opening editor. */
+  get openingEditor(): Locator {
+    return this.page.locator("dialog.opening-editor:not(.defaults-dialog)");
+  }
+
+  /** Opens an opening in the opening editor by double-clicking it under its wall in the hierarchy. */
+  async editOpening(place: { building: string; level: string }, wall: string, opening: string) {
+    const wallRow = await this.treeRow(place, "Walls", wall);
+    const wallGroup = wallRow.locator("xpath=..");
+    if (!(await wallGroup.evaluate((element) => (element as HTMLDetailsElement).open))) await wallRow.click();
+    await wallGroup
+      .locator("summary")
+      .filter({ hasText: new RegExp(`^${escape(opening)}$`) })
+      .first()
+      .dblclick();
+    await this.openingEditor.waitFor();
+  }
+
+  /**
+   * Sets fields of the opening editor's selection: its essentials by their ids (as "openingWidth") and inherited
+   * settings by the setting's id (as "sash.widthBottom"), opening a setting's section first. A blank value clears a
+   * field, so that it inherits or takes its default. Then applies them.
+   */
+  async setOpeningFields(fields: Record<string, string>, sections: Record<string, string> = {}) {
+    const editor = this.openingEditor;
+    for (const [field, value] of Object.entries(fields)) {
+      const section = sections[field];
+      if (section) {
+        const details = editor
+          .locator("details.opening-editor-settings")
+          .filter({
+            has: this.page.locator(":scope > summary .opening-editor-settings-name", {
+              hasText: new RegExp(`^${escape(section)}$`),
+            }),
+          });
+        if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) {
+          await details.locator(":scope > summary").click();
+        }
+      }
+      const input = editor.locator(`#${fieldId(field)}`);
+      if ((await input.evaluate((element) => element.tagName)) === "SELECT") await input.selectOption(value);
+      else if ((await input.inputValue()) !== value) await input.fill(value);
+    }
+    const apply = editor.getByRole("button", { name: "Apply", exact: true });
+    if (await apply.isEnabled()) await apply.click();
+    const errors = await editor.getByRole("alert").allInnerTexts();
+    if (errors.length > 0) throw new Error(`The opening editor refused the changes: ${errors.join("; ")}`);
+  }
+
+  /**
+   * Adds an item to the open opening by clicking the face-on view at a point (millimetres from the opening's top left)
+   * and choosing its type for the space highlighted.
+   */
+  async addOpeningItem(point: Position, type: "Window" | "StandardDoor" | "SlidingDoor" | "Post") {
+    const editor = this.openingEditor;
+    const svg = editor.getByRole("group", { name: "Opening outline" });
+    const at = await svg.evaluate((element, [x, y]) => {
+      const matrix = (element as SVGSVGElement).getScreenCTM()!;
+      const screen = new DOMPoint(x, y).matrixTransform(matrix);
+      return { x: screen.x, y: screen.y };
+    }, point);
+    await this.page.mouse.click(at.x, at.y);
+    const name = { Window: "window", StandardDoor: "door", SlidingDoor: "sliding door", Post: "post" }[type];
+    await editor.getByRole("button", { name: `Add ${name} here`, exact: true }).click();
+  }
+
+  /** Selects the opening itself in the open opening editor, rather than one of its items. */
+  async selectWholeOpening() {
+    // In the list of items, a card that starts closed
+    const card = this.openingEditor.locator("details").filter({ has: this.page.locator(".opening-editor-items") });
+    if (!(await card.evaluate((element) => (element as HTMLDetailsElement).open))) {
+      await card.locator(":scope > summary").click();
+    }
+    await this.openingEditor.locator(".opening-editor-item-opening").click();
+  }
+
+  async closeOpeningEditor() {
+    await this.openingEditor.getByRole("button", { name: "Close opening editor" }).click();
+  }
+
+  /** Downloads a copy of the plan with File → Download a copy…, returning the file's bytes. */
+  async downloadCopy(): Promise<Uint8Array> {
+    await this.page.locator(".sync-indicator-button[data-state=synced]").waitFor({ timeout: 30_000 });
+    await this.menu("File", /Download a copy/);
+    const download = this.page.waitForEvent("download");
+    await this.page
+      .getByRole("dialog")
+      .getByRole("button", { name: /Download/ })
+      .click();
+    const file = await download;
+    const stream = await file.createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(chunk as Buffer);
+    return new Uint8Array(Buffer.concat(chunks));
+  }
+}
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Every value in an object of settings, with the path to it. */
+export const leaves = (value: object, path: string[] = []): [string[], unknown][] =>
+  Object.entries(value).flatMap(([key, child]) =>
+    child !== null && typeof child === "object" && !Array.isArray(child)
+      ? leaves(child as object, [...path, key])
+      : [[[...path, key], child] as [string[], unknown]],
+  );

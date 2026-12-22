@@ -1,6 +1,9 @@
 # Building the test plan through the UI (proposal)
 
-**Status:** agreed on 2026-12-22. Adding, renaming and deleting levels are built; the test isn't yet.
+**Status:** agreed on 2026-12-22. Adding, renaming and deleting levels are built. The test (`pnpm test:ui-build`) builds
+the whole plan and passes. It takes about 6 minutes. `UI_BUILD_SKIP=rooms,openings,roofs,fences` leaves out steps while
+working on it. Building it needed corrections to the plan: two walls that didn't quite meet (Master Bedroom, Lower
+Attic), and the hallway's walls, now with a room for the under-stair storage (the stairs aren't a room yet). Still to do: make it faster and run it in CI.
 
 A browser test that starts from a new, blank plan and uses only the app's UI (menus, tools, clicks in the 2D plan, property windows and dialogs) to build the user's plan, `src/testData/McKeefry.json`. Then it checks that the result matches. If the plan uses something the UI can't do, the test fails, so we never rely on a feature that exists only in JSON.
 
