@@ -68,7 +68,10 @@ export const createLighting = (
   const surfaceLight = createSurfaceLight(skyLight.light, roomLightShadows.lookup);
   const bounce = createBounce();
 
-  const simple = new THREE.HemisphereLight(0xffffff, 0x999999, 2);
+  // Tilted, so that walls facing different ways are shaded differently and the corners between them show: more along one
+  // axis than the other, so that the four ways walls mostly face are about evenly spaced in brightness
+  const simple = new THREE.HemisphereLight(0xffffff, 0x888888, 2.7);
+  simple.position.set(0.75, 1, 0.25);
   const sun = new THREE.DirectionalLight(0xffffff, 0);
   sun.castShadow = true;
   sun.shadow.mapSize.set(SUN_SHADOW_SIZE, SUN_SHADOW_SIZE);
