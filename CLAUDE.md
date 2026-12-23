@@ -13,7 +13,7 @@ Package manager is pnpm.
 - `pnpm build` — type-check and build
 - `pnpm format` / `pnpm format:check` — Prettier
 - `pnpm test:visual` — screenshot tests (docs/visual-tests.md); `-u` accepts changed images
-- `pnpm serve` (left running) — serve the built app on port 5174 to this PC and other devices, rebuilding on changes; refresh the page to see them
+- `pnpm serve` (left running) — serve the built app on port 5174 to this PC and other devices, rebuilding on changes; refresh the page to see them. The user uses 5174 for the main checkout; from a worktree, add `--port` with a free port, such as `pnpm serve --port 5175`
 - `pnpm render:serve` (left running) and `pnpm render` — capture views of a plan quickly, on the GPU under WSL (docs/rendering.md)
 
 Before finishing a change, run tests, lint, build and format check, and the visual tests if it could change what the 2D or 3D views look like. When reference images change, send the user each changed image, before and after, before committing.
@@ -21,7 +21,7 @@ Before finishing a change, run tests, lint, build and format check, and the visu
 ## Parallel sessions
 
 - Only one session at a time should edit the main checkout. Use a git worktree for any other editing task; planning, review and questions can share the main checkout.
-- In a worktree, run `pnpm install` first, and commit on its branch when asked to commit. Merge into `main` only when the user approves, after rebasing and rerunning the checks.
+- In a worktree, first run `pnpm install`, and copy `.env.local` from the main checkout if it's missing, as GitHub sign-in needs it with the dev server (`.worktreeinclude` copies it into worktrees that Claude Code creates). Commit on its branch when asked to commit. Merge into `main` only when the user approves, after rebasing and rerunning the checks.
 - Leave changes you didn't make alone, and don't include them in commits.
 - Before starting, check whether other branches or worktrees are changing the same files. Make changes to `schema.json` in one session at a time.
 - Record lasting decisions and their reasons in `docs/`, and planned work in `docs/todo.md`, so that new sessions don't depend on chat history.
