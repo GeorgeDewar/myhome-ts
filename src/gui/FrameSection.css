@@ -1,0 +1,135 @@
+/* A glazed wall's frame, in its properties window, whose styles its labels, fields and hints take */
+.frame-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid #d9e2ec;
+  border-radius: 4px;
+}
+
+.frame-section legend {
+  padding: 0 4px;
+  color: #243b53;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.frame-section h3 {
+  margin: 0;
+  color: #243b53;
+  font-size: 0.82rem;
+}
+
+.frame-section-diagram {
+  width: 100%;
+  max-height: 40vh;
+  border: 1px solid #d9e2ec;
+  border-radius: 4px;
+  background: #f5f7fa;
+}
+
+.frame-section-members {
+  fill: #e4e7eb;
+}
+
+.frame-section-outline {
+  fill: none;
+  stroke: #486581;
+  stroke-width: 8;
+}
+
+.frame-section-cell {
+  cursor: pointer;
+}
+
+.frame-section-cell rect {
+  fill: #dceefb;
+  stroke: #486581;
+  stroke-width: 6;
+}
+
+.frame-section-cell:hover rect {
+  fill: #b6e0fe;
+}
+
+.frame-section-cell text {
+  fill: #243b53;
+  font-size: 90px;
+  pointer-events: none;
+}
+
+.frame-section-swing {
+  fill: none;
+  stroke: #486581;
+  stroke-width: 6;
+  stroke-dasharray: 30 20;
+}
+
+.frame-section-selected {
+  fill: none;
+  stroke: #2680c2;
+  stroke-width: 30;
+  pointer-events: none;
+}
+
+.frame-section-fields {
+  display: grid;
+  gap: 10px;
+}
+
+.frame-section-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.frame-section-actions,
+.frame-section-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+}
+
+.frame-section-actions button {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid #9fb3c8;
+  border-radius: 3px;
+  color: #243b53;
+  background: #f0f4f8;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.frame-section-actions button:hover:not(:disabled) {
+  background: #d9e2ec;
+}
+
+.frame-section-actions button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.frame-section-path button {
+  padding: 2px 0;
+  border: none;
+  color: #2680c2;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+.frame-section-path button::after {
+  margin: 0 6px;
+  color: #829ab1;
+  content: "›";
+}
+
+.frame-section .frame-section-count {
+  width: 80px;
+}

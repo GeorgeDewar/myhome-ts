@@ -1,5 +1,5 @@
 import { GripVertical, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject } from "react";
 import { floatingJoists, JOIST_END_ALLOWANCE } from "../model/geom/joistSupport";
 import type { Room } from "../model/Room";
 import { availableColours, colourChoiceName, findColour } from "../model/builtInColours";
@@ -13,7 +13,7 @@ import {
   type FixedLight,
   type WallLight,
 } from "../model/Light";
-import type { Wall, WallFace } from "../model/Wall";
+import type { WallFace } from "../model/Wall";
 import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
 import {
@@ -26,6 +26,7 @@ import { SourceText, type OpenDefaults } from "./OpeningEditor";
 import {
   applyPropertyDraft,
   createPropertyDraft,
+  frameChanged,
   inheritedFenceColour,
   inheritedLightSetting,
   inheritedMaterial,
@@ -38,6 +39,7 @@ import {
   type PropertyTarget,
   type WallFramingField,
 } from "./propertyDraft";
+import { FrameSection } from "./FrameSection";
 import { selectionTargetNames } from "./selection";
 import { usePhoneLayout } from "./usePhoneLayout";
 import "./PropertyWindow.css";
@@ -54,8 +56,11 @@ type PropertyWindowProps = {
   onOpenDefaults?: OpenDefaults;
   /** Picks a roof's areas again with the roof tool, closing this window. */
   onChangeRoofOutline?: (roof: Roof) => void;
-  /** Opens the frame editor on a glazed wall. */
-  onEditFrame?: (wall: Wall) => void;
+  /**
+   * Set to a check of whether the window can be left for another item or closed, which asks first when that would lose
+   * changes to a glazed wall's frame.
+   */
+  leaveRef?: MutableRefObject<(() => boolean) | undefined>;
   /** Picks a room's areas again with the outline tool, closing this window. */
   onChangeRoomOutline?: (room: Room) => void;
   /** Whether to say how many of a room's joists float: the Unsupported joists plan integrity check. */
@@ -752,8 +757,17 @@ const RoofFields = ({
   );
 };
 
-// The width of a roof's properties window, as in the CSS
+/** The member width of the frame being edited, in metres: the draft's own, or else what it inherits. */
+const frameMember = (target: Extract<PropertyTarget, { kind: "wall" }>, values: Values) => {
+  const own = Number((values.memberWidth ?? "").trim());
+  if ((values.memberWidth ?? "").trim() !== "" && Number.isFinite(own) && own > 0) return own / 1000;
+  const material = values.material || inheritedMaterial(target).value;
+  return inheritedWallSetting(target, "memberWidth", "glazed", material).value / 1000;
+};
+
+// The widths of a roof's properties window, and of a glazed wall's, as in the CSS
 const WIDE_WINDOW_PIXELS = 420;
+const FRAME_WINDOW_PIXELS = 820;
 
 export const PropertyWindow = ({
   target,
@@ -764,7 +778,7 @@ export const PropertyWindow = ({
   onOpenDefaults,
   onChangeRoofOutline,
   onChangeRoomOutline,
-  onEditFrame,
+  leaveRef,
   checkJoists = false,
 }: PropertyWindowProps) => {
   const [position, setPosition] = useState({
@@ -858,22 +872,51 @@ export const PropertyWindow = ({
     }
   };
 
-  // A roof's window is wider, for its table of edges, and kept on the screen
+  // Closing or editing something else loses the draft; a frame is too much work to lose without asking
+  const canLeave = () =>
+    !(draft.target.kind === "wall" && draft.values.wallType === "glazed" && frameChanged(draft)) ||
+    window.confirm("Discard unapplied changes to the frame?");
+  const canLeaveRef = useRef(canLeave);
+  useEffect(() => {
+    canLeaveRef.current = canLeave;
+  });
+  useEffect(() => {
+    if (!leaveRef) return;
+    leaveRef.current = () => canLeaveRef.current();
+    return () => {
+      leaveRef.current = undefined;
+    };
+  }, [leaveRef]);
+
+  // A roof's window is wider, for its table of edges, and a glazed wall's has its frame beside its other fields; both
+  // are kept on the screen
+  const glazed = target.kind === "wall" && draft.values.wallType === "glazed";
   const wide = target.kind === "roof";
-  const left = wide
-    ? Math.max(12, Math.min(position.x, (globalThis.innerWidth ?? 1024) - WIDE_WINDOW_PIXELS - 12))
+  const windowWidth = glazed ? FRAME_WINDOW_PIXELS : wide ? WIDE_WINDOW_PIXELS : undefined;
+  const left = windowWidth
+    ? Math.max(12, Math.min(position.x, (globalThis.innerWidth ?? 1024) - windowWidth - 12))
     : position.x;
   return (
     <section
       ref={sheetRef}
-      className={`property-window${wide ? " is-wide" : ""}`}
-      style={phone ? undefined : { left, top: position.y }}
+      className={`property-window${wide ? " is-wide" : ""}${glazed ? " has-frame" : ""}`}
+      // Kept above the bottom of the screen, so that its buttons can be reached
+      style={
+        phone ? undefined : { left, top: position.y, maxHeight: `calc(100vh - ${Math.max(0, position.y) + 12}px)` }
+      }
       aria-label={title}
     >
       <header className="property-window-titlebar" onMouseDown={phone ? undefined : startDrag}>
         {!phone && <GripVertical size={16} aria-hidden="true" />}
         <span>{title}</span>
-        <button type="button" className="property-window-close" aria-label="Close properties" onClick={onClose}>
+        <button
+          type="button"
+          className="property-window-close"
+          aria-label="Close properties"
+          onClick={() => {
+            if (canLeave()) onClose();
+          }}
+        >
           <X size={16} />
         </button>
       </header>
@@ -885,269 +928,274 @@ export const PropertyWindow = ({
           apply(true);
         }}
       >
-        {(target.kind === "building" || target.kind === "level") && (
-          <label>
-            Name
-            <input
-              value={draft.values.name ?? ""}
-              spellCheck={false}
-              autoFocus={!phone}
-              aria-invalid={!!errors.name}
-              aria-describedby={errors.name ? "property-name-error" : undefined}
-              onChange={(event) => updateValues({ name: event.target.value })}
-            />
-            {errors.name && (
-              <span className="property-error" id="property-name-error" role="alert">
-                {errors.name}
-              </span>
-            )}
-          </label>
-        )}
-        {target.kind === "building" && (
-          <DistanceField
-            label="Height above ground (mm)"
-            field="heightAboveGround"
-            placeholder="0"
-            values={draft.values}
-            errors={errors}
-            onChange={updateValues}
-          />
-        )}
-        {target.kind === "room" && (
-          <>
+        <div className="property-window-fields">
+          {(target.kind === "building" || target.kind === "level") && (
             <label>
               Name
               <input
                 value={draft.values.name ?? ""}
+                spellCheck={false}
+                autoFocus={!phone}
+                aria-invalid={!!errors.name}
+                aria-describedby={errors.name ? "property-name-error" : undefined}
                 onChange={(event) => updateValues({ name: event.target.value })}
-                autoFocus={!phone}
               />
-            </label>
-            <label className="property-checkbox">
-              <input
-                type="checkbox"
-                checked={draft.values.outdoor ?? false}
-                aria-describedby="property-outdoor-description"
-                onChange={(event) => updateValues({ outdoor: event.target.checked })}
-              />
-              Outdoors
-            </label>
-            <span className="property-hint" id="property-outdoor-description">
-              Like a verandah or deck: the faces of walls against it count as exterior.
-            </span>
-            <label className="property-checkbox">
-              <input
-                type="checkbox"
-                checked={draft.values.attic ?? false}
-                aria-describedby="property-attic-description"
-                onChange={(event) => updateValues({ attic: event.target.checked })}
-              />
-              Attic space
-            </label>
-            <span className="property-hint" id="property-attic-description">
-              Inside the roof: the faces of walls against it count as exterior, as windows in them look out above the
-              roof.
-            </span>
-            {checkJoists && <FloatingJoistsWarning room={target.item} />}
-            {onChangeRoomOutline && (
-              <button type="button" className="property-wide-button" onClick={() => onChangeRoomOutline(target.item)}>
-                Change outline…
-              </button>
-            )}
-          </>
-        )}
-        {target.kind === "roof" && (
-          <RoofFields
-            roof={target.item}
-            values={draft.values}
-            errors={errors}
-            autoFocus={!phone}
-            onChange={updateValues}
-          />
-        )}
-        {target.kind === "roof" && onChangeRoofOutline && (
-          <button type="button" className="property-wide-button" onClick={() => onChangeRoofOutline(target.item)}>
-            Change outline…
-          </button>
-        )}
-        {target.kind === "roof" && onOpenDefaults && (
-          <button type="button" className="property-wide-button" onClick={() => onOpenDefaults(target.item)}>
-            Defaults…
-          </button>
-        )}
-        {target.kind === "roomLabel" && (
-          <>
-            <label>
-              Room name
-              <input value={target.item.name} readOnly />
-            </label>
-            <label>
-              Label text (optional)
-              <textarea
-                value={draft.values.labelText ?? ""}
-                placeholder="Uses room name"
-                onChange={(event) => updateValues({ labelText: event.target.value })}
-                autoFocus={!phone}
-              />
-            </label>
-            <label>
-              Font size (mm)
-              <input
-                type="number"
-                step="1"
-                min="1"
-                value={draft.values.fontSize ?? ""}
-                placeholder="Automatic"
-                aria-invalid={!!errors.fontSize}
-                aria-describedby={errors.fontSize ? "property-fontSize-error" : undefined}
-                onChange={(event) => updateValues({ fontSize: event.target.value })}
-              />
-              {errors.fontSize && (
-                <span className="property-error" id="property-fontSize-error" role="alert">
-                  {errors.fontSize}
+              {errors.name && (
+                <span className="property-error" id="property-name-error" role="alert">
+                  {errors.name}
                 </span>
               )}
             </label>
-            <label>
-              Rotation (degrees)
-              <input
-                type="number"
-                step="any"
-                value={draft.values.rotation ?? ""}
-                placeholder="0"
-                aria-invalid={!!errors.rotation}
-                aria-describedby={errors.rotation ? "property-rotation-error" : undefined}
-                onChange={(event) => updateValues({ rotation: event.target.value })}
-              />
-              {errors.rotation && (
-                <span className="property-error" id="property-rotation-error" role="alert">
-                  {errors.rotation}
-                </span>
-              )}
-            </label>
-          </>
-        )}
-        {target.kind === "wall" && (
-          <>
-            <IdField label="Wall ID" values={draft.values} error={errors.id} onChange={updateValues} />
-            <label className="property-checkbox">
-              <input
-                type="checkbox"
-                checked={draft.values.virtual ?? false}
-                onChange={(event) => updateValues({ virtual: event.target.checked })}
-              />
-              Virtual
-            </label>
-            <label className="property-checkbox">
-              <input
-                type="checkbox"
-                checked={draft.values.attic ?? false}
-                onChange={(event) => updateValues({ attic: event.target.checked })}
-              />
-              Attic
-            </label>
-            <WallTypeField target={target} values={draft.values} onChange={updateValues} />
-            {draft.values.wallType === "glazed" && (
-              <WallMaterialField
-                target={target}
-                values={draft.values}
-                onChange={updateValues}
-                onOpenDefaults={onOpenDefaults}
-              />
-            )}
-            <WidthField
-              target={target}
+          )}
+          {target.kind === "building" && (
+            <DistanceField
+              label="Height above ground (mm)"
+              field="heightAboveGround"
+              placeholder="0"
               values={draft.values}
               errors={errors}
               onChange={updateValues}
-              onOpenDefaults={onOpenDefaults}
             />
-            {/* Virtual and attic walls have no framing */}
-            {!draft.values.virtual &&
-              !draft.values.attic &&
-              (draft.values.wallType === "glazed"
-                ? (["memberWidth"] as const)
-                : (["studCentreSpacing", "blockingRows"] as const)
-              ).map((field) => (
-                <WallFramingSettingField
-                  key={field}
+          )}
+          {target.kind === "room" && (
+            <>
+              <label>
+                Name
+                <input
+                  value={draft.values.name ?? ""}
+                  onChange={(event) => updateValues({ name: event.target.value })}
+                  autoFocus={!phone}
+                />
+              </label>
+              <label className="property-checkbox">
+                <input
+                  type="checkbox"
+                  checked={draft.values.outdoor ?? false}
+                  aria-describedby="property-outdoor-description"
+                  onChange={(event) => updateValues({ outdoor: event.target.checked })}
+                />
+                Outdoors
+              </label>
+              <span className="property-hint" id="property-outdoor-description">
+                Like a verandah or deck: the faces of walls against it count as exterior.
+              </span>
+              <label className="property-checkbox">
+                <input
+                  type="checkbox"
+                  checked={draft.values.attic ?? false}
+                  aria-describedby="property-attic-description"
+                  onChange={(event) => updateValues({ attic: event.target.checked })}
+                />
+                Attic space
+              </label>
+              <span className="property-hint" id="property-attic-description">
+                Inside the roof: the faces of walls against it count as exterior, as windows in them look out above the
+                roof.
+              </span>
+              {checkJoists && <FloatingJoistsWarning room={target.item} />}
+              {onChangeRoomOutline && (
+                <button type="button" className="property-wide-button" onClick={() => onChangeRoomOutline(target.item)}>
+                  Change outline…
+                </button>
+              )}
+            </>
+          )}
+          {target.kind === "roof" && (
+            <RoofFields
+              roof={target.item}
+              values={draft.values}
+              errors={errors}
+              autoFocus={!phone}
+              onChange={updateValues}
+            />
+          )}
+          {target.kind === "roof" && onChangeRoofOutline && (
+            <button type="button" className="property-wide-button" onClick={() => onChangeRoofOutline(target.item)}>
+              Change outline…
+            </button>
+          )}
+          {target.kind === "roof" && onOpenDefaults && (
+            <button type="button" className="property-wide-button" onClick={() => onOpenDefaults(target.item)}>
+              Defaults…
+            </button>
+          )}
+          {target.kind === "roomLabel" && (
+            <>
+              <label>
+                Room name
+                <input value={target.item.name} readOnly />
+              </label>
+              <label>
+                Label text (optional)
+                <textarea
+                  value={draft.values.labelText ?? ""}
+                  placeholder="Uses room name"
+                  onChange={(event) => updateValues({ labelText: event.target.value })}
+                  autoFocus={!phone}
+                />
+              </label>
+              <label>
+                Font size (mm)
+                <input
+                  type="number"
+                  step="1"
+                  min="1"
+                  value={draft.values.fontSize ?? ""}
+                  placeholder="Automatic"
+                  aria-invalid={!!errors.fontSize}
+                  aria-describedby={errors.fontSize ? "property-fontSize-error" : undefined}
+                  onChange={(event) => updateValues({ fontSize: event.target.value })}
+                />
+                {errors.fontSize && (
+                  <span className="property-error" id="property-fontSize-error" role="alert">
+                    {errors.fontSize}
+                  </span>
+                )}
+              </label>
+              <label>
+                Rotation (degrees)
+                <input
+                  type="number"
+                  step="any"
+                  value={draft.values.rotation ?? ""}
+                  placeholder="0"
+                  aria-invalid={!!errors.rotation}
+                  aria-describedby={errors.rotation ? "property-rotation-error" : undefined}
+                  onChange={(event) => updateValues({ rotation: event.target.value })}
+                />
+                {errors.rotation && (
+                  <span className="property-error" id="property-rotation-error" role="alert">
+                    {errors.rotation}
+                  </span>
+                )}
+              </label>
+            </>
+          )}
+          {target.kind === "wall" && (
+            <>
+              <IdField label="Wall ID" values={draft.values} error={errors.id} onChange={updateValues} />
+              <label className="property-checkbox">
+                <input
+                  type="checkbox"
+                  checked={draft.values.virtual ?? false}
+                  onChange={(event) => updateValues({ virtual: event.target.checked })}
+                />
+                Virtual
+              </label>
+              <label className="property-checkbox">
+                <input
+                  type="checkbox"
+                  checked={draft.values.attic ?? false}
+                  onChange={(event) => updateValues({ attic: event.target.checked })}
+                />
+                Attic
+              </label>
+              <WallTypeField target={target} values={draft.values} onChange={updateValues} />
+              {draft.values.wallType === "glazed" && (
+                <WallMaterialField
                   target={target}
-                  field={field}
                   values={draft.values}
-                  errors={errors}
                   onChange={updateValues}
                   onOpenDefaults={onOpenDefaults}
                 />
-              ))}
-            {/* Once the wall is glazed */}
-            {target.item.glazed && draft.values.wallType === "glazed" && onEditFrame && (
-              <button type="button" className="property-wide-button" onClick={() => onEditFrame(target.item)}>
-                Edit frame…
-              </button>
-            )}
-          </>
-        )}
-        {target.kind === "light" && (
-          <LightFields
-            light={target.item}
-            values={draft.values}
-            errors={errors}
-            onChange={updateValues}
-            onOpenDefaults={onOpenDefaults}
-            autoFocus={!phone}
-          />
-        )}
-        {target.kind === "fence" && (
-          <>
-            <IdField label="Fence ID" values={draft.values} error={errors.id} onChange={updateValues} />
-            <WidthField target={target} values={draft.values} errors={errors} onChange={updateValues} />
-            <DistanceField
-              label="Height (mm, optional)"
-              field="height"
-              values={draft.values}
-              errors={errors}
-              onChange={updateValues}
-            />
-            <FenceColourField
-              plan={plan}
+              )}
+              <WidthField
+                target={target}
+                values={draft.values}
+                errors={errors}
+                onChange={updateValues}
+                onOpenDefaults={onOpenDefaults}
+              />
+              {/* Virtual and attic walls have no framing */}
+              {!draft.values.virtual &&
+                !draft.values.attic &&
+                (draft.values.wallType === "glazed"
+                  ? (["memberWidth"] as const)
+                  : (["studCentreSpacing", "blockingRows"] as const)
+                ).map((field) => (
+                  <WallFramingSettingField
+                    key={field}
+                    target={target}
+                    field={field}
+                    values={draft.values}
+                    errors={errors}
+                    onChange={updateValues}
+                    onOpenDefaults={onOpenDefaults}
+                  />
+                ))}
+            </>
+          )}
+          {target.kind === "light" && (
+            <LightFields
+              light={target.item}
               values={draft.values}
               errors={errors}
               onChange={updateValues}
               onOpenDefaults={onOpenDefaults}
+              autoFocus={!phone}
             />
-          </>
-        )}
-        {(target.kind === "wall" || target.kind === "fence") && (
-          <>
-            <DistanceField
-              label="Start X (mm)"
-              field="startX"
-              values={draft.values}
-              errors={errors}
-              onChange={updateValues}
-            />
-            <DistanceField
-              label="Start Y (mm)"
-              field="startY"
-              values={draft.values}
-              errors={errors}
-              onChange={updateValues}
-            />
-            <DistanceField
-              label="End X (mm)"
-              field="endX"
-              values={draft.values}
-              errors={errors}
-              onChange={updateValues}
-            />
-            <DistanceField
-              label="End Y (mm)"
-              field="endY"
-              values={draft.values}
-              errors={errors}
-              onChange={updateValues}
-            />
-          </>
+          )}
+          {target.kind === "fence" && (
+            <>
+              <IdField label="Fence ID" values={draft.values} error={errors.id} onChange={updateValues} />
+              <WidthField target={target} values={draft.values} errors={errors} onChange={updateValues} />
+              <DistanceField
+                label="Height (mm, optional)"
+                field="height"
+                values={draft.values}
+                errors={errors}
+                onChange={updateValues}
+              />
+              <FenceColourField
+                plan={plan}
+                values={draft.values}
+                errors={errors}
+                onChange={updateValues}
+                onOpenDefaults={onOpenDefaults}
+              />
+            </>
+          )}
+          {(target.kind === "wall" || target.kind === "fence") && (
+            <>
+              <DistanceField
+                label="Start X (mm)"
+                field="startX"
+                values={draft.values}
+                errors={errors}
+                onChange={updateValues}
+              />
+              <DistanceField
+                label="Start Y (mm)"
+                field="startY"
+                values={draft.values}
+                errors={errors}
+                onChange={updateValues}
+              />
+              <DistanceField
+                label="End X (mm)"
+                field="endX"
+                values={draft.values}
+                errors={errors}
+                onChange={updateValues}
+              />
+              <DistanceField
+                label="End Y (mm)"
+                field="endY"
+                values={draft.values}
+                errors={errors}
+                onChange={updateValues}
+              />
+            </>
+          )}
+        </div>
+        {/* Beside the other fields, where there's room */}
+        {glazed && (
+          <FrameSection
+            wall={target.item}
+            member={frameMember(target, draft.values)}
+            frame={draft.values.frame ?? {}}
+            onChange={(frame) => updateValues({ frame })}
+          />
         )}
         {errors.form && (
           <div className="property-error" role="alert">

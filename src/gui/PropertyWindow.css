@@ -16,6 +16,27 @@
   width: min(420px, calc(100vw - 24px));
 }
 
+/* A glazed wall's, with its other fields at their usual width and its frame beside them; phones put the frame below */
+.app-shell:not(.is-phone) .property-window.has-frame {
+  width: min(820px, calc(100vw - 24px));
+}
+.app-shell:not(.is-phone) .has-frame .property-window-body {
+  grid-template-columns: 256px minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: start;
+}
+.app-shell:not(.is-phone) .has-frame .property-window-fields {
+  display: grid;
+  gap: 10px;
+}
+.app-shell:not(.is-phone) .has-frame .property-window-body > :not(.property-window-fields, .frame-section) {
+  grid-column: 1 / -1;
+}
+/* Elsewhere its fields are laid out as if they weren't grouped */
+.property-window-fields {
+  display: contents;
+}
+
 .property-window-titlebar {
   display: flex;
   align-items: center;

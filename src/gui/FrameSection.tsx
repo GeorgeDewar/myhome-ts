@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { FramePart, frameCells, type FrameRectangle } from "../model/glazedFrame";
 import { glazedWallLayout } from "../model/geom/glazedWalls";
 import type { JsonFrameItem, JsonFramePart } from "../model/json/Document";
-import type { PlanEditor } from "../model/PlanEditor";
 import type { Wall } from "../model/Wall";
 import {
   addPartAfter,
@@ -20,23 +19,28 @@ import {
   splitPart,
   type FillingKind,
 } from "./frameDraft";
-import "./FrameEditor.css";
-
-const isEmpty = (part: JsonFramePart) => !part.rows && !part.columns && !part.item;
+import "./FrameSection.css";
 
 /**
- * Edits what a glazed wall's frame holds (docs/glazed-walls.md): its parts, split into rows and columns, their sizes,
- * and the glass, window or door in each. The diagram shows the wall from the side where its start is on the left, as
- * the opening editor's does, under the head that the roofs give it.
+ * What a glazed wall's frame holds (docs/glazed-walls.md), in the wall's properties window: its parts, split into rows
+ * and columns, their sizes, and the glass, window or door in each. The diagram shows the wall from the side where its
+ * start is on the left, as the opening editor's does, under the head that the roofs give it. Changes go to the
+ * window's draft, and are saved with its other fields.
  */
-export const FrameEditor = ({ wall, editPlan, onClose }: { wall: Wall; editPlan: PlanEditor; onClose: () => void }) => {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const initial = useMemo(() => wall.frame?.toJson() ?? {}, [wall]);
-  const [frame, setFrame] = useState<JsonFramePart>(initial);
+export const FrameSection = ({
+  wall,
+  member,
+  frame,
+  onChange,
+}: {
+  wall: Wall;
+  /** The frame's member width, in metres, as the window's draft has it. */
+  member: number;
+  frame: JsonFramePart;
+  onChange: (frame: JsonFramePart) => void;
+}) => {
   const [selected, setSelected] = useState("");
-  const [error, setError] = useState("");
   const layout = useMemo(() => glazedWallLayout(wall), [wall]);
-  const member = wall.memberWidth.metres;
   const inside: FrameRectangle = {
     left: layout.from + member,
     right: layout.to - member,
@@ -50,32 +54,17 @@ export const FrameEditor = ({ wall, editPlan, onClose }: { wall: Wall; editPlan:
     (inside.top - inside.bottom) * 1000,
     member * 1000,
   );
-  const dirty = JSON.stringify(frame) !== JSON.stringify(initial);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-
-  const close = () => {
-    if (!dirty || window.confirm("Discard unapplied changes to the frame?")) onClose();
-  };
-  const apply = () => {
-    const result = editPlan.updateWall(wall, { frame: isEmpty(frame) ? null : frame });
-    if (result.ok) onClose();
-    else setError(result.error);
-  };
-  const change = (next: JsonFramePart, select = selected) => {
-    setFrame(next);
+  // A selected part that has gone, after an undo of the window's draft, selects the whole frame
+  const part = partAt(frame, selected) ?? frame;
+  const shownSelected = partAt(frame, selected) ? selected : "";
+  const change = (next: JsonFramePart, select = shownSelected) => {
+    onChange(next);
     setSelected(select);
-    setError("");
   };
 
   // The selected part's rectangle, around the cells it is made of
   const inSelected = cells.filter(
-    (cell) => selected === "" || cell.path === selected || cell.path.startsWith(`${selected}.`),
+    (cell) => shownSelected === "" || cell.path === shownSelected || cell.path.startsWith(`${shownSelected}.`),
   );
   const selectedRectangle = inSelected.length
     ? {
@@ -95,37 +84,26 @@ export const FrameEditor = ({ wall, editPlan, onClose }: { wall: Wall; editPlan:
   const y = (up: number) => height - mm(up);
   const outline = [[layout.from, 0], ...layout.top.points, [layout.to, 0]] as [number, number][];
   const outlinePoints = outline.map(([along, up]) => `${x(along)},${y(up)}`).join(" ");
-  const part = partAt(frame, selected);
   const ancestors =
-    selected === "" ? [] : ["", ...selected.split(".").map((_, i, all) => all.slice(0, i + 1).join("."))];
+    shownSelected === "" ? [] : ["", ...shownSelected.split(".").map((_, i, all) => all.slice(0, i + 1).join("."))];
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="frame-editor"
-      aria-labelledby="frame-editor-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-    >
-      <header>
-        <h2 id="frame-editor-title">Frame of wall {wall.id}</h2>
-        <span className="frame-editor-hint">Start of the wall on the left. Click a part to select it.</span>
-      </header>
+    <fieldset className="frame-section">
+      <legend>Frame</legend>
+      <span className="property-hint">Start of the wall on the left. Click a part to select it.</span>
       <svg
-        className="frame-editor-diagram"
+        className="frame-section-diagram"
         viewBox={`${-pad} ${-pad} ${width + 2 * pad} ${height + 2 * pad}`}
         role="group"
         aria-label="Frame"
       >
         <defs>
-          <clipPath id="frame-editor-outline">
+          <clipPath id="frame-section-outline">
             <polygon points={outlinePoints} />
           </clipPath>
         </defs>
-        <polygon className="frame-editor-members" points={outlinePoints} />
-        <g clipPath="url(#frame-editor-outline)">
+        <polygon className="frame-section-members" points={outlinePoints} />
+        <g clipPath="url(#frame-section-outline)">
           {cells.map((cell) => {
             const filling = fillingOf(cell.part.toJson());
             const left = x(cell.left);
@@ -137,7 +115,7 @@ export const FrameEditor = ({ wall, editPlan, onClose }: { wall: Wall; editPlan:
             return (
               <g
                 key={cell.path}
-                className="frame-editor-cell"
+                className="frame-section-cell"
                 role="button"
                 aria-label={`${partName(frame, cell.path)}: ${fillingNames[filling]}`}
                 onClick={() => setSelected(cell.path)}
@@ -146,7 +124,7 @@ export const FrameEditor = ({ wall, editPlan, onClose }: { wall: Wall; editPlan:
                 {/* An awning window's sash is hinged at the top */}
                 {filling === "awning" && (
                   <polyline
-                    className="frame-editor-swing"
+                    className="frame-section-swing"
                     points={`${left},${bottom} ${middle},${top} ${right},${bottom}`}
                   />
                 )}
@@ -159,10 +137,10 @@ export const FrameEditor = ({ wall, editPlan, onClose }: { wall: Wall; editPlan:
             );
           })}
         </g>
-        <polygon className="frame-editor-outline" points={outlinePoints} />
+        <polygon className="frame-section-outline" points={outlinePoints} />
         {selectedRectangle && (
           <rect
-            className="frame-editor-selected"
+            className="frame-section-selected"
             x={x(selectedRectangle.left)}
             y={y(selectedRectangle.top)}
             width={Math.max(0, x(selectedRectangle.right) - x(selectedRectangle.left))}
@@ -170,47 +148,30 @@ export const FrameEditor = ({ wall, editPlan, onClose }: { wall: Wall; editPlan:
           />
         )}
       </svg>
-      <div className="frame-editor-panel">
-        {ancestors.length > 0 && (
-          <nav className="frame-editor-path" aria-label="Parts holding the selected part">
-            {ancestors.slice(0, -1).map((path) => (
-              <button key={path} type="button" onClick={() => setSelected(path)}>
-                {partName(frame, path)}
-              </button>
-            ))}
-          </nav>
-        )}
-        <h3>{partName(frame, selected)}</h3>
-        {part && (
-          <PartFields
-            key={selected}
-            frame={frame}
-            path={selected}
-            part={part}
-            rectangle={selectedRectangle}
-            onChange={change}
-          />
-        )}
-        {problems.map((problem) => (
-          <p key={problem} className="frame-editor-warning" role="status">
-            {problem}
-          </p>
-        ))}
-        {error && (
-          <p className="frame-editor-error" role="alert">
-            {error}
-          </p>
-        )}
-      </div>
-      <footer>
-        <button type="button" onClick={close}>
-          Cancel
-        </button>
-        <button type="button" className="frame-editor-primary" onClick={apply} disabled={!dirty}>
-          Apply
-        </button>
-      </footer>
-    </dialog>
+      {ancestors.length > 0 && (
+        <nav className="frame-section-path" aria-label="Parts holding the selected part">
+          {ancestors.slice(0, -1).map((path) => (
+            <button key={path} type="button" onClick={() => setSelected(path)}>
+              {partName(frame, path)}
+            </button>
+          ))}
+        </nav>
+      )}
+      <h3>{partName(frame, shownSelected)}</h3>
+      <PartFields
+        key={shownSelected}
+        frame={frame}
+        path={shownSelected}
+        part={part}
+        rectangle={selectedRectangle}
+        onChange={change}
+      />
+      {problems.map((problem) => (
+        <p key={problem} className="property-warning" role="status">
+          {problem}
+        </p>
+      ))}
+    </fieldset>
   );
 };
 
@@ -266,7 +227,7 @@ const PartFields = ({
   const editItem = (change: (item: JsonFrameItem) => JsonFrameItem) => onChange(changeItem(frame, path, change));
 
   return (
-    <div className="frame-editor-fields">
+    <div className="frame-section-fields">
       {parent !== undefined && (
         <label>
           {sizeName} (mm)
@@ -279,20 +240,20 @@ const PartFields = ({
             aria-invalid={!!sizeError}
             onChange={(event) => setSize(event.target.value)}
           />
-          <span className="frame-editor-hint">
+          <span className="property-hint">
             {part.size === undefined && currentSize !== undefined
               ? `Currently ${currentSize} mm, clear of the members around it.`
               : "Clear of the members around it."}
           </span>
           {sizeError && (
-            <span className="frame-editor-error" role="alert">
+            <span className="property-error" role="alert">
               {sizeError}
             </span>
           )}
         </label>
       )}
       {split ? (
-        <div className="frame-editor-actions">
+        <div className="frame-section-actions">
           <button
             type="button"
             onClick={() => {
@@ -318,7 +279,7 @@ const PartFields = ({
             </select>
           </label>
           {item?.type === "Window" && (
-            <div className="frame-editor-pair">
+            <div className="frame-section-pair">
               {(["columns", "rows"] as const).map((direction) => (
                 <label key={direction}>
                   Lite {direction}
@@ -344,7 +305,7 @@ const PartFields = ({
             </div>
           )}
           {item?.type === "StandardDoor" && (
-            <div className="frame-editor-pair">
+            <div className="frame-section-pair">
               <label>
                 Hinges
                 <select
@@ -371,8 +332,8 @@ const PartFields = ({
               </label>
             </div>
           )}
-          <div className="frame-editor-actions">
-            <label className="frame-editor-count">
+          <div className="frame-section-actions">
+            <label className="frame-section-count">
               Split into
               <input
                 type="number"
@@ -402,7 +363,7 @@ const PartFields = ({
         </>
       )}
       {parent !== undefined && (
-        <div className="frame-editor-actions">
+        <div className="frame-section-actions">
           <button type="button" onClick={() => onChange(addPartAfter(frame, path))}>
             Add a {parentPart?.rows ? "row above" : "column after"}
           </button>

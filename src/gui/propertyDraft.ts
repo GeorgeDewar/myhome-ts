@@ -3,7 +3,7 @@ import { DEFAULT_FENCE_WIDTH_MM } from "../model/Fence";
 import type { SettingSource } from "../model/openingSettings";
 import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
-import type { CeilingLightMount, GlazedMaterial, RoofEdgeType, WallType } from "../model/json/Document";
+import type { CeilingLightMount, GlazedMaterial, JsonFramePart, RoofEdgeType, WallType } from "../model/json/Document";
 import { BUILT_IN_MEMBER_WIDTH_MM } from "../model/glazedFrame";
 import { CeilingLight, type FixedLight } from "../model/Light";
 import type { WallFace } from "../model/Wall";
@@ -38,6 +38,8 @@ type PropertyValues = {
   material?: "" | GlazedMaterial;
   /** A glazed wall's frame member width in millimetres, or blank to inherit. */
   memberWidth?: string;
+  /** What a glazed wall's frame holds; an empty part is plain glass. */
+  frame?: JsonFramePart;
   height?: string;
   heightAboveGround?: string;
   /** A fence's colour id, or blank to inherit. */
@@ -285,6 +287,7 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
               material: target.item.explicitMaterial ?? "",
               memberWidth:
                 target.item.explicitMemberWidth === undefined ? "" : String(target.item.explicitMemberWidth.toJson()),
+              frame: target.item.frame?.toJson() ?? {},
             }),
         startX: String(target.item.from.x.toPositionJson()),
         startY: String(target.item.from.y.toPositionJson()),
@@ -295,6 +298,10 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
   }
   return { target, values, initialValues: values };
 };
+
+/** Whether the draft's frame differs from the wall's, so that closing the window would lose work. */
+export const frameChanged = ({ values, initialValues }: PropertyDraft) =>
+  JSON.stringify(values.frame ?? {}) !== JSON.stringify(initialValues.frame ?? {});
 
 export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): PropertyErrors => {
   const { target, values, initialValues } = draft;
@@ -443,11 +450,19 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
             : values.material
           : undefined;
       const memberWidth = optionalDistance("memberWidth");
+      // Only a glazed wall has a frame, and one with nothing in it is plain glass
+      const frame =
+        values.wallType === "glazed" && frameChanged(draft)
+          ? values.frame && (values.frame.rows || values.frame.columns || values.frame.item)
+            ? values.frame
+            : null
+          : undefined;
       if (
         Object.keys(errors).length === 0 &&
         (type !== undefined ||
           material !== undefined ||
           memberWidth !== undefined ||
+          frame !== undefined ||
           width !== undefined ||
           studCentreSpacing !== undefined ||
           blockingRows !== undefined ||
@@ -470,6 +485,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
             type,
             material,
             memberWidth,
+            frame,
           }),
         );
       }

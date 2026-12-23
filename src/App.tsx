@@ -35,7 +35,6 @@ import { shownLayers, type LayerSettings } from "./gui/layerVisibility";
 import { loadSettings, saveSettings } from "./gui/settingsStorage";
 import { PropertyWindow } from "./gui/PropertyWindow";
 import { OpeningEditor } from "./gui/OpeningEditor";
-import { FrameEditor } from "./gui/FrameEditor";
 import { ColoursDialog } from "./gui/ColoursDialog";
 import { AddBuildingDialog } from "./gui/AddBuildingDialog";
 import { AddLevelDialog } from "./gui/AddLevelDialog";
@@ -227,7 +226,17 @@ function Workspace({
   const [integrityChecks, setIntegrityChecks] = useState(storedSettings.integrityChecks);
   const [snapLines, setSnapLines] = useState(storedSettings.snapLines);
   const [editingTarget, setEditingTarget] = useState<EditableTarget>();
-  const [editingFrame, setEditingFrame] = useState<Wall>();
+  // Whether the properties window can be left without losing work it asks about
+  const leavePropertiesRef = useRef<() => boolean>(undefined);
+  /** Edits another item, once the properties window agrees to lose its unapplied changes. */
+  const editAnother = (target: EditableTarget) => {
+    if (target.item !== editingTarget?.item && leavePropertiesRef.current && !leavePropertiesRef.current()) return;
+    setEditingTarget(target);
+  };
+  const editAnotherRef = useRef(editAnother);
+  useEffect(() => {
+    editAnotherRef.current = editAnother;
+  });
   const [managingColours, setManagingColours] = useState(false);
   const [addingBuilding, setAddingBuilding] = useState(false);
   const [addingLevel, setAddingLevel] = useState(false);
@@ -343,12 +352,9 @@ function Workspace({
     return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
   };
 
-  const editTarget = useCallback(
-    (target: SelectionTarget) => {
-      if (canEdit(target)) setEditingTarget(target);
-    },
-    [setEditingTarget],
-  );
+  const editTarget = useCallback((target: SelectionTarget) => {
+    if (canEdit(target)) editAnotherRef.current(target);
+  }, []);
 
   const selectTarget = (target: SelectionTarget, toggle = false) => {
     // As when choosing a level in the toolbar
@@ -675,7 +681,7 @@ function Workspace({
       }
       if (event.key === "Enter" && activeTarget && canEdit(activeTarget)) {
         event.preventDefault();
-        setEditingTarget(activeTarget);
+        editAnotherRef.current(activeTarget);
       }
       if (
         event.key === "Delete" &&
@@ -820,7 +826,7 @@ function Workspace({
           onUndo={sync?.undo ? onUndo : undefined}
           redoLabel={sync?.redo}
           onRedo={sync?.redo ? onRedo : undefined}
-          onEditSelected={activeTarget && canEdit(activeTarget) ? () => setEditingTarget(activeTarget) : undefined}
+          onEditSelected={activeTarget && canEdit(activeTarget) ? () => editAnother(activeTarget) : undefined}
           onDeleteSelected={activeTarget && deletable(activeTarget) ? () => deleteTarget(activeTarget) : undefined}
           onMergeRooms={
             activeTarget?.kind === "room" && selection.rooms && editPlan.canMergeRooms(selection.rooms)
@@ -1164,7 +1170,7 @@ function Workspace({
                 role="menuitem"
                 autoFocus
                 onClick={() => {
-                  setEditingTarget(editableMenuTarget);
+                  editAnother(editableMenuTarget);
                   setContextMenu(undefined);
                 }}
               >
@@ -1244,18 +1250,10 @@ function Workspace({
               onOpenDefaults={openDefaults}
               onChangeRoofOutline={changeRoofOutline}
               onChangeRoomOutline={changeRoomOutline}
-              onEditFrame={setEditingFrame}
+              leaveRef={leavePropertiesRef}
               checkJoists={integrityChecks.unsupportedJoists}
             />
           )
-        )}
-        {editingFrame && (
-          <FrameEditor
-            key={`frame-${replacements}`}
-            wall={editingFrame}
-            editPlan={editPlan}
-            onClose={() => setEditingFrame(undefined)}
-          />
         )}
         {defaultsRequest && (
           <DefaultsDialog
