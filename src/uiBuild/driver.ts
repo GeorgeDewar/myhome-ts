@@ -15,6 +15,8 @@ type PlanView = { scale: number; offset: Position; box: { x: number; y: number; 
 export class AppDriver {
   /** Ends of walls and fences that clicking didn't put in the right place, and that were typed instead. */
   typedEnds = 0;
+  /** The ends of the walls whose ends were checked, out of which `typedEnds` had to be typed. */
+  drawnEnds = 0;
 
   constructor(readonly page: Page) {}
 
@@ -171,6 +173,11 @@ export class AppDriver {
     await this.page.keyboard.down("Control");
     await this.clickPlan(end);
     await this.page.keyboard.up("Control");
+    // The first line on a blank plan makes the view fit it, which the status bar shows a moment later. Clicks worked out
+    // from the old view would go astray, so wait for the page to be drawn again.
+    await this.page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
   }
 
   /** A row of the hierarchy, a `<details>` element, found by the text of its own summary within `scope`. */
@@ -220,6 +227,7 @@ export class AppDriver {
     ] as const) {
       const x = this.properties.getByLabel(`${name} X (mm)`, { exact: true });
       const y = this.properties.getByLabel(`${name} Y (mm)`, { exact: true });
+      this.drawnEnds++;
       if ((await x.inputValue()) !== String(position[0]) || (await y.inputValue()) !== String(position[1])) {
         this.typedEnds++;
         fields[`${name} X (mm)`] = String(position[0]);

@@ -109,8 +109,9 @@ it("builds the test plan through the UI", async () => {
   const { $schema: _schema, ...expected } = plan as JsonPlan & { $schema?: string };
   const differences = planDifferences(expected, saved);
   fs.writeFileSync(path.join(os.tmpdir(), "myhome-ui-build-differences.txt"), differences.join("\n"));
-  console.log(`Ends typed: ${app.typedEnds}. Differences: ${differences.length}`);
   const report = [
+    `Ends typed: ${app.typedEnds} of ${app.drawnEnds}`,
+    "",
     "  total    busy  step",
     ...timings.map(
       ([name, total, busy]) => `${total.toFixed(1).padStart(6)}s ${busy.toFixed(1).padStart(6)}s  ${name}`,

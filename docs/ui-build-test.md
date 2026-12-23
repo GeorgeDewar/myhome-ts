@@ -31,11 +31,11 @@ Roughly how someone would build the house:
 
 ### Clicking in the right place
 
-A user zooms in and clicks roughly where things go, and the app snaps to the ends of other walls. The test does the same.
+A user zooms in, clicks roughly where things go, and types exact positions where needed. The test does the same.
 
-- After drawing the first wall, the test reads the wall's endpoints back from its properties window. From that it works out how millimetres map to the screen. As long as the view isn't moved, that tells it where to click for everything else.
-- Clicks land within a few millimetres, and snapping makes shared corners exact. If an end still isn't exact, the test types it into the properties window, as a user would.
-- The test reports how many ends it had to type, as a rough measure of how much drawing exactly by hand still needs.
+- It reads the view's scale and offset from the status bar, and from them works out where to click.
+- Drawing a wall or fence snaps its end to other ends, or to 15° steps and 10mm along them, but not its start. The plan's ends are measured to the millimetre, so few would come out exact. The test holds Ctrl for each end and types every end that isn't exact into the properties window, as a user would.
+- It reports how many ends it typed at the top of the timings file. On 2026-12-23 it typed 154 of 158 with Ctrl held, and 152 without it, when snapping put 2 more in place.
 
 ## What it compares, and what it allows
 
