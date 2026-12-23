@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import schema from "../../schema.json";
 import { cellOpening, frameCells, FramePart } from "./glazedFrame";
 import type { JsonPlan } from "./json/Document";
+import type { SlidingDoor } from "./Opening";
 import { Plan } from "./Plan";
 
 const round = (value: number) => Math.round(value * 1e6) / 1e6;
@@ -31,6 +32,41 @@ describe("glazed wall frames", () => {
     // Plain glass is a direct-glazed window, the same one each time
     expect(cells[0].part.filling).toMatchObject({ type: "Window", windowType: "direct" });
     expect(cells[0].part.filling).toBe(cells[0].part.filling);
+  });
+
+  it("glaze their doors unless the door itself is solid, whatever the defaults say of doors in other walls", () => {
+    const wall = Plan.fromJson({
+      defaults: { door: { glazing: { type: "none" } } },
+      buildings: [
+        {
+          name: "B",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                {
+                  id: "w",
+                  type: "glazed",
+                  start: [0, 0],
+                  end: [3000, 0],
+                  frame: {
+                    columns: [
+                      { item: { type: "SlidingDoor" } },
+                      { item: { type: "SlidingDoor", glazing: { type: "none" } } },
+                    ],
+                  },
+                },
+              ],
+              rooms: [],
+            },
+          ],
+        },
+      ],
+    } as unknown as JsonPlan).buildings[0].levels[0].walls[0];
+    const cells = frameCells(wall.frame!, { left: 0, right: 3, bottom: 0, top: 2 }, 0.05);
+    const glazed = cells.map((cell) => cellOpening(wall, cell).doorGlazed(cell.part.filling as SlidingDoor));
+    expect(glazed).toEqual([true, false]);
   });
 
   it("are saved as they were loaded, on a glazed wall, which takes its member width from its material", () => {

@@ -1,4 +1,4 @@
-import type { JsonFrameItem, JsonFramePart } from "../model/json/Document";
+import type { JsonDoorGlazing, JsonFrameItem, JsonFramePart, JsonLites } from "../model/json/Document";
 import type { WindowType } from "../model/windowTypes";
 
 /*
@@ -126,6 +126,27 @@ export const changeItem = (
   path: string,
   change: (item: JsonFrameItem) => JsonFrameItem,
 ): JsonFramePart => changePart(frame, path, (part) => (part.item ? { ...part, item: change(part.item) } : part));
+
+/** A window's or door's lites with one direction's number changed, or undefined for a single pane. */
+export const changeLites = (
+  lites: JsonLites | undefined,
+  direction: "columns" | "rows",
+  count: number,
+): JsonLites | undefined => {
+  const { [direction]: _old, ...others } = lites ?? {};
+  const changed = count === 1 ? others : { ...others, [direction]: count };
+  return Object.keys(changed).length > 0 ? changed : undefined;
+};
+
+/** Changes a door's glazing, leaving out what is set to undefined, so that it takes the defaults. */
+export const changeDoorGlazing = (item: JsonFrameItem, changes: Partial<JsonDoorGlazing>): JsonFrameItem => {
+  if (item.type === "Window") return item;
+  const { glazing: old, ...rest } = item;
+  const glazing = Object.fromEntries(
+    Object.entries({ ...old, ...changes }).filter(([, value]) => value !== undefined),
+  ) as JsonDoorGlazing;
+  return Object.keys(glazing).length > 0 ? { ...rest, glazing } : rest;
+};
 
 /** A short name for the part at a path, such as "Column 2, row 1", or "Whole frame". */
 export const partName = (frame: JsonFramePart, path: string) => {

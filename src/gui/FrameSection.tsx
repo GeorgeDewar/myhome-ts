@@ -1,11 +1,14 @@
 import { useMemo, useState } from "react";
-import { FramePart, frameCells, type FrameRectangle } from "../model/glazedFrame";
+import { cellOpening, FramePart, frameCells, type FrameRectangle } from "../model/glazedFrame";
 import { glazedWallLayout } from "../model/geom/glazedWalls";
-import type { JsonFrameItem, JsonFramePart } from "../model/json/Document";
+import type { DoorGlazingType, JsonDoorGlazing, JsonFrameItem, JsonFramePart, JsonLites } from "../model/json/Document";
+import { SlidingDoor, type DoorFrameField, type Opening } from "../model/Opening";
 import type { Wall } from "../model/Wall";
 import {
   addPartAfter,
+  changeDoorGlazing,
   changeItem,
+  changeLites,
   fillingNames,
   fillingOf,
   fillPart,
@@ -66,6 +69,7 @@ export const FrameSection = ({
   const inSelected = cells.filter(
     (cell) => shownSelected === "" || cell.path === shownSelected || cell.path.startsWith(`${shownSelected}.`),
   );
+  const selectedCell = cells.find((cell) => cell.path === shownSelected);
   const selectedRectangle = inSelected.length
     ? {
         left: Math.min(...inSelected.map((cell) => cell.left)),
@@ -164,6 +168,7 @@ export const FrameSection = ({
         path={shownSelected}
         part={part}
         rectangle={selectedRectangle}
+        opening={selectedCell && cellOpening(wall, selectedCell)}
         onChange={change}
       />
       {problems.map((problem) => (
@@ -175,18 +180,157 @@ export const FrameSection = ({
   );
 };
 
+/** How many lites a window or a door's glass is divided into. */
+const LitesFields = ({
+  lites,
+  onChange,
+}: {
+  lites: JsonLites | undefined;
+  onChange: (lites: JsonLites | undefined) => void;
+}) => (
+  <div className="frame-section-pair">
+    {(["columns", "rows"] as const).map((direction) => (
+      <label key={direction}>
+        Lite {direction}
+        <input
+          type="number"
+          min="1"
+          step="1"
+          value={lites?.[direction] ?? 1}
+          onChange={(event) => {
+            const value = Number(event.target.value);
+            if (Number.isInteger(value) && value >= 1) onChange(changeLites(lites, direction, value));
+          }}
+        />
+      </label>
+    ))}
+  </div>
+);
+
+/** A length of a door in millimetres, which is inherited when blank: the inherited value shows as the placeholder. */
+const DoorLengthField = ({
+  label,
+  value,
+  inherited,
+  onChange,
+}: {
+  label: string;
+  value: number | undefined;
+  inherited: number;
+  onChange: (value: number | undefined) => void;
+}) => {
+  const [text, setText] = useState(value === undefined ? "" : String(value));
+  const valid = (entered: string) => entered.trim() === "" || (Number.isFinite(Number(entered)) && Number(entered) > 0);
+  return (
+    <label>
+      {label} (mm)
+      <input
+        type="number"
+        min="1"
+        step="any"
+        value={text}
+        placeholder={String(inherited)}
+        aria-invalid={!valid(text)}
+        onChange={(event) => {
+          const entered = event.target.value;
+          setText(entered);
+          if (valid(entered)) onChange(entered.trim() === "" ? undefined : Number(entered));
+        }}
+      />
+      {!valid(text) && (
+        <span className="property-error" role="alert">
+          Enter a number above 0.
+        </span>
+      )}
+    </label>
+  );
+};
+
+/** A sliding or hinged door's glass, the stiles and rails around it, and its thickness. */
+const DoorFields = ({
+  item,
+  opening,
+  onChange,
+}: {
+  item: Exclude<JsonFrameItem, { type: "Window" }>;
+  opening: Opening;
+  onChange: (change: (item: JsonFrameItem) => JsonFrameItem) => void;
+}) => {
+  // A door with nothing set, to show what a blank field comes to
+  const plain = new SlidingDoor();
+  const glazing = item.glazing;
+  const setGlazing = (changes: Partial<JsonDoorGlazing>) => onChange((current) => changeDoorGlazing(current, changes));
+  return (
+    <>
+      <div className="frame-section-pair">
+        <label>
+          Glass
+          <select
+            value={glazing?.type ?? "glazed"}
+            onChange={(event) => setGlazing({ type: event.target.value as DoorGlazingType })}
+          >
+            <option value="glazed">Glazed</option>
+            <option value="none">None (solid)</option>
+          </select>
+        </label>
+        <DoorLengthField
+          label="Door thickness"
+          value={item.thickness}
+          inherited={opening.doorThickness(plain).toJson()}
+          onChange={(thickness) =>
+            onChange((current) => {
+              if (current.type === "Window") return current;
+              const { thickness: _thickness, ...rest } = current;
+              return thickness === undefined ? rest : { ...rest, thickness };
+            })
+          }
+        />
+      </div>
+      {glazing?.type !== "none" && (
+        <>
+          <LitesFields lites={glazing?.lites} onChange={(lites) => setGlazing({ lites })} />
+          <div className="frame-section-pair">
+            {doorFrameFields.map(([field, label]) => (
+              <DoorLengthField
+                key={field}
+                label={label}
+                value={glazing?.[field]}
+                inherited={opening.doorFrameWidth(plain, field)}
+                onChange={(width) => setGlazing({ [field]: width })}
+              />
+            ))}
+          </div>
+          {item.type === "SlidingDoor" && (
+            <span className="property-hint">Each of its two leaves is made this way.</span>
+          )}
+        </>
+      )}
+    </>
+  );
+};
+
+const doorFrameFields: [DoorFrameField, string][] = [
+  ["widthTop", "Top rail"],
+  ["widthBottom", "Bottom rail"],
+  ["widthLeft", "Left stile"],
+  ["widthRight", "Right stile"],
+];
+
 /** The selected part's size, how it is split, and what fills it. */
 const PartFields = ({
   frame,
   path,
   part,
   rectangle,
+  opening,
   onChange,
 }: {
   frame: JsonFramePart;
   path: string;
   part: JsonFramePart;
   rectangle: FrameRectangle | undefined;
+  /** The part as an opening, if it isn't split, for what its door inherits. */
+  opening: Opening | undefined;
   onChange: (frame: JsonFramePart, select?: string) => void;
 }) => {
   const [sizeText, setSizeText] = useState(part.size === undefined ? "" : String(part.size));
@@ -279,30 +423,16 @@ const PartFields = ({
             </select>
           </label>
           {item?.type === "Window" && (
-            <div className="frame-section-pair">
-              {(["columns", "rows"] as const).map((direction) => (
-                <label key={direction}>
-                  Lite {direction}
-                  <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={item.lites?.[direction] ?? 1}
-                    onChange={(event) => {
-                      const value = Number(event.target.value);
-                      if (!Number.isInteger(value) || value < 1) return;
-                      editItem((current) => {
-                        if (current.type !== "Window") return current;
-                        const { [direction]: _old, ...others } = current.lites ?? {};
-                        const lites = value === 1 ? others : { ...others, [direction]: value };
-                        const { lites: _lites, ...rest } = current;
-                        return Object.keys(lites).length > 0 ? { ...rest, lites } : rest;
-                      });
-                    }}
-                  />
-                </label>
-              ))}
-            </div>
+            <LitesFields
+              lites={item.lites}
+              onChange={(lites) =>
+                editItem((current) => {
+                  if (current.type !== "Window") return current;
+                  const { lites: _lites, ...rest } = current;
+                  return lites ? { ...rest, lites } : rest;
+                })
+              }
+            />
           )}
           {item?.type === "StandardDoor" && (
             <div className="frame-section-pair">
@@ -331,6 +461,9 @@ const PartFields = ({
                 </select>
               </label>
             </div>
+          )}
+          {item && item.type !== "Window" && opening && (
+            <DoorFields key={item.type} item={item} opening={opening} onChange={editItem} />
           )}
           <div className="frame-section-actions">
             <label className="frame-section-count">

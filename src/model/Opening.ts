@@ -530,8 +530,12 @@ export class Opening {
     return undefined;
   }
 
-  /** Whether a door has glass: its own glazing type, or else the defaults'. Solid unless one says otherwise. */
+  /**
+   * Whether a door has glass: its own glazing type, or else the defaults'. Solid unless one says otherwise, but in a
+   * glazed wall's frame, glazed unless the door itself is solid, as the defaults are for doors in other walls.
+   */
   doorGlazed(door: StandardDoor | SlidingDoor) {
+    if (this.frameColour !== undefined) return door.glazingType !== "none";
     return (door.glazingType ?? this.doorGlazingDefault((glazing) => glazing.type)) === "glazed";
   }
 
