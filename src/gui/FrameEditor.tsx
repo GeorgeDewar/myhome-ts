@@ -181,7 +181,16 @@ export const FrameEditor = ({ wall, editPlan, onClose }: { wall: Wall; editPlan:
           </nav>
         )}
         <h3>{partName(frame, selected)}</h3>
-        {part && <PartFields key={selected} frame={frame} path={selected} part={part} onChange={change} />}
+        {part && (
+          <PartFields
+            key={selected}
+            frame={frame}
+            path={selected}
+            part={part}
+            rectangle={selectedRectangle}
+            onChange={change}
+          />
+        )}
         {problems.map((problem) => (
           <p key={problem} className="frame-editor-warning" role="status">
             {problem}
@@ -210,11 +219,13 @@ const PartFields = ({
   frame,
   path,
   part,
+  rectangle,
   onChange,
 }: {
   frame: JsonFramePart;
   path: string;
   part: JsonFramePart;
+  rectangle: FrameRectangle | undefined;
   onChange: (frame: JsonFramePart, select?: string) => void;
 }) => {
   const [sizeText, setSizeText] = useState(part.size === undefined ? "" : String(part.size));
@@ -224,6 +235,13 @@ const PartFields = ({
   const split = part.rows ? "rows" : part.columns ? "columns" : undefined;
   const parentPart = parent === undefined ? undefined : partAt(frame, parent);
   const sizeName = parentPart?.rows ? "Height" : "Width";
+  // What the part comes to now, so that a share can be entered elsewhere as a fixed size
+  const currentSize =
+    rectangle &&
+    Math.max(
+      0,
+      Math.round((parentPart?.rows ? rectangle.top - rectangle.bottom : rectangle.right - rectangle.left) * 1000),
+    );
   const filling = fillingOf(part);
   const parts = Math.round(Number(count));
   const validCount = Number.isInteger(Number(count)) && parts >= 2 && parts <= 20;
@@ -261,7 +279,11 @@ const PartFields = ({
             aria-invalid={!!sizeError}
             onChange={(event) => setSize(event.target.value)}
           />
-          <span className="frame-editor-hint">Clear of the members around it.</span>
+          <span className="frame-editor-hint">
+            {part.size === undefined && currentSize !== undefined
+              ? `Currently ${currentSize} mm, clear of the members around it.`
+              : "Clear of the members around it."}
+          </span>
           {sizeError && (
             <span className="frame-editor-error" role="alert">
               {sizeError}
