@@ -1,7 +1,7 @@
-// Serves the built app for trying on a phone, and builds it again whenever the code changes: `pnpm phone`, left running,
-// then http://<this PC's name or address>:5174 on the phone.
+// Serves the built app to this PC and other devices, such as a phone or tablet, and builds it again whenever the code
+// changes: `pnpm serve`, left running, then http://<this PC's name or address>:5174.
 //
-// Vite's dev server reloads the page when code changes, and when a phone that has slept connects to it again. This
+// Vite's dev server reloads the page when code changes, and when a device that has slept connects to it again. This
 // has no connection to the page, so it changes only when refreshed.
 import fs from "node:fs";
 import path from "node:path";
@@ -10,9 +10,9 @@ import { build, preview } from "vite";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const configFile = path.join(root, "vite.config.ts");
-// Apart from dist, so that other builds don't change what the phone is using. Files from earlier builds are kept while
+// Apart from dist, so that other builds don't change what is being used. Files from earlier builds are kept while
 // this runs, as a page opened before the latest build loads some of its code only when it's needed.
-const outDir = path.join(root, "node_modules/.phone");
+const outDir = path.join(root, "node_modules/.serve");
 fs.rmSync(outDir, { recursive: true, force: true });
 
 const watcher = await build({ root, configFile, build: { outDir, emptyOutDir: false, watch: {} } });

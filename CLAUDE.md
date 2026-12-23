@@ -13,7 +13,7 @@ Package manager is pnpm.
 - `pnpm build` — type-check and build
 - `pnpm format` / `pnpm format:check` — Prettier
 - `pnpm test:visual` — screenshot tests (docs/visual-tests.md); `-u` accepts changed images
-- `pnpm phone` (left running) — serve the built app on port 5174 for trying on a phone, rebuilding on changes; refresh the page to see them
+- `pnpm serve` (left running) — serve the built app on port 5174 to this PC and other devices, rebuilding on changes; refresh the page to see them
 - `pnpm render:serve` (left running) and `pnpm render` — capture views of a plan quickly, on the GPU under WSL (docs/rendering.md)
 
 Before finishing a change, run tests, lint, build and format check, and the visual tests if it could change what the 2D or 3D views look like. When reference images change, send the user each changed image, before and after, before committing.

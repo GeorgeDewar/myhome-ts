@@ -10,7 +10,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "preview": "vite preview",
-    "phone": "node scripts/phone.mjs",
+    "serve": "node scripts/serve.mjs",
     "deploy": "pnpm build && wrangler deploy",
     "test": "vitest run",
     "test:visual": "vitest run --config vitest.visual.config.ts",
