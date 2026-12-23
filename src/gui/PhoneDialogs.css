@@ -285,6 +285,16 @@
   overscroll-behavior: contain;
 }
 
+/* A glazed wall's, with its frame, has the whole screen, as the opening editor does */
+.is-phone .property-window.has-frame {
+  inset: var(--visual-top, 0) 0 auto;
+  width: 100%;
+  height: var(--visual-height, 100dvh);
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+
 .is-phone .property-window-titlebar {
   position: sticky;
   top: 0;
@@ -349,5 +359,28 @@
     max-height: calc(var(--visual-height, 100dvh) - 50px);
     border-left-width: 1px;
     border-radius: 12px 0 0;
+  }
+  /* A glazed wall's keeps the whole screen, with its frame beside its other fields */
+  .is-phone .property-window.has-frame {
+    left: 0;
+    width: 100%;
+    max-height: none;
+    border-left-width: 0;
+    border-radius: 0;
+  }
+  .is-phone .has-frame .property-window-body {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: 16px;
+    align-items: start;
+  }
+  .is-phone .has-frame .property-window-fields {
+    display: grid;
+    gap: 10px;
+  }
+  .is-phone .has-frame .property-window-body > :not(.property-window-fields, .frame-section) {
+    grid-column: 1 / -1;
+  }
+  .is-phone .has-frame .frame-section-diagram {
+    max-height: 65vh;
   }
 }
