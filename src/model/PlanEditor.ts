@@ -377,11 +377,17 @@ export class PlanEditor {
       owner.defaults = previous;
       return { ok: false, error: added.join(" ") };
     }
+    // A room's or a roof's are its own settings, edited in its properties
     this.onChange(
-      change(
-        `${verb} defaults for ${defaultsOwnerShortName(owner, this.plan)}`,
-        `${verb} defaults for ${defaultsOwnerName(owner, this.plan)}`,
-      ),
+      isRoomOwner(owner) || owner instanceof Roof
+        ? change(
+            `Edit ${defaultsOwnerShortName(owner, this.plan)}`,
+            `Edit the settings of ${defaultsOwnerName(owner, this.plan)}`,
+          )
+        : change(
+            `${verb} defaults for ${defaultsOwnerShortName(owner, this.plan)}`,
+            `${verb} defaults for ${defaultsOwnerName(owner, this.plan)}`,
+          ),
     );
     return { ok: true };
   }
@@ -511,16 +517,46 @@ export class PlanEditor {
     return { ok: true, item: level };
   }
 
-  /** Renames a level. */
-  updateLevel(level: Level, update: { name?: string }): EditResult<"name"> {
+  /** Renames a level or sets its total height, in millimetres; null clears the height, to work it out. */
+  updateLevel(
+    level: Level,
+    update: { name?: string; totalHeight?: number | null },
+  ): EditResult<"name" | "totalHeight"> {
     if (!this.levels.includes(level)) return { ok: false, error: "This level is no longer in the plan." };
-    if (update.name === undefined || update.name === level.name) return { ok: true };
-    const others = (level.building?.levels ?? []).filter((other) => other !== level);
-    const error = nameError(update.name, others, "Another level of this building has this name.");
-    if (error) return { ok: false, field: "name", error };
+    const rename = update.name !== undefined && update.name !== level.name ? update.name : undefined;
+    const height =
+      update.totalHeight !== undefined && !sameDistance(level.totalHeight, update.totalHeight)
+        ? update.totalHeight
+        : undefined;
+    if (rename !== undefined) {
+      const others = level.building?.levels.filter((other) => other !== level) ?? [];
+      const error = nameError(rename, others, "Another level of this building has this name.");
+      if (error) return { ok: false, field: "name", error };
+    }
+    if (height !== undefined && height !== null) {
+      const error = positiveDistanceError(height, "Total height");
+      if (error) return { ok: false, field: "totalHeight", error };
+    }
+    if (rename === undefined && height === undefined) return { ok: true };
+    // Refuse a height that would leave a ceiling that doesn't fit, unless it already didn't
+    const before = new Set(this.plan.structureProblems());
+    const previous = level.totalHeight;
+    if (height !== undefined) level.totalHeight = height === null ? undefined : Distance.fromJson(height);
+    const added = this.plan.structureProblems().filter((problem) => !before.has(problem));
+    if (added.length > 0) {
+      level.totalHeight = previous;
+      return { ok: false, field: "totalHeight", error: added.join(" ") };
+    }
     const from = levelName(level);
-    level.name = update.name;
-    this.onChange(change(`Rename ${from} to ${update.name}`, `Rename level ${from} to ${update.name}`));
+    if (rename !== undefined) level.name = rename;
+    this.onChange(
+      rename !== undefined && height === undefined
+        ? change(`Rename ${from} to ${rename}`, `Rename level ${from} to ${rename}`)
+        : describeEdit("level", level.name, levelName(level), [
+            ...(rename !== undefined ? [`name (was ${from})`] : []),
+            "total height",
+          ]),
+    );
     return { ok: true };
   }
 

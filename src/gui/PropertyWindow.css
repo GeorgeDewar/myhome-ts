@@ -225,3 +225,42 @@
   min-width: 0;
   box-sizing: border-box;
 }
+
+/* A room's and a roof's own settings, in the defaults editor's sections; undo the window's own field styles */
+.property-settings {
+  display: grid;
+  gap: 6px;
+}
+.property-settings,
+.property-roof-shape {
+  color: var(--oe-ink);
+  font-size: 0.8rem;
+}
+.property-settings .opening-editor-setting-description {
+  font-weight: 400;
+}
+.property-settings .opening-editor-settings summary,
+.property-roof-shape summary {
+  padding: 7px 10px;
+}
+.property-settings .opening-editor-settings-rows {
+  padding: 0 6px 8px;
+}
+.property-window-body .property-settings label {
+  display: block;
+  color: var(--oe-ink);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+.property-window-body .property-settings input,
+.property-window-body .property-settings select {
+  min-height: 28px;
+}
+.property-settings .opening-editor-setting.defaults-dialog-colour {
+  grid-template-columns: minmax(0, 1fr) 190px;
+}
+.property-roof-shape .opening-editor-settings-rows {
+  display: grid;
+  gap: 10px;
+  padding: 4px 10px 10px;
+}

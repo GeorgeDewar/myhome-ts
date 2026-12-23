@@ -3,7 +3,14 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefO
 import { floatingJoists, JOIST_END_ALLOWANCE } from "../model/geom/joistSupport";
 import type { Room } from "../model/Room";
 import { availableColours, colourChoiceName, findColour } from "../model/builtInColours";
-import { glazedMaterialOptions, WALL_WIDTH_DESCRIPTION } from "../model/defaultsFields";
+import {
+  defaultsFieldById,
+  defaultsPageSections,
+  glazedMaterialOptions,
+  itemSectionNames,
+  WALL_WIDTH_DESCRIPTION,
+  type DefaultsSection,
+} from "../model/defaultsFields";
 import { resolveDefault } from "../model/defaults";
 import type { CeilingLightMount, GlazedMaterial, RoofEdgeType, WallType } from "../model/json/Document";
 import {
@@ -40,8 +47,13 @@ import {
   type WallFramingField,
 } from "./propertyDraft";
 import { FrameSection } from "./FrameSection";
+import { FieldIdPrefix, fieldId } from "./openingFields";
+import { SectionList } from "./ScopeSettings";
+import { toggled, useScopeSettings } from "./useScopeSettings";
 import { selectionTargetNames } from "./selection";
 import { usePhoneLayout } from "./usePhoneLayout";
+import "./OpeningEditor.css";
+import "./DefaultsDialog.css";
 import "./PropertyWindow.css";
 
 type PropertyWindowProps = {
@@ -65,7 +77,12 @@ type PropertyWindowProps = {
   onChangeRoomOutline?: (room: Room) => void;
   /** Whether to say how many of a room's joists float: the Unsupported joists plan integrity check. */
   checkJoists?: boolean;
+  /** A room's or roof's setting to show and focus when the window opens, by its id in the defaults registry. */
+  initialField?: string;
 };
+
+// Distinct from the defaults editor's, which can be open over this window with fields for the same settings
+const SETTING_ID_PREFIX = "property-setting";
 type Values = PropertyDraft["values"];
 
 const IdField = ({
@@ -616,17 +633,20 @@ const FloatingJoistsWarning = ({ room }: { room: Room }) => {
   );
 };
 
-const RoofFields = ({
+/** A roof's shape: its pitch, overhang and eaves height, and each edge's. */
+const RoofShapeFields = ({
   roof,
   values,
   errors,
-  autoFocus,
+  open,
+  onToggle,
   onChange,
 }: {
   roof: Roof;
   values: Values;
   errors: PropertyErrors;
-  autoFocus: boolean;
+  open: boolean;
+  onToggle: (open: boolean) => void;
   onChange: (values: Partial<Values>) => void;
 }) => {
   const inherited = roofDefaults(roof);
@@ -635,125 +655,129 @@ const RoofFields = ({
   const edges = values.edges ?? [];
   const setEdge = (index: number, change: Partial<RoofEdgeValues>) =>
     onChange({ edges: edges.map((edge, other) => (other === index ? { ...edge, ...change } : edge)) });
-  const error = (field: "name" | "pitch" | "overhang" | "eavesHeight") =>
+  const error = (field: "pitch" | "overhang" | "eavesHeight") =>
     errors[field] && (
       <span className="property-error" id={`property-${field}-error`} role="alert">
         {errors[field]}
       </span>
     );
+  const shown = (text: string | undefined, fallback: string) => (text?.trim() ? text : fallback);
+  const summary = `${shown(values.pitch, String(inherited.pitch))}° · overhang ${shown(
+    values.overhang,
+    `${inherited.eaves}/${inherited.gable}`,
+  )} · ${roof.edges.length} edges`;
   return (
-    <>
-      <label>
-        Name
-        <input
-          value={values.name ?? ""}
-          spellCheck={false}
-          autoFocus={autoFocus}
-          aria-invalid={!!errors.name}
-          onChange={(event) => onChange({ name: event.target.value })}
-        />
-        {error("name")}
-      </label>
-      <label>
-        Pitch (°)
-        <input
-          type="number"
-          step="any"
-          value={values.pitch ?? ""}
-          placeholder={String(inherited.pitch)}
-          aria-invalid={!!errors.pitch}
-          onChange={(event) => onChange({ pitch: event.target.value })}
-        />
-        {error("pitch")}
-      </label>
-      <label>
-        Overhang (mm)
-        <input
-          type="number"
-          step="1"
-          value={values.overhang ?? ""}
-          placeholder={`Eaves ${inherited.eaves}, gables ${inherited.gable}`}
-          aria-invalid={!!errors.overhang}
-          onChange={(event) => onChange({ overhang: event.target.value })}
-        />
-        {error("overhang")}
-      </label>
-      <label>
-        Eaves height (mm)
-        <input
-          type="number"
-          step="1"
-          value={values.eavesHeight ?? ""}
-          placeholder={String(roof.level.height.toJson())}
-          aria-invalid={!!errors.eavesHeight}
-          aria-describedby="property-eaves-height-description"
-          onChange={(event) => onChange({ eavesHeight: event.target.value })}
-        />
-        {error("eavesHeight")}
-      </label>
-      <span className="property-hint" id="property-eaves-height-description">
-        From the level's floor to the top of the fascia. Blank is the floor of the level above, as on joists carried out
-        over the walls; set it for a lean-to lower than that.
-      </span>
-      <span className="property-hint">
-        Blank uses the defaults. Each edge can set its own below; edges in line, as a wall and the virtual wall carrying
-        on from it, are one edge, set by the longest.
-      </span>
-      <table className="property-roof-edges">
-        <thead>
-          <tr>
-            <th className="property-roof-edge-wall">Wall</th>
-            <th className="property-roof-edge-type">Edge</th>
-            <th>Pitch (°)</th>
-            <th>Overhang</th>
-          </tr>
-        </thead>
-        <tbody>
-          {roof.edges.map((edge, index) => {
-            const value = edges[index];
-            if (!value) return null;
-            return (
-              <tr key={index}>
-                <td className="property-roof-edge-wall" title={edge.wall.id}>
-                  {edge.wall.id}
-                </td>
-                <td>
-                  <select
-                    aria-label={`Edge on ${edge.wall.id}`}
-                    value={value.type}
-                    onChange={(event) => setEdge(index, { type: event.target.value as RoofEdgeType })}
-                  >
-                    <option value="sloped">Sloped</option>
-                    <option value="gable">Gable</option>
-                  </select>
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    step="any"
-                    aria-label={`Pitch of the edge on ${edge.wall.id}`}
-                    value={value.pitch}
-                    disabled={value.type === "gable"}
-                    placeholder={value.type === "gable" ? "" : roofPitch}
-                    onChange={(event) => setEdge(index, { pitch: event.target.value })}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    step="1"
-                    aria-label={`Overhang of the edge on ${edge.wall.id}`}
-                    value={value.overhang}
-                    placeholder={roofOverhang || String(value.type === "gable" ? inherited.gable : inherited.eaves)}
-                    onChange={(event) => setEdge(index, { overhang: event.target.value })}
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </>
+    <details
+      className="opening-editor-settings property-roof-shape"
+      open={open}
+      onToggle={(event) => onToggle(event.currentTarget.open)}
+    >
+      <summary>
+        <span className="opening-editor-settings-name">{itemSectionNames.roofShape}</span>
+        <span className="opening-editor-settings-summary">{summary}</span>
+      </summary>
+      <div className="opening-editor-settings-rows">
+        <label>
+          Pitch (°)
+          <input
+            type="number"
+            step="any"
+            value={values.pitch ?? ""}
+            placeholder={String(inherited.pitch)}
+            aria-invalid={!!errors.pitch}
+            onChange={(event) => onChange({ pitch: event.target.value })}
+          />
+          {error("pitch")}
+        </label>
+        <label>
+          Overhang (mm)
+          <input
+            type="number"
+            step="1"
+            value={values.overhang ?? ""}
+            placeholder={`Eaves ${inherited.eaves}, gables ${inherited.gable}`}
+            aria-invalid={!!errors.overhang}
+            onChange={(event) => onChange({ overhang: event.target.value })}
+          />
+          {error("overhang")}
+        </label>
+        <label>
+          Eaves height (mm)
+          <input
+            type="number"
+            step="1"
+            value={values.eavesHeight ?? ""}
+            placeholder={String(roof.level.height.toJson())}
+            aria-invalid={!!errors.eavesHeight}
+            aria-describedby="property-eaves-height-description"
+            onChange={(event) => onChange({ eavesHeight: event.target.value })}
+          />
+          {error("eavesHeight")}
+        </label>
+        <span className="property-hint" id="property-eaves-height-description">
+          From the level's floor to the top of the fascia. Blank is the floor of the level above, as on joists carried
+          out over the walls; set it for a lean-to lower than that.
+        </span>
+        <span className="property-hint">
+          Blank uses the defaults. Each edge can set its own below; edges in line, as a wall and the virtual wall
+          carrying on from it, are one edge, set by the longest.
+        </span>
+        <table className="property-roof-edges">
+          <thead>
+            <tr>
+              <th className="property-roof-edge-wall">Wall</th>
+              <th className="property-roof-edge-type">Edge</th>
+              <th>Pitch (°)</th>
+              <th>Overhang</th>
+            </tr>
+          </thead>
+          <tbody>
+            {roof.edges.map((edge, index) => {
+              const value = edges[index];
+              if (!value) return null;
+              return (
+                <tr key={index}>
+                  <td className="property-roof-edge-wall" title={edge.wall.id}>
+                    {edge.wall.id}
+                  </td>
+                  <td>
+                    <select
+                      aria-label={`Edge on ${edge.wall.id}`}
+                      value={value.type}
+                      onChange={(event) => setEdge(index, { type: event.target.value as RoofEdgeType })}
+                    >
+                      <option value="sloped">Sloped</option>
+                      <option value="gable">Gable</option>
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      step="any"
+                      aria-label={`Pitch of the edge on ${edge.wall.id}`}
+                      value={value.pitch}
+                      disabled={value.type === "gable"}
+                      placeholder={value.type === "gable" ? "" : roofPitch}
+                      onChange={(event) => setEdge(index, { pitch: event.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      step="1"
+                      aria-label={`Overhang of the edge on ${edge.wall.id}`}
+                      value={value.overhang}
+                      placeholder={roofOverhang || String(value.type === "gable" ? inherited.gable : inherited.eaves)}
+                      onChange={(event) => setEdge(index, { overhang: event.target.value })}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </details>
   );
 };
 
@@ -765,7 +789,7 @@ const frameMember = (target: Extract<PropertyTarget, { kind: "wall" }>, values: 
   return inheritedWallSetting(target, "memberWidth", "glazed", material).value / 1000;
 };
 
-// The widths of a roof's properties window, and of a glazed wall's, as in the CSS
+// The widths of a room's or roof's properties window, and of a glazed wall's, as in the CSS
 const WIDE_WINDOW_PIXELS = 420;
 const FRAME_WINDOW_PIXELS = 820;
 
@@ -780,7 +804,39 @@ export const PropertyWindow = ({
   onChangeRoomOutline,
   leaveRef,
   checkJoists = false,
+  initialField,
 }: PropertyWindowProps) => {
+  // A room's and a roof's own settings, such as a room's wall lining and a roof's roofing, below its other fields
+  const settingsOwner = target.kind === "room" || target.kind === "roof" ? target.item : undefined;
+  const settings = useScopeSettings(settingsOwner, plan);
+  const sectionsFor = (item: unknown, field: string | undefined) => {
+    const section = field === undefined ? undefined : defaultsFieldById.get(field)?.section;
+    return {
+      item,
+      open: new Set<DefaultsSection | "shape">(section ? [section] : target.kind === "roof" ? ["shape"] : []),
+    };
+  };
+  // Which sections are open, which starts again for another item, opening the section of the field asked for
+  const [sections, setSections] = useState(() => sectionsFor(target.item, initialField));
+  const [shownField, setShownField] = useState(initialField);
+  if (sections.item !== target.item || shownField !== initialField) {
+    setShownField(initialField);
+    setSections(
+      sections.item !== target.item
+        ? sectionsFor(target.item, initialField)
+        : { item: target.item, open: new Set([...sections.open, ...sectionsFor(target.item, initialField).open]) },
+    );
+  }
+  const openSections = sections.open;
+  const setOpenSections = (
+    change: (current: ReadonlySet<DefaultsSection | "shape">) => ReadonlySet<DefaultsSection | "shape">,
+  ) => setSections((current) => ({ item: current.item, open: new Set(change(current.open)) }));
+  useEffect(() => {
+    if (initialField === undefined) return;
+    const element = document.getElementById(fieldId(initialField, SETTING_ID_PREFIX));
+    element?.focus();
+    element?.scrollIntoView?.({ block: "nearest" });
+  }, [initialField, target.item]);
   const [position, setPosition] = useState({
     x: Math.max(12, Math.min(288, (globalThis.innerWidth ?? 1024) - 292)),
     y: 88,
@@ -865,6 +921,13 @@ export const PropertyWindow = ({
     const errors = applyPropertyDraft(draft, editPlan);
     if (Object.keys(errors).length > 0) {
       setEditor({ draft, errors });
+      return;
+    }
+    const applied = settings.apply(editPlan);
+    if (!applied.ok) {
+      setEditor({ draft: createPropertyDraft(target), errors: {} });
+      const first = applied.fields[0] === undefined ? undefined : defaultsFieldById.get(applied.fields[0]);
+      if (first) setOpenSections((current) => new Set([...current, first.section]));
     } else if (close) {
       onClose();
     } else {
@@ -888,10 +951,10 @@ export const PropertyWindow = ({
     };
   }, [leaveRef]);
 
-  // A roof's window is wider, for its table of edges, and a glazed wall's has its frame beside its other fields; both
-  // are kept on the screen
+  // A room's and a roof's windows are wider, for their settings and a roof's table of edges, and a glazed wall's has its
+  // frame beside its other fields; all are kept on the screen
   const glazed = target.kind === "wall" && draft.values.wallType === "glazed";
-  const wide = target.kind === "roof";
+  const wide = settingsOwner !== undefined;
   const windowWidth = glazed ? FRAME_WINDOW_PIXELS : wide ? WIDE_WINDOW_PIXELS : undefined;
   const left = windowWidth
     ? Math.max(12, Math.min(position.x, (globalThis.innerWidth ?? 1024) - windowWidth - 12))
@@ -957,6 +1020,27 @@ export const PropertyWindow = ({
               onChange={updateValues}
             />
           )}
+          {target.kind === "level" && (
+            <>
+              <DistanceField
+                label="Total height (mm)"
+                field="totalHeight"
+                placeholder={String(target.item.workedOutHeight.toJson())}
+                values={draft.values}
+                errors={errors}
+                onChange={updateValues}
+              />
+              <span className="property-hint">
+                From this level's structural floor surface to the next level's. Blank works it out from the ceiling
+                height, the ceiling lining and the floor structure of the level above.
+              </span>
+              {onOpenDefaults && (
+                <button type="button" className="property-wide-button" onClick={() => onOpenDefaults(target.item)}>
+                  Defaults for this level…
+                </button>
+              )}
+            </>
+          )}
           {target.kind === "room" && (
             <>
               <label>
@@ -1001,23 +1085,61 @@ export const PropertyWindow = ({
             </>
           )}
           {target.kind === "roof" && (
-            <RoofFields
-              roof={target.item}
-              values={draft.values}
-              errors={errors}
-              autoFocus={!phone}
-              onChange={updateValues}
-            />
+            <>
+              <label>
+                Name
+                <input
+                  value={draft.values.name ?? ""}
+                  spellCheck={false}
+                  autoFocus={!phone}
+                  aria-invalid={!!errors.name}
+                  aria-describedby={errors.name ? "property-name-error" : undefined}
+                  onChange={(event) => updateValues({ name: event.target.value })}
+                />
+                {errors.name && (
+                  <span className="property-error" id="property-name-error" role="alert">
+                    {errors.name}
+                  </span>
+                )}
+              </label>
+              {onChangeRoofOutline && (
+                <button type="button" className="property-wide-button" onClick={() => onChangeRoofOutline(target.item)}>
+                  Change outline…
+                </button>
+              )}
+              <RoofShapeFields
+                roof={target.item}
+                values={draft.values}
+                errors={errors}
+                open={openSections.has("shape")}
+                onToggle={(open) => setOpenSections((current) => toggled(current, "shape", open))}
+                onChange={updateValues}
+              />
+            </>
           )}
-          {target.kind === "roof" && onChangeRoofOutline && (
-            <button type="button" className="property-wide-button" onClick={() => onChangeRoofOutline(target.item)}>
-              Change outline…
-            </button>
-          )}
-          {target.kind === "roof" && onOpenDefaults && (
-            <button type="button" className="property-wide-button" onClick={() => onOpenDefaults(target.item)}>
-              Defaults…
-            </button>
+          {settingsOwner && (
+            <FieldIdPrefix value={SETTING_ID_PREFIX}>
+              <div className="property-settings">
+                <SectionList
+                  sections={defaultsPageSections.general}
+                  sectionNames={itemSectionNames}
+                  fields={settings.applyingFields}
+                  notes={{ trim: settings.trimNote }}
+                  views={settings.views}
+                  errors={settings.errors}
+                  openSections={openSections as ReadonlySet<DefaultsSection>}
+                  onToggle={(section, open) => setOpenSections((current) => toggled(current, section, open))}
+                  setField={settings.setField}
+                  onOpenDefaults={onOpenDefaults}
+                  colours={availableColours(plan.colours)}
+                />
+                {settings.errors.form && (
+                  <p className="property-error" role="alert">
+                    {settings.errors.form}
+                  </p>
+                )}
+              </div>
+            </FieldIdPrefix>
           )}
           {target.kind === "roomLabel" && (
             <>

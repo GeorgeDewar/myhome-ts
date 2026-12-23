@@ -74,7 +74,7 @@ export class Room {
 
   /** Names for the scopes from `defaultsScopes`, in the same order. */
   defaultsScopeNames(): string[] {
-    return [`${this.name} defaults`, ...(this.level?.defaultsScopeNames() ?? [])];
+    return [this.name, ...(this.level?.defaultsScopeNames() ?? [])];
   }
 
   /** What holds each scope from `defaultsScopes`, in the same order. */

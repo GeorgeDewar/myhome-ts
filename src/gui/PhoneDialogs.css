@@ -142,12 +142,14 @@
 }
 
 /* Links in the text keep their size, with a larger area to tap */
-.is-phone :is(.opening-editor-source, .opening-editor-note-row, .defaults-dialog-manage) button {
+.is-phone :is(.opening-editor-source, .opening-editor-note-row) button,
+.is-phone .defaults-dialog-manage {
   position: relative;
   font-size: 0.8rem;
 }
 
-.is-phone :is(.opening-editor-source, .opening-editor-note-row, .defaults-dialog-manage) button::after {
+.is-phone :is(.opening-editor-source, .opening-editor-note-row) button::after,
+.is-phone .defaults-dialog-manage::after {
   position: absolute;
   inset: -10px -8px;
   content: "";

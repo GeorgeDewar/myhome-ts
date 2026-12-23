@@ -181,12 +181,9 @@
   margin-top: 2px;
 }
 
+/* In the toolbar, beside hiding inherited settings */
 .defaults-dialog-manage {
-  margin: 6px 6px 0;
-  text-align: right;
-}
-
-.defaults-dialog-manage button {
+  margin-left: auto;
   padding: 0;
   border: 0;
   color: var(--oe-own);

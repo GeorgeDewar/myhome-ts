@@ -1,5 +1,11 @@
 import type { Locator, Page } from "playwright";
-import { defaultsPage, defaultsFields, defaultsSectionNames, type DefaultsField } from "../model/defaultsFields";
+import {
+  defaultsPage,
+  defaultsFields,
+  defaultsSectionNames,
+  itemSectionNames,
+  type DefaultsField,
+} from "../model/defaultsFields";
 import { fieldId } from "../gui/openingFields";
 
 /** Plan coordinates in millimetres, as in plan JSON. */
@@ -382,19 +388,7 @@ export class AppDriver {
         .getByRole("button", { name: page === "general" ? "General" : "Windows and linings" })
         .click();
       for (const [field, value] of settings) {
-        const section = dialog
-          .locator("details.opening-editor-settings")
-          .filter({
-            has: this.page.locator(":scope > summary .opening-editor-settings-name", {
-              hasText: new RegExp(`^${escape(defaultsSectionNames[field.section])}$`),
-            }),
-          });
-        if (!(await section.evaluate((element) => (element as HTMLDetailsElement).open))) {
-          await section.locator(":scope > summary").click();
-        }
-        const input = dialog.locator(`#${fieldId(field.id, "defaults-field")}`);
-        if (field.kind === "colour" || field.kind === "choice") await input.selectOption(String(value));
-        else await input.fill(String(value));
+        await this.#setSetting(dialog, field, value, defaultsSectionNames[field.section], "defaults-field");
       }
       await dialog.getByRole("button", { name: "Apply", exact: true }).click();
       const errors = await dialog.getByRole("alert").allInnerTexts();
@@ -402,13 +396,42 @@ export class AppDriver {
     }
   }
 
+  /** Sets a room's or roof's own settings in its open property window. */
+  async setItemSettings(settings: object) {
+    const fields = leaves(settings).map(([path, value]) => {
+      const field = defaultsFields.find((candidate) => candidate.path.join(".") === path.join("."));
+      if (!field) throw new Error(`The property window has no setting for ${path.join(".")}.`);
+      return [field, value] as const;
+    });
+    // Types first, as a type's settings show only once it's chosen, but "none" last, as it hides those not yet set
+    const order = ([field, value]: readonly [DefaultsField, unknown]) =>
+      field.path.at(-1) !== "type" ? 1 : value === "none" ? 2 : 0;
+    fields.sort((a, b) => order(a) - order(b));
+    for (const [field, value] of fields) {
+      const name = itemSectionNames[field.section] ?? defaultsSectionNames[field.section];
+      await this.#setSetting(this.properties, field, value, name, "property-setting");
+    }
+  }
+
+  /** Sets one setting, opening its section first, in the defaults dialog or a room's or roof's property window. */
+  async #setSetting(scope: Locator, field: DefaultsField, value: unknown, sectionName: string, idPrefix: string) {
+    const section = scope
+      .locator("details.opening-editor-settings")
+      .filter({
+        has: this.page.locator(":scope > summary .opening-editor-settings-name", {
+          hasText: new RegExp(`^${escape(sectionName)}$`),
+        }),
+      });
+    if (!(await section.evaluate((element) => (element as HTMLDetailsElement).open))) {
+      await section.locator(":scope > summary").click();
+    }
+    const input = scope.locator(`#${fieldId(field.id, idPrefix)}`);
+    if (field.kind === "colour" || field.kind === "choice") await input.selectOption(String(value));
+    else await input.fill(String(value));
+  }
+
   async #chooseScope(names: string[], nth: number) {
     const list = this.defaultsDialog.getByRole("navigation", { name: "Defaults scopes" });
-    // A room's or roof's level lists them only when shown
-    if (names.length === 3) {
-      const show = list.getByRole("button", { name: `Show rooms of ${names[1]}` });
-      if ((await show.count()) > 0) await show.first().click();
-    }
     await list
       .getByRole("button", { name: names.at(-1)!, exact: true })
       .nth(nth)

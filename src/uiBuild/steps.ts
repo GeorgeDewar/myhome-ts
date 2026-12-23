@@ -124,7 +124,7 @@ export const roomPoint = (level: Level, index: number): Position => {
 /**
  * Adds a level's rooms with the Room tool, clicking inside each, then sets each one's name, whether it's outdoors or
  * an attic space, and its label: text, size and rotation in the label's property window, and its place by dragging it.
- * Defaults are set afterwards, in the defaults dialog.
+ * Its own settings, such as its lining, are set afterwards, in its property window again.
  */
 export async function buildRooms(
   app: AppDriver,
@@ -177,15 +177,13 @@ export async function buildRooms(
     }
     await app.page.keyboard.press("Escape");
   }
-  const scoped = rooms.filter((room) => room.defaults);
-  if (scoped.length > 0) {
-    await app.menu("Edit", /^Plan defaults/);
-    for (const [index, room] of rooms.entries()) {
-      if (!room.defaults) continue;
-      const nth = rooms.slice(0, index).filter((other) => other.name === room.name).length;
-      await app.setDefaults(room.defaults, { names: [place.building, place.level, room.name], nth });
-    }
-    await app.closeDefaults();
+  // After Outdoors is applied, as it decides which settings a room has
+  for (const [index, room] of rooms.entries()) {
+    if (!room.defaults) continue;
+    const nth = rooms.slice(0, index).filter((other) => other.name === room.name).length;
+    await app.editInTree(place, "Rooms", room.name, nth);
+    await app.setItemSettings(room.defaults);
+    await app.ok();
   }
 }
 
@@ -384,7 +382,7 @@ export async function changeRoomOutline(
 /**
  * Adds a building's roofs with the Roof tool: a click in one of the areas under the roof picks the areas of its group
  * of walls, and further clicks leave out or put back areas until they're those under the roof. Then it sets each
- * roof's name, pitch, overhang, eaves height and edges in its property window, and its defaults.
+ * roof's name, pitch, overhang, eaves height edges and own settings in its property window.
  */
 export async function buildRoofs(
   app: AppDriver,
@@ -429,12 +427,8 @@ export async function buildRoofs(
         [`Overhang of the edge on ${edge.ref}`]: edge.overhang === undefined ? "" : String(edge.overhang),
       });
     }
+    if (roof.defaults) await app.setItemSettings(roof.defaults);
     await app.ok();
-    if (roof.defaults) {
-      await app.menu("Edit", /^Plan defaults/);
-      await app.setDefaults(roof.defaults, { names: [building.name, level.name, roof.name] });
-      await app.closeDefaults();
-    }
   }
 }
 

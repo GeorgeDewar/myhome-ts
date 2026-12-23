@@ -114,11 +114,13 @@ export class Level {
    * ceiling height (2400 when not set) plus the ceiling lining and the floor structure of the level above.
    */
   get height(): Distance {
-    return (
-      this.totalHeight ??
-      (this.ceilingHeight ?? Distance.fromJson(BUILT_IN_CEILING_HEIGHT_MM)).plus(
-        aboveCeiling(this.ceilingLining, this.floorStructureAbove),
-      )
+    return this.totalHeight ?? this.workedOutHeight;
+  }
+
+  /** The height the level has without a total height: its ceiling height plus what is above the ceiling. */
+  get workedOutHeight(): Distance {
+    return (this.ceilingHeight ?? Distance.fromJson(BUILT_IN_CEILING_HEIGHT_MM)).plus(
+      aboveCeiling(this.ceilingLining, this.floorStructureAbove),
     );
   }
 

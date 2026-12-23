@@ -42,6 +42,8 @@ type PropertyValues = {
   frame?: JsonFramePart;
   height?: string;
   heightAboveGround?: string;
+  /** A level's total height in millimetres, or blank to work it out. */
+  totalHeight?: string;
   /** A fence's colour id, or blank to inherit. */
   colour?: string;
   startX?: string;
@@ -77,6 +79,7 @@ export type DistanceField =
   | "studCentreSpacing"
   | "height"
   | "heightAboveGround"
+  | "totalHeight"
   | "startX"
   | "startY"
   | "endX"
@@ -201,15 +204,18 @@ export const inheritedFenceColour = (plan: Plan): { value: string; source: Setti
 export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
   let values: PropertyValues;
   switch (target.kind) {
-    case "level":
-      values = { name: target.item.name };
-      break;
     case "building":
       values = {
         name: target.item.name,
         // Blank is on the ground
         heightAboveGround:
           target.item.heightAboveGround === undefined ? "" : String(target.item.heightAboveGround.toJson()),
+      };
+      break;
+    case "level":
+      values = {
+        name: target.item.name,
+        totalHeight: target.item.totalHeight === undefined ? "" : String(target.item.totalHeight.toJson()),
       };
       break;
     case "roof":
@@ -342,13 +348,6 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
   };
 
   switch (target.kind) {
-    case "level":
-      report(
-        editPlan.updateLevel(target.item, {
-          name: values.name !== initialValues.name ? values.name?.trim() : undefined,
-        }),
-      );
-      break;
     case "building":
       // Spaces around a name are almost certainly a mistake too
       {
@@ -362,6 +361,18 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
         );
       }
       break;
+    case "level": {
+      const text = values.totalHeight ?? "";
+      const totalHeight =
+        text === (initialValues.totalHeight ?? "") ? undefined : text.trim() === "" ? null : Number(text);
+      report(
+        editPlan.updateLevel(target.item, {
+          name: values.name !== initialValues.name ? values.name?.trim() : undefined,
+          totalHeight,
+        }),
+      );
+      break;
+    }
     case "roof": {
       // Blank clears a value; a number that won't parse is left for the editor to refuse
       const optional = (text: string | undefined, initial: string | undefined) =>

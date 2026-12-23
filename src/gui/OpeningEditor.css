@@ -1,4 +1,7 @@
-.opening-editor {
+/* The property window shares the settings sections, for a room's and a roof's own settings */
+.opening-editor,
+.property-settings,
+.property-roof-shape {
   --oe-ink: #243b53;
   --oe-muted: #627d98;
   --oe-line: #d9e2ec;
@@ -11,7 +14,9 @@
   --oe-selected-wash: #e3ebfb;
   --oe-error: #b3261e;
   --oe-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
 
+.opening-editor {
   width: min(980px, calc(100vw - 32px));
   height: min(1130px, calc(100vh - 32px));
   max-width: none;

@@ -1,6 +1,6 @@
 import { areasWithin, wallAreas, type EnclosedSpace } from "./model/geom/enclosedSpaces";
 import { roofWallCorners } from "./model/geom/roofGeometry";
-import type { Roof, RoofEdge } from "./model/Roof";
+import { Roof, type RoofEdge } from "./model/Roof";
 import type { RoofHandleChange } from "./graphics3d/roofHandleControls";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -111,7 +111,7 @@ import type { PlanSync, SyncStatus } from "./storage/PlanSync";
 import { claimPlan, type PlanLock } from "./storage/planLock";
 import type { Fence } from "./model/Fence";
 import type { Level } from "./model/Level";
-import type { Room } from "./model/Room";
+import { Room } from "./model/Room";
 import { roomPolygon } from "./model/geom/roomPolygon";
 import type { Opening } from "./model/Opening";
 import type { Wall } from "./model/Wall";
@@ -298,8 +298,15 @@ function Workspace({
   const [contextMenu, setContextMenu] = useState<{ target: SelectionTarget; x: number; y: number }>();
   const [defaultsRequest, setDefaultsRequest] = useState<DefaultsRequest>();
   const defaultsDialogRef = useRef<DefaultsDialogHandle>(null);
+  // A room's or a roof's own settings are in its properties window, which opens at the field asked for
+  const [editingField, setEditingField] = useState<{ item: Room | Roof; field?: string }>();
   const openDefaults = useCallback((owner: DefaultsOwner, field?: string) => {
     setContextMenu(undefined);
+    if (owner instanceof Room || owner instanceof Roof) {
+      setEditingTarget(owner instanceof Room ? { kind: "room", item: owner } : { kind: "roof", item: owner });
+      setEditingField({ item: owner, field });
+      return;
+    }
     const request = { owner, field };
     if (defaultsDialogRef.current) defaultsDialogRef.current.show(request);
     else setDefaultsRequest(request);
@@ -850,15 +857,9 @@ function Workspace({
 
   const menuTarget = contextMenu?.target;
   const editableMenuTarget = menuTarget && canEdit(menuTarget) ? menuTarget : undefined;
+  // Rooms and roofs hold their own settings, in their properties
   const menuOwner: DefaultsOwner | undefined =
-    menuTarget?.kind === "level" ||
-    menuTarget?.kind === "building" ||
-    menuTarget?.kind === "room" ||
-    menuTarget?.kind === "roof"
-      ? menuTarget.item
-      : menuTarget?.kind === "roomLabel"
-        ? menuTarget.item
-        : undefined;
+    menuTarget?.kind === "level" || menuTarget?.kind === "building" ? menuTarget.item : undefined;
 
   return (
     <PlanContext value={plan}>
@@ -1299,6 +1300,7 @@ function Workspace({
               plan={plan}
               editPlan={editPlan}
               onClose={() => setEditingTarget(undefined)}
+              initialField={editingField?.item === editingTarget.item ? editingField.field : undefined}
               onSheetTop={setSheetTop}
               onOpenDefaults={openDefaults}
               onChangeRoofOutline={changeRoofOutline}
