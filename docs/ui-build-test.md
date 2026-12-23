@@ -33,9 +33,10 @@ Roughly how someone would build the house:
 
 A user zooms in, clicks roughly where things go, and types exact positions where needed. The test does the same.
 
-- It reads the view's scale and offset from the status bar, and from them works out where to click.
-- Drawing a wall or fence snaps its end to other ends, or to 15° steps and 10mm along them, but not its start. The plan's ends are measured to the millimetre, so few would come out exact. The test holds Ctrl for each end and types every end that isn't exact into the properties window, as a user would.
-- It reports how many ends it typed at the top of the timings file. On 2026-12-23 it typed 154 of 158 with Ctrl held, and 152 without it, when snapping put 2 more in place.
+- It reads the view's scale and offset from the status bar, and from them works out where to click, to a whole pixel as with a real mouse.
+- It puts each wall and fence right before drawing the next: it presses Enter to open the properties window, and types the ID and any end that isn't exact. The next ones then snap to where that one really is. Drawing them all first would leave nothing exact to snap to, so every end would have to be typed.
+- Where a wall starts at the last one's end, it carries on from there as the tool does; otherwise it presses Escape first to start elsewhere.
+- It reports how many ends it typed at the top of the timings file: 87 of 158 on 2026-12-24. Those are the ends that don't meet a wall already drawn, or that snap to something else nearby. The plan is measured to the millimetre, and a pixel covers 5mm even zoomed right in.
 
 ## What it compares, and what it allows
 

@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import { Plan } from "../model/Plan";
 import {
   drawnLineEnd,
+  drawnLineReadout,
+  drawnLineStart,
   isOnLines,
   lineDragMove,
   lineHandleAt,
   lineNudgeMove,
   lineSnapTargets,
+  meetsLine,
   snapTargets,
   translationDragMove,
   type LineHandle,
@@ -137,7 +140,7 @@ describe("drawnLineEnd", () => {
       targets(),
       100,
       false,
-    );
+    )!;
     const length = 3 * Math.cos((5 * Math.PI) / 180);
     const along = Math.round(length * 100) / 100;
     expect(end).toEqual([
@@ -148,14 +151,14 @@ describe("drawnLineEnd", () => {
   });
 
   it("goes to another line's end at any angle", () => {
-    const { end, guides } = drawnLineEnd({ x: 1, y: 3 }, { x: 4.05, y: 0.04 }, targets(), 100, false);
+    const { end, guides } = drawnLineEnd({ x: 1, y: 3 }, { x: 4.05, y: 0.04 }, targets(), 100, false)!;
     expect(end).toEqual([4000, 0]);
     expect(guides).toEqual([{ kind: "point", at: { x: 4, y: 0 } }]);
   });
 
   it("lines up with another line's end along the angle", () => {
     // Across from (0, 5m) to 30mm short of the fence's line
-    const { end } = drawnLineEnd({ x: 0, y: 5 }, { x: 2.47, y: 5.02 }, targets(), 100, false);
+    const { end } = drawnLineEnd({ x: 0, y: 5 }, { x: 2.47, y: 5.02 }, targets(), 100, false)!;
     expect(end).toEqual([2500, 5000]);
   });
 
@@ -164,5 +167,71 @@ describe("drawnLineEnd", () => {
       end: [12346, 10123],
       guides: [],
     });
+  });
+
+  it("has no end beside its start, even when that is another line's end", () => {
+    const corner = { x: 4, y: 0 };
+    expect(drawnLineEnd(corner, { x: 4.09, y: 0.02 }, targets(), 100, false)).toBeUndefined();
+    // Just beyond, lining up with the corner is still within reach, but would be no length
+    expect(drawnLineEnd(corner, { x: 4.101, y: 0 }, targets(), 100, false)?.end).toEqual([4100, 0]);
+  });
+
+  it("goes to a nearer end of another line, however close to its start", () => {
+    expect(drawnLineEnd({ x: 4.08, y: 0 }, { x: 4.02, y: 0 }, targets(), 100, false)?.end).toEqual([4000, 0]);
+  });
+});
+
+describe("drawnLineStart", () => {
+  // As above: a wall from (0, 0) to (4m, 0), and a fence from (2.5m, 3m) to (2.5m, 8m)
+  const targets = {
+    points: [
+      { x: 0, y: 0 },
+      { x: 4, y: 0 },
+      { x: 2.5, y: 3 },
+      { x: 2.5, y: 8 },
+    ],
+    segments: [
+      { from: { x: 0, y: 0 }, to: { x: 4, y: 0 } },
+      { from: { x: 2.5, y: 3 }, to: { x: 2.5, y: 8 } },
+    ],
+  };
+  const start = (x: number, y: number, free = false) => drawnLineStart({ x, y }, targets, 100, free).start;
+
+  it("goes to another line's end", () => {
+    expect(start(3.95, 0.06)).toEqual([4000, 0]);
+  });
+
+  it("goes onto another line, lining up along it with other ends", () => {
+    expect(start(1.234, 0.05)).toEqual([1234, 0]);
+    expect(start(2.45, 0.05)).toEqual([2500, 0]);
+  });
+
+  it("lines up with other lines' ends away from any line", () => {
+    expect(start(1, 3.04)).toEqual([1000, 3000]);
+  });
+
+  it("is where the cursor is when free, or with nothing near", () => {
+    expect(start(3.95, 0.06, true)).toEqual([3950, 60]);
+    expect(start(1.2, 1.3)).toEqual([1200, 1300]);
+  });
+});
+
+describe("meetsLine", () => {
+  it("is true at another line's ends and along it, allowing for rounding", () => {
+    const { wall } = setup();
+    expect(meetsLine([4000, 0], [wall])).toBe(true);
+    expect(meetsLine([1234, 0], [wall])).toBe(true);
+    expect(meetsLine([1234, 2], [wall])).toBe(false);
+    expect(meetsLine([4100, 0], [wall])).toBe(false);
+  });
+});
+
+describe("drawnLineReadout", () => {
+  it("gives the length, angle and both positions", () => {
+    expect(drawnLineReadout([1000, 5000], [1000, 1750])).toEqual([
+      "Length 3,250 mm · 90°",
+      "Start 1000, 5000",
+      "End 1000, 1750",
+    ]);
   });
 });

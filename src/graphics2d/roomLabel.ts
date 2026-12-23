@@ -161,6 +161,14 @@ export const labelDragUpdate = (
   return { rotation: options.free ? rotation : Math.round(rotation / 45) * 45 };
 };
 
+/** How the arrow keys move a label, by `step` millimetres in a direction on screen. */
+export const labelNudge = (layout: LabelLayout, direction: Point, step: number): JsonRoomLabel => ({
+  position: [
+    Math.round(layout.position.x * 1000) + direction.x * step,
+    Math.round(layout.position.y * 1000) + direction.y * step,
+  ],
+});
+
 export const drawRoomLabel = (
   context: CanvasRenderingContext2D,
   layout: LabelLayout,

@@ -56,6 +56,7 @@ import { toPoint } from "./renderPolygons";
 import {
   drawRoomLabel,
   labelDragUpdate,
+  labelNudge,
   labelHit,
   labelLayout,
   oppositeLabelCorner,
@@ -77,12 +78,15 @@ import {
   drawLineHandles,
   drawLineStart,
   drawnLineEnd,
+  drawnLineReadout,
+  drawnLineStart,
   drawReadout,
   drawRejectedLines,
   drawSnapGuides,
   lineDragMove,
   lineHandleAt,
   isOnLines,
+  meetsLine,
   lineNudgeMove,
   lineSnapTargets,
   nearestOnLines,
@@ -175,6 +179,8 @@ export const PlanView2D = ({
   tool,
   drawingLevel,
   snapLines = true,
+  lineStart,
+  onLineStartChange,
   onDrawLine,
   onPlaceOpening,
   onPlaceRoom,
@@ -210,6 +216,9 @@ export const PlanView2D = ({
   drawingLevel?: Level;
   /** Whether a wall or fence being drawn snaps, as it does unless Ctrl is held; turned off on a phone, where it can't be. */
   snapLines?: boolean;
+  /** Where the wall or fence being drawn starts, once that is chosen. */
+  lineStart?: JsonPosition;
+  onLineStartChange?: (start: JsonPosition | undefined) => void;
   onDrawLine: (tool: "wall" | "fence", start: JsonPosition, end: JsonPosition) => boolean;
   onPlaceOpening: (wall: Wall, distanceAlongWall: number) => boolean;
   /** Called with the space clicked with the room tool. */
@@ -302,9 +311,11 @@ export const PlanView2D = ({
   );
 
   const drawingLine = tool === "wall" || tool === "fence";
-  useEffect(() => {
-    if (!drawingLine) wallStartRef.current = undefined;
-  }, [drawingLine]);
+  const [lineStartX, lineStartY] = lineStart ?? [];
+  useLayoutEffect(() => {
+    wallStartRef.current = lineStartX === undefined || lineStartY === undefined ? undefined : [lineStartX, lineStartY];
+    renderRef.current();
+  }, [lineStartX, lineStartY]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -406,6 +417,8 @@ export const PlanView2D = ({
       layerVisibility.roomLabels && active?.kind === "roomLabel" && rooms.includes(active.item)
         ? active.item
         : undefined;
+    // The selected room label, when it is shown and can be moved
+    const activeLabel = tool ? undefined : selectedLabelRef.current;
     let dragOrigin: Point | undefined;
     let dragStart: Point | undefined;
     let hasPanned = false;
@@ -545,7 +558,16 @@ export const PlanView2D = ({
       hasFittedRef.current = true;
     };
 
+    const changeLineStart = (start: JsonPosition | undefined) => {
+      wallStartRef.current = start;
+      onLineStartChange?.(start);
+    };
     let lineTargets: SnapTargets | undefined;
+    /** Where a wall or fence starts when the given point is clicked, snapping unless `free`. */
+    const drawnStart = (point: Point, free: boolean) => {
+      lineTargets ??= lineSnapTargets([...walls, ...fences, ...ghostWalls]);
+      return drawnLineStart(point, lineTargets, viewport.scale, free || !snapLines);
+    };
     /** Where the wall or fence being drawn ends, for the given point, snapping unless `free`. */
     const drawnEnd = (point: Point, free: boolean) => {
       const start = wallStartRef.current!;
@@ -762,10 +784,12 @@ export const PlanView2D = ({
         }
       }
       if (tool === "opening" && openingHover) drawOpeningPreview(context, openingHover, viewport.scale);
+      let drawnReadout: string[] | undefined;
       if (drawingLine && wallStartRef.current) {
         const start = wallStartRef.current;
         const drawn = lineCursor && drawnEnd(lineCursor, lineFree);
-        if (drawn && (drawn.end[0] !== start[0] || drawn.end[1] !== start[1])) {
+        drawnReadout = drawnLineReadout(start, drawn?.end);
+        if (drawn) {
           context.save();
           context.globalAlpha = 0.5;
           if (tool === "fence") {
@@ -792,6 +816,17 @@ export const PlanView2D = ({
           drawSnapGuides(context, drawn.guides, viewport.scale);
         }
         drawLineStart(context, { x: start[0] / 1000, y: start[1] / 1000 }, viewport.scale);
+      } else if (drawingLine && lineCursor) {
+        // Where a click would start the line, when that isn't just where the pointer is
+        const { start, guides } = drawnStart(lineCursor, lineFree);
+        drawnReadout = drawnLineReadout(start);
+        if (guides.length > 0) {
+          drawSnapGuides(context, guides, viewport.scale);
+          context.save();
+          context.globalAlpha = 0.5;
+          drawLineStart(context, { x: start[0] / 1000, y: start[1] / 1000 }, viewport.scale);
+          context.restore();
+        }
       }
       const currentCamera = cameraRef.current;
       if (layerVisibility.camera && currentCamera) drawCamera(context, currentCamera, viewport.scale);
@@ -835,6 +870,16 @@ export const PlanView2D = ({
           context.stroke();
         }
       }
+      if (drawnReadout && lineCursor) {
+        context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        drawReadout(
+          context,
+          { x: lineCursor.x * viewport.scale + viewport.offsetX, y: lineCursor.y * viewport.scale + viewport.offsetY },
+          drawnReadout,
+          undefined,
+          canvas,
+        );
+      }
       if (groupDrag?.moved && groupDrag.result) {
         drawSnapGuides(context, groupDrag.result.guides, viewport.scale);
         context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -843,7 +888,7 @@ export const PlanView2D = ({
           { x: cursor.x * viewport.scale + viewport.offsetX, y: cursor.y * viewport.scale + viewport.offsetY },
           groupDrag.result.readout,
           undefined,
-          canvas.clientWidth,
+          canvas,
         );
       }
       if (lineDrag?.moved && lineDrag.result && lineDrag.preview) {
@@ -855,7 +900,7 @@ export const PlanView2D = ({
           { x: cursor.x * viewport.scale + viewport.offsetX, y: cursor.y * viewport.scale + viewport.offsetY },
           lineDrag.result.readout,
           lineDrag.preview.ok ? undefined : lineDrag.preview.error,
-          canvas.clientWidth,
+          canvas,
         );
       }
     };
@@ -1350,9 +1395,16 @@ export const PlanView2D = ({
           };
           if (tool === "wall" || tool === "fence") {
             cursor = point;
-            if (!wallStartRef.current) wallStartRef.current = [Math.round(point.x * 1000), Math.round(point.y * 1000)];
-            else if (onDrawLine(tool, wallStartRef.current, drawnEnd(point, event.ctrlKey).end)) {
-              wallStartRef.current = undefined;
+            const start = wallStartRef.current;
+            // Fitting the view to the first line drawn on a blank plan would leave no room to draw the next
+            hasFittedRef.current = true;
+            if (!start) changeLineStart(drawnStart(point, event.ctrlKey).start);
+            else {
+              // None beside the start, such as for the second click of a double click
+              const drawn = drawnEnd(point, event.ctrlKey);
+              // The next line starts where this one ends, unless it ends on another, as the last around a room does
+              const joined = drawn && meetsLine(drawn.end, tool === "wall" ? walls : [...walls, ...fences]);
+              if (drawn && onDrawLine(tool, start, drawn.end)) changeLineStart(joined ? undefined : drawn.end);
             }
             render();
             dragOrigin = undefined;
@@ -1419,7 +1471,7 @@ export const PlanView2D = ({
       render();
     };
     const keyDown = (event: KeyboardEvent) => {
-      if (event.key === "Control" && lineCursor && wallStartRef.current) {
+      if (event.key === "Control" && lineCursor) {
         lineFree = true;
         render();
       }
@@ -1469,7 +1521,8 @@ export const PlanView2D = ({
       const key = arrowKeys[event.key];
       if (
         !key ||
-        !(activeLine || activeGroup || activeLight) ||
+        !(activeLine || activeGroup || activeLight || activeLabel) ||
+        labelDrag ||
         alignmentRef.current ||
         event.altKey ||
         event.metaKey ||
@@ -1498,6 +1551,13 @@ export const PlanView2D = ({
         if (!outcome.ok) window.alert(outcome.error);
         return;
       }
+      if (activeLabel) {
+        const layout = labelLayout(context, activeLabel);
+        if (!layout) return;
+        const outcome = editPlan.updateRoom(activeLabel, { label: labelNudge(layout, key, step) });
+        if (!outcome.ok) window.alert(outcome.error);
+        return;
+      }
       if (!activeLine) return;
       const last = lastLineHandleRef.current;
       const handle: LineHandle = last?.item === activeLine ? last.handle : { kind: "body" };
@@ -1507,7 +1567,7 @@ export const PlanView2D = ({
       if (!result.ok) window.alert(result.error);
     };
     const keyUp = (event: KeyboardEvent) => {
-      if (event.key === "Control" && lineCursor && wallStartRef.current) {
+      if (event.key === "Control" && lineCursor) {
         lineFree = false;
         render();
       }
@@ -1699,6 +1759,7 @@ export const PlanView2D = ({
     level,
     onContextMenu,
     onDrawLine,
+    onLineStartChange,
     onPlaceOpening,
     onPlaceRoom,
     onPlaceLight,

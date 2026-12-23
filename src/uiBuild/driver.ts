@@ -70,9 +70,10 @@ export class AppDriver {
   }
 
   #toScreen({ scale, offset, box }: PlanView, position: Position) {
+    // To a whole pixel, as a mouse goes; between pixels, the browser would take positions that no user could point at
     return {
-      x: box.x + ((position[0] - offset[0]) / 1000) * scale,
-      y: box.y + ((position[1] - offset[1]) / 1000) * scale,
+      x: Math.round(box.x + ((position[0] - offset[0]) / 1000) * scale),
+      y: Math.round(box.y + ((position[1] - offset[1]) / 1000) * scale),
     };
   }
 
@@ -101,16 +102,7 @@ export class AppDriver {
       });
     };
     if (await inside()) return;
-    const box = (await this.canvas.boundingBox())!;
-    const wanted = Math.min(
-      ((box.width - 120) / (extent[1][0] - extent[0][0])) * 1000,
-      ((box.height - 120) / (extent[1][1] - extent[0][1])) * 1000,
-    );
-    await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    for (let tries = 0; tries < 40 && (await this.#view()).scale > wanted; tries++) {
-      await this.page.mouse.wheel(0, 200);
-    }
-    await this.panTo(extent[0]);
+    await this.fitView(extent);
     if (!(await inside())) throw new Error(`Couldn't show ${JSON.stringify(positions)} in the 2D plan.`);
   }
 
@@ -123,6 +115,12 @@ export class AppDriver {
     }
   }
 
+  /** Opens the property window of the wall or fence just drawn, which is selected. */
+  async editDrawn() {
+    await this.page.keyboard.press("Enter");
+    await this.properties.waitFor();
+  }
+
   /** Drags in the 2D plan from one plan position to another. */
   async dragPlan(from: Position, to: Position) {
     const view = await this.#view();
@@ -132,6 +130,39 @@ export class AppDriver {
     await this.page.mouse.down();
     await this.page.mouse.move(end.x, end.y, { steps: 10 });
     await this.page.mouse.up();
+  }
+
+  /** Moves what is selected from one plan position to another with the arrow keys: by 10mm, then with Ctrl by 1mm. */
+  async nudge(from: Position, to: Position) {
+    for (const [axis, back, on] of [
+      [0, "ArrowLeft", "ArrowRight"],
+      [1, "ArrowUp", "ArrowDown"],
+    ] as const) {
+      const distance = to[axis] - from[axis];
+      const key = distance < 0 ? back : on;
+      for (let i = 0; i < Math.floor(Math.abs(distance) / 10); i++) await this.page.keyboard.press(key);
+      for (let i = 0; i < Math.abs(distance) % 10; i++) await this.page.keyboard.press(`Control+${key}`);
+    }
+  }
+
+  /** Zooms and pans the 2D plan so that the area given just fits in it, with a margin. */
+  async fitView(extent: readonly [Position, Position]) {
+    const { box } = await this.#view();
+    const wanted = this.#scaleFitting(extent, box);
+    await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let tries = 0; tries < 60 && (await this.#view()).scale > wanted; tries++) await this.page.mouse.wheel(0, 200);
+    // Each step of the wheel zooms by a tenth
+    for (let tries = 0; tries < 60 && (await this.#view()).scale * 1.1 <= wanted; tries++) {
+      await this.page.mouse.wheel(0, -200);
+    }
+    await this.panTo(extent[0]);
+  }
+
+  #scaleFitting(extent: readonly [Position, Position], box: PlanView["box"]) {
+    return Math.min(
+      ((box.width - 120) / (extent[1][0] - extent[0][0])) * 1000,
+      ((box.height - 120) / (extent[1][1] - extent[0][1])) * 1000,
+    );
   }
 
   async clickPlan(position: Position) {
@@ -165,19 +196,41 @@ export class AppDriver {
     }
   }
 
-  /** Clicks the two ends of a line with the Wall or Fence tool, which must be active. */
+  /** Where the last line ends, once put right, which the next one starts from if the tool is carrying on. */
+  #lastEnd?: Position;
+
+  /** What the tool in use says to do next, or nothing when no tool is. */
+  async #toolHint() {
+    return this.page.evaluate(() => document.querySelector(".tool-hint")?.textContent ?? undefined);
+  }
+
+  /** Whether the Wall or Fence tool has a start and is waiting for an end. */
+  async #lineStarted() {
+    return !!(await this.#toolHint())?.includes("the end point");
+  }
+
+  /** Leaves the tool in use, first stopping any line it was carrying on with. */
+  async leaveTool() {
+    if (await this.#lineStarted()) await this.page.keyboard.press("Escape");
+    await this.page.keyboard.press("Escape");
+    const hint = await this.#toolHint();
+    if (hint) throw new Error(`The tool is still in use: ${hint}`);
+  }
+
+  /**
+   * Clicks the two ends of a line with the Wall or Fence tool, which must be active. The tool carries on from the last
+   * line's end, so only the end is clicked when that's where this one starts.
+   */
   async drawLine(start: Position, end: Position, extent: readonly [Position, Position]) {
     await this.ensureVisible([start, end], extent);
-    await this.clickPlan(start);
-    // Ctrl keeps the end where it is clicked, rather than snapping it
-    await this.page.keyboard.down("Control");
+    let started = await this.#lineStarted();
+    if (started && String(this.#lastEnd) !== String(start)) {
+      await this.page.keyboard.press("Escape");
+      started = false;
+    }
+    if (!started) await this.clickPlan(start);
     await this.clickPlan(end);
-    await this.page.keyboard.up("Control");
-    // The first line on a blank plan makes the view fit it, which the status bar shows a moment later. Clicks worked out
-    // from the old view would go astray, so wait for the page to be drawn again.
-    await this.page.evaluate(
-      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-    );
+    this.#lastEnd = end;
   }
 
   /** A row of the hierarchy, a `<details>` element, found by the text of its own summary within `scope`. */

@@ -109,6 +109,7 @@ import {
 } from "./storage/recentPlans";
 import type { PlanSync, SyncStatus } from "./storage/PlanSync";
 import { claimPlan, type PlanLock } from "./storage/planLock";
+import type { Fence } from "./model/Fence";
 import type { Level } from "./model/Level";
 import type { Room } from "./model/Room";
 import { roomPolygon } from "./model/geom/roomPolygon";
@@ -241,6 +242,30 @@ function Workspace({
   const [addingBuilding, setAddingBuilding] = useState(false);
   const [addingLevel, setAddingLevel] = useState(false);
   const [tool, setTool] = useState<PlanTool>();
+  // Where the wall or fence being drawn starts, which another tool or level doesn't share. One carrying on from the last
+  // line drawn starts from its end, wherever that has been moved to since, unless the line has been deleted.
+  const [drawing, setDrawing] = useState<{
+    tool?: PlanTool;
+    level?: Level;
+    start: JsonPosition;
+    after?: Wall | Fence;
+  }>();
+  const drawnLineRef = useRef<Wall | Fence>(undefined);
+  const lineStart =
+    !drawing || drawing.tool !== tool || drawing.level !== currentLevel
+      ? undefined
+      : !drawing.after
+        ? drawing.start
+        : [...(currentLevel?.walls ?? []), ...plan.fences].includes(drawing.after)
+          ? drawing.after.to.toJson()
+          : undefined;
+  const changeLineStart = useCallback(
+    (start: JsonPosition | undefined) => {
+      setDrawing(start && { tool, level: currentLevel, start, after: drawnLineRef.current });
+      drawnLineRef.current = undefined;
+    },
+    [tool, currentLevel],
+  );
   const [roofPick, setRoofPick] = useState<RoofPick>();
   const [toolMessage, setToolMessage] = useState<string>();
   const [panelLayout, setPanelLayout] = useState(loadPanelLayout);
@@ -401,10 +426,12 @@ function Workspace({
         if (!currentLevel) return failTool("Select a level first.");
         const result = editPlan.addWall(currentLevel, start, end);
         if (!result.ok) return failTool(result.error);
+        drawnLineRef.current = result.item;
         setSelection({ targets: [{ kind: "wall", item: result.item }], activeIndex: 0 });
       } else {
         const result = editPlan.addFence(start, end);
         if (!result.ok) return failTool(result.error);
+        drawnLineRef.current = result.item;
         setSelection({ targets: [{ kind: "fence", item: result.item }], activeIndex: 0 });
       }
       setToolMessage(undefined);
@@ -452,6 +479,7 @@ function Workspace({
   const chooseTool = useCallback(
     (next?: PlanTool) => {
       setTool(next);
+      setDrawing(undefined);
       setRoofPick(undefined);
       setToolMessage(undefined);
     },
@@ -631,8 +659,12 @@ function Workspace({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (tool && event.key === "Escape") {
+        // Not for the tool, when pressed in the window that the last line drawn is being put right in
+        if (event.target instanceof Element && event.target.closest(".property-window")) return;
         event.preventDefault();
-        chooseTool();
+        // The first press only stops the line being drawn, so that another can start elsewhere
+        if (lineStart) setDrawing(undefined);
+        else chooseTool();
         return;
       }
       if (
@@ -657,6 +689,17 @@ function Workspace({
         )
       )
         return;
+      // The line just drawn can be put right without leaving the tool, and the next then starts from its new end
+      if (
+        (tool === "wall" || tool === "fence") &&
+        event.key === "Enter" &&
+        activeTarget?.kind === tool &&
+        !(event.target instanceof HTMLButtonElement)
+      ) {
+        event.preventDefault();
+        editAnotherRef.current(activeTarget);
+        return;
+      }
       if (tool || mapDraft) return;
       const key = event.key.toLowerCase();
       if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === "z" || key === "y")) {
@@ -707,6 +750,7 @@ function Workspace({
     onUndo,
     onRedo,
     tool,
+    lineStart,
     mapDraft,
     selection.activeIndex,
     selection.targets.length,
@@ -795,7 +839,9 @@ function Workspace({
                   ? `${click[0].toUpperCase()}${click.slice(1)} an area to pick it`
                   : "The areas picked must join up, without holes"
             : tool
-              ? `Add ${tool} — ${click} the start point, then the end point${finish}`
+              ? lineStart
+                ? `Add ${tool} — ${click} the end point${phone ? "" : `${drawing?.after ? " · Enter to edit the last" : ""} · Esc to start elsewhere`}`
+                : `Add ${tool} — ${click} the start point${finish}`
               : phone && mapDraft && activeView.kind === "2d"
                 ? choosingMapPivot
                   ? "Tap the point to rotate the map about"
@@ -1025,6 +1071,8 @@ function Workspace({
                 drawingLevel={currentLevel}
                 // The setting is only shown on a phone, so elsewhere drawing always snaps unless Ctrl is held
                 snapLines={!phone || snapLines}
+                lineStart={lineStart}
+                onLineStartChange={changeLineStart}
                 onDrawLine={drawLine}
                 onPlaceOpening={placeOpening}
                 onPlaceRoom={placeRoom}
@@ -1075,6 +1123,11 @@ function Workspace({
                       onClick={() => setSnapLines(!snapLines)}
                     >
                       Snap
+                    </button>
+                  )}
+                  {phone && lineStart && (
+                    <button type="button" title="Start elsewhere" onClick={() => setDrawing(undefined)}>
+                      Stop
                     </button>
                   )}
                   {phone && tool && (

@@ -24,6 +24,7 @@ Built; see ui-build-test.md.
 
 - **Faster:** it takes about 2 minutes (see Speed in ui-build-test.md). Placing all of a level's openings with the tool before editing them would save choosing the tool each time.
 - **Run it in CI.**
+- **Fewer typed ends:** about half of the wall ends still have to be typed. Typing a length while drawing would help, but waits for the user's idea for measurements (2026-12-23), which has to settle whether lengths run between wall faces or along centre lines.
 
 ## Mobile
 

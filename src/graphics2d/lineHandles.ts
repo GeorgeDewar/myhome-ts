@@ -241,7 +241,10 @@ const snapFreePoint = (
   return { point: raw, guides, rank: 3 };
 };
 
-/** Snaps a distance `t` along a line from `origin`, returning the snapped distance and any guides. */
+/**
+ * Snaps a distance `t` along a line from `origin`, returning the snapped distance and any guides. It doesn't snap to
+ * anything nearer than `minimum` along the line, when given.
+ */
 const snapAlongLine = (
   origin: Point,
   direction: Point,
@@ -249,6 +252,7 @@ const snapAlongLine = (
   targets: SnapTargets,
   tolerance: number,
   step: (t: number) => number,
+  minimum = -Infinity,
 ) => {
   const raw = add(origin, direction, t);
   type Candidate = { t: number; guides: SnapGuide[] };
@@ -273,14 +277,48 @@ const snapAlongLine = (
     if (across < 0 || across > 1) continue;
     candidates.push({ t: along, guides: [{ kind: "point", at: add(origin, direction, along) }] });
   }
-  const best = nearest(candidates, (candidate) => distance(add(origin, direction, candidate.t), raw), tolerance);
-  return best ?? { t: step(t), guides: [] };
+  const best = nearest(
+    candidates.filter((candidate) => candidate.t >= minimum),
+    (candidate) => distance(add(origin, direction, candidate.t), raw),
+    tolerance,
+  );
+  return best ?? { t: Math.max(minimum, step(t)), guides: [] };
+};
+
+/**
+ * Where a wall or fence drawn with a click at `cursor`, in plan metres, starts. Unless `free`, it snaps within a few
+ * pixels to another line's end; or else to a point on another line, and along that line to lining up with or crossing
+ * others; or else to lining up with other lines' ends.
+ */
+export const drawnLineStart = (
+  cursor: Point,
+  targets: SnapTargets,
+  scale: number,
+  free: boolean,
+): { start: JsonPosition; guides: SnapGuide[] } => {
+  if (free) return { start: toMillimetres(cursor), guides: [] };
+  const tolerance = SNAP_PIXELS / scale;
+  const snapped = snapFreePoint(cursor, targets, tolerance);
+  const onLine = nearest(
+    targets.segments.map((segment) => ({ segment, point: nearestPointOnSegment(cursor, segment) })),
+    ({ point }) => distance(point, cursor),
+    tolerance,
+  );
+  if (snapped.rank === 0 || !onLine) return { start: toMillimetres(snapped.point), guides: snapped.guides };
+  const { from, to } = onLine.segment;
+  const length = distance(from, to);
+  const direction = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+  const along = distance(from, onLine.point);
+  const { t, guides } = snapAlongLine(from, direction, along, targets, tolerance, (value) => value);
+  if (guides.length > 0 && t >= 0 && t <= length) return { start: toMillimetres(add(from, direction, t)), guides };
+  return { start: toMillimetres(onLine.point), guides: [{ kind: "point", at: onLine.point }] };
 };
 
 /**
  * Where a wall or fence being drawn from `start` ends, for the cursor at `cursor`, both in plan metres. Unless `free`,
  * it goes to another line's end within a few pixels, at any angle; otherwise it keeps to a multiple of 15° from the
- * start, as dragging an end does, and along that snaps to the targets, or else to 10mm steps.
+ * start, as dragging an end does, and along that snaps to the targets, or else to 10mm steps. Within a few pixels of
+ * its start it has no end, so that a second click there doesn't make a tiny line.
  */
 export const drawnLineEnd = (
   start: Point,
@@ -288,19 +326,43 @@ export const drawnLineEnd = (
   targets: SnapTargets,
   scale: number,
   free: boolean,
-): { end: JsonPosition; guides: SnapGuide[] } => {
-  if (free) return { end: toMillimetres(cursor), guides: [] };
-  const tolerance = SNAP_PIXELS / scale;
-  const point = nearest(targets.points, (candidate) => distance(candidate, cursor), tolerance);
-  if (point) return { end: toMillimetres(point), guides: [{ kind: "point", at: point }] };
+): { end: JsonPosition; guides: SnapGuide[] } | undefined => {
   const offset = subtract(cursor, start);
-  if (offset.x === 0 && offset.y === 0) return { end: toMillimetres(start), guides: [] };
+  const fromStart = Math.hypot(offset.x, offset.y);
+  if (free) return fromStart < 0.001 ? undefined : { end: toMillimetres(cursor), guides: [] };
+  const tolerance = SNAP_PIXELS / scale;
+  const others = targets.points.filter((candidate) => distance(candidate, start) >= STEP_METRES);
+  const point = nearest(others, (candidate) => distance(candidate, cursor), Math.min(tolerance, fromStart));
+  if (point) return { end: toMillimetres(point), guides: [{ kind: "point", at: point }] };
+  if (fromStart <= tolerance) return undefined;
   const angle = roundTo(Math.atan2(offset.y, offset.x), ANGLE_STEP);
   const direction = { x: Math.cos(angle), y: Math.sin(angle) };
-  const { t, guides } = snapAlongLine(start, direction, dot(offset, direction), targets, tolerance, (value) =>
-    roundTo(value, STEP_METRES),
+  const { t, guides } = snapAlongLine(
+    start,
+    direction,
+    dot(offset, direction),
+    targets,
+    tolerance,
+    (value) => roundTo(value, STEP_METRES),
+    STEP_METRES,
   );
   return { end: toMillimetres(add(start, direction, t)), guides };
+};
+
+/** Whether a point is on another line's centreline, ends included, to the millimetre that positions are rounded to. */
+export const meetsLine = (position: JsonPosition, lines: readonly LineItem[]) => {
+  const point = { x: position[0] / 1000, y: position[1] / 1000 };
+  return lineSnapTargets(lines).segments.some(
+    (segment) => distance(nearestPointOnSegment(point, segment), point) < 0.001,
+  );
+};
+
+/** What the readout shows while a line is being drawn: where it starts and, once it has one, its end and length. */
+export const drawnLineReadout = (start: JsonPosition, end?: JsonPosition) => {
+  const from = `Start ${start[0]}, ${start[1]}`;
+  if (!end) return [from];
+  const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  return [`Length ${formatMillimetres(length)} mm · ${lineAngle(start, end)}°`, from, `End ${end[0]}, ${end[1]}`];
 };
 
 export type LineDragResult = {
@@ -313,6 +375,11 @@ export type LineDragResult = {
 const formatMillimetres = (value: number) =>
   `${value < 0 ? "−" : ""}${Math.abs(Math.round(value)).toLocaleString("en-NZ")}`;
 const formatChange = (value: number) => `${value > 0 ? "+" : ""}${formatMillimetres(value)}`;
+/** A line's angle in whole degrees, anticlockwise from the x axis. */
+const lineAngle = (start: JsonPosition, end: JsonPosition) => {
+  const angle = (Math.atan2(-(end[1] - start[1]), end[0] - start[0]) * 180) / Math.PI;
+  return Math.round(((angle % 360) + 360) % 360) % 360;
+};
 const lengthReadout = (start: JsonPosition, end: JsonPosition, previous: number) => {
   const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
   return `Length ${formatMillimetres(length)} mm (${formatChange(length - previous)})`;
@@ -363,13 +430,12 @@ export const lineDragMove = (
     }
     const position = toMillimetres(point);
     const next = { ...positions, [handle.end]: position };
-    const angle = (Math.atan2(-(next.end[1] - next.start[1]), next.end[0] - next.start[0]) * 180) / Math.PI;
     return {
       move: { kind: "end", item, end: handle.end, position },
       guides,
       readout:
         lengthReadout(next.start, next.end, lengthMillimetres) +
-        (handle.kind === "endDot" ? ` · ${Math.round(((angle % 360) + 360) % 360)}°` : ""),
+        (handle.kind === "endDot" ? ` · ${lineAngle(next.start, next.end)}°` : ""),
     };
   }
 
@@ -566,19 +632,21 @@ export const drawRejectedLines = (
 export const drawReadout = (
   context: CanvasRenderingContext2D,
   position: Point,
-  text: string,
+  text: string | readonly string[],
   error: string | undefined,
-  canvasWidth: number,
+  canvas: { clientWidth: number; clientHeight: number },
 ) => {
   context.save();
   context.font = '12px "IBM Plex Sans", sans-serif';
   context.textBaseline = "top";
   context.textAlign = "left";
-  const lines = error ? [text, error] : [text];
+  const lines = [text, error ?? []].flat();
   const width = Math.max(...lines.map((line) => context.measureText(line).width)) + 12;
   const height = lines.length * 16 + 8;
-  const x = Math.min(position.x + 16, canvasWidth - width - 4);
-  const y = position.y + 18;
+  const x = Math.min(position.x + 16, canvas.clientWidth - width - 4);
+  // Above the pointer where there's no room below it
+  const below = position.y + 18;
+  const y = below + height + 4 > canvas.clientHeight ? position.y - height - 10 : below;
   context.fillStyle = "rgba(255, 255, 255, 0.94)";
   context.strokeStyle = error ? HANDLE_COLOUR : "#9fb3c8";
   context.lineWidth = 1;
@@ -587,7 +655,7 @@ export const drawReadout = (
   context.fill();
   context.stroke();
   lines.forEach((line, index) => {
-    context.fillStyle = index === 1 ? HANDLE_COLOUR : "#243b53";
+    context.fillStyle = error && index === lines.length - 1 ? HANDLE_COLOUR : "#243b53";
     context.fillText(line, x + 6, y + 5 + index * 16);
   });
   context.restore();

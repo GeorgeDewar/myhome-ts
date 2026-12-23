@@ -25,33 +25,9 @@ export const planExtent = (plan: JsonPlan): [Position, Position] => {
 type Place = { building: string; level: string };
 
 /**
- * The order to give drawn items their IDs in, and any temporary IDs needed, as the IDs the app makes up (wall1, wall2
- * and so on) may be wanted by other items. Each step renames the item at `index` from `from` to `to`.
- */
-export const renameOrder = (current: readonly string[], wanted: readonly string[]) => {
-  const ids = [...current];
-  const steps: { index: number; from: string; to: string }[] = [];
-  const rename = (index: number, to: string) => {
-    steps.push({ index, from: ids[index], to });
-    ids[index] = to;
-  };
-  for (;;) {
-    const pending = ids.map((_id, index) => index).filter((index) => ids[index] !== wanted[index]);
-    if (pending.length === 0) return steps;
-    const free = pending.find((index) => !ids.includes(wanted[index]));
-    if (free !== undefined) rename(free, wanted[free]);
-    else {
-      // Every wanted ID is held by another: move one aside
-      let temporary = 1;
-      while (ids.includes(`temporary${temporary}`) || wanted.includes(`temporary${temporary}`)) temporary++;
-      rename(pending[0], `temporary${temporary}`);
-    }
-  }
-};
-
-/**
- * Draws a level's walls with the Wall tool, roughly where they go, then edits each in its property window: its ID,
- * whether it's virtual or an attic wall, and its ends where the clicks missed.
+ * Draws a level's walls with the Wall tool, roughly where they go, putting each right in its property window before
+ * drawing the next: its ID, whether it's virtual or an attic wall, and its ends where they aren't exact. The walls drawn
+ * after it then snap to where it really is.
  */
 export async function buildWalls(
   app: AppDriver,
@@ -60,38 +36,19 @@ export async function buildWalls(
   extent: readonly [Position, Position],
 ) {
   await app.chooseLevel(place.building, place.level);
+  // Close enough that the shortest walls are longer than the reach of snapping
+  await app.fitView(extent);
   await app.menu("Add", /^Wall/);
   for (const wall of walls) {
     await app.drawLine(wall.start, wall.end, extent);
-  }
-  await app.page.keyboard.press("Escape");
-  // The app numbers new walls on from those on the level, which here is none
-  const made = walls.map((_wall, index) => `wall${index + 1}`);
-  const edited = new Set<number>();
-  for (const step of renameOrder(
-    made,
-    walls.map((wall) => wall.id),
-  )) {
-    await app.editInTree(place, "Walls", step.from);
-    await app.fill({ "Wall ID": step.to });
-    if (!edited.has(step.index)) {
-      const wall = walls[step.index];
-      edited.add(step.index);
-      await app.check("Virtual", !!wall.virtual);
-      await app.check("Attic", !!wall.attic);
-      await app.fixEnds(wall.start, wall.end);
-    }
-    await app.ok();
-  }
-  // Walls that already had the right ID
-  for (const [index, wall] of walls.entries()) {
-    if (edited.has(index)) continue;
-    await app.editInTree(place, "Walls", wall.id);
+    await app.editDrawn();
+    await app.fill({ "Wall ID": wall.id });
     await app.check("Virtual", !!wall.virtual);
     await app.check("Attic", !!wall.attic);
     await app.fixEnds(wall.start, wall.end);
     await app.ok();
   }
+  await app.leaveTool();
 }
 
 /** The plan's own settings, set first while it's empty: its location, colours and defaults. */
@@ -214,12 +171,9 @@ export async function buildRooms(
     }
     if (label.position) {
       const target = label.position as Position;
-      // A drag shorter than the drag slop is a click, so a label going only a little way goes away and back
-      if (Math.hypot(target[0] - at[0], target[1] - at[1]) < 100) {
-        const away: Position = [at[0] + 500, at[1]];
-        await app.dragPlan(at, away);
-        await app.dragPlan(away, target);
-      } else await app.dragPlan(at, target);
+      // A drag shorter than the drag slop is a click, so a label going only a little way is nudged
+      if (Math.hypot(target[0] - at[0], target[1] - at[1]) < 100) await app.nudge(at, target);
+      else await app.dragPlan(at, target);
     }
     await app.page.keyboard.press("Escape");
   }
@@ -481,31 +435,17 @@ export async function buildRoofs(
   }
 }
 
-/** Draws the fences with the Fence tool, then gives each its ID and exact ends in its property window. */
+/** Draws the fences with the Fence tool, giving each its ID and exact ends in its property window as it goes. */
 export async function buildFences(app: AppDriver, plan: JsonPlan, extent: readonly [Position, Position]) {
   const fences = plan.fences ?? [];
   if (fences.length === 0) return;
   await app.menu("Add", /^Fence/);
-  for (const fence of fences) await app.drawLine(fence.start, fence.end, extent);
-  await app.page.keyboard.press("Escape");
-  const edited = new Set<number>();
-  const made = fences.map((_fence, index) => `fence${index + 1}`);
-  for (const step of renameOrder(
-    made,
-    fences.map((fence) => fence.id),
-  )) {
-    await app.editInTree(undefined, "Fences", step.from);
-    await app.fill({ "Fence ID": step.to });
-    if (!edited.has(step.index)) {
-      edited.add(step.index);
-      await app.fixEnds(fences[step.index].start, fences[step.index].end);
-    }
-    await app.ok();
-  }
-  for (const [index, fence] of fences.entries()) {
-    if (edited.has(index)) continue;
-    await app.editInTree(undefined, "Fences", fence.id);
+  for (const fence of fences) {
+    await app.drawLine(fence.start, fence.end, extent);
+    await app.editDrawn();
+    await app.fill({ "Fence ID": fence.id });
     await app.fixEnds(fence.start, fence.end);
     await app.ok();
   }
+  await app.leaveTool();
 }
