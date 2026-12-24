@@ -2,6 +2,8 @@
 .frame-section {
   display: grid;
   align-content: start;
+  /* Rows keep their full height and the section scrolls; otherwise the diagram's shrinks, and it covers the fields */
+  grid-auto-rows: max-content;
   gap: 10px;
   min-width: 0;
   min-height: 0;
