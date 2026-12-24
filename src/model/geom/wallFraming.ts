@@ -217,6 +217,19 @@ export const isFreeEnd = (wall: FramingWall, atEnd: boolean, walls: readonly Fra
   });
 };
 
+/** Whether `other` starts or ends at one end of a wall and carries on from there in line with it. */
+export const isInLineAtEnd = (wall: FramingWall, atEnd: boolean, other: FramingWall) => {
+  const [joint, back] = atEnd ? [wall.to, wall.from] : [wall.from, wall.to];
+  const apart = (p: FramingWall["from"], q: FramingWall["from"]) =>
+    Math.hypot(p.x.metres - q.x.metres, p.y.metres - q.y.metres);
+  const far = apart(other.from, joint) < MEETS_METRES ? other.to : other.from;
+  if (apart(far === other.to ? other.from : other.to, joint) >= MEETS_METRES) return false;
+  const out = { x: joint.x.metres - back.x.metres, y: joint.y.metres - back.y.metres };
+  const on = { x: far.x.metres - joint.x.metres, y: far.y.metres - joint.y.metres };
+  const lengths = Math.hypot(out.x, out.y) * Math.hypot(on.x, on.y);
+  return out.x * on.x + out.y * on.y > 0 && Math.abs(out.x * on.y - out.y * on.x) < PARALLEL_SINE * lengths;
+};
+
 /**
  * Where to put the extra studs in a wall that other walls end against, by their left sides along the wall from its
  * start, in metres: one just past each face of each wall that ends on its line, so that that wall and the linings in

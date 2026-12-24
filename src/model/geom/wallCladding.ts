@@ -4,7 +4,7 @@ import type { Room } from "../Room";
 import type { Wall, WallFace } from "../Wall";
 import { openingRectangle } from "./openingLining";
 import { roomPolygon } from "./roomPolygon";
-import { isFreeEnd } from "./wallFraming";
+import { isFreeEnd, isInLineAtEnd } from "./wallFraming";
 import { boundsOf, frame, framingOutline, MIN_AREA, overlaps, roomInterior, strip } from "./wallLinings";
 
 /**
@@ -130,12 +130,39 @@ export const wallCladdingPieces = (
   );
 };
 
+/**
+ * The framing that cladding is cut round: every wall's, but with a glazed wall's frame taken as deep as the framing of a
+ * clad wall that carries on in line with it, as far from their join as that wall's cladding, `depth` deep, reaches.
+ * Otherwise a frame deeper than the framing would notch the ends of the boards, which then wouldn't meet those over it.
+ */
+const claddingFraming = (walls: readonly Wall[], depth: number) => {
+  const framed = walls.filter((wall) => !wall.virtual && !wall.glazed);
+  const outlines: Polygon[] = framingOutline(framed) ?? [];
+  for (const wall of walls) {
+    if (wall.virtual || !wall.glazed) continue;
+    const half = wall.width.metres / 2;
+    const { length } = frame(wall);
+    const joined = [false, true].map((atEnd) => framed.find((other) => isInLineAtEnd(wall, atEnd, other)));
+    // How far in from each end the frame has its own depth
+    const [start, end] = joined.map((other) => (other ? Math.min(length, other.width.metres / 2 + depth) : -half));
+    if (length - end > start) outlines.push([strip(wall, -half, half, 0, start, length - end)]);
+    const [atStart, atEnd] = joined.map((other) => (other ? other.width.metres / 2 : 0));
+    if (atStart) outlines.push([strip(wall, -atStart, atStart, 0, 0, start)]);
+    if (atEnd) outlines.push([strip(wall, -atEnd, atEnd, 0, length - end, length)]);
+  }
+  return outlines.length > 0 ? union(outlines[0], ...outlines.slice(1)) : undefined;
+};
+
 const levelCladdingPieces = (walls: readonly Wall[], rooms: readonly Room[], cutOpenings: boolean) => {
-  const framing = framingOutline(walls)?.map(snap);
-  if (!framing) return [];
   // Glazed walls aren't clad
   const framed = walls.filter((wall) => !wall.virtual && !wall.glazed);
   const levelScopes = framed[0]?.level?.defaultsScopes() ?? [];
+  const levelCladding = resolveWallCladding(levelScopes);
+  const depths = [levelCladding, ...rooms.map((room) => resolveWallCladding(room.defaultsScopes()))].map((cladding) =>
+    cladding ? claddingDepth(cladding).metres : 0,
+  );
+  const framing = claddingFraming(walls, Math.max(...depths))?.map(snap);
+  if (!framing) return [];
   const regions: Region[] = [];
   const outlines: Polygon[] = [];
   for (const room of rooms) {
@@ -150,7 +177,6 @@ const levelCladdingPieces = (walls: readonly Wall[], rooms: readonly Room[], cut
       regions.push({ ...(room.attic ? {} : { room }), cladding, area: roomInterior(room, framing).map(snap) });
     }
   }
-  const levelCladding = resolveWallCladding(levelScopes);
   const deepest = Math.max(0, ...regions.map(({ cladding }) => claddingDepth(cladding).metres));
   const widest = Math.max(...framed.map((wall) => wall.width.metres / 2));
   if (levelCladding) {

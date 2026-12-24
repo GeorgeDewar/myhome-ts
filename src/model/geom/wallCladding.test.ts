@@ -270,6 +270,25 @@ describe("wall cladding pieces", () => {
     expect(new Set(pieces.map((piece) => piece.wall.id))).toEqual(new Set(["north", "east", "south", "west"]));
   });
 
+  it("ends the same where a glazed wall carries on in line, however deep its frame", () => {
+    const east = (width: number) => {
+      const glazed = { id: "glazed", type: "glazed", start: [4000, -2000], end: [4000, 0], width };
+      return wallCladdingPieces(level({ walls: [glazed] }))
+        .filter((piece) => piece.wall.id === "east")
+        .map(({ from, to, polygon }) => ({ from, to, area: area(polygon[0]) }));
+    };
+    // As deep as the framing
+    const [flush, ...others] = east(90);
+    expect(others).toEqual([]);
+    for (const width of [60, 92, 100, 200]) {
+      const pieces = east(width);
+      expect(pieces).toHaveLength(1);
+      expect(pieces[0].from).toBeCloseTo(flush.from, 5);
+      expect(pieces[0].to).toBeCloseTo(flush.to, 5);
+      expect(pieces[0].area).toBeCloseTo(flush.area, 6);
+    }
+  });
+
   it("cuts openings out of the outlines only when asked", () => {
     const window = { id: "window", width: 1000, distanceAlongWall: 2000 };
     const north = (cutOpenings: boolean) =>

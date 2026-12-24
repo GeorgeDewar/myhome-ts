@@ -99,6 +99,22 @@ describe("roofGeometry", () => {
     expect(roofGeometry(building.roofs[0])!.cuts).toHaveLength(0);
   });
 
+  it("is cut away in the same way where its walls in line are of different widths", () => {
+    // The east side's framing steps out 30mm part of the way along
+    const json = leanToPlan(8.5).plan!.toJson();
+    const level = json.buildings![0].levels[0];
+    level.walls = [
+      ...level.walls!.filter(({ id }) => id !== "ltEast"),
+      wall("ltEast", [10000, -2500], [10000, -1500]),
+      { ...wall("ltEastWide", [10000, -1500], [10000, 0]), width: 150 },
+    ];
+    json.buildings![0].roofs![1].edges = edges(
+      ["ltWest", "ltFront", "ltEast", "ltEastWide", "south"],
+      ["ltWest", "ltEast", "ltEastWide", "south"],
+    );
+    expect(roofGeometry(Plan.fromJson(json).buildings[0].roofs[1])!.cuts).toHaveLength(1);
+  });
+
   it("isn't cut under another roof's eaves that it passes below or above", () => {
     // At 2°, about 2.07m at the house's eaves line, below its fascia; at 20°, about 2.73m, above it
     for (const pitch of [2, 20]) expect(roofGeometry(leanToPlan(pitch).roofs[1])!.cuts).toHaveLength(0);

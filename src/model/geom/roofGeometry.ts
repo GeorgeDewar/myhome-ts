@@ -358,8 +358,9 @@ export const roofGeometry = (roof: Roof): RoofGeometry | undefined => {
   // The planes' height at a point, before any cuts, nudged in a little so that a point on the outline is found
   const wholeHeight = (point: Vec) => {
     for (const quad of skeleton.quads) {
-      const line = lines[quad.edge];
-      if (line.speed === 0) continue;
+      // The skeleton adds edges of its own, after the roof's, where walls in line step from one face to another
+      const line = lines.at(quad.edge);
+      if (!line || line.speed === 0) continue;
       if (!pointInPolygon(point, quad.points) && distanceToOutline(point, quad.points) > 1e-6) continue;
       return base + (line.n.x * point.x + line.n.y * point.y - line.c) / line.speed;
     }
