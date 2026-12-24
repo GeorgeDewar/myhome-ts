@@ -15,7 +15,7 @@
 }
 
 .plan-chooser button {
-  color: #243b53;
+  color: var(--ink);
   background: white;
   font: inherit;
   cursor: pointer;
@@ -27,21 +27,21 @@
   gap: 8px;
   min-height: 40px;
   padding: 8px 14px;
-  border: 1px solid #9fb3c8;
+  border: 1px solid var(--border);
   border-radius: 4px;
   text-align: left;
 }
 
 .plan-chooser .plan-chooser-action.is-primary {
-  border-color: #2680c2;
+  border-color: var(--accent);
   color: white;
-  background: #2680c2;
+  background: var(--accent);
 }
 
 .plan-chooser h2 {
   margin: 6px 0;
-  color: #486581;
-  font-size: 0.8rem;
+  color: var(--label);
+  font-size: var(--text-body);
 }
 
 .plan-chooser ul {
@@ -78,12 +78,12 @@
 .plan-chooser .plan-chooser-action:not(.is-primary):hover,
 .plan-chooser .plan-chooser-plan:hover,
 .plan-chooser .plan-chooser-plan[aria-current="true"] {
-  background: #f0f4f8;
+  background: var(--wash);
 }
 
 .plan-chooser-plan svg {
   flex: none;
-  color: #486581;
+  color: var(--label);
 }
 
 .plan-chooser-plan span {
@@ -93,15 +93,15 @@
 
 .plan-chooser-plan b {
   overflow: hidden;
-  font-size: 0.9rem;
+  font-size: var(--text-title);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .plan-chooser-plan small {
-  color: #627d98;
-  font-size: 0.75rem;
+  color: var(--muted);
+  font-size: var(--text-note);
 }
 
 .plan-chooser .plan-chooser-more {
@@ -111,7 +111,7 @@
   padding: 0;
   border: 0;
   border-radius: 4px;
-  color: #486581;
+  color: var(--label);
   place-items: center;
 }
 
@@ -125,13 +125,13 @@
 .plan-chooser .plan-chooser-choices button {
   min-height: 36px;
   padding: 4px 12px;
-  border: 1px solid #9fb3c8;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  font-size: 0.85rem;
+  font-size: var(--text-body);
 }
 
 .plan-chooser .plan-chooser-choices button:disabled {
-  color: #9fb3c8;
+  color: var(--border);
   cursor: default;
 }
 
@@ -148,8 +148,8 @@
 .plan-places legend {
   margin-bottom: 6px;
   padding: 0;
-  color: #486581;
-  font-size: 0.8rem;
+  color: var(--label);
+  font-size: var(--text-body);
   font-weight: 600;
 }
 
@@ -161,18 +161,18 @@
   padding: 10px 12px;
   border: 1px solid #cbd7e3;
   border-radius: 6px;
-  color: #243b53;
-  font-size: 0.9rem;
+  color: var(--ink);
+  font-size: var(--text-title);
   cursor: pointer;
 }
 
 .add-building-dialog .plan-place:has(input:checked) {
-  border-color: #2680c2;
+  border-color: var(--accent);
   background: #f3f9fe;
 }
 
 .add-building-dialog .plan-place:has(input:disabled) {
-  color: #829ab1;
+  color: var(--faint);
   cursor: default;
 }
 
@@ -185,14 +185,14 @@
 }
 
 .plan-place svg {
-  color: #486581;
+  color: var(--label);
 }
 
 .plan-place p {
   grid-column: 3;
   margin: 0;
   color: #52667a;
-  font-size: 0.8rem;
+  font-size: var(--text-body);
   font-weight: 400;
   line-height: 1.4;
 }
@@ -203,13 +203,13 @@
 }
 
 .plan-place:has(input:disabled) svg {
-  color: #9fb3c8;
+  color: var(--border);
 }
 
 .plan-dialog-text {
   margin: 0;
   color: #52667a;
-  font-size: 0.85rem;
+  font-size: var(--text-body);
   line-height: 1.45;
 }
 
@@ -218,8 +218,8 @@
   align-items: center;
   gap: 8px;
   min-height: 28px;
-  color: #243b53;
-  font-size: 0.85rem;
+  color: var(--ink);
+  font-size: var(--text-body);
   font-weight: 400;
 }
 
@@ -237,6 +237,6 @@
 
 .plan-chooser-action small {
   display: block;
-  color: #627d98;
-  font-size: 0.75rem;
+  color: var(--muted);
+  font-size: var(--text-note);
 }

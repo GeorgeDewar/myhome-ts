@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Opening, OpeningItem } from "../model/Opening";
 import { Plan } from "../model/Plan";
 import { PlanEditor } from "../model/PlanEditor";
 import { OpeningEditor } from "./OpeningEditor";
@@ -48,6 +49,21 @@ const setup = () => {
   return { plan, opening, notify, editor: new PlanEditor(plan, notify) };
 };
 
+const render = async (opening: Opening, editor: PlanEditor, initialItem?: OpeningItem) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: () => {} });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: () => {} });
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(<OpeningEditor opening={opening} initialItem={initialItem} editPlan={editor} onClose={() => {}} />),
+  );
+  const showSection = async (section: string) =>
+    act(async () => host.querySelector<HTMLButtonElement>(`[data-section="${section}"]`)!.click());
+  return { host, root, showSection };
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -61,49 +77,38 @@ describe("opening editor", () => {
     const { opening, editor } = setup();
     const markup = renderToStaticMarkup(<OpeningEditor opening={opening} editPlan={editor} onClose={() => {}} />);
     expect(markup).toContain("Opening outline");
-    expect(markup).toContain("Opening properties");
+    expect(markup).toContain("opening-editor-item-opening");
     for (const name of ["Awning window", "Post", "Door"]) expect(markup).toContain(name);
     expect(markup).toContain("750 × 1000");
     expect(markup).toContain("Half-circle arch");
     expect(markup).toContain("bottom lining");
   });
 
-  it("shows a window's type and lites up front, and its inherited settings with their sources", () => {
+  it("shows a window's type and lites first, and its inherited settings with their sources in sections", async () => {
     const { opening, editor } = setup();
-    const markup = renderToStaticMarkup(
-      <OpeningEditor opening={opening} initialItem={opening.contents[0]} editPlan={editor} onClose={() => {}} />,
-    );
-    expect(markup).toContain("<select");
-    expect(markup).toContain("An opening sash hinged at the top.");
-    expect(markup).toContain("Lites");
-    expect(markup).toContain("Sash bottom width 23");
-    expect(markup).toContain("from Plan defaults");
-    expect(markup).toContain("Hide inherited settings");
-    expect(markup).toContain("bottom rail of item 1");
+    const { host, showSection, root } = await render(opening, editor, opening.contents[0]);
+    expect(host.textContent).toContain("An opening sash hinged at the top.");
+    expect(host.textContent).toContain("Lites across");
+    expect(host.textContent).toContain("bottom rail of item 1");
     // A single lite has no glazing bars, so there is no section for them
-    expect(markup).not.toContain("Glazing bars");
+    expect(host.textContent).not.toContain("Glazing bars");
+    await showSection("sash");
+    expect(host.querySelector<HTMLInputElement>("#opening-field-sash-widthBottom")!.value).toBe("23");
+    expect(host.textContent).toContain("from Plan defaults");
     // The sash is drawn as plain rectangles, without mitre lines
-    expect(markup).toContain('data-settings="sash.widthBottom"');
-    expect(markup).not.toContain('polygon class="face');
+    expect(host.querySelector('[data-settings="sash.widthBottom"]')).not.toBeNull();
+    expect(host.querySelector('polygon[class^="face"]')).toBeNull();
+    await act(async () => root.unmount());
   });
 
   it("selects several windows together and applies an edit to them all", async () => {
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: () => {} });
-    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: () => {} });
     const { opening, editor } = setup();
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const root = createRoot(host);
-    await act(async () =>
-      root.render(
-        <OpeningEditor opening={opening} initialItem={opening.contents[0]} editPlan={editor} onClose={() => {}} />,
-      ),
-    );
+    const { host, showSection, root } = await render(opening, editor, opening.contents[0]);
     const button = (text: string) =>
       [...host.querySelectorAll("button")].find((candidate) => candidate.textContent?.includes(text))!;
     await act(async () => button("All windows (2)").click());
     expect(host.textContent).toContain("2 windows selected");
+    await showSection("sash");
     expect(host.textContent).toContain("mixed: 23 on 1, 35 on 1");
 
     const setback = host.querySelector<HTMLInputElement>("#opening-field-sash-setback")!;
@@ -112,7 +117,7 @@ describe("opening editor", () => {
       setValue.call(setback, "12");
       setback.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(host.textContent).toContain("Unapplied changes");
+    expect(host.textContent).toContain("1 unapplied change");
     await act(async () => button("Apply").click());
     expect(opening.contents.map((item) => item.type === "Window" && item.sash?.setback?.toJson())).toEqual([
       12,
@@ -132,21 +137,16 @@ describe("opening editor", () => {
     await act(async () => button("Just 1").click());
     const first = host.querySelector<SVGGElement>('[aria-label="1. Awning window"]')!;
     await act(async () => first.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    expect(host.textContent).toContain("Opening properties");
+    expect(host.querySelector(".opening-editor-item-opening")!.getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelector('[aria-label="1. Awning window"]')!.getAttribute("aria-pressed")).toBe("false");
     await act(async () => root.unmount());
   });
 
   it("hides and clears the opening's lining sizes when it has no lining, keeping its colours", async () => {
-    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: () => {} });
-    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: () => {} });
     const { opening, editor } = setup();
     opening.lining = { projectionA: 5, head: { thickness: 25, colour: "white" } };
-    const host = document.createElement("div");
-    document.body.appendChild(host);
-    const root = createRoot(host);
-    await act(async () => root.render(<OpeningEditor opening={opening} editPlan={editor} onClose={() => {}} />));
+    const { host, showSection, root } = await render(opening, editor);
+    await showSection("lining");
     const field = (id: string) => host.querySelector(`#opening-field-${id.replaceAll(".", "-")}`);
     expect(field("openingLining.head.projectionA")).not.toBeNull();
 

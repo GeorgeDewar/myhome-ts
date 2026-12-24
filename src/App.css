@@ -13,7 +13,7 @@
   color: #704300;
   background: #fff3cd;
   border-bottom: 1px solid #e6c46a;
-  font-size: 0.85rem;
+  font-size: var(--text-body);
 }
 .load-warnings summary {
   cursor: pointer;
@@ -46,20 +46,20 @@
   height: 40px;
   padding-left: 12px;
   background: #ffffff;
-  border-bottom: 1px solid #d9e2ec;
+  border-bottom: 1px solid var(--line);
 }
 .view-tab {
   position: relative;
   padding: 0 16px;
   border: 0;
-  color: #627d98;
+  color: var(--muted);
   background: transparent;
   font: inherit;
-  font-size: 0.82rem;
+  font-size: var(--text-body);
   cursor: pointer;
 }
 .view-tab[data-state="active"] {
-  color: #102a43;
+  color: var(--ink-strong);
   font-weight: 600;
 }
 .view-tab[data-state="active"]::after {
@@ -68,7 +68,7 @@
   bottom: -1px;
   left: 12px;
   height: 2px;
-  background: #2680c2;
+  background: var(--accent);
   content: "";
 }
 .view-panel {
@@ -84,8 +84,8 @@
   padding: 5px 12px;
   border-radius: 14px;
   color: #ffffff;
-  background: #102a43;
-  font-size: 0.75rem;
+  background: var(--ink-strong);
+  font-size: var(--text-note);
   pointer-events: none;
   transform: translateX(-50%);
 }
@@ -112,13 +112,13 @@
   background: #ffffff;
   border: 1px solid #bcccdc;
   border-radius: 4px;
-  box-shadow: 0 4px 12px #102a4333;
+  box-shadow: 0 4px 12px var(--ink-strong) 33;
 }
 .object-context-menu-label {
   padding: 6px 8px;
-  color: #486581;
-  border-bottom: 1px solid #d9e2ec;
-  font-size: 0.85rem;
+  color: var(--label);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-body);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -127,7 +127,7 @@
   width: 100%;
   padding: 6px 8px;
   border: 0;
-  color: #243b53;
+  color: var(--ink);
   background: transparent;
   font: inherit;
   text-align: left;
@@ -162,10 +162,10 @@
   min-height: 28px;
   gap: 16px;
   padding: 0 12px;
-  color: #627d98;
+  color: var(--muted);
   background: #ffffff;
-  border-top: 1px solid #d9e2ec;
-  font-size: 0.75rem;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-note);
 }
 .status-spacer {
   flex: 1;
@@ -184,7 +184,7 @@
   width: min(320px, 85vw);
   visibility: hidden;
   background: #ffffff;
-  box-shadow: 4px 0 16px #102a4333;
+  box-shadow: 4px 0 16px var(--ink-strong) 33;
   transform: translateX(-100%);
   transition:
     transform 0.2s,
@@ -202,7 +202,7 @@
   position: fixed;
   inset: 50px 0 0;
   z-index: 14;
-  background: #102a4366;
+  background: var(--ink-strong) 66;
 }
 .is-phone .side-panel-title,
 .is-phone .tree-row,
@@ -247,14 +247,14 @@
   width: max-content;
   max-width: calc(100% - 24px);
   padding: 8px 14px;
-  font-size: 0.85rem;
+  font-size: var(--text-body);
 }
 .tool-hint button {
   min-height: 36px;
   padding: 0 14px;
   border: 0;
   border-radius: 8px;
-  color: #102a43;
+  color: var(--ink-strong);
   background: #ffffff;
   font: inherit;
   font-weight: 600;
@@ -273,9 +273,9 @@
   bottom: 48px;
   z-index: 50;
   padding: 8px 14px;
-  border: 1px solid #9fb3c8;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  color: #243b53;
+  color: var(--ink);
   background: white;
   box-shadow: 0 6px 16px rgb(16 42 67 / 20%);
   transform: translateX(-50%);
@@ -287,7 +287,7 @@
   min-height: 100dvh;
   padding: 16px;
   box-sizing: border-box;
-  background: #f0f4f8;
+  background: var(--wash);
 }
 
 .start-panel {
@@ -296,9 +296,9 @@
   width: min(440px, 100%);
   box-sizing: border-box;
   padding: 20px;
-  border: 1px solid #9fb3c8;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  color: #243b53;
+  color: var(--ink);
   background: white;
   box-shadow: 0 12px 28px rgb(16 42 67 / 12%);
 }

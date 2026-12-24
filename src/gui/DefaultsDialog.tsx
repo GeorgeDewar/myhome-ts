@@ -1,6 +1,5 @@
 import { availableColours, colourHex } from "../model/builtInColours";
-import { X } from "lucide-react";
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { Fragment, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Building } from "../model/Building";
 import type { DefaultsOwner } from "../model/defaults";
 import {
@@ -8,7 +7,6 @@ import {
   defaultsFieldById,
   defaultsPage,
   defaultsPageSections,
-  type DefaultsField,
   type DefaultsPage,
   type DefaultsSection,
 } from "../model/defaultsFields";
@@ -20,14 +18,18 @@ import { resolveSetting, settingById, windowShape } from "../model/openingSettin
 import { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
 import { Wall } from "../model/Wall";
-import { Card, FaceView } from "./OpeningEditor";
+import { ActiveSettingContext, useActiveSetting } from "./activeSetting";
+import { FaceView } from "./FaceView";
 import { FieldIdPrefix, fieldId } from "./openingFields";
 import { OpeningSection } from "./OpeningSection";
-import "./OpeningEditor.css";
 import { PhoneDiagrams } from "./PhoneDiagrams";
-import { SectionList } from "./ScopeSettings";
-import { toggled, useScopeSettings } from "./useScopeSettings";
+import { scopeSections } from "./ScopeSettings";
+import { SectionAccordion, SectionNav, SectionPane, SetCount, type SettingsSection } from "./SettingsSections";
+import { useScopeSettings } from "./useScopeSettings";
 import { usePhoneLayout } from "./usePhoneLayout";
+import { useSections } from "./useSections";
+import { WindowFooter, WindowHeader } from "./WindowFrame";
+import "./SettingsDialog.css";
 import "./DefaultsDialog.css";
 
 /** Where to open the defaults editor: a scope, and optionally a field to focus. */
@@ -151,15 +153,14 @@ export const DefaultsDialog = ({
   const phone = usePhoneLayout();
   const [owner, setOwner] = useState<DefaultsOwner>(request.owner);
   const requestedField = request.field === undefined ? undefined : defaultsFieldById.get(request.field);
+  // A phone shows the general sections and those of windows on pages of their own, as only the latter have diagrams
   const [page, setPage] = useState<DefaultsPage>(requestedField ? defaultsPage(requestedField) : "general");
-  const [hideInherited, setHideInherited] = useState(false);
-  const [openSections, setOpenSections] = useState<ReadonlySet<DefaultsSection>>(
-    () => new Set(["walls", "doors", "sash", ...(requestedField ? [requestedField.section] : [])]),
-  );
-  const [highlight, setHighlight] = useState<string[]>(request.field ? [request.field] : []);
+  const { active, open, show, toggle } = useSections(requestedField?.section ?? "walls", ["walls", "doors", "sash"]);
+  const [onlySet, setOnlySet] = useState(false);
+  const { active: activeSetting, highlighted, setHost } = useActiveSetting(request.field);
+  const highlight = highlighted ? [highlighted] : [];
   const [previewChoice, setPreviewChoice] = useState<Window>();
   const [shownNote, setShownNote] = useState<string>();
-  const [openCards, setOpenCards] = useState<ReadonlySet<string>>(() => new Set(["face", "preview", "section"]));
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -180,8 +181,8 @@ export const DefaultsDialog = ({
     const target = defaultsFieldById.get(id);
     if (target) {
       setPage(defaultsPage(target));
-      setOpenSections((current) => new Set([...current, target.section]));
-      setHighlight([id]);
+      show(target.section);
+      if (onlySet && !views.get(id)?.ownCount) setOnlySet(false);
     }
     focusElement(id);
   };
@@ -215,15 +216,15 @@ export const DefaultsDialog = ({
   if (!ownerExists) setOwner(plan);
 
   const settings = useScopeSettings(owner, plan);
-  const { name, fields, views, draft, dirty, errors, pending, parentScopes, parentNames, parentOwners } = settings;
+  const { name, views, draft, dirty, errors, pending, parentScopes, parentNames, parentOwners } = settings;
   const effectiveNumber = settings.effectiveNumber;
-  const setField = settings.setField;
   const apply = () => {
     const result = settings.apply(editor);
     if (!result.ok && result.fields[0]) focusField(result.fields[0]);
+    return result.ok;
   };
 
-  // The preview window for the windows page
+  // The preview window for the diagrams
   const windows = windowsIn(owner);
   const typeCounts = new Map<string, number>();
   for (const { window } of windows) typeCounts.set(window.windowType, (typeCounts.get(window.windowType) ?? 0) + 1);
@@ -247,7 +248,6 @@ export const DefaultsDialog = ({
     },
   };
 
-  // The windows that set their own value for a field, which its default won't change
   // The windows or posts that set their own value for a field, which its default won't change
   const posts = postsIn(owner);
   const ownValues = (id: string): { opening: Opening; item: Window | Post }[] => {
@@ -260,8 +260,9 @@ export const DefaultsDialog = ({
     if (!setting) return [];
     return (setting.itemKind === "post" ? posts : windowItems).filter(({ item }) => setting.own(item) !== undefined);
   };
-  const noteFor = (target: DefaultsField): ReactNode => {
-    if (defaultsPage(target) !== "windows") return undefined;
+  const noteFor = (id: string): ReactNode => {
+    const target = defaultsFieldById.get(id);
+    if (!target || defaultsPage(target) !== "windows") return undefined;
     const own = ownValues(target.id);
     if (own.length === 0) return undefined;
     const what = target.label.toLowerCase();
@@ -269,13 +270,22 @@ export const DefaultsDialog = ({
     return (
       <>
         {own.length === 1 ? `1 ${noun} sets its` : `${own.length} ${noun}s set their`} own {what} ·{" "}
-        <button type="button" onClick={() => setShownNote(shownNote === target.id ? undefined : target.id)}>
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => setShownNote(shownNote === target.id ? undefined : target.id)}
+        >
           {shownNote === target.id ? "hide" : "show"}
         </button>
         {shownNote === target.id && (
           <span className="defaults-dialog-window-list">
             {own.map((entry, index) => (
-              <button key={index} type="button" onClick={() => onOpenItem(entry.opening, entry.item)}>
+              <button
+                key={index}
+                type="button"
+                className="link-button"
+                onClick={() => onOpenItem(entry.opening, entry.item)}
+              >
                 {entry.opening.id}
               </button>
             ))}
@@ -286,82 +296,61 @@ export const DefaultsDialog = ({
   };
 
   const setCount = (candidate: DefaultsOwner) => countDefaults(candidate === owner ? pending : candidate.defaults);
-  const shownPage = page;
-  const pageSections = defaultsPageSections[shownPage];
-  const overridden = fields.filter(
-    (target) => pageSections.includes(target.section) && views.get(target.id)!.ownCount > 0,
-  );
   const windowCount = windows.length;
   const context =
     owner instanceof Plan
-      ? `Plan · applies everywhere unless a building, level or room sets its own`
-      : `${ownerKind(owner)}${owner instanceof Level ? ` of ${owner.building?.name ?? ""}` : ""} · applies to ${windowCount} ${windowCount === 1 ? "window" : "windows"}`;
+      ? "Plan · apply everywhere unless a building, level or room sets its own"
+      : `${ownerKind(owner)}${owner instanceof Level ? ` of ${owner.building?.name ?? ""}` : ""} · apply to ${windowCount} ${windowCount === 1 ? "window" : "windows"}`;
 
-  const sections = (
-    <SectionList
-      sections={pageSections}
-      fields={settings.shownFields}
-      views={views}
-      errors={errors}
-      hideInherited={hideInherited}
-      openSections={openSections}
-      onToggle={(section, open) => setOpenSections((current) => toggled(current, section, open))}
-      setField={setField}
-      onFocusField={setHighlight}
-      onOpenDefaults={(target, field) => switchOwner(target, field)}
-      noteFor={noteFor}
-      colours={availableColours(plan.colours)}
-    />
-  );
+  const sectionsOf = (candidates: readonly DefaultsSection[]) =>
+    scopeSections({
+      sections: candidates,
+      fields: settings.shownFields,
+      views,
+      errors,
+      onlySet,
+      setField: settings.setField,
+      onOpenDefaults: switchOwner,
+      noteFor,
+      colours: availableColours(plan.colours),
+      tables: !phone,
+    });
+  const pages = {
+    general: sectionsOf(defaultsPageSections.general),
+    windows: sectionsOf(defaultsPageSections.windows),
+  };
+  const headed = (sections: SettingsSection[], heading: string) =>
+    sections.map((section, index) => (index === 0 ? { ...section, heading } : section));
+  const sections = [...headed(pages.general, "General"), ...headed(pages.windows, "Windows and linings")];
+  const section = sections.find(({ id }) => id === active) ?? sections[0];
+  const diagrams = pages.windows.some(({ id }) => id === section?.id);
 
   const faceView = (
     <FaceView
       opening={preview.opening}
-      selected={[]}
+      selected={[preview.window]}
       highlight={highlight}
+      showSelection={false}
       onItemClick={() => {}}
       onSpaceClick={() => {}}
     />
   );
-  const previewCard = (
-    <Card
-      title="Preview"
-      summary={
-        chosen
-          ? "A window from this scope, drawn with these defaults and none of its own settings"
-          : "There are no windows in this scope, so a sample window is shown"
-      }
-      open={openCards.has("preview")}
-      onToggle={(open) => setOpenCards((current) => toggled(current, "preview", open))}
+  const previewSelect = chosen ? (
+    <select
+      aria-label="Preview with"
+      value={windows.indexOf(chosen)}
+      onChange={(event) => setPreviewChoice(windows[Number(event.target.value)]?.window)}
     >
-      {chosen ? (
-        <div className="opening-editor-essential defaults-dialog-preview">
-          <label htmlFor="defaults-preview-window">Preview with</label>
-          <div>
-            <select
-              id="defaults-preview-window"
-              value={windows.indexOf(chosen)}
-              onChange={(event) => setPreviewChoice(windows[Number(event.target.value)]?.window)}
-            >
-              {windows.map((entry, index) => (
-                <option key={index} value={index}>
-                  {entry.label}
-                </option>
-              ))}
-            </select>
-            {commonType && (
-              <p className="opening-editor-description">
-                Most windows in this scope are {commonType === "direct" ? "directly glazed" : `${commonType}s`}.
-              </p>
-            )}
-          </div>
-        </div>
-      ) : (
-        <p className="opening-editor-note">A 900 × 1200 awning window with two lites.</p>
-      )}
-    </Card>
+      {windows.map((entry, index) => (
+        <option key={index} value={index}>
+          {entry.label}
+        </option>
+      ))}
+    </select>
+  ) : (
+    <span className="settings-note">No windows here, so a sample is shown</span>
   );
-  const section = (
+  const sectionView = (
     <OpeningSection
       opening={preview.opening}
       window={sectionWindow}
@@ -371,132 +360,102 @@ export const DefaultsDialog = ({
       pickLining
     />
   );
-  const inspector = (
+  const formError = errors.form && (
+    <p className="setting-error" role="alert">
+      {errors.form}
+    </p>
+  );
+  const nothingSet = <p className="settings-note">{name} don't set anything here. Everything is inherited.</p>;
+  const options = (
     <>
-      <p className="opening-editor-overrides">
-        {overridden.length === 0 ? (
-          `${name} don't set anything on this page; everything is inherited.`
-        ) : (
-          <>
-            Set on this page:
-            {overridden.map((target) => {
-              const view = views.get(target.id)!;
-              return (
-                <button key={target.id} type="button" onClick={() => focusField(target.id)}>
-                  {target.overrideLabel} {view.placeholder}
-                </button>
-              );
-            })}
-          </>
-        )}
-      </p>
-      <div className="opening-editor-toolbar">
-        <h3>{shownPage === "general" ? "General settings" : "Window and lining settings"}</h3>
-        <button type="button" className="defaults-dialog-manage" onClick={onManageColours}>
-          Manage colours…
-        </button>
-        <label>
-          <input type="checkbox" checked={hideInherited} onChange={(event) => setHideInherited(event.target.checked)} />
-          Hide inherited settings
-        </label>
-      </div>
-      {sections}
-      {errors.form && (
-        <p className="opening-editor-error" role="alert">
-          {errors.form}
-        </p>
-      )}
+      <label>
+        <input type="checkbox" checked={onlySet} onChange={(event) => setOnlySet(event.target.checked)} />
+        Show only what's set here
+      </label>
+      <button type="button" className="link-button" onClick={onManageColours}>
+        Manage colours…
+      </button>
     </>
   );
 
   return (
     <FieldIdPrefix value={ID_PREFIX}>
-      <dialog
-        ref={dialogRef}
-        className="opening-editor defaults-dialog"
-        aria-labelledby="defaults-dialog-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          close();
-        }}
-      >
-        <header className="opening-editor-header">
-          <h2 id="defaults-dialog-title">{name}</h2>
-          <span className="opening-editor-context">{context}</span>
-          <button type="button" aria-label="Close defaults" onClick={close}>
-            <X size={18} />
-          </button>
-        </header>
-        {phone && <ScopeSelect plan={plan} owner={owner} setCount={setCount} onSelect={(next) => switchOwner(next)} />}
-        <div className="defaults-dialog-pages" role="group" aria-label="Defaults page">
-          <div className="defaults-dialog-page-buttons">
-            {(["general", "windows"] as const).map((candidate) => (
-              <button
-                key={candidate}
-                type="button"
-                aria-pressed={shownPage === candidate}
-                onClick={() => setPage(candidate)}
-              >
-                {candidate === "general" ? "General" : "Windows and linings"}
-              </button>
-            ))}
-          </div>
-        </div>
-        {phone ? (
-          <div className="opening-editor-main defaults-dialog-main">
-            {shownPage === "windows" && <PhoneDiagrams face={faceView} section={section} highlight={highlight} />}
-            <section
-              className="opening-editor-column opening-editor-overview opening-editor-inspector"
-              aria-label="Settings"
-            >
-              {shownPage === "windows" && previewCard}
-              {inspector}
-            </section>
-          </div>
-        ) : (
-          <div className={`opening-editor-main defaults-dialog-main is-${shownPage}`}>
-            <ScopeTree plan={plan} owner={owner} setCount={setCount} onSelect={(next) => switchOwner(next)} />
-            {shownPage === "windows" && (
-              <section className="opening-editor-column opening-editor-overview" aria-label="Window preview">
-                <Card
-                  title="Face-on view"
-                  summary="Hover a setting to see its part · click a part in the section to find its setting"
-                  open={openCards.has("face")}
-                  onToggle={(open) => setOpenCards((current) => toggled(current, "face", open))}
-                >
+      <ActiveSettingContext value={activeSetting}>
+        <dialog
+          ref={dialogRef}
+          className="settings-dialog settings-fields defaults-dialog"
+          aria-labelledby="defaults-dialog-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            close();
+          }}
+        >
+          <WindowHeader
+            id="defaults-dialog-title"
+            title={name}
+            context={context}
+            closeLabel="Close defaults"
+            onClose={close}
+          />
+          {phone ? (
+            <>
+              <ScopeSelect plan={plan} owner={owner} setCount={setCount} onSelect={(next) => switchOwner(next)} />
+              <div className="defaults-dialog-pages" role="group" aria-label="Defaults page">
+                {(["general", "windows"] as const).map((candidate) => (
+                  <button
+                    key={candidate}
+                    type="button"
+                    aria-pressed={page === candidate}
+                    onClick={() => setPage(candidate)}
+                  >
+                    {candidate === "general" ? "General" : "Windows and linings"}
+                  </button>
+                ))}
+              </div>
+              <div className="settings-dialog-main">
+                {page === "windows" && <PhoneDiagrams face={faceView} section={sectionView} highlight={highlight} />}
+                <section className="settings-dialog-scroll" aria-label="Settings">
+                  {page === "windows" && previewSelect}
+                  <div className="settings-dialog-options">{options}</div>
+                  {formError}
+                  {pages[page].length === 0 && nothingSet}
+                  <SectionAccordion sections={pages[page]} open={open} onToggle={toggle} forceOpen={onlySet} />
+                </section>
+              </div>
+            </>
+          ) : (
+            <div className={`settings-dialog-main${diagrams ? " has-diagrams" : ""}`}>
+              <ScopeTree plan={plan} owner={owner} setCount={setCount} onSelect={(next) => switchOwner(next)} />
+              <SectionNav label="Sections" sections={sections} active={section?.id} onSelect={show}>
+                {options}
+              </SectionNav>
+              <SectionPane name={section?.name ?? "Settings"} columns={section?.columns ?? false} setHost={setHost}>
+                {formError}
+                {section?.content ?? nothingSet}
+              </SectionPane>
+              {diagrams && (
+                <section className="settings-diagrams" aria-label="Diagrams">
+                  <div className="settings-diagrams-heading">
+                    <h4>Preview</h4>
+                    {previewSelect}
+                  </div>
                   {faceView}
-                </Card>
-                {previewCard}
-                <Card
-                  title="Section"
-                  summary={`bottom rail of ${chosen ? chosen.opening.id : "the sample window"}`}
-                  open={openCards.has("section")}
-                  onToggle={(open) => setOpenCards((current) => toggled(current, "section", open))}
-                >
-                  {section}
-                  <p className="opening-editor-note">To scale, with pending changes.</p>
-                </Card>
-              </section>
-            )}
-            <section className="opening-editor-column opening-editor-inspector" aria-label="Settings">
-              {inspector}
-            </section>
-          </div>
-        )}
-        <footer className="opening-editor-footer">
-          <span>
-            {dirty
-              ? `${Object.keys(draft).length} unapplied ${Object.keys(draft).length === 1 ? "change" : "changes"}`
-              : "No unapplied changes"}
-          </span>
-          <button type="button" disabled={!dirty} onClick={settings.revert}>
-            Revert
-          </button>
-          <button type="button" className="opening-editor-primary" disabled={!dirty} onClick={apply}>
-            Apply
-          </button>
-        </footer>
-      </dialog>
+                  <h4>Section · {section?.id === "lining" ? "bottom lining" : "bottom rail"}</h4>
+                  {sectionView}
+                </section>
+              )}
+            </div>
+          )}
+          <WindowFooter
+            changes={Object.keys(draft).length}
+            onRevert={settings.revert}
+            onApply={apply}
+            onOk={() => {
+              if (apply()) onClose();
+            }}
+          />
+        </dialog>
+      </ActiveSettingContext>
     </FieldIdPrefix>
   );
 };
@@ -549,6 +508,7 @@ const ScopeSelect = ({
   );
 };
 
+/** The scopes that defaults can be set for, down the side. */
 const ScopeTree = ({
   plan,
   owner,
@@ -560,38 +520,32 @@ const ScopeTree = ({
   setCount: (owner: DefaultsOwner) => number;
   onSelect: (owner: DefaultsOwner) => void;
 }) => {
-  const row = (candidate: DefaultsOwner, label: string, depth: number) => {
-    const count = setCount(candidate);
-    return (
-      <div
-        key={label + depth}
-        className={`defaults-dialog-scope${candidate === owner ? " is-current" : ""}`}
-        style={{ paddingLeft: 8 + depth * 14 }}
-      >
-        <button
-          type="button"
-          aria-current={candidate === owner ? "true" : undefined}
-          onClick={() => onSelect(candidate)}
-        >
-          {label}
-        </button>
-        {count > 0 && <span className="opening-editor-count">{count} set</span>}
-      </div>
-    );
-  };
+  const row = (candidate: DefaultsOwner, label: string, isLevel = false) => (
+    <button
+      type="button"
+      className={`settings-nav-item${isLevel ? " is-level" : ""}`}
+      aria-current={candidate === owner ? "true" : undefined}
+      onClick={() => onSelect(candidate)}
+    >
+      <span className="settings-nav-name">{label}</span>
+      <SetCount count={setCount(candidate)} />
+    </button>
+  );
   return (
-    <nav className="defaults-dialog-scopes" aria-label="Defaults scopes">
-      <div className="defaults-dialog-scopes-label">Defaults for</div>
-      {row(plan, "Plan", 0)}
+    <nav className="settings-nav is-first" aria-label="Defaults scopes">
+      <div className="settings-nav-heading">Defaults for</div>
+      {row(plan, "Plan")}
       {plan.buildings.map((building, buildingIndex) => (
-        <div key={buildingIndex}>
-          {row(building, building.name, 0)}
+        <Fragment key={buildingIndex}>
+          {row(building, building.name)}
           {building.levels.map((level, levelIndex) => (
-            <div key={levelIndex}>{row(level, level.name, 1)}</div>
+            <Fragment key={levelIndex}>{row(level, level.name, true)}</Fragment>
           ))}
-        </div>
+        </Fragment>
       ))}
-      <p className="defaults-dialog-scopes-note">Rooms and roofs hold their own settings, in their properties.</p>
+      <div className="settings-nav-end">
+        <p>Rooms and roofs hold their own settings, in their properties.</p>
+      </div>
     </nav>
   );
 };

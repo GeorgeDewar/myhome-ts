@@ -96,10 +96,10 @@ export const AddBuildingDialog = ({
           </p>
         )}
         <footer>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="add-building-primary">
+          <button type="submit" className="button is-primary">
             Add
           </button>
         </footer>

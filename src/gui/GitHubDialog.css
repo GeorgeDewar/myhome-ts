@@ -11,7 +11,7 @@
 
 .github-text {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--text-body);
 }
 
 .github-repositories {
@@ -34,13 +34,13 @@
 
 .github-dialog .github-repositories button:hover,
 .github-dialog .github-repositories button[aria-current="true"] {
-  border-color: #2680c2;
-  background: #f0f4f8;
+  border-color: var(--accent);
+  background: var(--wash);
 }
 
 .github-repository-note {
-  color: #829ab1;
-  font-size: 0.75rem;
+  color: var(--faint);
+  font-size: var(--text-note);
 }
 
 .github-dialog footer .github-sign-out {

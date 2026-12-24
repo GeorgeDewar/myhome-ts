@@ -1,18 +1,25 @@
-import { GripVertical, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type MutableRefObject,
+  type ReactNode,
+} from "react";
 import { floatingJoists, JOIST_END_ALLOWANCE } from "../model/geom/joistSupport";
 import type { Room } from "../model/Room";
-import { availableColours, colourChoiceName, findColour } from "../model/builtInColours";
+import { availableColours, findColour } from "../model/builtInColours";
 import {
   defaultsFieldById,
   defaultsPageSections,
   glazedMaterialOptions,
   itemSectionNames,
   WALL_WIDTH_DESCRIPTION,
-  type DefaultsSection,
 } from "../model/defaultsFields";
 import { resolveDefault } from "../model/defaults";
-import type { CeilingLightMount, GlazedMaterial, RoofEdgeType, WallType } from "../model/json/Document";
+import type { CeilingLightMount, RoofEdgeType, WallType } from "../model/json/Document";
 import {
   CeilingLight,
   DEFAULT_PENDANT_DROP_MM,
@@ -20,6 +27,7 @@ import {
   type FixedLight,
   type WallLight,
 } from "../model/Light";
+import type { SettingSource } from "../model/openingSettings";
 import type { WallFace } from "../model/Wall";
 import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
@@ -29,11 +37,12 @@ import {
   BUILT_IN_ROOF_PITCH_DEGREES,
   type Roof,
 } from "../model/Roof";
-import { SourceText, type OpenDefaults } from "./OpeningEditor";
+import { ActiveSettingContext, useActiveSetting } from "./activeSetting";
+import type { FieldView } from "./openingDraft";
 import {
   applyPropertyDraft,
+  changedValues,
   createPropertyDraft,
-  frameChanged,
   inheritedFenceColour,
   inheritedLightSetting,
   inheritedMaterial,
@@ -44,16 +53,17 @@ import {
   type PropertyErrors,
   type RoofEdgeValues,
   type PropertyTarget,
-  type WallFramingField,
 } from "./propertyDraft";
 import { FrameSection } from "./FrameSection";
 import { FieldIdPrefix, fieldId } from "./openingFields";
-import { SectionList } from "./ScopeSettings";
-import { toggled, useScopeSettings } from "./useScopeSettings";
-import { selectionTargetNames } from "./selection";
+import { scopeSections } from "./ScopeSettings";
+import { FieldGroup, SettingGroups, type OpenDefaults, type SettingSpec } from "./SettingRows";
+import { SectionAccordion, SectionNav, SectionPane, type SettingsSection } from "./SettingsSections";
+import { useScopeSettings } from "./useScopeSettings";
 import { usePhoneLayout } from "./usePhoneLayout";
-import "./OpeningEditor.css";
-import "./DefaultsDialog.css";
+import { useSections } from "./useSections";
+import { WindowFooter, WindowHeader } from "./WindowFrame";
+import { placeWindow, type ScreenArea } from "./windowPlacement";
 import "./PropertyWindow.css";
 
 type PropertyWindowProps = {
@@ -70,11 +80,13 @@ type PropertyWindowProps = {
   onChangeRoofOutline?: (roof: Roof) => void;
   /**
    * Set to a check of whether the window can be left for another item or closed, which asks first when that would lose
-   * changes to a glazed wall's frame.
+   * unapplied changes.
    */
   leaveRef?: MutableRefObject<(() => boolean) | undefined>;
   /** Picks a room's areas again with the outline tool, closing this window. */
   onChangeRoomOutline?: (room: Room) => void;
+  /** Where the plan is on the screen and, if it can be seen, the item in it, to open the window where it covers least. */
+  findPlace?: () => { view: ScreenArea; item?: ScreenArea } | undefined;
   /** Whether to say how many of a room's joists float: the Unsupported joists plan integrity check. */
   checkJoists?: boolean;
   /** A room's or roof's setting to show and focus when the window opens, by its id in the defaults registry. */
@@ -83,223 +95,247 @@ type PropertyWindowProps = {
 
 // Distinct from the defaults editor's, which can be open over this window with fields for the same settings
 const SETTING_ID_PREFIX = "property-setting";
+/** The start of the element ids of the item's other fields. */
+const ID_PREFIX = "property";
 type Values = PropertyDraft["values"];
 
-const IdField = ({
+type FieldsProps = { values: Values; errors: PropertyErrors; onChange: (values: Partial<Values>) => void };
+
+const ErrorText = ({ field, error }: { field: string; error?: string }) =>
+  error ? (
+    <span className="setting-error" id={`${ID_PREFIX}-${field}-error`} role="alert">
+      {error}
+    </span>
+  ) : null;
+
+/** A field with its name beside it. */
+const Field = ({
+  field,
   label,
-  values,
+  unit,
   error,
-  onChange,
+  hint,
+  wide = false,
+  children,
 }: {
+  field: string;
   label: string;
-  values: { id?: string };
+  unit?: string;
   error?: string;
-  onChange: (values: { id: string }) => void;
+  /** Shown below, where it isn't obvious what the field does. */
+  hint?: ReactNode;
+  /** Whether it holds text or a choice, rather than a number. */
+  wide?: boolean;
+  children: ReactNode;
 }) => (
-  <label>
-    {label}
-    <input
-      value={values.id ?? ""}
-      spellCheck={false}
-      aria-invalid={!!error}
-      aria-describedby={error ? "property-id-error" : undefined}
-      onChange={(event) => onChange({ id: event.target.value })}
-    />
+  <div className={`setting-row${wide ? " has-select" : ""}`}>
+    <label htmlFor={`${ID_PREFIX}-${field}`}>
+      {label}
+      {unit && <span className="setting-unit"> {unit}</span>}
+    </label>
+    {children}
     {error && (
-      <span className="property-error" id="property-id-error" role="alert">
-        {error}
-      </span>
+      <div className="setting-status">
+        <ErrorText field={field} error={error} />
+      </div>
     )}
-  </label>
+    {hint && <div className="property-hint">{hint}</div>}
+  </div>
 );
 
-const DistanceField = ({
-  label,
+/** A field of text, such as a name or an ID. */
+const TextField = ({
   field,
+  label,
+  values,
+  errors,
+  onChange,
+  autoFocus,
+}: FieldsProps & { field: "id" | "name"; label: string; autoFocus?: boolean }) => (
+  <Field field={field} label={label} error={errors[field]} wide>
+    <input
+      id={`${ID_PREFIX}-${field}`}
+      value={values[field] ?? ""}
+      spellCheck={false}
+      autoFocus={autoFocus}
+      aria-invalid={!!errors[field]}
+      aria-describedby={errors[field] ? `${ID_PREFIX}-${field}-error` : undefined}
+      onChange={(event) => onChange({ [field]: event.target.value })}
+    />
+  </Field>
+);
+
+type NumberFieldName = DistanceFieldName | "fontSize" | "rotation" | "pitch" | "overhang" | "eavesHeight";
+
+const NumberField = ({
+  field,
+  label,
+  unit = "mm",
   values,
   errors,
   onChange,
   placeholder,
-}: {
-  label: string;
-  field: DistanceFieldName;
-  values: Values;
-  errors: PropertyErrors;
-  onChange: (values: Partial<Values>) => void;
-  placeholder?: string;
-}) => (
-  <label>
-    {label}
+  hint,
+}: FieldsProps & { field: NumberFieldName; label: string; unit?: string; placeholder?: string; hint?: ReactNode }) => (
+  <Field field={field} label={label} unit={unit} error={errors[field]} hint={hint}>
     <input
+      id={`${ID_PREFIX}-${field}`}
       type="number"
       step="any"
       value={values[field] ?? ""}
       placeholder={placeholder}
       aria-invalid={!!errors[field]}
-      aria-describedby={errors[field] ? `property-${field}-error` : undefined}
+      aria-describedby={errors[field] ? `${ID_PREFIX}-${field}-error` : undefined}
       onChange={(event) => onChange({ [field]: event.target.value })}
     />
-    {errors[field] && (
-      <span className="property-error" id={`property-${field}-error`} role="alert">
-        {errors[field]}
-      </span>
-    )}
-  </label>
+  </Field>
 );
 
-/**
- * A wall's or fence's width, which is inherited when blank: the inherited value shows as the placeholder, with where it
- * comes from, or "set here" with a reset when the item has its own.
- */
-const WidthField = ({
-  target,
+/** A position in the plan, with X and Y on one line. */
+const PositionField = ({
+  label,
+  name = "",
+  x,
+  y,
   values,
   errors,
   onChange,
-  onOpenDefaults,
-}: {
-  target: Extract<PropertyTarget, { kind: "wall" | "fence" }>;
-  values: Values;
-  errors: PropertyErrors;
-  onChange: (values: Partial<Values>) => void;
-  onOpenDefaults?: OpenDefaults;
-}) => {
-  const type = target.kind === "wall" ? (values.wallType ?? target.item.type) : "timberFramed";
-  const inherited = inheritedWidth(target, type);
-  const own = (values.width ?? "").trim() !== "";
-  const wall = target.kind === "wall";
-  const glazed = type === "glazed";
-  return (
-    <div className="property-field">
-      <label htmlFor="property-width">{glazed ? "Frame depth (mm)" : wall ? "Framing width (mm)" : "Width (mm)"}</label>
-      {wall && !glazed && (
-        <span className="property-hint" id="property-width-description">
-          {WALL_WIDTH_DESCRIPTION}
-        </span>
-      )}
-      <input
-        id="property-width"
-        type="number"
-        step="any"
-        className={own ? "is-own" : undefined}
-        value={values.width ?? ""}
-        placeholder={String(inherited.value)}
-        aria-invalid={!!errors.width}
-        aria-describedby={
-          [wall ? "property-width-description" : "", errors.width ? "property-width-error" : ""]
-            .filter(Boolean)
-            .join(" ") || undefined
-        }
-        onChange={(event) => onChange({ width: event.target.value })}
-      />
-      {errors.width ? (
-        <span className="property-error" id="property-width-error" role="alert">
-          {errors.width}
-        </span>
-      ) : (
-        <span className="property-source">
-          {own ? (
-            <>
-              <span className="property-own">● set here</span>
-              <button type="button" onClick={() => onChange({ width: "" })}>
-                Reset to {inherited.value}
-              </button>
-            </>
-          ) : (
-            <SourceText
-              source={inherited.source}
-              field={target.kind === "wall" ? `wall.${type}.width` : "width"}
-              onOpenDefaults={onOpenDefaults}
-            />
-          )}
-        </span>
-      )}
-    </div>
-  );
-};
+}: FieldsProps & {
+  label: string;
+  /** What comes before X and Y in the fields' names for assistive technology. */
+  name?: string;
+  x: "startX" | "endX" | "positionX";
+  y: "startY" | "endY" | "positionY";
+}) => (
+  <div className="setting-row property-position" role="group" aria-label={label}>
+    <span>{label}</span>
+    {(
+      [
+        [x, "X"],
+        [y, "Y"],
+      ] as const
+    ).map(([field, axis]) => (
+      <span key={field} className="property-axis">
+        <span aria-hidden="true">{axis}</span>
+        <input
+          id={`${ID_PREFIX}-${field}`}
+          type="number"
+          step="any"
+          aria-label={`${name}${axis} (mm)`}
+          value={values[field] ?? ""}
+          aria-invalid={!!errors[field]}
+          aria-describedby={errors[field] ? `${ID_PREFIX}-${field}-error` : undefined}
+          onChange={(event) => onChange({ [field]: event.target.value })}
+        />
+      </span>
+    ))}
+    {(errors[x] || errors[y]) && (
+      <div className="setting-status">
+        <ErrorText field={x} error={errors[x]} />
+        <ErrorText field={y} error={errors[y]} />
+      </div>
+    )}
+  </div>
+);
 
-/**
- * A framing setting of a wall, which is inherited when blank, like its width: stud centres in millimetres, or rows of
- * blocking.
- */
-const WallFramingSettingField = ({
-  target,
-  field,
-  values,
-  errors,
+const CheckField = ({
+  label,
+  checked,
+  hint,
   onChange,
-  onOpenDefaults,
 }: {
-  target: Extract<PropertyTarget, { kind: "wall" }>;
-  field: WallFramingField;
-  values: Values;
-  errors: PropertyErrors;
-  onChange: (values: Partial<Values>) => void;
-  onOpenDefaults?: OpenDefaults;
+  label: string;
+  checked: boolean;
+  hint?: string;
+  onChange: (checked: boolean) => void;
 }) => {
-  const type = values.wallType ?? target.item.type;
-  // Blank inherits the material
-  const material = values.material || inheritedMaterial(target).value;
-  const inherited = inheritedWallSetting(target, field, type, material);
-  const own = (values[field] ?? "").trim() !== "";
-  const id = `property-${field}`;
-  const error = errors[field];
+  const id = `${ID_PREFIX}-${label.toLowerCase().replaceAll(" ", "-")}`;
   return (
-    <div className="property-field">
-      <label htmlFor={id}>
-        {field === "studCentreSpacing"
-          ? "Stud centres (mm)"
-          : field === "memberWidth"
-            ? "Member width (mm)"
-            : "Blocking rows"}
-      </label>
+    <div className="property-check">
       <input
         id={id}
-        type="number"
-        step={field === "blockingRows" ? 1 : "any"}
-        min={field === "blockingRows" ? 0 : undefined}
-        className={own ? "is-own" : undefined}
-        value={values[field] ?? ""}
-        placeholder={String(inherited.value)}
-        aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : undefined}
-        onChange={(event) => onChange({ [field]: event.target.value })}
+        type="checkbox"
+        checked={checked}
+        aria-describedby={hint && `${id}-hint`}
+        onChange={(event) => onChange(event.target.checked)}
       />
-      {error ? (
-        <span className="property-error" id={`${id}-error`} role="alert">
-          {error}
-        </span>
-      ) : (
-        <span className="property-source">
-          {own ? (
-            <>
-              <span className="property-own">● set here</span>
-              <button type="button" onClick={() => onChange({ [field]: "" })}>
-                Reset to {inherited.value}
-              </button>
-            </>
-          ) : (
-            <SourceText source={inherited.source} field={`wall.${type}.${field}`} onOpenDefaults={onOpenDefaults} />
-          )}
+      <label htmlFor={id}>{label}</label>
+      {hint && (
+        <span className="property-hint" id={`${id}-hint`}>
+          {hint}
         </span>
       )}
     </div>
   );
 };
 
-/**
- * A wall's type. Switching drops what the other type has, a timber-framed wall's openings and framing settings or a
- * glazed wall's frame, so it asks first when there is something to lose.
- */
-const WallTypeField = ({
-  target,
-  values,
+/** How a field that inherits when blank shows: the item's own value, or the one it inherits and where from. */
+const inheritedView = (
+  value: string | undefined,
+  inherited: { value: string | number; source: SettingSource },
+  nameOf: (value: string) => string = String,
+): FieldView => {
+  const own = (value ?? "").trim() !== "";
+  const inheritedText = nameOf(String(inherited.value));
+  return {
+    value: value ?? "",
+    valueText: own ? nameOf(value!) : "",
+    placeholder: own ? nameOf(value!) : inheritedText,
+    mixed: false,
+    ownCount: own ? 1 : 0,
+    itemCount: 1,
+    mixedValues: [],
+    // A built-in choice is given by name, which the field already shows
+    ...(own
+      ? {}
+      : {
+          source:
+            inherited.source.kind === "builtIn" && inherited.source.name === inheritedText
+              ? { kind: "builtIn" as const }
+              : inherited.source,
+        }),
+    inherited: inheritedText,
+  };
+};
+
+/** Fields that inherit when blank, laid out as the settings of rooms and in the defaults are. */
+const InheritedFields = ({
+  title,
+  fields,
+  errors,
   onChange,
+  onOpenDefaults,
+  plan,
 }: {
-  target: Extract<PropertyTarget, { kind: "wall" }>;
-  values: Values;
+  title: string;
+  fields: readonly { setting: SettingSpec; view: FieldView }[];
+  errors: PropertyErrors;
   onChange: (values: Partial<Values>) => void;
-}) => {
+  onOpenDefaults?: OpenDefaults;
+  plan: Plan;
+}) => (
+  <SettingGroups
+    title={title}
+    settings={fields.map(({ setting }) => setting)}
+    views={new Map(fields.map(({ setting, view }) => [setting.id, view]))}
+    errors={errors}
+    setField={(field, value) => onChange({ [field]: value })}
+    onOpenDefaults={onOpenDefaults}
+    colours={availableColours(plan.colours)}
+  />
+);
+
+type OwnFieldsProps = FieldsProps & { plan: Plan; onOpenDefaults?: OpenDefaults; autoFocus: boolean };
+
+/** A wall's own fields: what it is, where it is, and its framing, or for a glazed wall, its frame's members. */
+const WallFields = ({
+  target,
+  plan,
+  onOpenDefaults,
+  autoFocus,
+  ...fields
+}: OwnFieldsProps & { target: Extract<PropertyTarget, { kind: "wall" }> }) => {
+  const { values, errors, onChange } = fields;
   const wall = target.item;
   const choose = (type: WallType) => {
     const losing =
@@ -319,125 +355,146 @@ const WallTypeField = ({
       ...(type === "glazed" ? { studCentreSpacing: "", blockingRows: "" } : { material: "", memberWidth: "" }),
     });
   };
+  const type = values.wallType ?? wall.type;
+  const glazed = type === "glazed";
+  // Blank inherits the material
+  const material = values.material || inheritedMaterial(target).value;
+  const framing = (
+    field: "studCentreSpacing" | "blockingRows" | "memberWidth",
+    label: string,
+    description?: string,
+  ) => ({
+    setting: {
+      id: field,
+      label,
+      description,
+      kind: field === "blockingRows" ? ("count" as const) : ("length" as const),
+      defaultsField: `wall.${type}.${field}`,
+    },
+    view: inheritedView(values[field], inheritedWallSetting(target, field, type, material)),
+  });
+  const width = {
+    setting: {
+      id: "width",
+      label: glazed ? "Depth" : "Width",
+      fullLabel: glazed ? "Frame depth" : "Framing width",
+      ...(glazed ? {} : { description: WALL_WIDTH_DESCRIPTION }),
+      defaultsField: `wall.${type}.width`,
+    },
+    view: inheritedView(values.width, inheritedWidth(target, type)),
+  };
+  const materialNames = new Map<string, string>(glazedMaterialOptions);
+  // Virtual and attic walls have no framing
+  const framed = !values.virtual && !values.attic;
   return (
-    <div className="property-field">
-      <label htmlFor="property-wallType">Type</label>
-      <select
-        id="property-wallType"
-        value={values.wallType ?? wall.type}
-        onChange={(event) => choose(event.target.value as WallType)}
-      >
-        <option value="timberFramed">Timber-framed</option>
-        <option value="glazed">Glazed</option>
-      </select>
-    </div>
-  );
-};
-
-/** A glazed wall's frame material, which is inherited when blank. */
-const WallMaterialField = ({
-  target,
-  values,
-  onChange,
-  onOpenDefaults,
-}: {
-  target: Extract<PropertyTarget, { kind: "wall" }>;
-  values: Values;
-  onChange: (values: Partial<Values>) => void;
-  onOpenDefaults?: OpenDefaults;
-}) => {
-  const inherited = inheritedMaterial(target);
-  const value = values.material ?? "";
-  const name = (material: GlazedMaterial) => glazedMaterialOptions.find(([id]) => id === material)![1];
-  return (
-    <div className="property-field">
-      <label htmlFor="property-material">Frame material</label>
-      <select
-        id="property-material"
-        className={value !== "" ? "is-own" : undefined}
-        value={value}
-        onChange={(event) => onChange({ material: event.target.value as "" | GlazedMaterial })}
-      >
-        <option value="">{name(inherited.value)} (inherited)</option>
-        {glazedMaterialOptions.map(([id, label]) => (
-          <option key={id} value={id}>
-            {label}
-          </option>
-        ))}
-      </select>
-      {value === "" && (
-        <span className="property-source">
-          <SourceText source={inherited.source} field="wall.glazed.material" onOpenDefaults={onOpenDefaults} />
-        </span>
-      )}
-    </div>
-  );
-};
-
-/**
- * A light's lumens or colour temperature, which is inherited when blank, like a wall's width: the inherited value shows
- * as the placeholder, with where it comes from, or "set here" with a reset when the light has its own.
- */
-const LightSettingField = ({
-  light,
-  field,
-  values,
-  errors,
-  onChange,
-  onOpenDefaults,
-}: {
-  light: FixedLight;
-  field: "lumens" | "colourTemperature";
-  values: Values;
-  errors: PropertyErrors;
-  onChange: (values: Partial<Values>) => void;
-  onOpenDefaults?: OpenDefaults;
-}) => {
-  const inherited = inheritedLightSetting(light, field);
-  const own = (values[field] ?? "").trim() !== "";
-  const id = `property-${field}`;
-  return (
-    <div className="property-field">
-      <label htmlFor={id}>{field === "lumens" ? "Brightness (lm)" : "Colour temperature (K)"}</label>
-      {field === "colourTemperature" && (
-        <span className="property-hint" id={`${id}-description`}>
-          From warm (low) to cool (high): 2700 K is warm white, 4000 K cool white.
-        </span>
-      )}
-      <input
-        id={id}
-        type="number"
-        step="any"
-        className={own ? "is-own" : undefined}
-        value={values[field] ?? ""}
-        placeholder={String(inherited.value)}
-        aria-invalid={!!errors[field]}
-        aria-describedby={
-          [field === "colourTemperature" ? `${id}-description` : "", errors[field] ? `${id}-error` : ""]
-            .filter(Boolean)
-            .join(" ") || undefined
+    <>
+      <div className="setting-column">
+        <FieldGroup title="Wall">
+          <TextField field="id" label="ID" autoFocus={autoFocus} {...fields} />
+          <Field field="wallType" label="Type" wide>
+            <select
+              id={`${ID_PREFIX}-wallType`}
+              value={type}
+              onChange={(event) => choose(event.target.value as WallType)}
+            >
+              <option value="timberFramed">Timber-framed</option>
+              <option value="glazed">Glazed</option>
+            </select>
+          </Field>
+          <div className="property-checks">
+            <CheckField
+              label="Virtual"
+              checked={values.virtual ?? false}
+              onChange={(virtual) => onChange({ virtual })}
+            />
+            <CheckField label="Attic" checked={values.attic ?? false} onChange={(attic) => onChange({ attic })} />
+          </div>
+        </FieldGroup>
+        <EndsFields {...fields} />
+      </div>
+      <InheritedFields
+        title={glazed ? "Frame members" : "Framing"}
+        plan={plan}
+        errors={errors}
+        onChange={onChange}
+        onOpenDefaults={onOpenDefaults}
+        fields={
+          glazed
+            ? [
+                {
+                  setting: {
+                    id: "material",
+                    label: "Material",
+                    fullLabel: "Frame material",
+                    kind: "choice",
+                    options: glazedMaterialOptions,
+                    defaultsField: "wall.glazed.material",
+                  },
+                  view: inheritedView(
+                    values.material,
+                    inheritedMaterial(target),
+                    (value) => materialNames.get(value) ?? value,
+                  ),
+                },
+                width,
+                ...(framed ? [framing("memberWidth", "Member width")] : []),
+              ]
+            : [
+                width,
+                ...(framed
+                  ? [framing("studCentreSpacing", "Stud centres"), framing("blockingRows", "Blocking rows")]
+                  : []),
+              ]
         }
-        onChange={(event) => onChange({ [field]: event.target.value })}
       />
-      {errors[field] ? (
-        <span className="property-error" id={`${id}-error`} role="alert">
-          {errors[field]}
-        </span>
-      ) : (
-        <span className="property-source">
-          {own ? (
-            <>
-              <span className="property-own">● set here</span>
-              <button type="button" onClick={() => onChange({ [field]: "" })}>
-                Reset to {inherited.value}
-              </button>
-            </>
-          ) : (
-            <SourceText source={inherited.source} field={`light.${field}`} onOpenDefaults={onOpenDefaults} />
-          )}
-        </span>
-      )}
-    </div>
+    </>
+  );
+};
+
+/** Where a wall or fence starts and ends. */
+const EndsFields = (fields: FieldsProps) => (
+  <FieldGroup title="Position" source="mm">
+    <PositionField label="Start" name="Start " x="startX" y="startY" {...fields} />
+    <PositionField label="End" name="End " x="endX" y="endY" {...fields} />
+  </FieldGroup>
+);
+
+const FenceFields = ({
+  target,
+  plan,
+  onOpenDefaults,
+  autoFocus,
+  ...fields
+}: OwnFieldsProps & { target: Extract<PropertyTarget, { kind: "fence" }> }) => {
+  const { values, errors, onChange } = fields;
+  return (
+    <>
+      <div className="setting-column">
+        <FieldGroup title="Fence">
+          <TextField field="id" label="ID" autoFocus={autoFocus} {...fields} />
+          <NumberField field="height" label="Height" placeholder="None" {...fields} />
+        </FieldGroup>
+        <EndsFields {...fields} />
+      </div>
+      <InheritedFields
+        title="Finish"
+        plan={plan}
+        errors={errors}
+        onChange={onChange}
+        onOpenDefaults={onOpenDefaults}
+        fields={[
+          { setting: { id: "width", label: "Width" }, view: inheritedView(values.width, inheritedWidth(target)) },
+          {
+            setting: { id: "colour", label: "Colour", kind: "colour", defaultsField: "fence.colour" },
+            view: inheritedView(
+              values.colour,
+              inheritedFenceColour(plan),
+              (id) => findColour(plan.colours, id)?.name ?? id,
+            ),
+          },
+        ]}
+      />
+    </>
   );
 };
 
@@ -449,99 +506,90 @@ const mountOptions = [
 ] as const;
 
 /** A light's own fields: where it is, how it is mounted, and its brightness and colour. */
-const LightFields = ({
-  light,
-  values,
-  errors,
-  onChange,
-  onOpenDefaults,
-  autoFocus,
-}: {
-  light: FixedLight;
-  values: Values;
-  errors: PropertyErrors;
-  onChange: (values: Partial<Values>) => void;
-  onOpenDefaults?: OpenDefaults;
-  autoFocus: boolean;
-}) => (
-  <>
-    <IdField label="Light ID" values={values} error={errors.id} onChange={onChange} />
-    {light instanceof CeilingLight ? (
-      <>
-        <label>
-          Mounting
-          <select
-            value={values.mount ?? "surface"}
-            autoFocus={autoFocus}
-            onChange={(event) => onChange({ mount: event.target.value as CeilingLightMount })}
-          >
-            {mountOptions.map(([value, name]) => (
-              <option key={value} value={value}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {values.mount === "pendant" && (
-          <DistanceField
-            label="Drop below ceiling (mm)"
-            field="drop"
-            placeholder={String(DEFAULT_PENDANT_DROP_MM)}
-            values={values}
-            errors={errors}
-            onChange={onChange}
-          />
+const LightFields = ({ light, plan, onOpenDefaults, autoFocus, ...fields }: OwnFieldsProps & { light: FixedLight }) => {
+  const { values, errors, onChange } = fields;
+  return (
+    <>
+      <FieldGroup title="Light">
+        <TextField field="id" label="ID" {...fields} />
+        {light instanceof CeilingLight ? (
+          <>
+            <Field field="mount" label="Mounting" wide>
+              <select
+                id={`${ID_PREFIX}-mount`}
+                value={values.mount ?? "surface"}
+                autoFocus={autoFocus}
+                onChange={(event) => onChange({ mount: event.target.value as CeilingLightMount })}
+              >
+                {mountOptions.map(([value, name]) => (
+                  <option key={value} value={value}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {values.mount === "pendant" && (
+              <NumberField
+                label="Drop below ceiling"
+                field="drop"
+                placeholder={String(DEFAULT_PENDANT_DROP_MM)}
+                {...fields}
+              />
+            )}
+            <PositionField label="Position" x="positionX" y="positionY" {...fields} />
+          </>
+        ) : (
+          <>
+            <Field field="wall" label="Wall" wide>
+              <input id={`${ID_PREFIX}-wall`} value={light.wall?.id ?? ""} readOnly />
+            </Field>
+            <Field field="face" label="Face" wide>
+              <select
+                id={`${ID_PREFIX}-face`}
+                value={values.face ?? "A"}
+                autoFocus={autoFocus}
+                onChange={(event) => onChange({ face: event.target.value as WallFace })}
+              >
+                <option value="A">A{faceRoomName(light, "A")}</option>
+                <option value="B">B{faceRoomName(light, "B")}</option>
+              </select>
+            </Field>
+            <NumberField label="Distance along wall" field="distanceAlongWall" {...fields} />
+            <NumberField
+              label="Height of centre"
+              field="distanceFromFloor"
+              placeholder={String(DEFAULT_WALL_LIGHT_HEIGHT_MM)}
+              {...fields}
+            />
+          </>
         )}
-        <DistanceField label="X (mm)" field="positionX" values={values} errors={errors} onChange={onChange} />
-        <DistanceField label="Y (mm)" field="positionY" values={values} errors={errors} onChange={onChange} />
-      </>
-    ) : (
-      <>
-        <label>
-          Wall
-          <input value={light.wall?.id ?? ""} readOnly />
-        </label>
-        <label>
-          Face
-          <select
-            value={values.face ?? "A"}
-            autoFocus={autoFocus}
-            onChange={(event) => onChange({ face: event.target.value as WallFace })}
-          >
-            <option value="A">A{faceRoomName(light, "A")}</option>
-            <option value="B">B{faceRoomName(light, "B")}</option>
-          </select>
-        </label>
-        <DistanceField
-          label="Distance along wall (mm)"
-          field="distanceAlongWall"
-          values={values}
-          errors={errors}
-          onChange={onChange}
-        />
-        <DistanceField
-          label="Height of centre (mm)"
-          field="distanceFromFloor"
-          placeholder={String(DEFAULT_WALL_LIGHT_HEIGHT_MM)}
-          values={values}
-          errors={errors}
-          onChange={onChange}
-        />
-      </>
-    )}
-    {(["lumens", "colourTemperature"] as const).map((field) => (
-      <LightSettingField
-        key={field}
-        light={light}
-        field={field}
-        values={values}
+      </FieldGroup>
+      <InheritedFields
+        title="Output"
+        plan={plan}
         errors={errors}
         onChange={onChange}
         onOpenDefaults={onOpenDefaults}
+        fields={[
+          {
+            setting: { id: "lumens", label: "Brightness", kind: "lumens", defaultsField: "light.lumens" },
+            view: inheritedView(values.lumens, inheritedLightSetting(light, "lumens")),
+          },
+          {
+            setting: {
+              id: "colourTemperature",
+              label: "Colour temperature",
+              description: "From warm (low) to cool (high): 2700 K is warm white, 4000 K cool white.",
+              kind: "kelvin",
+              defaultsField: "light.colourTemperature",
+            },
+            view: inheritedView(values.colourTemperature, inheritedLightSetting(light, "colourTemperature")),
+          },
+        ]}
       />
-    ))}
-  </>
-);
+    </>
+  );
+};
 
 /** ", facing the Lounge", for the room against a face of a wall light's wall, where it is. */
 const faceRoomName = (light: WallLight, face: WallFace) => {
@@ -549,67 +597,26 @@ const faceRoomName = (light: WallLight, face: WallFace) => {
   return room ? `, facing the ${room.name}` : ", facing outside";
 };
 
-/**
- * A fence's colour, which is inherited when blank: the inherited colour is the first choice, with where it comes from,
- * or "set here" with a reset when the fence has its own.
- */
-const FenceColourField = ({
-  plan,
-  values,
-  errors,
-  onChange,
-  onOpenDefaults,
-}: {
-  plan: Plan;
-  values: Values;
-  errors: PropertyErrors;
-  onChange: (values: Partial<Values>) => void;
-  onOpenDefaults?: OpenDefaults;
-}) => {
-  const colours = availableColours(plan.colours);
-  const inherited = inheritedFenceColour(plan);
-  const inheritedName = findColour(plan.colours, inherited.value)?.name ?? inherited.value;
-  const value = values.colour ?? "";
-  return (
-    <div className="property-field">
-      <label htmlFor="property-colour">Colour</label>
-      <select
-        id="property-colour"
-        className={value !== "" ? "is-own" : undefined}
-        value={value}
-        aria-invalid={!!errors.colour}
-        aria-describedby={errors.colour ? "property-colour-error" : undefined}
-        onChange={(event) => onChange({ colour: event.target.value })}
-      >
-        <option value="">{inheritedName} (inherited)</option>
-        {colours.map((colour) => (
-          <option key={colour.id} value={colour.id}>
-            {colourChoiceName(colour)}
-          </option>
-        ))}
-        {value !== "" && !colours.some((colour) => colour.id === value) && <option value={value}>{value}</option>}
-      </select>
-      {errors.colour ? (
-        <span className="property-error" id="property-colour-error" role="alert">
-          {errors.colour}
-        </span>
-      ) : (
-        <span className="property-source">
-          {value !== "" ? (
-            <>
-              <span className="property-own">● set here</span>
-              <button type="button" onClick={() => onChange({ colour: "" })}>
-                Reset to {inheritedName}
-              </button>
-            </>
-          ) : (
-            <SourceText source={inherited.source} field="fence.colour" onOpenDefaults={onOpenDefaults} />
-          )}
-        </span>
-      )}
-    </div>
-  );
-};
+const RoomLabelFields = ({ room, autoFocus, ...fields }: FieldsProps & { room: Room; autoFocus: boolean }) => (
+  <>
+    <FieldGroup title="Text">
+      <Field field="labelText" label="Label text" wide hint="Leave it blank to show the room's name.">
+        <textarea
+          id={`${ID_PREFIX}-labelText`}
+          rows={3}
+          value={fields.values.labelText ?? ""}
+          placeholder={room.name}
+          autoFocus={autoFocus}
+          onChange={(event) => fields.onChange({ labelText: event.target.value })}
+        />
+      </Field>
+    </FieldGroup>
+    <FieldGroup title="Appearance">
+      <NumberField field="fontSize" label="Font size" placeholder="Automatic" {...fields} />
+      <NumberField field="rotation" label="Rotation" unit="°" placeholder="0" {...fields} />
+    </FieldGroup>
+  </>
+);
 
 /** The pitch and overhangs a roof's edges inherit when neither they nor the roof set them. */
 const roofDefaults = (roof: Roof) => {
@@ -634,94 +641,38 @@ const FloatingJoistsWarning = ({ room }: { room: Room }) => {
 };
 
 /** A roof's shape: its pitch, overhang and eaves height, and each edge's. */
-const RoofShapeFields = ({
-  roof,
-  values,
-  errors,
-  open,
-  onToggle,
-  onChange,
-}: {
-  roof: Roof;
-  values: Values;
-  errors: PropertyErrors;
-  open: boolean;
-  onToggle: (open: boolean) => void;
-  onChange: (values: Partial<Values>) => void;
-}) => {
+const RoofShapeFields = ({ roof, ...fields }: FieldsProps & { roof: Roof }) => {
+  const { values, onChange } = fields;
   const inherited = roofDefaults(roof);
   const roofPitch = values.pitch?.trim() ? values.pitch : String(inherited.pitch);
   const roofOverhang = values.overhang?.trim();
   const edges = values.edges ?? [];
   const setEdge = (index: number, change: Partial<RoofEdgeValues>) =>
     onChange({ edges: edges.map((edge, other) => (other === index ? { ...edge, ...change } : edge)) });
-  const error = (field: "pitch" | "overhang" | "eavesHeight") =>
-    errors[field] && (
-      <span className="property-error" id={`property-${field}-error`} role="alert">
-        {errors[field]}
-      </span>
-    );
-  const shown = (text: string | undefined, fallback: string) => (text?.trim() ? text : fallback);
-  const summary = `${shown(values.pitch, String(inherited.pitch))}° · overhang ${shown(
-    values.overhang,
-    `${inherited.eaves}/${inherited.gable}`,
-  )} · ${roof.edges.length} edges`;
   return (
-    <details
-      className="opening-editor-settings property-roof-shape"
-      open={open}
-      onToggle={(event) => onToggle(event.currentTarget.open)}
-    >
-      <summary>
-        <span className="opening-editor-settings-name">{itemSectionNames.roofShape}</span>
-        <span className="opening-editor-settings-summary">{summary}</span>
-      </summary>
-      <div className="opening-editor-settings-rows">
-        <label>
-          Pitch (°)
-          <input
-            type="number"
-            step="any"
-            value={values.pitch ?? ""}
-            placeholder={String(inherited.pitch)}
-            aria-invalid={!!errors.pitch}
-            onChange={(event) => onChange({ pitch: event.target.value })}
-          />
-          {error("pitch")}
-        </label>
-        <label>
-          Overhang (mm)
-          <input
-            type="number"
-            step="1"
-            value={values.overhang ?? ""}
-            placeholder={`Eaves ${inherited.eaves}, gables ${inherited.gable}`}
-            aria-invalid={!!errors.overhang}
-            onChange={(event) => onChange({ overhang: event.target.value })}
-          />
-          {error("overhang")}
-        </label>
-        <label>
-          Eaves height (mm)
-          <input
-            type="number"
-            step="1"
-            value={values.eavesHeight ?? ""}
-            placeholder={String(roof.level.height.toJson())}
-            aria-invalid={!!errors.eavesHeight}
-            aria-describedby="property-eaves-height-description"
-            onChange={(event) => onChange({ eavesHeight: event.target.value })}
-          />
-          {error("eavesHeight")}
-        </label>
-        <span className="property-hint" id="property-eaves-height-description">
-          From the level's floor to the top of the fascia. Blank is the floor of the level above, as on joists carried
-          out over the walls; set it for a lean-to lower than that.
-        </span>
-        <span className="property-hint">
-          Blank uses the defaults. Each edge can set its own below; edges in line, as a wall and the virtual wall
-          carrying on from it, are one edge, set by the longest.
-        </span>
+    <>
+      <FieldGroup title="Whole roof">
+        <NumberField field="pitch" label="Pitch" unit="°" placeholder={String(inherited.pitch)} {...fields} />
+        <NumberField
+          field="overhang"
+          label="Overhang"
+          placeholder={
+            inherited.eaves === inherited.gable ? String(inherited.eaves) : `${inherited.eaves} / ${inherited.gable}`
+          }
+          hint="Blank uses the defaults, for the eaves and the gables."
+          {...fields}
+        />
+      </FieldGroup>
+      <FieldGroup title="Eaves">
+        <NumberField
+          field="eavesHeight"
+          label="Eaves height"
+          placeholder={String(roof.level.height.toJson())}
+          hint="From the level's floor to the top of the fascia. Blank is the floor of the level above, as on joists carried out over the walls; set it for a lean-to lower than that."
+          {...fields}
+        />
+      </FieldGroup>
+      <FieldGroup title="Edges" wide>
         <table className="property-roof-edges">
           <thead>
             <tr>
@@ -776,9 +727,22 @@ const RoofShapeFields = ({
             })}
           </tbody>
         </table>
-      </div>
-    </details>
+        <p className="property-hint">
+          Edges in line, as a wall and the virtual wall carrying on from it, are one edge, set by the longest.
+        </p>
+      </FieldGroup>
+    </>
   );
+};
+
+/** A line about a roof's shape, below its section's name. */
+const roofShapeSummary = (roof: Roof, values: Values) => {
+  const inherited = roofDefaults(roof);
+  const shown = (text: string | undefined, fallback: string) => (text?.trim() ? text : fallback);
+  return `${shown(values.pitch, String(inherited.pitch))}° · overhang ${shown(
+    values.overhang,
+    `${inherited.eaves}/${inherited.gable}`,
+  )} · ${roof.edges.length} edges`;
 };
 
 /** The member width of the frame being edited, in metres: the draft's own, or else what it inherits. */
@@ -789,9 +753,35 @@ const frameMember = (target: Extract<PropertyTarget, { kind: "wall" }>, values: 
   return inheritedWallSetting(target, "memberWidth", "glazed", material).value / 1000;
 };
 
-// The widths of a room's or roof's properties window, and of a glazed wall's, as in the CSS
-const WIDE_WINDOW_PIXELS = 420;
-const FRAME_WINDOW_PIXELS = 820;
+/** What the window is about: the item's name, what it is, and where. */
+const describe = (target: PropertyTarget): { title: string; kind: string; place: string } => {
+  const placeOf = (level?: { name: string; building?: { name: string } }) =>
+    [level?.building?.name, level?.name].filter(Boolean).join(" › ");
+  switch (target.kind) {
+    case "building":
+      return { title: target.item.name, kind: "Building", place: "" };
+    case "level":
+      return { title: target.item.name, kind: "Level", place: target.item.building?.name ?? "" };
+    case "room":
+      return { title: target.item.name, kind: "Room", place: placeOf(target.item.level) };
+    case "roomLabel":
+      return { title: target.item.name, kind: "Room label", place: placeOf(target.item.level) };
+    case "roof":
+      return { title: target.item.name, kind: "Roof", place: placeOf(target.item.level) };
+    case "wall":
+      return { title: target.item.id, kind: "Wall", place: placeOf(target.item.level) };
+    case "fence":
+      return { title: target.item.id, kind: "Fence", place: "" };
+    case "light": {
+      const light = target.item;
+      return light instanceof CeilingLight
+        ? { title: light.id, kind: "Ceiling light", place: placeOf(light.level) }
+        : { title: light.id, kind: "Wall light", place: placeOf(light.wall?.level) };
+    }
+  }
+};
+
+const sameValues = (a: Values, b: Values) => JSON.stringify(a) === JSON.stringify(b);
 
 export const PropertyWindow = ({
   target,
@@ -803,64 +793,72 @@ export const PropertyWindow = ({
   onChangeRoofOutline,
   onChangeRoomOutline,
   leaveRef,
+  findPlace,
   checkJoists = false,
   initialField,
 }: PropertyWindowProps) => {
-  // A room's and a roof's own settings, such as a room's wall lining and a roof's roofing, below its other fields
+  // A room's and a roof's own settings, such as a room's wall lining and a roof's roofing, beside its other fields
   const settingsOwner = target.kind === "room" || target.kind === "roof" ? target.item : undefined;
   const settings = useScopeSettings(settingsOwner, plan);
-  const sectionsFor = (item: unknown, field: string | undefined) => {
-    const section = field === undefined ? undefined : defaultsFieldById.get(field)?.section;
-    return {
-      item,
-      open: new Set<DefaultsSection | "shape">(section ? [section] : target.kind === "roof" ? ["shape"] : []),
-    };
-  };
-  // Which sections are open, which starts again for another item, opening the section of the field asked for
-  const [sections, setSections] = useState(() => sectionsFor(target.item, initialField));
-  const [shownField, setShownField] = useState(initialField);
-  if (sections.item !== target.item || shownField !== initialField) {
-    setShownField(initialField);
-    setSections(
-      sections.item !== target.item
-        ? sectionsFor(target.item, initialField)
-        : { item: target.item, open: new Set([...sections.open, ...sectionsFor(target.item, initialField).open]) },
-    );
+  const sectionOf = (field: string | undefined) =>
+    field === undefined ? undefined : defaultsFieldById.get(field)?.section;
+  // The section shown stays as other items are edited, to set the same things on each
+  const { active, open, show, toggle } = useSections(
+    sectionOf(initialField) ?? (target.kind === "roof" ? "shape" : "details"),
+  );
+  const [shown, setShown] = useState({ item: target.item, field: initialField });
+  if (shown.item !== target.item || shown.field !== initialField) {
+    setShown({ item: target.item, field: initialField });
+    const section = sectionOf(initialField);
+    if (section) show(section);
   }
-  const openSections = sections.open;
-  const setOpenSections = (
-    change: (current: ReadonlySet<DefaultsSection | "shape">) => ReadonlySet<DefaultsSection | "shape">,
-  ) => setSections((current) => ({ item: current.item, open: new Set(change(current.open)) }));
   useEffect(() => {
     if (initialField === undefined) return;
     const element = document.getElementById(fieldId(initialField, SETTING_ID_PREFIX));
     element?.focus();
     element?.scrollIntoView?.({ block: "nearest" });
   }, [initialField, target.item]);
-  const [position, setPosition] = useState({
-    x: Math.max(12, Math.min(288, (globalThis.innerWidth ?? 1024) - 292)),
-    y: 88,
-  });
+  const activeSetting = useActiveSetting();
+
   const [editor, setEditor] = useState<{ draft: PropertyDraft; errors: PropertyErrors }>(() => ({
     draft: createPropertyDraft(target),
     errors: {},
   }));
-  if (editor.draft.target.item !== target.item || editor.draft.target.kind !== target.kind) {
-    setEditor({ draft: createPropertyDraft(target), errors: {} });
-  }
   const { draft, errors } = editor;
+  const changed = changedValues(draft).length;
+  // Another item starts a new draft, and so does this one changing in the plan while nothing is edited here, as when
+  // its ends are dragged
+  const current = createPropertyDraft(target);
+  if (
+    draft.target.item !== target.item ||
+    draft.target.kind !== target.kind ||
+    (changed === 0 && !sameValues(draft.initialValues, current.initialValues))
+  ) {
+    setEditor({ draft: current, errors: {} });
+  }
+
+  const phone = usePhoneLayout();
+  const sheetRef = useRef<HTMLElement>(null);
+  const [position, setPosition] = useState({ x: 288, y: 88 });
+  const movedRef = useRef(false);
+  const findPlaceRef = useRef(findPlace);
+  useLayoutEffect(() => {
+    findPlaceRef.current = findPlace;
+  });
+  // Opens where it covers least of the item, unless it has been moved
+  useLayoutEffect(() => {
+    const window = sheetRef.current;
+    const place = findPlaceRef.current?.();
+    if (phone || !window || !place || movedRef.current) return;
+    setPosition(placeWindow({ width: window.offsetWidth, height: window.offsetHeight }, place.view, place.item));
+  }, [phone, target.item]);
+
   const dragOriginRef = useRef<{ pointerX: number; pointerY: number; windowX: number; windowY: number } | undefined>(
     undefined,
   );
-  const phone = usePhoneLayout();
-  const sheetRef = useRef<HTMLElement>(null);
   const dragCleanupRef = useRef<() => void>(() => undefined);
-  const title =
-    target.kind === "light"
-      ? `${target.item instanceof CeilingLight ? "Ceiling" : "Wall"} Light Properties`
-      : `${selectionTargetNames[target.kind]} Properties`;
-
-  const startDrag = (event: MouseEvent<HTMLDivElement>) => {
+  const startDrag = (event: MouseEvent) => {
+    movedRef.current = true;
     dragOriginRef.current = {
       pointerX: event.clientX,
       pointerY: event.clientY,
@@ -921,24 +919,29 @@ export const PropertyWindow = ({
     const errors = applyPropertyDraft(draft, editPlan);
     if (Object.keys(errors).length > 0) {
       setEditor({ draft, errors });
+      show(errors.pitch || errors.overhang || errors.eavesHeight ? "shape" : "details");
       return;
     }
     const applied = settings.apply(editPlan);
     if (!applied.ok) {
       setEditor({ draft: createPropertyDraft(target), errors: {} });
-      const first = applied.fields[0] === undefined ? undefined : defaultsFieldById.get(applied.fields[0]);
-      if (first) setOpenSections((current) => new Set([...current, first.section]));
+      const section = sectionOf(applied.fields[0]);
+      if (section) show(section);
     } else if (close) {
       onClose();
     } else {
       setEditor({ draft: createPropertyDraft(target), errors: {} });
     }
   };
+  const revert = () => {
+    settings.revert();
+    setEditor({ draft: createPropertyDraft(target), errors: {} });
+  };
 
-  // Closing or editing something else loses the draft; a frame is too much work to lose without asking
-  const canLeave = () =>
-    !(draft.target.kind === "wall" && draft.values.wallType === "glazed" && frameChanged(draft)) ||
-    window.confirm("Discard unapplied changes to the frame?");
+  // Closing or editing something else loses the draft
+  const { title, kind, place } = describe(target);
+  const changes = changed + Object.keys(settings.draft).length;
+  const canLeave = () => changes === 0 || window.confirm(`Discard unapplied changes to ${title}?`);
   const canLeaveRef = useRef(canLeave);
   useEffect(() => {
     canLeaveRef.current = canLeave;
@@ -950,39 +953,174 @@ export const PropertyWindow = ({
       leaveRef.current = undefined;
     };
   }, [leaveRef]);
+  const close = () => {
+    if (canLeave()) onClose();
+  };
 
-  // A room's and a roof's windows are wider, for their settings and a roof's table of edges, and a glazed wall's has its
-  // frame beside its other fields; all are kept on the screen
-  const glazed = target.kind === "wall" && draft.values.wallType === "glazed";
-  const wide = settingsOwner !== undefined;
-  const windowWidth = glazed ? FRAME_WINDOW_PIXELS : wide ? WIDE_WINDOW_PIXELS : undefined;
-  const left = windowWidth
-    ? Math.max(12, Math.min(position.x, (globalThis.innerWidth ?? 1024) - windowWidth - 12))
-    : position.x;
+  const { values } = draft;
+  const fields = { values, errors, onChange: updateValues };
+  const autoFocus = !phone && initialField === undefined;
+  const glazed = target.kind === "wall" && values.wallType === "glazed";
+
+  let details: ReactNode;
+  const sections: SettingsSection[] = [];
+  if (target.kind === "building") {
+    details = (
+      <FieldGroup>
+        <TextField field="name" label="Name" autoFocus={autoFocus} {...fields} />
+        <NumberField field="heightAboveGround" label="Height above ground" placeholder="0" {...fields} />
+      </FieldGroup>
+    );
+  } else if (target.kind === "level") {
+    details = (
+      <FieldGroup>
+        <TextField field="name" label="Name" autoFocus={autoFocus} {...fields} />
+        <NumberField
+          field="totalHeight"
+          label="Total height"
+          placeholder={String(target.item.workedOutHeight.toJson())}
+          hint="From this level's structural floor surface to the next level's. Blank works it out from the ceiling height, the ceiling lining and the floor structure of the level above."
+          {...fields}
+        />
+        {onOpenDefaults && (
+          <button type="button" className="button" onClick={() => onOpenDefaults(target.item)}>
+            Defaults for this level…
+          </button>
+        )}
+      </FieldGroup>
+    );
+  } else if (target.kind === "room") {
+    details = (
+      <>
+        <FieldGroup title="Details">
+          <TextField field="name" label="Name" autoFocus={autoFocus} {...fields} />
+          <CheckField
+            label="Outdoors"
+            checked={values.outdoor ?? false}
+            hint="Like a verandah or deck: the faces of walls against it count as exterior."
+            onChange={(outdoor) => updateValues({ outdoor })}
+          />
+          <CheckField
+            label="Attic space"
+            checked={values.attic ?? false}
+            hint="Inside the roof: the faces of walls against it count as exterior, as windows in them look out above the roof."
+            onChange={(attic) => updateValues({ attic })}
+          />
+          {onChangeRoomOutline && (
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                if (canLeave()) onChangeRoomOutline(target.item);
+              }}
+            >
+              Change outline…
+            </button>
+          )}
+        </FieldGroup>
+        {checkJoists && <FloatingJoistsWarning room={target.item} />}
+      </>
+    );
+    sections.push({
+      id: "details",
+      name: "Details",
+      summary: values.outdoor ? "Outdoors" : values.attic ? "Attic space" : "Indoors",
+      content: details,
+    });
+  } else if (target.kind === "roof") {
+    details = (
+      <FieldGroup title="Details">
+        <TextField field="name" label="Name" autoFocus={autoFocus} {...fields} />
+        {onChangeRoofOutline && (
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              if (canLeave()) onChangeRoofOutline(target.item);
+            }}
+          >
+            Change outline…
+          </button>
+        )}
+      </FieldGroup>
+    );
+    sections.push(
+      { id: "details", name: "Details", summary: "Name and outline", content: details },
+      {
+        id: "shape",
+        name: "Shape",
+        summary: roofShapeSummary(target.item, values),
+        columns: true,
+        content: <RoofShapeFields roof={target.item} {...fields} />,
+      },
+    );
+  } else if (target.kind === "roomLabel") {
+    details = <RoomLabelFields room={target.item} autoFocus={autoFocus} {...fields} />;
+  } else {
+    const own = { ...fields, plan, onOpenDefaults, autoFocus };
+    details =
+      target.kind === "wall" ? (
+        <WallFields target={target} {...own} />
+      ) : target.kind === "fence" ? (
+        <FenceFields target={target} {...own} />
+      ) : (
+        <LightFields light={target.item} {...own} />
+      );
+  }
+  if (settingsOwner) {
+    sections.push(
+      ...scopeSections({
+        sections: defaultsPageSections.general,
+        sectionNames: itemSectionNames,
+        fields: settings.applyingFields,
+        notes: { trim: settings.trimNote },
+        views: settings.views,
+        errors: settings.errors,
+        setField: settings.setField,
+        onOpenDefaults,
+        colours: availableColours(plan.colours),
+        tables: !phone,
+      }).map((section) => ({
+        ...section,
+        content: <FieldIdPrefix value={SETTING_ID_PREFIX}>{section.content}</FieldIdPrefix>,
+      })),
+    );
+  }
+  const section = sections.find(({ id }) => id === active) ?? sections[0];
+  const formError = errors.form ?? settings.errors.form;
+  const layout = glazed
+    ? "has-frame"
+    : section
+      ? `has-sections${target.kind === "roof" ? " is-tall" : ""}`
+      : target.kind === "building" || target.kind === "level"
+        ? "is-small is-one-column"
+        : "";
+
   return (
     <section
       ref={sheetRef}
-      className={`property-window${wide ? " is-wide" : ""}${glazed ? " has-frame" : ""}`}
+      className={`property-window settings-fields ${layout}`}
       // Kept above the bottom of the screen, so that its buttons can be reached
       style={
-        phone ? undefined : { left, top: position.y, maxHeight: `calc(100vh - ${Math.max(0, position.y) + 12}px)` }
+        phone
+          ? undefined
+          : { left: position.x, top: position.y, maxHeight: `calc(100vh - ${Math.max(0, position.y) + 12}px)` }
       }
-      aria-label={title}
+      aria-label={`${title}, ${kind.toLowerCase()}`}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        // Only for this window, not also for the selection or the tool in use
+        event.stopPropagation();
+        close();
+      }}
     >
-      <header className="property-window-titlebar" onMouseDown={phone ? undefined : startDrag}>
-        {!phone && <GripVertical size={16} aria-hidden="true" />}
-        <span>{title}</span>
-        <button
-          type="button"
-          className="property-window-close"
-          aria-label="Close properties"
-          onClick={() => {
-            if (canLeave()) onClose();
-          }}
-        >
-          <X size={16} />
-        </button>
-      </header>
+      <WindowHeader
+        title={title}
+        context={[kind, place].filter(Boolean).join(" · ")}
+        closeLabel="Close properties"
+        onClose={close}
+        onDragStart={phone ? undefined : startDrag}
+      />
       <form
         className="property-window-body"
         noValidate
@@ -991,346 +1129,55 @@ export const PropertyWindow = ({
           apply(true);
         }}
       >
-        <div className="property-window-fields">
-          {(target.kind === "building" || target.kind === "level") && (
-            <label>
-              Name
-              <input
-                value={draft.values.name ?? ""}
-                spellCheck={false}
-                autoFocus={!phone}
-                aria-invalid={!!errors.name}
-                aria-describedby={errors.name ? "property-name-error" : undefined}
-                onChange={(event) => updateValues({ name: event.target.value })}
-              />
-              {errors.name && (
-                <span className="property-error" id="property-name-error" role="alert">
-                  {errors.name}
-                </span>
-              )}
-            </label>
-          )}
-          {target.kind === "building" && (
-            <DistanceField
-              label="Height above ground (mm)"
-              field="heightAboveGround"
-              placeholder="0"
-              values={draft.values}
-              errors={errors}
-              onChange={updateValues}
-            />
-          )}
-          {target.kind === "level" && (
-            <>
-              <DistanceField
-                label="Total height (mm)"
-                field="totalHeight"
-                placeholder={String(target.item.workedOutHeight.toJson())}
-                values={draft.values}
-                errors={errors}
-                onChange={updateValues}
-              />
-              <span className="property-hint">
-                From this level's structural floor surface to the next level's. Blank works it out from the ceiling
-                height, the ceiling lining and the floor structure of the level above.
-              </span>
-              {onOpenDefaults && (
-                <button type="button" className="property-wide-button" onClick={() => onOpenDefaults(target.item)}>
-                  Defaults for this level…
-                </button>
-              )}
-            </>
-          )}
-          {target.kind === "room" && (
-            <>
-              <label>
-                Name
-                <input
-                  value={draft.values.name ?? ""}
-                  onChange={(event) => updateValues({ name: event.target.value })}
-                  autoFocus={!phone}
+        <FieldIdPrefix value={ID_PREFIX}>
+          <ActiveSettingContext value={activeSetting.active}>
+            {phone ? (
+              <div className="property-window-main">
+                {details}
+                <SectionAccordion
+                  sections={sections.filter(({ id }) => id !== "details")}
+                  open={open}
+                  onToggle={toggle}
                 />
-              </label>
-              <label className="property-checkbox">
-                <input
-                  type="checkbox"
-                  checked={draft.values.outdoor ?? false}
-                  aria-describedby="property-outdoor-description"
-                  onChange={(event) => updateValues({ outdoor: event.target.checked })}
-                />
-                Outdoors
-              </label>
-              <span className="property-hint" id="property-outdoor-description">
-                Like a verandah or deck: the faces of walls against it count as exterior.
-              </span>
-              <label className="property-checkbox">
-                <input
-                  type="checkbox"
-                  checked={draft.values.attic ?? false}
-                  aria-describedby="property-attic-description"
-                  onChange={(event) => updateValues({ attic: event.target.checked })}
-                />
-                Attic space
-              </label>
-              <span className="property-hint" id="property-attic-description">
-                Inside the roof: the faces of walls against it count as exterior, as windows in them look out above the
-                roof.
-              </span>
-              {checkJoists && <FloatingJoistsWarning room={target.item} />}
-              {onChangeRoomOutline && (
-                <button type="button" className="property-wide-button" onClick={() => onChangeRoomOutline(target.item)}>
-                  Change outline…
-                </button>
-              )}
-            </>
-          )}
-          {target.kind === "roof" && (
-            <>
-              <label>
-                Name
-                <input
-                  value={draft.values.name ?? ""}
-                  spellCheck={false}
-                  autoFocus={!phone}
-                  aria-invalid={!!errors.name}
-                  aria-describedby={errors.name ? "property-name-error" : undefined}
-                  onChange={(event) => updateValues({ name: event.target.value })}
-                />
-                {errors.name && (
-                  <span className="property-error" id="property-name-error" role="alert">
-                    {errors.name}
-                  </span>
-                )}
-              </label>
-              {onChangeRoofOutline && (
-                <button type="button" className="property-wide-button" onClick={() => onChangeRoofOutline(target.item)}>
-                  Change outline…
-                </button>
-              )}
-              <RoofShapeFields
-                roof={target.item}
-                values={draft.values}
-                errors={errors}
-                open={openSections.has("shape")}
-                onToggle={(open) => setOpenSections((current) => toggled(current, "shape", open))}
-                onChange={updateValues}
-              />
-            </>
-          )}
-          {settingsOwner && (
-            <FieldIdPrefix value={SETTING_ID_PREFIX}>
-              <div className="property-settings">
-                <SectionList
-                  sections={defaultsPageSections.general}
-                  sectionNames={itemSectionNames}
-                  fields={settings.applyingFields}
-                  notes={{ trim: settings.trimNote }}
-                  views={settings.views}
-                  errors={settings.errors}
-                  openSections={openSections as ReadonlySet<DefaultsSection>}
-                  onToggle={(section, open) => setOpenSections((current) => toggled(current, section, open))}
-                  setField={settings.setField}
-                  onOpenDefaults={onOpenDefaults}
-                  colours={availableColours(plan.colours)}
-                />
-                {settings.errors.form && (
-                  <p className="property-error" role="alert">
-                    {settings.errors.form}
-                  </p>
-                )}
+                {glazed && <WallFrame target={target} {...fields} />}
               </div>
-            </FieldIdPrefix>
-          )}
-          {target.kind === "roomLabel" && (
-            <>
-              <label>
-                Room name
-                <input value={target.item.name} readOnly />
-              </label>
-              <label>
-                Label text (optional)
-                <textarea
-                  value={draft.values.labelText ?? ""}
-                  placeholder="Uses room name"
-                  onChange={(event) => updateValues({ labelText: event.target.value })}
-                  autoFocus={!phone}
-                />
-              </label>
-              <label>
-                Font size (mm)
-                <input
-                  type="number"
-                  step="1"
-                  min="1"
-                  value={draft.values.fontSize ?? ""}
-                  placeholder="Automatic"
-                  aria-invalid={!!errors.fontSize}
-                  aria-describedby={errors.fontSize ? "property-fontSize-error" : undefined}
-                  onChange={(event) => updateValues({ fontSize: event.target.value })}
-                />
-                {errors.fontSize && (
-                  <span className="property-error" id="property-fontSize-error" role="alert">
-                    {errors.fontSize}
-                  </span>
-                )}
-              </label>
-              <label>
-                Rotation (degrees)
-                <input
-                  type="number"
-                  step="any"
-                  value={draft.values.rotation ?? ""}
-                  placeholder="0"
-                  aria-invalid={!!errors.rotation}
-                  aria-describedby={errors.rotation ? "property-rotation-error" : undefined}
-                  onChange={(event) => updateValues({ rotation: event.target.value })}
-                />
-                {errors.rotation && (
-                  <span className="property-error" id="property-rotation-error" role="alert">
-                    {errors.rotation}
-                  </span>
-                )}
-              </label>
-            </>
-          )}
-          {target.kind === "wall" && (
-            <>
-              <IdField label="Wall ID" values={draft.values} error={errors.id} onChange={updateValues} />
-              <label className="property-checkbox">
-                <input
-                  type="checkbox"
-                  checked={draft.values.virtual ?? false}
-                  onChange={(event) => updateValues({ virtual: event.target.checked })}
-                />
-                Virtual
-              </label>
-              <label className="property-checkbox">
-                <input
-                  type="checkbox"
-                  checked={draft.values.attic ?? false}
-                  onChange={(event) => updateValues({ attic: event.target.checked })}
-                />
-                Attic
-              </label>
-              <WallTypeField target={target} values={draft.values} onChange={updateValues} />
-              {draft.values.wallType === "glazed" && (
-                <WallMaterialField
-                  target={target}
-                  values={draft.values}
-                  onChange={updateValues}
-                  onOpenDefaults={onOpenDefaults}
-                />
-              )}
-              <WidthField
-                target={target}
-                values={draft.values}
-                errors={errors}
-                onChange={updateValues}
-                onOpenDefaults={onOpenDefaults}
-              />
-              {/* Virtual and attic walls have no framing */}
-              {!draft.values.virtual &&
-                !draft.values.attic &&
-                (draft.values.wallType === "glazed"
-                  ? (["memberWidth"] as const)
-                  : (["studCentreSpacing", "blockingRows"] as const)
-                ).map((field) => (
-                  <WallFramingSettingField
-                    key={field}
-                    target={target}
-                    field={field}
-                    values={draft.values}
-                    errors={errors}
-                    onChange={updateValues}
-                    onOpenDefaults={onOpenDefaults}
-                  />
-                ))}
-            </>
-          )}
-          {target.kind === "light" && (
-            <LightFields
-              light={target.item}
-              values={draft.values}
-              errors={errors}
-              onChange={updateValues}
-              onOpenDefaults={onOpenDefaults}
-              autoFocus={!phone}
-            />
-          )}
-          {target.kind === "fence" && (
-            <>
-              <IdField label="Fence ID" values={draft.values} error={errors.id} onChange={updateValues} />
-              <WidthField target={target} values={draft.values} errors={errors} onChange={updateValues} />
-              <DistanceField
-                label="Height (mm, optional)"
-                field="height"
-                values={draft.values}
-                errors={errors}
-                onChange={updateValues}
-              />
-              <FenceColourField
-                plan={plan}
-                values={draft.values}
-                errors={errors}
-                onChange={updateValues}
-                onOpenDefaults={onOpenDefaults}
-              />
-            </>
-          )}
-          {(target.kind === "wall" || target.kind === "fence") && (
-            <>
-              <DistanceField
-                label="Start X (mm)"
-                field="startX"
-                values={draft.values}
-                errors={errors}
-                onChange={updateValues}
-              />
-              <DistanceField
-                label="Start Y (mm)"
-                field="startY"
-                values={draft.values}
-                errors={errors}
-                onChange={updateValues}
-              />
-              <DistanceField
-                label="End X (mm)"
-                field="endX"
-                values={draft.values}
-                errors={errors}
-                onChange={updateValues}
-              />
-              <DistanceField
-                label="End Y (mm)"
-                field="endY"
-                values={draft.values}
-                errors={errors}
-                onChange={updateValues}
-              />
-            </>
-          )}
-        </div>
-        {/* Beside the other fields, where there's room */}
-        {glazed && (
-          <FrameSection
-            wall={target.item}
-            member={frameMember(target, draft.values)}
-            frame={draft.values.frame ?? {}}
-            onChange={(frame) => updateValues({ frame })}
-          />
+            ) : (
+              <div className="property-window-main">
+                {section && <SectionNav label="Sections" sections={sections} active={section.id} onSelect={show} />}
+                <SectionPane
+                  name={section?.name ?? "Details"}
+                  columns={section ? !!section.columns : true}
+                  setHost={activeSetting.setHost}
+                >
+                  {section?.content ?? details}
+                </SectionPane>
+                {/* Beside the other fields */}
+                {glazed && <WallFrame target={target} {...fields} />}
+              </div>
+            )}
+          </ActiveSettingContext>
+        </FieldIdPrefix>
+        {formError && (
+          <p className="setting-error property-form-error" role="alert">
+            {formError}
+          </p>
         )}
-        {errors.form && (
-          <div className="property-error" role="alert">
-            {errors.form}
-          </div>
-        )}
-        <div className="property-window-actions">
-          <button type="button" onClick={() => apply(false)}>
-            Apply
-          </button>
-          <button type="submit">OK</button>
-        </div>
+        <WindowFooter changes={changes} onRevert={revert} onApply={() => apply(false)} />
       </form>
     </section>
   );
 };
+
+/** What a glazed wall's frame holds. */
+const WallFrame = ({
+  target,
+  values,
+  onChange,
+}: FieldsProps & { target: Extract<PropertyTarget, { kind: "wall" }> }) => (
+  <FrameSection
+    wall={target.item}
+    member={frameMember(target, values)}
+    frame={values.frame ?? {}}
+    onChange={(frame) => onChange({ frame })}
+  />
+);

@@ -1,0 +1,345 @@
+/* A dialog of settings, in columns: what they are for, their sections, the settings, and for openings, diagrams */
+.settings-dialog {
+  width: min(1300px, calc(100vw - 32px));
+  height: min(860px, calc(100vh - 32px));
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 12px 28px rgb(16 42 67 / 24%);
+  font-size: var(--text-body);
+}
+
+.settings-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-dialog::backdrop {
+  background: rgb(16 42 67 / 35%);
+}
+
+.settings-dialog-main {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: 170px 236px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.settings-dialog-main.has-diagrams {
+  grid-template-columns: 170px 226px minmax(320px, 1fr) minmax(300px, 440px);
+}
+
+/* Beside the diagrams there is only room for one column of settings */
+.settings-dialog-main.has-diagrams .settings-columns {
+  columns: 1;
+}
+
+/* With room to spare, columns of settings stay near their names */
+.settings-dialog-main:not(.has-diagrams) .settings-columns {
+  max-width: 808px;
+}
+
+.settings-nav.is-first {
+  background: white;
+}
+
+.settings-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-note);
+}
+
+/* The diagrams, which stay put as sections change. The section takes what the face-on view leaves. */
+.settings-diagrams {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-left: 1px solid var(--line);
+}
+
+.settings-diagrams > * {
+  flex: none;
+}
+
+.settings-diagrams p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-note);
+}
+
+.settings-diagrams h4 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.settings-diagrams-hint {
+  margin-left: 6px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.settings-diagrams-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-diagrams-heading select {
+  flex: 1;
+}
+
+.settings-diagrams .face-view {
+  max-height: 40%;
+}
+
+.settings-diagrams .opening-section {
+  flex: 1 1 260px;
+  min-height: 260px;
+  max-height: 460px;
+}
+
+/* On narrower screens, the diagrams shrink first, then the lists */
+@media (max-width: 1200px) {
+  .settings-dialog-main {
+    grid-template-columns: 140px 180px minmax(0, 1fr);
+  }
+  .settings-dialog-main.has-diagrams {
+    grid-template-columns: 130px 150px minmax(290px, 1fr) minmax(220px, 34%);
+  }
+  .settings-dialog .settings-nav:not(.is-first) .settings-nav-summary {
+    display: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .settings-dialog-main:not(.has-diagrams) .settings-columns {
+    columns: 1;
+  }
+}
+
+/* Face-on view */
+
+.face-view {
+  display: block;
+  width: 100%;
+}
+
+.face-view .face-lining {
+  fill: var(--wash);
+  stroke: var(--border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.face-view .face-outline {
+  fill: white;
+  stroke: var(--border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.face-view .face-item {
+  cursor: pointer;
+}
+
+.face-view .face-glass {
+  fill: #cfe4ea;
+}
+
+.face-view .face-member {
+  fill: none;
+}
+
+.face-view .face-glass,
+.face-view .face-timber,
+.face-view .face-leaf {
+  stroke: #8c8270;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.face-view .face-handle {
+  fill: white;
+  stroke: #8c8270;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.face-view .is-highlighted {
+  fill: var(--highlight-wash);
+  stroke: var(--highlight);
+  stroke-width: 2;
+}
+
+.face-view .face-item-outline {
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.face-view .face-item:hover .face-item-outline {
+  stroke: var(--accent);
+  stroke-dasharray: 4 3;
+}
+
+.face-view .face-item.is-selected .face-item-outline {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+
+.face-view .face-badge circle {
+  fill: white;
+  stroke: var(--faint);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.face-view .face-badge text {
+  fill: var(--ink);
+  font-weight: 600;
+}
+
+.face-view .is-selected .face-badge circle {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.face-view .is-selected .face-badge text {
+  fill: white;
+}
+
+.face-view .face-gap {
+  fill: var(--accent);
+  fill-opacity: 0.3;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.face-view .face-marker {
+  cursor: pointer;
+  fill: var(--accent);
+}
+
+/* Section */
+
+.opening-section {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.opening-section text {
+  /* Keeps labels readable where they cross lines */
+  paint-order: stroke;
+  stroke: white;
+  stroke-linejoin: round;
+  stroke-width: 3px;
+  fill: var(--muted);
+  font-family: var(--mono);
+}
+
+.opening-section .section-side {
+  font-family: inherit;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.opening-section .section-wall-face {
+  stroke: var(--faint);
+  stroke-dasharray: 4 3;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.opening-section .section-lining {
+  fill: var(--wash);
+  stroke: #8c8270;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.opening-section .section-post.is-beyond {
+  fill: none;
+  stroke: #8c8270;
+  stroke-dasharray: 5 3;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.opening-section .section-timber {
+  fill: #e9e4d8;
+  stroke: #8c8270;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.opening-section .section-glass {
+  fill: #cfe4ea;
+  stroke: #8c8270;
+  stroke-width: 0.6;
+  vector-effect: non-scaling-stroke;
+}
+
+.opening-section [role="button"] {
+  cursor: pointer;
+}
+
+.opening-section .section-dimension line,
+.opening-section .section-dimension path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.opening-section .section-dimension .section-extension {
+  stroke-dasharray: 2 2;
+  opacity: 0.7;
+}
+
+.opening-section .section-dimension .section-hit {
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.opening-section .is-highlighted.section-lining,
+.opening-section .is-highlighted.section-post,
+.opening-section .is-highlighted.section-timber,
+.opening-section .is-highlighted.section-glass {
+  fill: var(--highlight-wash);
+  stroke: var(--highlight);
+  stroke-width: 2;
+}
+
+.opening-section .section-dimension.is-highlighted line:not(.section-hit),
+.opening-section .section-dimension.is-highlighted path {
+  stroke: var(--highlight);
+  stroke-width: 2;
+}
+
+.opening-section .section-dimension.is-highlighted text {
+  fill: var(--highlight);
+  font-weight: 600;
+}

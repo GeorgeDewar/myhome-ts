@@ -1,4 +1,4 @@
-import { ArrowLeft, GripVertical } from "lucide-react";
+import { ArrowLeft, GripVertical, X } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { uniqueColourId } from "../model/colourId";
 import { availableColours, builtInColour, isBuiltInColour } from "../model/builtInColours";
@@ -195,7 +195,7 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
         )}
         <h2 id="colours-title">Manage colours</h2>
         <button type="button" aria-label="Close colours" onClick={close}>
-          ×
+          <X size={18} aria-hidden="true" />
         </button>
       </header>
       <div className="colours-dialog-layout">
@@ -277,7 +277,7 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
               )}
               <footer>
                 <span />
-                <button type="button" className="colours-dialog-primary" onClick={customise}>
+                <button type="button" className="button is-primary" onClick={customise}>
                   Customise
                 </button>
               </footer>
@@ -436,14 +436,19 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
                 </p>
               )}
               <footer>
-                <button type="button" className="colours-dialog-danger" disabled={selected === "new"} onClick={remove}>
+                <button
+                  type="button"
+                  className="button colours-dialog-danger"
+                  disabled={selected === "new"}
+                  onClick={remove}
+                >
                   Remove…
                 </button>
                 <span />
-                <button type="button" disabled={!dirty} onClick={() => show(selected)}>
+                <button type="button" className="button" disabled={!dirty} onClick={() => show(selected)}>
                   Revert
                 </button>
-                <button type="submit" className="colours-dialog-primary" disabled={!dirty}>
+                <button type="submit" className="button is-primary" disabled={!dirty}>
                   Apply
                 </button>
               </footer>
@@ -455,7 +460,7 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
         <span>
           {plan.colours.length} {plan.colours.length === 1 ? "colour" : "colours"}, {builtIns.length} built-in
         </span>
-        <button type="button" onClick={close}>
+        <button type="button" className="button" onClick={close}>
           Close
         </button>
       </div>

@@ -61,10 +61,10 @@ export const DownloadCopyDialog = ({
           <p className="plan-dialog-text">The plan's history isn't included, as it can't be read here just now.</p>
         )}
         <footer>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="add-building-primary">
+          <button type="submit" className="button is-primary">
             Download
           </button>
         </footer>

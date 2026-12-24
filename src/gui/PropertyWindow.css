@@ -1,201 +1,153 @@
 .property-window {
   position: fixed;
   z-index: 10;
-  width: min(280px, calc(100vw - 24px));
-  border: 1px solid #9fb3c8;
-  border-radius: 6px;
-  box-shadow: 0 12px 28px rgb(16 42 67 / 24%);
-  color: #243b53;
-  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
-  overflow-y: auto;
-}
-
-/* A roof's, for its table of edges, so that wall names fit; phones lay it out their own way */
-.app-shell:not(.is-phone) .property-window.is-wide {
-  width: min(420px, calc(100vw - 24px));
-}
-
-/* A glazed wall's, with its other fields at their usual width and its frame beside them; phones put the frame below */
-.app-shell:not(.is-phone) .property-window.has-frame {
-  width: min(820px, calc(100vw - 24px));
-}
-.app-shell:not(.is-phone) .has-frame .property-window-body {
-  grid-template-columns: 256px minmax(0, 1fr);
-  column-gap: 16px;
-  align-items: start;
-}
-.app-shell:not(.is-phone) .has-frame .property-window-fields {
-  display: grid;
-  gap: 10px;
-}
-.app-shell:not(.is-phone) .has-frame .property-window-body > :not(.property-window-fields, .frame-section) {
-  grid-column: 1 / -1;
-}
-/* Elsewhere its fields are laid out as if they weren't grouped */
-.property-window-fields {
-  display: contents;
-}
-
-.property-window-titlebar {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 6px;
-  color: #ffffff;
-  background: #243b53;
-  cursor: grab;
-  font-size: 0.82rem;
-  font-weight: 600;
-  user-select: none;
-}
-
-.property-window-titlebar:active {
-  cursor: grabbing;
-}
-.property-window-close {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  margin-left: auto;
-  place-items: center;
-  border: 0;
-  color: inherit;
-  background: transparent;
-  cursor: pointer;
-}
-.property-window-close:hover {
-  background: rgb(255 255 255 / 16%);
-}
-.property-window-body {
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-}
-.property-window-body label {
-  display: grid;
-  gap: 4px;
-  color: #486581;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-.property-window-body input,
-.property-window-body select,
-.property-window-body textarea {
-  width: 100%;
-  min-height: 30px;
   box-sizing: border-box;
-  border: 1px solid #9fb3c8;
-  border-radius: 3px;
-  padding: 4px 6px;
-  color: #102a43;
-  background: #ffffff;
-  font: inherit;
-  font-weight: 400;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 12px 28px rgb(16 42 67 / 24%);
+  font-size: var(--text-body);
 }
-.property-window-body input[readonly] {
-  color: #627d98;
-  background: #f0f4f8;
+
+.property-window.is-small {
+  width: min(400px, calc(100vw - 24px));
 }
-.property-window-body input[aria-invalid="true"],
-.property-window-body select[aria-invalid="true"] {
-  border-color: #b42318;
+
+/* A room's and a roof's keep their height as their sections change */
+.property-window.has-sections {
+  width: min(860px, calc(100vw - 24px));
+  height: 490px;
 }
-.property-window-body .property-checkbox {
+
+/* A roof has more in each section */
+.property-window.has-sections.is-tall {
+  height: 620px;
+}
+
+/* Wide enough for most choices with "(inherited)" after them */
+.property-window.has-sections .setting-row.has-select {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 196px);
+}
+
+/* A glazed wall's, with its frame beside its other fields */
+.property-window.has-frame {
+  width: min(900px, calc(100vw - 24px));
+}
+
+.property-window-body {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
 }
-.property-window-body .property-checkbox input {
-  width: auto;
-  min-height: auto;
+
+.property-window-main {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.has-sections .property-window-main {
+  grid-template-columns: 212px minmax(0, 1fr);
+}
+
+.has-frame .property-window-main {
+  grid-template-columns: 330px minmax(0, 1fr);
+}
+
+.has-frame .settings-columns {
+  columns: 1;
+}
+
+/* Several groups in one column */
+.setting-column {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.property-window .setting-group > .button {
+  margin-top: 8px;
+}
+
+.property-window .setting-row > textarea {
+  resize: vertical;
+}
+
+.setting-row.property-position {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 96px) minmax(0, 96px);
+}
+
+.property-axis {
+  position: relative;
+}
+
+.property-axis > span {
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  color: var(--faint);
+  font-size: var(--text-note);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.property-checks {
+  display: flex;
+  gap: 24px;
+}
+
+.property-check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1px 8px;
+  align-items: center;
+  padding: 5px 0;
+}
+
+.property-check input {
   margin: 0;
 }
-.property-hint {
-  margin-top: -4px;
-  color: #627d98;
-  font-size: 0.75rem;
-  font-weight: 400;
+
+.property-check .property-hint {
+  grid-column: 2;
 }
+
+.property-hint {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: var(--text-note);
+}
+
 .property-warning {
+  grid-column: 1 / -1;
   margin: 0;
   padding: 6px 8px;
   border-left: 3px solid #d64545;
   color: #8a1c1c;
   background: #fdecec;
-  font-size: 0.78rem;
+  font-size: var(--text-note);
 }
-.property-error {
-  color: #b42318;
-  font-weight: 400;
-}
-.property-window-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 4px;
-}
-.property-window-actions button,
-.property-wide-button {
-  min-width: 64px;
-  padding: 5px 10px;
-  border: 1px solid #9fb3c8;
-  border-radius: 3px;
-  color: #243b53;
-  background: #f0f4f8;
-  cursor: pointer;
-  font: inherit;
-}
-.property-wide-button {
-  justify-self: start;
-}
-.property-window-actions button:hover,
-.property-wide-button:hover {
-  background: #d9e2ec;
-}
-.property-field {
-  display: grid;
-  gap: 4px;
-}
-.property-window-body .property-field label {
-  display: block;
-}
-.property-field .property-hint {
-  margin-top: 0;
-}
-.property-window-body input.is-own {
-  border-color: #0f6f68;
-}
-.property-source {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-  color: #627d98;
-  font-size: 0.72rem;
-}
-.property-own {
-  color: #0f6f68;
-  font-weight: 600;
-}
-.property-source button {
-  padding: 0;
-  border: 0;
-  color: #0f6f68;
-  background: none;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+
+.property-form-error {
+  margin: 0;
+  padding: 6px 12px;
 }
 
 .property-roof-edges {
-  border-collapse: collapse;
-  font-size: 12px;
-  table-layout: fixed;
   width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-body);
+  table-layout: fixed;
 }
 
 .property-roof-edges .property-roof-edge-wall {
@@ -210,57 +162,13 @@
 }
 
 .property-roof-edges th {
+  padding: 2px 6px 2px 0;
+  color: var(--muted);
+  font-size: var(--text-small);
   font-weight: 600;
   text-align: left;
-  padding: 2px 4px 2px 0;
 }
 
 .property-roof-edges td {
-  padding: 2px 4px 2px 0;
-}
-
-.property-roof-edges input,
-.property-roof-edges select {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-}
-
-/* A room's and a roof's own settings, in the defaults editor's sections; undo the window's own field styles */
-.property-settings {
-  display: grid;
-  gap: 6px;
-}
-.property-settings,
-.property-roof-shape {
-  color: var(--oe-ink);
-  font-size: 0.8rem;
-}
-.property-settings .opening-editor-setting-description {
-  font-weight: 400;
-}
-.property-settings .opening-editor-settings summary,
-.property-roof-shape summary {
-  padding: 7px 10px;
-}
-.property-settings .opening-editor-settings-rows {
-  padding: 0 6px 8px;
-}
-.property-window-body .property-settings label {
-  display: block;
-  color: var(--oe-ink);
-  font-size: 0.78rem;
-  font-weight: 500;
-}
-.property-window-body .property-settings input,
-.property-window-body .property-settings select {
-  min-height: 28px;
-}
-.property-settings .opening-editor-setting.defaults-dialog-colour {
-  grid-template-columns: minmax(0, 1fr) 190px;
-}
-.property-roof-shape .opening-editor-settings-rows {
-  display: grid;
-  gap: 10px;
-  padding: 4px 10px 10px;
+  padding: 2px 6px 2px 0;
 }

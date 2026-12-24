@@ -74,13 +74,6 @@ const parse = (field: DefaultsField, text: string): { value?: string | number | 
   return { value: number };
 };
 
-export const toggled = <T,>(current: ReadonlySet<T>, value: T, open: boolean) => {
-  const next = new Set(current);
-  if (open) next.add(value);
-  else next.delete(value);
-  return next;
-};
-
 /**
  * The state of the settings a scope holds while they're edited: the edits, the values they show and where inherited
  * values come from, and applying them. Edits are dropped when the scope changes.
@@ -198,7 +191,15 @@ export const useScopeSettings = (owner: DefaultsOwner | undefined, plan: Plan) =
       ownCount: value === "" ? 0 : 1,
       itemCount: 1,
       mixedValues: [],
-      ...(value === "" ? { source: inherited.source } : {}),
+      // A built-in choice or colour is given by name, which the field already shows
+      ...(value === ""
+        ? {
+            source:
+              inherited.source.kind === "builtIn" && inherited.source.name === inheritedText
+                ? { kind: "builtIn" as const }
+                : inherited.source,
+          }
+        : {}),
       inherited: inheritedText,
     };
   };
@@ -281,7 +282,7 @@ export const useScopeSettings = (owner: DefaultsOwner | undefined, plan: Plan) =
   });
   const trimNote =
     missingTrim.length === 0 ? undefined : (
-      <p className="opening-editor-note">
+      <p className="settings-note">
         {missingTrim.length === 2
           ? "This room has no wall lining, so it has no skirting or cornice."
           : "This room has no ceiling lining, so it has no cornice."}

@@ -1,4 +1,5 @@
 import { createContext } from "react";
+import type { OpeningItem } from "../model/Opening";
 import type { SettingSection } from "../model/openingSettings";
 import type { FieldView } from "./openingDraft";
 
@@ -10,6 +11,18 @@ export const FieldIdPrefix = createContext("opening-field");
 
 /** The element id of a setting's field. */
 export const fieldId = (field: string, prefix = "opening-field") => `${prefix}-${field.replaceAll(".", "-")}`;
+
+export const capitalise = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/** What an opening's item is called. */
+export const itemName = (item: OpeningItem) =>
+  item.type === "Window"
+    ? `${capitalise(item.windowType)} window`
+    : item.type === "StandardDoor"
+      ? "Door"
+      : item.type === "SlidingDoor"
+        ? "Sliding door"
+        : "Post";
 
 /** A one-line summary of a section's settings, shown beside its name. */
 export const sectionSummary = (section: SettingSection, views: Map<string, FieldView>) => {

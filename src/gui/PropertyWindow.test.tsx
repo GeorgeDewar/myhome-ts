@@ -43,13 +43,14 @@ const render = async (plan: Plan, editor: PlanEditor, target: PropertyTarget, in
   document.body.appendChild(host);
   const root = createRoot(host);
   const onOpenDefaults = vi.fn();
+  const onClose = vi.fn();
   await act(async () =>
     root.render(
       <PropertyWindow
         target={target}
         plan={plan}
         editPlan={editor}
-        onClose={() => {}}
+        onClose={onClose}
         onOpenDefaults={onOpenDefaults}
         initialField={initialField}
       />,
@@ -64,8 +65,16 @@ const render = async (plan: Plan, editor: PlanEditor, target: PropertyTarget, in
       element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
     });
   };
-  const sections = () => [...host.querySelectorAll(".opening-editor-settings-name")].map((name) => name.textContent);
-  return { host, button, setValue, sections, onOpenDefaults };
+  const sectionItems = () => [...host.querySelectorAll<HTMLButtonElement>(".settings-nav-item")];
+  const nameOf = (item: Element) => item.querySelector(".settings-nav-name")!.textContent;
+  const sections = () => sectionItems().map(nameOf);
+  const showSection = async (name: string) =>
+    act(async () =>
+      sectionItems()
+        .find((item) => nameOf(item) === name)!
+        .click(),
+    );
+  return { host, button, setValue, sections, showSection, onOpenDefaults, onClose };
 };
 
 afterEach(() => {
@@ -79,18 +88,21 @@ describe("property window", () => {
     const { plan, editor } = setup();
     const level = plan.buildings[0].levels[0];
     const room = level.rooms[0];
-    const { host, button, setValue, sections, onOpenDefaults } = await render(plan, editor, {
+    const { host, button, setValue, sections, showSection, onOpenDefaults } = await render(plan, editor, {
       kind: "room",
       item: room,
     });
     // Walls, ceiling, floor, trim and lights, but not cladding, which only outdoor rooms have
-    expect(sections()).toEqual(["Walls", "Ceiling", "Floor", "Trim", "Lights"]);
+    expect(sections()).toEqual(["Details", "Walls", "Ceiling", "Floor", "Trim", "Lights"]);
+    await showSection("Lights");
     const lumens = host.querySelector<HTMLInputElement>("#property-setting-light-lumens")!;
     expect(lumens.placeholder).toBe("900");
     await act(async () => button("Ground defaults")!.click());
     expect(onOpenDefaults).toHaveBeenCalledWith(level, "light.lumens");
 
+    await showSection("Floor");
     await setValue(host.querySelector<HTMLInputElement>("#property-setting-floor-offset")!, "150");
+    await showSection("Ceiling");
     await setValue(host.querySelector<HTMLSelectElement>("#property-setting-ceiling-colour")!, "white");
     await act(async () => button("Apply")!.click());
     expect(room.defaults).toEqual({ floor: { offset: 150 }, ceiling: { colour: "white" } });
@@ -112,7 +124,8 @@ describe("property window", () => {
       interiorWall: { lining: { type: "plasterboard" } },
       interiorTrim: { skirting: { type: "bevelled" }, cornice: { type: "bevelled", height: 70 } },
     };
-    const { host, button, setValue } = await render(plan, editor, { kind: "room", item: room });
+    const { host, button, setValue, showSection } = await render(plan, editor, { kind: "room", item: room });
+    await showSection("Trim");
     // With a wall lining but no ceiling lining, there is skirting but no cornice, and applying removes the cornice
     expect(host.querySelector("#property-setting-interiorTrim-skirting-type")).not.toBeNull();
     expect(host.querySelector("#property-setting-interiorTrim-cornice-type")).toBeNull();
@@ -121,10 +134,13 @@ describe("property window", () => {
     );
 
     // A ceiling lining brings the cornice back, as it was
-    const ceiling = host.querySelector<HTMLSelectElement>("#property-setting-ceiling-lining-type")!;
-    await setValue(ceiling, "plasterboard");
+    const ceiling = () => host.querySelector<HTMLSelectElement>("#property-setting-ceiling-lining-type")!;
+    await showSection("Ceiling");
+    await setValue(ceiling(), "plasterboard");
+    await showSection("Trim");
     expect(host.querySelector<HTMLInputElement>("#property-setting-interiorTrim-cornice-height")!.value).toBe("70");
-    await setValue(ceiling, "");
+    await showSection("Ceiling");
+    await setValue(ceiling(), "");
     await act(async () => button("Apply")!.click());
     expect(room.defaults).toEqual({
       interiorWall: { lining: { type: "plasterboard" } },
@@ -141,11 +157,9 @@ describe("property window", () => {
       { kind: "roof", item: roof },
       "roof.gutter.type",
     );
-    expect(sections()).toEqual(["Shape", "Roofing", "Fascia and soffits", "Gutters"]);
-    expect(button("Defaults…")).toBeUndefined();
-    const gutter = host.querySelector<HTMLSelectElement>("#property-setting-roof-gutter-type")!;
-    expect(gutter.closest("details")?.open).toBe(true);
-    expect(document.activeElement).toBe(gutter);
+    expect(sections()).toEqual(["Details", "Shape", "Roofing and trim"]);
+    const gutter = () => host.querySelector<HTMLSelectElement>("#property-setting-roof-gutter-type")!;
+    expect(document.activeElement).toBe(gutter());
     // Only the settings of the roofing it has, and once it has polycarbonate, those of polycarbonate
     expect(host.querySelector("#property-setting-roof-roofing-profiledMetal-pitch")).not.toBeNull();
     expect(host.querySelector("#property-setting-roof-roofing-polycarbonate-thickness")).toBeNull();
@@ -153,7 +167,7 @@ describe("property window", () => {
     expect(host.querySelector("#property-setting-roof-roofing-profiledMetal-pitch")).toBeNull();
     expect(host.querySelector("#property-setting-roof-roofing-polycarbonate-thickness")).not.toBeNull();
     await setValue(host.querySelector<HTMLSelectElement>("#property-setting-roof-roofing-type")!, "");
-    await setValue(gutter, "box");
+    await setValue(gutter(), "box");
     await act(async () => button("Apply")!.click());
     expect(roof.defaults).toEqual({ roof: { gutter: { type: "box" } } });
   });
@@ -175,5 +189,27 @@ describe("property window", () => {
     await act(async () => button("Apply")!.click());
     expect(host.textContent).toContain("Total height");
     expect(level.totalHeight?.toJson()).toBe(2700);
+  });
+
+  it("asks before losing unapplied changes, whether closed with its button or Escape", async () => {
+    const { plan, editor } = setup();
+    const room = plan.buildings[0].levels[0].rooms[0];
+    const { host, setValue, onClose } = await render(plan, editor, { kind: "room", item: room });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const name = host.querySelector<HTMLInputElement>("#property-name")!;
+    const escape = () =>
+      act(async () => name.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await setValue(name, "Living room");
+    expect(host.textContent).toContain("1 unapplied change");
+    await escape();
+    expect(confirm).toHaveBeenCalledWith("Discard unapplied changes to Lounge?");
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Nothing to ask about once it is put back
+    confirm.mockClear();
+    await setValue(name, "Lounge");
+    await escape();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

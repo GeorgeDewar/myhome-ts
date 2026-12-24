@@ -1,6 +1,6 @@
 import type { JsonBuilding, JsonLevel, JsonOpening, JsonPlan, JsonWall } from "../model/json/Document";
 import { itemRectangle } from "../model/geom/openingArrangement";
-import { inheritedSettings, settingSectionNames } from "../model/openingSettings";
+import { inheritedSettings } from "../model/openingSettings";
 import type { Level } from "../model/Level";
 import { defaultLabelPosition } from "../model/geom/labelPosition";
 import { roomPolygon, wallsPolygon } from "../model/geom/roomPolygon";
@@ -42,7 +42,7 @@ export async function buildWalls(
   for (const wall of walls) {
     await app.drawLine(wall.start, wall.end, extent);
     await app.editDrawn();
-    await app.fill({ "Wall ID": wall.id });
+    await app.fill({ ID: wall.id });
     await app.check("Virtual", !!wall.virtual);
     await app.check("Attic", !!wall.attic);
     await app.fixEnds(wall.start, wall.end);
@@ -93,7 +93,7 @@ export async function buildBuilding(app: AppDriver, building: JsonBuilding, firs
   }
   if (building.heightAboveGround !== undefined) {
     await app.editTreeParent(building.name);
-    await app.fill({ "Height above ground (mm)": String(building.heightAboveGround) });
+    await app.fill({ "Height above ground mm": String(building.heightAboveGround) });
     await app.ok();
   }
   for (const level of others) {
@@ -164,9 +164,9 @@ export async function buildRooms(
     if (label.text !== undefined || label.fontSize !== undefined || label.rotation !== undefined) {
       await app.page.keyboard.press("Enter");
       await app.properties.waitFor();
-      if (label.text !== undefined) await app.fill({ "Label text (optional)": label.text });
-      if (label.fontSize !== undefined) await app.fill({ "Font size (mm)": String(label.fontSize) });
-      if (label.rotation !== undefined) await app.fill({ "Rotation (degrees)": String(label.rotation) });
+      if (label.text !== undefined) await app.fill({ "Label text": label.text });
+      if (label.fontSize !== undefined) await app.fill({ "Font size mm": String(label.fontSize) });
+      if (label.rotation !== undefined) await app.fill({ "Rotation °": String(label.rotation) });
       await app.ok();
     }
     if (label.position) {
@@ -189,10 +189,8 @@ export async function buildRooms(
 
 type JsonItem = NonNullable<JsonOpening["contents"]>[number];
 
-/** The opening editor's sections, by the id of each inherited setting the plan uses. */
-const settingSections = Object.fromEntries(
-  inheritedSettings.map((setting) => [setting.id, settingSectionNames[setting.section]]),
-);
+/** Which of the opening editor's sections each setting is in, by the id of each inherited setting the plan uses. */
+const settingSections = Object.fromEntries(inheritedSettings.map((setting) => [setting.id, setting.section]));
 
 /** An item's fields in the opening editor: its essentials, and the inherited settings it sets. */
 const itemFields = (item: JsonItem): Record<string, string> => {
@@ -304,7 +302,15 @@ export async function buildOpenings(
       for (const [itemIndex, item] of (opening.contents ?? []).entries()) {
         const rectangle = itemRectangle(shown, shown.contents[itemIndex]);
         await app.addOpeningItem([rectangle.x + rectangle.width / 2, rectangle.y + rectangle.height / 2], item.type);
-        await app.setOpeningFields(itemFields(item), settingSections);
+        // A door's lites and middle rail are with its glass, and a window's with its type
+        const lites = item.type === "Window" ? "details" : "doorGlazing";
+        await app.setOpeningFields(itemFields(item), {
+          ...settingSections,
+          liteColumns: lites,
+          liteRows: lites,
+          midRailHeight: "doorGlazing",
+          midRailWidth: "doorGlazing",
+        });
       }
       await app.closeOpeningEditor();
     }
@@ -413,11 +419,13 @@ export async function buildRoofs(
     const known = new Set(["id", "name", "level", "pitch", "overhang", "eavesHeight", "edges", "defaults"]);
     const unknown = Object.keys(roof).filter((key) => !known.has(key));
     if (unknown.length > 0) throw new Error(`No step sets ${unknown.join(", ")} on a roof.`);
+    await app.showSection("details");
+    await app.fill({ Name: roof.name });
+    await app.showSection("shape");
     await app.fill({
-      Name: roof.name,
-      "Pitch (°)": roof.pitch === undefined ? "" : String(roof.pitch),
-      "Overhang (mm)": roof.overhang === undefined ? "" : String(roof.overhang),
-      "Eaves height (mm)": roof.eavesHeight === undefined ? "" : String(roof.eavesHeight),
+      "Pitch °": roof.pitch === undefined ? "" : String(roof.pitch),
+      "Overhang mm": roof.overhang === undefined ? "" : String(roof.overhang),
+      "Eaves height mm": roof.eavesHeight === undefined ? "" : String(roof.eavesHeight),
     });
     for (const edge of roof.edges) {
       const type = app.properties.getByLabel(`Edge on ${edge.ref}`, { exact: true });
@@ -440,7 +448,7 @@ export async function buildFences(app: AppDriver, plan: JsonPlan, extent: readon
   for (const fence of fences) {
     await app.drawLine(fence.start, fence.end, extent);
     await app.editDrawn();
-    await app.fill({ "Fence ID": fence.id });
+    await app.fill({ ID: fence.id });
     await app.fixEnds(fence.start, fence.end);
     await app.ok();
   }

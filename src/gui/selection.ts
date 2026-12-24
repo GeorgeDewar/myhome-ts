@@ -1,7 +1,9 @@
 import type { Building } from "../model/Building";
 import type { Opening, OpeningItem, Post, SlidingDoor, StandardDoor, Window } from "../model/Opening";
 import type { Fence } from "../model/Fence";
-import type { FixedLight } from "../model/Light";
+import type { Point2D } from "../model/geom/Point2D";
+import { roomPolygon } from "../model/geom/roomPolygon";
+import { CeilingLight, type FixedLight } from "../model/Light";
 import type { Level } from "../model/Level";
 import type { Roof } from "../model/Roof";
 import type { Room } from "../model/Room";
@@ -50,6 +52,29 @@ export const selectionTargetForOpeningItem = (item: OpeningItem, opening: Openin
       return { kind: "window", item, opening };
     case "Post":
       return { kind: "post", item, opening };
+  }
+};
+
+/** Points around where an item is in the plan, in metres, or none for one that is all over it. */
+export const targetPoints = (target: SelectionTarget): { x: number; y: number }[] => {
+  const metres = (point: Point2D) => ({ x: point.x.metres, y: point.y.metres });
+  switch (target.kind) {
+    case "room":
+    case "roomLabel":
+      return roomPolygon(target.item);
+    case "wall":
+    case "fence":
+      return [metres(target.item.from), metres(target.item.to)];
+    case "roof":
+      return target.item.edges.flatMap(({ wall }) => [metres(wall.from), metres(wall.to)]);
+    case "light":
+      return target.item instanceof CeilingLight
+        ? [metres(target.item.position)]
+        : target.item.wall
+          ? [metres(target.item.wall.from), metres(target.item.wall.to)]
+          : [];
+    default:
+      return [];
   }
 };
 

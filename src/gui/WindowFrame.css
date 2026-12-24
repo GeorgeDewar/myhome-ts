@@ -1,0 +1,80 @@
+.window-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 4px 8px 4px 12px;
+  color: white;
+  background: var(--ink);
+  user-select: none;
+}
+
+.window-header.is-movable {
+  cursor: grab;
+}
+
+.window-header.is-movable:active {
+  cursor: grabbing;
+}
+
+.window-header > svg {
+  flex: none;
+  margin-left: -4px;
+  color: var(--faint);
+}
+
+.window-header h2 {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.window-context {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #bcccdc;
+  font-size: var(--text-note);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.window-header button {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.window-header button:hover {
+  background: rgb(255 255 255 / 16%);
+}
+
+.window-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--wash);
+}
+
+.window-footer > span {
+  flex: 1;
+  color: var(--muted);
+  font-size: var(--text-note);
+}

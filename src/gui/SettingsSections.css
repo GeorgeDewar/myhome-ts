@@ -1,0 +1,186 @@
+/* The list of sections at the side of a window, as the Plan panel lists items */
+.settings-nav {
+  min-width: 0;
+  overflow: auto;
+  padding: 6px;
+  border-right: 1px solid var(--line);
+  background: var(--wash-light);
+}
+
+.settings-nav-heading {
+  padding: 10px 8px 4px;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.settings-nav-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 6px;
+  align-items: center;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--ink);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-nav-item:hover {
+  background: #e9eff5;
+}
+
+.settings-nav-item:is([aria-current="true"], [aria-pressed="true"]) {
+  background: var(--accent-wash);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.settings-nav-name {
+  overflow: hidden;
+  font-size: var(--text-body);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-nav-summary {
+  overflow: hidden;
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-nav-end {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-note);
+}
+
+.settings-nav-end label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.settings-nav-end p {
+  margin: 0;
+}
+
+.set-count {
+  padding: 0 7px;
+  border-radius: 999px;
+  color: var(--own);
+  background: var(--own-wash);
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+/* The section shown */
+.settings-pane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.settings-pane-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 18px;
+}
+
+/* Two columns, filled evenly without splitting a group */
+.settings-columns {
+  columns: 2;
+  column-gap: 28px;
+}
+
+.settings-columns > * {
+  break-inside: avoid;
+  margin: 0 0 14px;
+}
+
+.settings-columns > :is(.is-wide, .settings-note, .opening-editor-switch) {
+  column-span: all;
+}
+
+.settings-columns.is-single,
+.is-one-column .settings-columns {
+  columns: 1;
+}
+
+/* No wider than a column, so that fields stay near their names */
+:is(.has-sections, .settings-dialog-main:not(.has-diagrams)) .settings-columns.is-single {
+  max-width: 370px;
+}
+
+/* A line and a half high even when empty, so that nothing moves as settings are pointed at */
+.settings-description {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 0 8px;
+  min-height: 34px;
+  max-height: 88px;
+  overflow: auto;
+  padding: 6px 18px;
+  border-top: 1px solid #e9eff5;
+  color: var(--muted);
+  font-size: var(--text-note);
+}
+
+.settings-description strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Items without sections have nothing to describe here */
+.property-window:not(.has-sections) .settings-description:empty {
+  display: none;
+}
+
+/* On a phone, sections open in place */
+.settings-section {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.settings-section[open] {
+  background: var(--wash-light);
+}
+
+.settings-section summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-content: center;
+  align-items: baseline;
+  min-height: 44px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.settings-section-content {
+  display: grid;
+  gap: 14px;
+  padding: 2px 12px 12px;
+}

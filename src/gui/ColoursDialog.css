@@ -1,13 +1,14 @@
 .colours-dialog {
+  font-size: var(--text-body);
   width: min(760px, calc(100vw - 32px));
   max-width: none;
   max-height: calc(100vh - 32px);
   box-sizing: border-box;
   padding: 0;
   overflow: hidden;
-  border: 1px solid #9fb3c8;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  color: #243b53;
+  color: var(--ink);
   background: white;
   box-shadow: 0 12px 28px rgb(16 42 67 / 24%);
 }
@@ -37,7 +38,7 @@
   gap: 10px;
   padding: 8px 12px;
   color: white;
-  background: #243b53;
+  background: var(--ink);
   cursor: grab;
   user-select: none;
 }
@@ -49,7 +50,7 @@
 .colours-dialog-header h2 {
   flex: 1;
   margin: 0;
-  font-size: 0.9rem;
+  font-size: var(--text-title);
 }
 
 .colours-dialog-header button {
@@ -71,8 +72,8 @@
   display: flex;
   flex-direction: column;
   overflow: auto;
-  border-right: 1px solid #d9e2ec;
-  background: #f0f4f8;
+  border-right: 1px solid var(--line);
+  background: var(--wash);
 }
 
 .colours-dialog-lists {
@@ -103,7 +104,7 @@
 }
 
 .colours-dialog-list li button[aria-pressed="true"] {
-  border-color: #2680c2;
+  border-color: var(--accent);
   background: #edf6ff;
 }
 
@@ -114,7 +115,7 @@
 }
 
 .colours-dialog-list small {
-  color: #627d98;
+  color: var(--muted);
   font:
     12px ui-monospace,
     monospace;
@@ -124,16 +125,16 @@
   flex: none;
   width: 26px;
   height: 26px;
-  border: 1px solid #829ab1;
+  border: 1px solid var(--faint);
   border-radius: 4px;
 }
 
 .colours-dialog-add {
   margin: 6px;
   padding: 8px;
-  border: 1px dashed #829ab1;
+  border: 1px dashed var(--faint);
   border-radius: 4px;
-  color: #2680c2;
+  color: var(--accent);
   background: white;
   font-weight: 600;
 }
@@ -155,7 +156,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 0.95rem;
+  font-size: var(--text-title);
 }
 
 .colours-dialog-dirty {
@@ -163,7 +164,7 @@
   border-radius: 10px;
   color: #b44d00;
   background: #fff3e0;
-  font-size: 0.75rem;
+  font-size: var(--text-note);
   font-weight: 500;
 }
 
@@ -172,12 +173,12 @@
   align-items: flex-end;
   height: 84px;
   padding: 8px 10px;
-  border: 1px solid #829ab1;
+  border: 1px solid var(--faint);
   border-radius: 6px;
 }
 
 .colours-dialog-preview.is-invalid {
-  background: repeating-linear-gradient(45deg, #f0f4f8, #f0f4f8 8px, #e3ebf3 8px, #e3ebf3 16px);
+  background: repeating-linear-gradient(45deg, var(--wash), var(--wash) 8px, #e3ebf3 8px, #e3ebf3 16px);
 }
 
 .colours-dialog-preview span {
@@ -200,8 +201,8 @@
 .colours-dialog-field {
   display: grid;
   gap: 4px;
-  color: #486581;
-  font-size: 0.8rem;
+  color: var(--label);
+  font-size: var(--text-body);
   font-weight: 600;
 }
 
@@ -217,16 +218,16 @@
   padding: 0 8px;
   border: 0;
   border-radius: 9px;
-  color: #2680c2;
+  color: var(--accent);
   background: #e3ebf3;
-  font-size: 11px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 
 button.colours-dialog-link {
   padding: 0;
   border: 0;
-  color: #2680c2;
+  color: var(--accent);
   background: none;
   font-size: inherit;
   font-weight: 600;
@@ -234,14 +235,14 @@ button.colours-dialog-link {
 
 .colours-dialog-warning {
   color: #b44d00;
-  font-size: 0.75rem;
+  font-size: var(--text-note);
   font-weight: 400;
 }
 
 .colours-dialog-detail input[readonly] {
-  border-color: #d9e2ec;
-  color: #486581;
-  background: #f0f4f8;
+  border-color: var(--line);
+  color: var(--label);
+  background: var(--wash);
 }
 
 .colours-dialog-detail input:not([type="color"]),
@@ -249,9 +250,9 @@ button.colours-dialog-link {
   box-sizing: border-box;
   width: 100%;
   padding: 0 8px;
-  border: 1px solid #9fb3c8;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  color: #243b53;
+  color: var(--ink);
   font: inherit;
   font-weight: 400;
 }
@@ -266,14 +267,14 @@ button.colours-dialog-link {
 }
 
 .colours-dialog-detail input[aria-invalid="true"] {
-  border-color: #c0392b;
+  border-color: var(--error);
 }
 
 .colours-dialog-hexrow {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #627d98;
+  color: var(--muted);
   font-family: ui-monospace, monospace;
   font-weight: 400;
 }
@@ -284,7 +285,7 @@ button.colours-dialog-link {
   width: 44px;
   height: 34px;
   padding: 2px;
-  border: 1px solid #9fb3c8;
+  border: 1px solid var(--border);
   border-radius: 4px;
   background: white;
 }
@@ -292,16 +293,16 @@ button.colours-dialog-link {
 .colours-dialog-hint,
 .colours-dialog-error {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: var(--text-note);
   font-weight: 400;
 }
 
 .colours-dialog-hint {
-  color: #829ab1;
+  color: var(--faint);
 }
 
 .colours-dialog-error {
-  color: #c0392b;
+  color: var(--error);
 }
 
 .colours-dialog-detail footer {
@@ -309,35 +310,20 @@ button.colours-dialog-link {
   gap: 8px;
   margin-top: auto;
   padding-top: 12px;
-  border-top: 1px solid #d9e2ec;
+  border-top: 1px solid var(--line);
 }
 
 .colours-dialog-detail footer span {
   flex: 1;
 }
 
-.colours-dialog-detail footer button,
-.colours-dialog-footer button {
-  padding: 6px 14px;
-  border: 1px solid #9fb3c8;
-  border-radius: 4px;
-  color: #243b53;
-  background: white;
-}
-
-.colours-dialog-detail footer .colours-dialog-primary {
-  border-color: #2680c2;
-  color: white;
-  background: #2680c2;
-}
-
 .colours-dialog-detail footer .colours-dialog-danger {
   border-color: #e6b0aa;
-  color: #c0392b;
+  color: var(--error);
 }
 
 .colours-dialog-empty {
-  color: #627d98;
+  color: var(--muted);
 }
 
 .colours-dialog-footer {
@@ -345,26 +331,26 @@ button.colours-dialog-link {
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
-  border-top: 1px solid #d9e2ec;
-  color: #627d98;
-  background: #f0f4f8;
-  font-size: 0.78rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--wash);
+  font-size: var(--text-note);
 }
 
 .colours-dialog-uses {
-  font-size: 0.8rem;
+  font-size: var(--text-body);
 }
 
 .colours-dialog-uses ul {
   margin: 4px 0 0;
   padding-left: 18px;
-  color: #243b53;
+  color: var(--ink);
 }
 
 .colours-dialog-group {
   margin: 8px 14px 0;
-  color: #627d98;
-  font-size: 0.75rem;
+  color: var(--muted);
+  font-size: var(--text-note);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -373,7 +359,7 @@ button.colours-dialog-link {
 .colours-dialog-built-in {
   display: grid;
   gap: 12px;
-  font-size: 0.85rem;
+  font-size: var(--text-body);
 }
 
 .colours-dialog-built-in p {

@@ -4,20 +4,6 @@ Planned and possible work, with the decisions already made about it. See as-buil
 
 "Agreed" means the user has accepted the design. "Proposed" means it has been suggested but not decided.
 
-## Item windows and dialog consistency
-
-Proposed (2026-12-24), after a review of every window and dialog.
-
-**Item windows, wide rather than tall:** an item's window lists its sections down the left, each with its summary and how many settings it sets, and shows one section on the right with its groups side by side. A room has Details, Walls, Ceiling, Floor, Trim and Lights; a roof has Details, Shape, Roofing, Fascia and soffits, and Gutters. Walls, fences and other items with few settings have no list, only two columns, with X and Y on one line. A group's heading says where its values come from, and only a setting that differs says so itself. A set value has a reset button beside it. The description of the setting in use shows at the bottom. The title bar names the item and the buttons stay in view. The window opens where it covers the item least. Phones keep the collapsible sections. The defaults dialog gets the same list of sections beside its list of scopes, in place of its two pages. Its window and lining sections, and the opening editor, keep the face-on view and the section in a column of their own on the right, staying put as sections change; the opening editor's first list is the opening and its items, as the defaults dialog's is its scopes. A lining's sides are a table.
-
-**Consistency:**
-
-- One footer for all of them: what is unapplied on the left, then Revert, Apply and OK. Now it is Apply and OK, or Revert and Apply, or those and Close.
-- One main button colour, blue. Now it is grey in item windows, teal in the defaults and opening editors, and blue elsewhere. Teal then only ever means "set here".
-- Closing an item window with unapplied changes asks first, as the dialogs do; now only a glazed wall's frame does. Escape closes it, as it does the dialogs.
-- Titles name the item, as "Lounge" with "Room · House › Floor 0", not "Room Properties".
-- One set of styles for buttons, fields, checkboxes and text sizes, in shared CSS variables. There are now over a dozen text sizes from 0.66rem to 1rem, and the side panel's map alignment uses the browser's own buttons and fields.
-
 ## Room and roof settings in plan files
 
 Proposed (2026-12-22). Rooms and roofs now edit their own settings in their properties windows (see Item settings and defaults in as-built.md), but plan files still store them as `defaults`, which nothing inherits from. Move them up into the room or roof: a room's `interiorWall`, `exteriorWall`, `ceiling`, `floor`, `interiorTrim`, `light` and `defaultLighting`, and a roof's `colour`, `roofing`, `fascia`, `soffit` and `gutter` (now under `defaults.roof`), with an upgrade that moves them and a format version bump. Resolution is unchanged: the models keep them in the shape of a scope of defaults. Needs the user's approval of the `schema.json` change.

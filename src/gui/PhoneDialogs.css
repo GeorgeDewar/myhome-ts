@@ -7,7 +7,7 @@
   font-size: 16px !important;
 }
 
-.is-phone :is(.opening-editor, .colours-dialog) {
+.is-phone :is(.settings-dialog, .colours-dialog) {
   position: fixed;
   inset: var(--visual-top, 0) 0 auto;
   width: 100%;
@@ -20,30 +20,31 @@
   overscroll-behavior: contain;
 }
 
-.is-phone .opening-editor-header {
+.is-phone .settings-dialog .window-header {
   flex-wrap: wrap;
   gap: 0 10px;
   padding: 6px 6px 6px 14px;
 }
 
-.is-phone .opening-editor-header h2 {
+.is-phone .settings-dialog .window-header h2 {
   flex: 1;
+  max-width: none;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.is-phone .opening-editor-context {
+.is-phone .settings-dialog .window-context {
   order: 1;
   flex: 1 0 100%;
   overflow: hidden;
-  font-size: 0.72rem;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.is-phone :is(.opening-editor-header, .colours-dialog-header) button {
+.is-phone :is(.settings-dialog .window-header, .colours-dialog-header) button {
   display: grid;
   width: 44px;
   height: 44px;
@@ -51,18 +52,23 @@
   padding: 0;
 }
 
-.is-phone .opening-editor-header button {
+.is-phone .settings-dialog .window-header button {
   height: 36px;
 }
 
-.is-phone .opening-editor-main {
+.is-phone .settings-dialog-main {
   display: flex;
   flex: 1;
   flex-direction: column;
   overflow: hidden;
 }
 
-.is-phone .opening-editor-main .opening-editor-column {
+.is-phone .settings-dialog-scroll {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px 14px;
   flex: 1;
   overflow: auto;
   border: 0;
@@ -73,8 +79,8 @@
   position: relative;
   flex: none;
   padding: 6px 14px;
-  border-bottom: 1px solid #d9e2ec;
-  background: #f8fafc;
+  border-bottom: 1px solid var(--line);
+  background: var(--wash-light);
 }
 
 .phone-diagrams-switch {
@@ -92,13 +98,13 @@
   padding: 0 14px;
   border: 0;
   border-radius: 5px;
-  color: #486581;
+  color: var(--label);
   background: transparent;
 }
 
 .phone-diagrams-switch button[aria-pressed="true"] {
   color: white;
-  background: #2680c2;
+  background: var(--accent);
   font-weight: 600;
 }
 
@@ -118,100 +124,68 @@
 }
 
 .is-phone
-  :is(.opening-editor, .colours-dialog, .add-building-dialog, .property-window)
-  :is(input:not([type="checkbox"], [type="color"]), select, .opening-editor-item, .colours-dialog-add) {
+  :is(.settings-dialog, .colours-dialog, .add-building-dialog, .property-window)
+  :is(input:not([type="checkbox"], [type="color"]), select, .settings-nav-item, .colours-dialog-add, .button) {
   min-height: 44px;
 }
 
-.is-phone .opening-editor-settings summary {
+/* The item chooser, whose list is part of the page here */
+.is-phone .settings-section .settings-nav {
+  border: 0;
+}
+
+.is-phone .settings-dialog-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.is-phone .settings-dialog-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-height: 44px;
 }
 
-.is-phone .opening-editor-setting {
-  grid-template-columns: minmax(0, 1fr) 120px;
-  padding: 6px 2px;
+.is-phone .setting-row {
+  grid-template-columns: minmax(0, 1fr) auto 120px;
+  padding: 5px 6px;
 }
 
-.is-phone .opening-editor-setting.defaults-dialog-colour,
-.is-phone .opening-editor-setting.is-colour {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 190px);
+.is-phone .setting-row.has-select {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 190px);
 }
 
-.is-phone .opening-editor-essential {
-  grid-template-columns: 78px minmax(0, 1fr);
+.is-phone .setting-row.property-position {
+  grid-template-columns: minmax(0, 1fr) 105px 105px;
 }
 
 /* Links in the text keep their size, with a larger area to tap */
-.is-phone :is(.opening-editor-source, .opening-editor-note-row) button,
-.is-phone .defaults-dialog-manage {
+.is-phone :is(.setting-status, .setting-note, .setting-group-source, .settings-dialog-options) .link-button {
   position: relative;
-  font-size: 0.8rem;
+  font-size: var(--text-body);
 }
 
-.is-phone :is(.opening-editor-source, .opening-editor-note-row) button::after,
-.is-phone .defaults-dialog-manage::after {
+.is-phone :is(.setting-status, .setting-note, .setting-group-source, .settings-dialog-options) .link-button::after {
   position: absolute;
   inset: -10px -8px;
   content: "";
 }
 
-.is-phone :is(.opening-editor-overrides, .opening-editor-select-links) button {
-  min-height: 36px;
-  padding: 0 12px;
-}
-
-.is-phone .opening-editor-toolbar label {
-  min-height: 44px;
-}
-
-.is-phone :is(.opening-editor, .property-window) input[type="checkbox"] {
+.is-phone :is(.settings-dialog, .property-window) input[type="checkbox"] {
   width: 20px;
   height: 20px;
 }
 
-.is-phone :is(.opening-editor-footer, .opening-editor-gap, .opening-editor-selection-bar) > button,
-.is-phone .opening-editor-remove,
-.is-phone .colours-dialog-footer button,
-.is-phone .colours-dialog-detail footer button,
-.is-phone .add-building-dialog footer button,
-.is-phone .property-window-actions button {
-  min-height: 44px;
-}
-
-.defaults-dialog-scope-select {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 14px 0;
-  background: #f8fafc;
-}
-
-.defaults-dialog-scope-select select {
-  flex: 1;
-  min-width: 0;
-}
-
-.is-phone .defaults-dialog-page-buttons {
-  flex: 1;
-}
-
-.is-phone .defaults-dialog-page-buttons button {
-  flex: 1;
-  min-height: 40px;
-}
-
-/* Two across, so that the numbers fit */
-.is-phone .opening-editor-number-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-}
-
-.keyboard-open .is-phone .opening-editor-context,
-.keyboard-open .is-phone .opening-editor-footer span,
+.keyboard-open .is-phone .settings-dialog .window-context,
+.keyboard-open .is-phone .window-footer span,
 .keyboard-open .is-phone :is(.defaults-dialog-scope-select, .defaults-dialog-pages) {
   display: none;
 }
 
-.keyboard-open .is-phone .opening-editor-footer {
+.keyboard-open .is-phone .window-footer {
   padding-block: 3px;
 }
 
@@ -267,7 +241,7 @@
   margin-right: -20px;
   margin-left: -20px;
   padding: 8px 14px;
-  background: #f0f4f8;
+  background: var(--wash);
 }
 
 .is-phone .add-building-dialog {
@@ -280,6 +254,7 @@
   bottom: var(--visual-bottom, 0);
   left: 0;
   width: 100%;
+  height: auto;
   max-height: calc(var(--visual-height, 100dvh) * 0.55);
   box-sizing: border-box;
   border-width: 1px 0 0;
@@ -297,57 +272,69 @@
   border-radius: 0;
 }
 
-.is-phone .property-window-titlebar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  height: 44px;
+.is-phone .property-window .window-header {
+  min-height: 44px;
   padding-left: 14px;
-  cursor: default;
 }
 
-.is-phone .property-window-close {
+.is-phone .property-window .window-header button {
   width: 44px;
   height: 44px;
 }
 
-.is-phone .property-window-body .property-checkbox {
+.is-phone .property-window-main {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  overflow: auto;
+  padding: 12px 14px;
+  grid-template-columns: minmax(0, 1fr);
+  overscroll-behavior: contain;
+}
+
+/* The window's body scrolls, so what is in it keeps its height */
+.is-phone .property-window :is(.settings-pane, .settings-pane-content) {
+  min-height: auto;
+  flex: none;
+  overflow: visible;
+}
+
+.is-phone .property-window .frame-section {
+  min-height: auto;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+}
+
+.is-phone .property-check {
   min-height: 44px;
 }
 
-.is-phone .property-window-actions {
-  position: sticky;
-  bottom: 0;
-  padding: 8px 0 12px;
-  margin-bottom: -12px;
-  background: white;
-}
-
-.is-phone .property-window-actions button {
-  flex: 1;
+.is-phone .property-window .window-footer .button {
+  min-width: 80px;
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
   /* Wide but short, so the diagrams go beside the settings */
-  .is-phone .opening-editor-header {
+  .is-phone .settings-dialog .window-header {
     flex-wrap: nowrap;
     padding-block: 2px;
   }
-  .is-phone .opening-editor-header h2 {
+  .is-phone .settings-dialog .window-header h2 {
     flex: none;
   }
-  .is-phone .opening-editor-context {
+  .is-phone .settings-dialog .window-context {
     order: 0;
     flex: 1;
   }
-  .is-phone .opening-editor-main {
+  .is-phone .settings-dialog-main {
     flex-direction: row;
   }
   .phone-diagrams {
     display: flex;
     width: 45%;
     flex-direction: column;
-    border-right: 1px solid #d9e2ec;
+    border-right: 1px solid var(--line);
     border-bottom: 0;
   }
   .phone-diagram {
@@ -370,17 +357,9 @@
     border-left-width: 0;
     border-radius: 0;
   }
-  .is-phone .has-frame .property-window-body {
+  .is-phone .has-frame .property-window-main {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     column-gap: 16px;
-    align-items: start;
-  }
-  .is-phone .has-frame .property-window-fields {
-    display: grid;
-    gap: 10px;
-  }
-  .is-phone .has-frame .property-window-body > :not(.property-window-fields, .frame-section) {
-    grid-column: 1 / -1;
   }
   .is-phone .has-frame .frame-section-diagram {
     max-height: 65vh;

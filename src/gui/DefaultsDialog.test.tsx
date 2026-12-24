@@ -91,8 +91,9 @@ describe("defaults dialog", () => {
     const house = plan.buildings[0];
     const { host, button, setValue, onOpenItem } = await render(plan, editor, { owner: house, field: "sash.depth" });
     expect(host.querySelector("#defaults-dialog-title")?.textContent).toBe("House defaults");
-    // Opening at a window setting shows the windows page, with the preview window's section
-    expect(host.textContent).toContain("bottom rail of opening");
+    // Opening at a window setting shows its section, with the diagrams beside it
+    expect(host.querySelector('.settings-nav-item[aria-current="true"][data-section="sash"]')).not.toBeNull();
+    expect(host.textContent).toContain("bottom rail");
     const depth = host.querySelector<HTMLInputElement>("#defaults-field-sash-depth")!;
     expect(depth.placeholder).toBe("45");
     expect(host.textContent).toContain("from Plan defaults");
@@ -108,7 +109,7 @@ describe("defaults dialog", () => {
     expect(notify).toHaveBeenCalledOnce();
 
     // Resetting removes the value, and the objects that held it
-    await act(async () => button("Reset to 45").click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Reset Sash depth to 45"]')!.click());
     await act(async () => button("Apply").click());
     expect(house.defaults).toBeUndefined();
   });
@@ -121,7 +122,7 @@ describe("defaults dialog", () => {
     });
     const rows = host.querySelector<HTMLInputElement>("#defaults-field-wall-timberFramed-blockingRows")!;
     expect(rows.placeholder).toBe("3");
-    expect(rows.closest(".opening-editor-setting")?.querySelector(".opening-editor-unit")).toBeNull();
+    expect(rows.closest(".setting-row")?.querySelector(".setting-unit")).toBeNull();
     await setValue(rows, "1.5");
     await act(async () => button("Apply").click());
     expect(host.textContent).toContain("Enter a whole number from 0");

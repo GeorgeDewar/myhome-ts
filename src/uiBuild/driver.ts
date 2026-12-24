@@ -1,11 +1,5 @@
 import type { Locator, Page } from "playwright";
-import {
-  defaultsPage,
-  defaultsFields,
-  defaultsSectionNames,
-  itemSectionNames,
-  type DefaultsField,
-} from "../model/defaultsFields";
+import { defaultsFields, type DefaultsField } from "../model/defaultsFields";
 import { fieldId } from "../gui/openingFields";
 
 /** Plan coordinates in millimetres, as in plan JSON. */
@@ -375,25 +369,15 @@ export class AppDriver {
   async setDefaults(defaults: object, scope?: { names: string[]; nth?: number }) {
     const dialog = this.defaultsDialog;
     if (scope) await this.#chooseScope(scope.names, scope.nth ?? 0);
-    const byPage = new Map<string, [DefaultsField, unknown][]>();
-    for (const [path, value] of leaves(defaults)) {
+    const settings = leaves(defaults).map(([path, value]) => {
       const field = defaultsFields.find((candidate) => candidate.path.join(".") === path.join("."));
       if (!field) throw new Error(`The defaults dialog has no setting for ${path.join(".")}.`);
-      const page = defaultsPage(field);
-      byPage.set(page, [...(byPage.get(page) ?? []), [field, value]]);
-    }
-    for (const [page, settings] of byPage) {
-      await dialog
-        .getByRole("group", { name: "Defaults page" })
-        .getByRole("button", { name: page === "general" ? "General" : "Windows and linings" })
-        .click();
-      for (const [field, value] of settings) {
-        await this.#setSetting(dialog, field, value, defaultsSectionNames[field.section], "defaults-field");
-      }
-      await dialog.getByRole("button", { name: "Apply", exact: true }).click();
-      const errors = await dialog.getByRole("alert").allInnerTexts();
-      if (errors.length > 0) throw new Error(`The defaults dialog refused the changes: ${errors.join("; ")}`);
-    }
+      return [field, value] as const;
+    });
+    for (const [field, value] of settings) await this.#setSetting(dialog, field, value, "defaults-field");
+    await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+    const errors = await dialog.getByRole("alert").allInnerTexts();
+    if (errors.length > 0) throw new Error(`The defaults dialog refused the changes: ${errors.join("; ")}`);
   }
 
   /** Sets a room's or roof's own settings in its open property window. */
@@ -407,24 +391,18 @@ export class AppDriver {
     const order = ([field, value]: readonly [DefaultsField, unknown]) =>
       field.path.at(-1) !== "type" ? 1 : value === "none" ? 2 : 0;
     fields.sort((a, b) => order(a) - order(b));
-    for (const [field, value] of fields) {
-      const name = itemSectionNames[field.section] ?? defaultsSectionNames[field.section];
-      await this.#setSetting(this.properties, field, value, name, "property-setting");
-    }
+    for (const [field, value] of fields) await this.#setSetting(this.properties, field, value, "property-setting");
   }
 
-  /** Sets one setting, opening its section first, in the defaults dialog or a room's or roof's property window. */
-  async #setSetting(scope: Locator, field: DefaultsField, value: unknown, sectionName: string, idPrefix: string) {
-    const section = scope
-      .locator("details.opening-editor-settings")
-      .filter({
-        has: this.page.locator(":scope > summary .opening-editor-settings-name", {
-          hasText: new RegExp(`^${escape(sectionName)}$`),
-        }),
-      });
-    if (!(await section.evaluate((element) => (element as HTMLDetailsElement).open))) {
-      await section.locator(":scope > summary").click();
-    }
+  /** Shows a section of the defaults dialog, the opening editor or a room's or roof's property window. */
+  async showSection(section: string, scope: Locator = this.properties) {
+    const item = scope.locator(`.settings-nav [data-section="${section}"]`);
+    if ((await item.getAttribute("aria-current")) !== "true") await item.click();
+  }
+
+  /** Sets one setting, showing its section first, in the defaults dialog or a room's or roof's property window. */
+  async #setSetting(scope: Locator, field: DefaultsField, value: unknown, idPrefix: string) {
+    await this.showSection(field.section, scope);
     const input = scope.locator(`#${fieldId(field.id, idPrefix)}`);
     if (field.kind === "colour" || field.kind === "choice") await input.selectOption(String(value));
     else await input.fill(String(value));
@@ -444,7 +422,7 @@ export class AppDriver {
 
   /** The open opening editor. */
   get openingEditor(): Locator {
-    return this.page.locator("dialog.opening-editor:not(.defaults-dialog)");
+    return this.page.locator("dialog.opening-editor");
   }
 
   /** Opens an opening in the opening editor by double-clicking it under its wall in the hierarchy. */
@@ -462,54 +440,39 @@ export class AppDriver {
 
   /**
    * Sets fields of the opening editor's selection: its essentials by their ids (as "openingWidth") and inherited
-   * settings by the setting's id (as "sash.widthBottom"), opening a setting's section first. A blank value clears a
-   * field, so that it inherits or takes its default. Then applies them.
+   * settings by the setting's id (as "sash.widthBottom"), showing the section each is in. A blank value clears a field,
+   * so that it inherits or takes its default. Then applies them.
    */
   async setOpeningFields(fields: Record<string, string>, sections: Record<string, string> = {}) {
     const editor = this.openingEditor;
-    // What each field and section shows, read in one call rather than field by field
-    const ids = Object.keys(fields).map((field) => fieldId(field));
-    const names = [...new Set(Object.keys(fields).flatMap((field) => sections[field] ?? []))];
-    const shown = await editor.evaluate(
-      (element, [ids, names]) => ({
-        fields: ids.map((id) => {
-          const input = element.querySelector<HTMLInputElement | HTMLSelectElement>(`#${CSS.escape(id)}`);
-          return input && { select: input.tagName === "SELECT", value: input.value };
-        }),
-        open: names.filter((name) =>
-          [...element.querySelectorAll<HTMLDetailsElement>("details.opening-editor-settings")].some(
-            (details) =>
-              details.open &&
-              details.querySelector(":scope > summary .opening-editor-settings-name")?.textContent === name,
-          ),
-        ),
-      }),
-      [ids, names] as const,
-    );
-    const opened = new Set(shown.open);
-    for (const [index, [field, value]] of Object.entries(fields).entries()) {
-      const section = sections[field];
-      if (section && !opened.has(section)) {
-        await editor
-          .locator("details.opening-editor-settings")
-          .filter({
-            has: this.page.locator(":scope > summary .opening-editor-settings-name", {
-              hasText: new RegExp(`^${escape(section)}$`),
-            }),
-          })
-          .locator(":scope > summary")
-          .click();
-        opened.add(section);
+    // Section by section, but in the order given otherwise, as setting some fields shows others
+    const bySection = new Map<string, [string, string][]>();
+    for (const entry of Object.entries(fields)) {
+      const section = sections[entry[0]] ?? "details";
+      bySection.set(section, [...(bySection.get(section) ?? []), entry]);
+    }
+    for (const [section, entries] of bySection) {
+      await this.showSection(section, editor);
+      // What each field shows, read in one call rather than field by field
+      const shown = await editor.evaluate(
+        (element, ids) =>
+          ids.map((id) => {
+            const input = element.querySelector<HTMLInputElement | HTMLSelectElement>(`#${CSS.escape(id)}`);
+            return input && { select: input.tagName === "SELECT", value: input.value };
+          }),
+        entries.map(([field]) => fieldId(field)),
+      );
+      for (const [index, [field, value]] of entries.entries()) {
+        const input = editor.locator(`#${fieldId(field)}`);
+        // A field shown by one set just now wasn't there to read
+        const before = shown[index] ?? {
+          select: (await input.evaluate((element) => element.tagName)) === "SELECT",
+          value: await input.inputValue(),
+        };
+        if (before.value === value) continue;
+        if (before.select) await input.selectOption(value);
+        else await input.fill(value);
       }
-      const input = editor.locator(`#${ids[index]}`);
-      // A field in a section opened just now wasn't there to read
-      const before = shown.fields[index] ?? {
-        select: (await input.evaluate((element) => element.tagName)) === "SELECT",
-        value: await input.inputValue(),
-      };
-      if (before.value === value) continue;
-      if (before.select) await input.selectOption(value);
-      else await input.fill(value);
     }
     const apply = editor.getByRole("button", { name: "Apply", exact: true });
     if (await apply.isEnabled()) await apply.click();
@@ -536,11 +499,6 @@ export class AppDriver {
 
   /** Selects the opening itself in the open opening editor, rather than one of its items. */
   async selectWholeOpening() {
-    // In the list of items, a card that starts closed
-    const card = this.openingEditor.locator("details").filter({ has: this.page.locator(".opening-editor-items") });
-    if (!(await card.evaluate((element) => (element as HTMLDetailsElement).open))) {
-      await card.locator(":scope > summary").click();
-    }
     await this.openingEditor.locator(".opening-editor-item-opening").click();
   }
 

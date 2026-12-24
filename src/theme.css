@@ -1,0 +1,77 @@
+/*
+ * The app's shared colours, text sizes and controls. Blue is for the main button and what is selected, teal only ever
+ * means "set here", and orange marks the part of a diagram that the setting in use changes.
+ */
+:root {
+  --text-small: 0.72rem;
+  --text-note: 0.76rem;
+  --text-body: 0.82rem;
+  --text-title: 0.95rem;
+
+  --ink: #243b53;
+  --ink-strong: #102a43;
+  --label: #486581;
+  --muted: #627d98;
+  --faint: #829ab1;
+  --border: #9fb3c8;
+  --line: #d9e2ec;
+  --wash: #f0f4f8;
+  --wash-light: #f8fafc;
+  --accent: #2680c2;
+  --accent-dark: #1f6fab;
+  --accent-wash: #dceefb;
+  --own: #0f6f68;
+  --own-wash: #e1f1ef;
+  --highlight: #c46a12;
+  --highlight-wash: #fbead6;
+  --error: #b3261e;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+/* Buttons: plain, the main one of a window, and one that looks like a link */
+.button {
+  box-sizing: border-box;
+  min-height: 30px;
+  padding: 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--ink);
+  background: white;
+  font: inherit;
+  font-size: var(--text-body);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--wash);
+}
+
+.button.is-primary {
+  border-color: var(--accent);
+  color: white;
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.button.is-primary:hover:not(:disabled) {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}

@@ -183,10 +183,10 @@ export const PlanPlaceDialog = ({
             : "MyHome saves your changes as you make them, wherever you keep the plan. You can move it later."}
         </p>
         <footer>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="add-building-primary">
+          <button type="submit" className="button is-primary">
             {place === "GitHub"
               ? "Choose a repository…"
               : place === "file"

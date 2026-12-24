@@ -86,12 +86,12 @@ export const GitHubDialog = ({
         MyHome may use.
       </p>
       <footer>
-        <button type="button" onClick={onClose}>
+        <button type="button" className="button" onClick={onClose}>
           Cancel
         </button>
         <button
           type="button"
-          className="add-building-primary"
+          className="button is-primary"
           autoFocus
           onClick={() => void startSignIn(config, { purpose, keepAddress })}
         >
@@ -114,6 +114,7 @@ export const GitHubDialog = ({
               <li key={repository.fullName}>
                 <button
                   type="button"
+                  className="button"
                   disabled={purpose !== "open" && repository.fullName === current}
                   aria-current={repository.fullName === current ? "true" : undefined}
                   onClick={() => onChoose(repository)}
@@ -140,7 +141,7 @@ export const GitHubDialog = ({
       <footer>
         <button
           type="button"
-          className="github-sign-out"
+          className="button github-sign-out"
           onClick={() => {
             signOut();
             setSignedIn(false);
@@ -148,7 +149,7 @@ export const GitHubDialog = ({
         >
           Sign out
         </button>
-        <button type="button" onClick={onClose}>
+        <button type="button" className="button" onClick={onClose}>
           Cancel
         </button>
       </footer>

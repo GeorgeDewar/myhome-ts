@@ -1,4 +1,5 @@
 import { useState } from "react";
+import "./SettingRows.css";
 import type { BaseMapSettings } from "../graphics2d/BaseMap";
 import { mercatorLimit } from "../graphics2d/georeference";
 import type { JsonGeoreference } from "../model/json/Document";
@@ -65,7 +66,7 @@ export const BaseMapControls = ({
     );
   };
   return (
-    <section className="basemap-controls" aria-label="Basemap">
+    <section className="basemap-controls settings-fields" aria-label="Basemap">
       <label className="basemap-enabled">
         <input
           type="checkbox"
@@ -85,7 +86,7 @@ export const BaseMapControls = ({
           onChange={(event) => setKeyDraft(event.target.value)}
         />
       </label>
-      <button type="button" onClick={() => onSettingsChange({ ...settings, key: keyDraft.trim() })}>
+      <button type="button" className="button" onClick={() => onSettingsChange({ ...settings, key: keyDraft.trim() })}>
         Set API key
       </button>
       <a href="https://basemaps.linz.govt.nz/" target="_blank" rel="noreferrer">
@@ -135,14 +136,14 @@ export const BaseMapControls = ({
             Longitude
             <input type="number" step="any" value={longitude} onChange={(event) => setLongitude(event.target.value)} />
           </label>
-          <button type="button" onClick={locate} disabled={locating}>
+          <button type="button" className="button" onClick={locate} disabled={locating}>
             {locating ? "Locating..." : "Use current location"}
           </button>
-          <button type="button" onClick={start}>
+          <button type="button" className="button" onClick={start}>
             Start alignment
           </button>
           {reference && (
-            <button type="button" onClick={onAdjust}>
+            <button type="button" className="button" onClick={onAdjust}>
               Adjust alignment
             </button>
           )}
@@ -154,7 +155,7 @@ export const BaseMapControls = ({
             Drag the map under the plan, or drag the anchor handle to rotate it. Zoom and rotation stay centred on the
             anchor.
           </p>
-          <button type="button" onClick={onChoosePivot} aria-pressed={choosingPivot}>
+          <button type="button" className="button" onClick={onChoosePivot} aria-pressed={choosingPivot}>
             Choose anchor on plan
           </button>
           <label>
@@ -169,10 +170,10 @@ export const BaseMapControls = ({
               }}
             />
           </label>
-          <button type="button" onClick={onApply}>
+          <button type="button" className="button is-primary" onClick={onApply}>
             Apply alignment
           </button>
-          <button type="button" onClick={onCancel}>
+          <button type="button" className="button" onClick={onCancel}>
             Cancel alignment
           </button>
         </>

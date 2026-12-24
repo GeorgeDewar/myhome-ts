@@ -139,18 +139,16 @@ describe("property drafts", () => {
     expect(room.label.rotation).toBe(0);
   });
 
-  it("shows a separate label dialog with a read-only room name", () => {
+  it("shows a separate window for a room's label", () => {
     const { level, editor, plan } = setup();
     const room = level.rooms[0];
     const target = { kind: "roomLabel" as const, item: room };
     const markup = renderToStaticMarkup(
       createElement(PropertyWindow, { target, plan, editPlan: editor, onClose: () => {} }),
     );
-    expect(markup).toContain("Room Label Properties");
-    expect(markup).toContain("Room name");
-    expect(markup).toContain('readOnly=""');
-    expect(markup).toContain("Font size (mm)");
-    expect(markup).toContain("Rotation (degrees)");
+    expect(markup).toContain('aria-label="Room, room label"');
+    expect(markup).toContain('id="property-fontSize"');
+    expect(markup).toContain('id="property-rotation"');
     expect(markup).toContain('placeholder="Automatic"');
     expect(markup).toContain('placeholder="0"');
     const roomMarkup = renderToStaticMarkup(
@@ -161,7 +159,7 @@ describe("property drafts", () => {
         onClose: () => {},
       }),
     );
-    expect(roomMarkup).not.toContain("Label text (optional)");
+    expect(roomMarkup).not.toContain("Label text");
   });
 
   it("applies wall edits only on request, preserving defaults for unchanged values", () => {
@@ -190,15 +188,15 @@ describe("property drafts", () => {
           onClose: () => {},
         }),
       );
-    expect(markup()).toContain("Framing width (mm)");
+    expect(markup()).toContain('id="property-width"');
     expect(markup()).toContain('placeholder="90"');
     expect(markup()).toContain("built-in");
 
     const draft = createPropertyDraft({ kind: "wall", item: wall });
     draft.values = { width: "120" };
     applyPropertyDraft(draft, editor);
-    expect(markup()).toContain("● set here");
-    expect(markup()).toContain("Reset to 90");
+    expect(markup()).toContain("is-own");
+    expect(markup()).toMatch(/aria-label="Reset [^"]* to 90"/);
 
     const reset = createPropertyDraft({ kind: "wall", item: wall });
     expect(reset.values.width).toBe("120");
@@ -228,7 +226,7 @@ describe("property drafts", () => {
       renderToStaticMarkup(
         createElement(PropertyWindow, { target: { kind: "wall", item }, plan, editPlan: editor, onClose: () => {} }),
       );
-    expect(markup()).toContain("Stud centres (mm)");
+    expect(markup()).toContain("Stud centres");
     expect(markup()).toMatch(/id="property-studCentreSpacing"[^>]*placeholder="400"/);
     expect(markup()).toMatch(/id="property-blockingRows"[^>]*placeholder="3"/);
     expect(wall.studCentreSpacing.toJson()).toBe(400);
@@ -241,7 +239,7 @@ describe("property drafts", () => {
     expect(notify).toHaveBeenLastCalledWith(
       expect.objectContaining({ detail: expect.stringContaining("stud centres, blocking rows") }),
     );
-    expect(markup()).toContain("Reset to 3");
+    expect(markup()).toMatch(/aria-label="Reset [^"]* to 3"/);
 
     const reset = createPropertyDraft({ kind: "wall", item: wall });
     expect(reset.values).toMatchObject({ studCentreSpacing: "450", blockingRows: "0" });
@@ -348,7 +346,7 @@ describe("property drafts", () => {
     draft.values = { ...draft.values, colour: "green" };
     expect(applyPropertyDraft(draft, editor)).toEqual({});
     expect(plan.fences[0].toJson().colour).toBe("green");
-    expect(markup()).toContain("set here");
+    expect(markup()).toMatch(/aria-label="Reset [^"]* to Brown"/);
 
     expect(editor.updateFence(plan.fences[0], { colour: "missing" })).toMatchObject({ ok: false, field: "colour" });
     expect(editor.updateFence(plan.fences[0], { colour: null }).ok).toBe(true);
@@ -417,9 +415,9 @@ describe("property drafts", () => {
           onClose: () => {},
         }),
       );
-    expect(render()).toContain('<input type="checkbox"/>Virtual');
+    expect(render()).toContain('<input id="property-virtual" type="checkbox"/>');
     wall.virtual = true;
-    expect(render()).toContain('<input type="checkbox" checked=""/>Virtual');
+    expect(render()).toContain('<input id="property-virtual" type="checkbox" checked=""/>');
   });
 
   it("edits attic status atomically and preserves an untouched default", () => {
@@ -461,9 +459,9 @@ describe("property drafts", () => {
           onClose: () => {},
         }),
       );
-    expect(render()).toContain('<input type="checkbox"/>Attic');
+    expect(render()).toContain('<input id="property-attic" type="checkbox"/>');
     wall.attic = true;
-    expect(render()).toContain('<input type="checkbox" checked=""/>Attic');
+    expect(render()).toContain('<input id="property-attic" type="checkbox" checked=""/>');
   });
 
   it("renders room properties with a name field but no wall selection", () => {
@@ -477,7 +475,7 @@ describe("property drafts", () => {
         onClose: () => {},
       }),
     );
-    expect(markup).toContain("Name<input");
+    expect(markup).toContain('id="property-name"');
     expect(markup).toContain('value="Room"');
     // The wall's flags aren't shown; the room's own Outdoors and Attic space flags are
     expect(markup).not.toContain("Virtual");

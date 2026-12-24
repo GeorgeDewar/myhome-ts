@@ -2,7 +2,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   background: #ffffff;
-  border-right: 1px solid #d9e2ec;
+  border-right: 1px solid var(--line);
 }
 
 .basemap-controls {
@@ -10,17 +10,18 @@
   gap: 6px;
   padding: 0 16px 10px;
   color: #334e68;
-  font-size: 0.8rem;
+  font-size: var(--text-body);
 }
 .basemap-controls label:not(.basemap-enabled) {
   display: grid;
   gap: 3px;
 }
-.basemap-controls input,
-.basemap-controls select,
-.basemap-controls button {
+.basemap-controls :is(input, select, button) {
   min-width: 0;
   max-width: 100%;
+}
+.basemap-controls a {
+  color: var(--accent);
 }
 .basemap-controls p {
   margin: 2px 0;
@@ -30,7 +31,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
   min-width: 0;
   min-height: 30px;
   padding: 0 12px;
@@ -38,7 +38,7 @@
   color: #334e68;
   background: transparent;
   font: inherit;
-  font-size: 0.84rem;
+  font-size: var(--text-body);
   text-align: left;
 }
 
@@ -90,17 +90,17 @@
 }
 
 .tree-parent.is-building-active {
-  color: #102a43;
-  box-shadow: inset 3px 0 #2680c2;
+  color: var(--ink-strong);
+  box-shadow: inset 3px 0 var(--accent);
 }
 
 .tree-level > summary:not(.is-selected):hover {
-  background: #f0f4f8;
+  background: var(--wash);
 }
 
 .tree-level > summary.is-level-active {
-  color: #102a43;
-  box-shadow: inset 3px 0 #2680c2;
+  color: var(--ink-strong);
+  box-shadow: inset 3px 0 var(--accent);
   font-weight: 600;
 }
 
@@ -108,23 +108,23 @@
   background: #edf6ff;
 }
 .tree-row.is-active {
-  color: #102a43;
+  color: var(--ink-strong);
   background: #cfe7fb;
   font-weight: 600;
 }
 
 .tree-opening > .tree-item,
-.tree-category > .tree-room {
+.tree-category > :is(.tree-room, .tree-item) {
   margin-left: 16px;
 }
 
 .tree-item,
 .tree-room {
-  color: #627d98;
+  color: var(--muted);
 }
 
 .tree-count {
   margin-left: auto;
-  color: #829ab1;
-  font-size: 0.72rem;
+  color: var(--faint);
+  font-size: var(--text-small);
 }

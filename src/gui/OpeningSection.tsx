@@ -26,7 +26,7 @@ type Props = {
 // The defaults fields shown by the bottom lining's parts and dimensions
 const liningIds = (property: string) => [`openingLining.bottom.${property}`, `openingLining.${property}`];
 
-const GAP = 60; // Space between the top of the bottom rail and a glazing bar, in millimetres
+const GAP = 60; // The least space between the top of the bottom rail and a glazing bar, in millimetres
 
 /**
  * A section through the bottom of the opening, to scale in millimetres, with the exterior on the left: the bottom
@@ -56,13 +56,22 @@ export const OpeningSection = ({ opening, window, highlight, onPick, pickLining 
   const glassBack = inset === undefined ? centre + glass / 2 : sashBack - Math.min(Math.max(inset, 0), depth - glass);
   const barWidth = bars ? Math.max(value("glazingBar.barWidth"), 0.1) : 0;
   const barDepth = bars ? Math.max(value("glazingBar.barDepth"), 0.1) : 0;
-  const barCentre = rail + GAP + barWidth / 2;
-  const top = window === undefined ? (post ? 150 : 70) : bars ? barCentre + barWidth / 2 + 40 : rail + GAP + 20;
-
   const left = -exteriorProjection - 60;
   const right = wallWidth + interiorProjection + 70;
   const scale = (right - left) / 300;
   const t = 4 * scale; // Tick and spacing size in drawing units
+  // Between the rail and the bar, there is room for the dimensions of the rail's bevels, the glass and the bar's bevels
+  const gap = Math.max(GAP, bars ? 19 * t : 14 * t);
+  const barCentre = rail + gap + barWidth / 2;
+  // Above them, for the bar's depth, with the sash's above it
+  const top =
+    window === undefined
+      ? post
+        ? 150
+        : 70
+      : bars
+        ? barCentre + barWidth / 2 + Math.max(40, sashed ? 14 * t : 0)
+        : rail + gap + 20;
   const Y = (y: number) => top - y;
   const lit = (ids: string[]) => ids.some((id) => highlight.includes(id));
   const classes = (base: string, ids: string[]) => `${base}${lit(ids) ? " is-highlighted" : ""}`;
@@ -194,12 +203,12 @@ export const OpeningSection = ({ opening, window, highlight, onPick, pickLining 
     );
     dimensions.push(
       setback > 0 ? (
-        across("setback", 0, sashFront, rail + GAP * 0.3, round(setback), ["sash.setback"], {
+        across("setback", 0, sashFront, rail + gap * 0.3, round(setback), ["sash.setback"], {
           from: [[sashFront, rail]],
         })
       ) : (
         <g key="setback" className={classes("section-dimension", ["sash.setback"])} {...pickable(["sash.setback"])}>
-          <text x={sashFront - t} y={Y(rail + GAP * 0.3)} textAnchor="end">
+          <text x={sashFront - t} y={Y(rail + gap * 0.3)} textAnchor="end">
             flush
           </text>
         </g>
@@ -216,9 +225,7 @@ export const OpeningSection = ({ opening, window, highlight, onPick, pickLining 
     );
     if (inset !== undefined) {
       dimensions.push(
-        across("inset", glassBack, sashBack, rail + GAP * 0.55, `glass ${round(sashBack - glassBack)}`, [
-          "sash.glassInset",
-        ]),
+        across("inset", glassBack, sashBack, rail + 8 * t, `glass ${round(sashBack - glassBack)}`, ["sash.glassInset"]),
       );
     }
     if (exterior.width > 0 && exterior.depth > 0) {

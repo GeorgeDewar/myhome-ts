@@ -22,6 +22,7 @@ import {
   splitPart,
   type FillingKind,
 } from "./frameDraft";
+import { FieldGroup } from "./SettingRows";
 import "./FrameSection.css";
 
 /**
@@ -92,9 +93,8 @@ export const FrameSection = ({
     shownSelected === "" ? [] : ["", ...shownSelected.split(".").map((_, i, all) => all.slice(0, i + 1).join("."))];
 
   return (
-    <fieldset className="frame-section">
-      <legend>Frame</legend>
-      <span className="property-hint">Start of the wall on the left. Click a part to select it.</span>
+    <section className="frame-section" aria-label="What the frame holds">
+      <FieldGroup title="Frame" source="Start of the wall on the left. Click a part to select it."></FieldGroup>
       <svg
         className="frame-section-diagram"
         viewBox={`${-pad} ${-pad} ${width + 2 * pad} ${height + 2 * pad}`}
@@ -176,7 +176,7 @@ export const FrameSection = ({
           {problem}
         </p>
       ))}
-    </fieldset>
+    </section>
   );
 };
 
@@ -239,7 +239,7 @@ const DoorLengthField = ({
         }}
       />
       {!valid(text) && (
-        <span className="property-error" role="alert">
+        <span className="setting-error" role="alert">
           Enter a number above 0.
         </span>
       )}
@@ -416,7 +416,7 @@ const PartFields = ({
               : "Clear of the members around it."}
           </span>
           {sizeError && (
-            <span className="property-error" role="alert">
+            <span className="setting-error" role="alert">
               {sizeError}
             </span>
           )}
@@ -426,6 +426,7 @@ const PartFields = ({
         <div className="frame-section-actions">
           <button
             type="button"
+            className="button"
             onClick={() => {
               if (window.confirm(`Join its ${split} into one part of glass?`)) onChange(joinPart(frame, path));
             }}
@@ -506,6 +507,7 @@ const PartFields = ({
             </label>
             <button
               type="button"
+              className="button"
               disabled={!validCount}
               onClick={() => onChange(splitPart(frame, path, "rows", parts), path === "" ? "0" : `${path}.0`)}
             >
@@ -513,6 +515,7 @@ const PartFields = ({
             </button>
             <button
               type="button"
+              className="button"
               disabled={!validCount}
               onClick={() => onChange(splitPart(frame, path, "columns", parts), path === "" ? "0" : `${path}.0`)}
             >
@@ -523,10 +526,10 @@ const PartFields = ({
       )}
       {parent !== undefined && (
         <div className="frame-section-actions">
-          <button type="button" onClick={() => onChange(addPartAfter(frame, path))}>
+          <button type="button" className="button" onClick={() => onChange(addPartAfter(frame, path))}>
             Add a {parentPart?.rows ? "row above" : "column after"}
           </button>
-          <button type="button" onClick={() => onChange(removePart(frame, path), parent)}>
+          <button type="button" className="button" onClick={() => onChange(removePart(frame, path), parent)}>
             Remove
           </button>
         </div>

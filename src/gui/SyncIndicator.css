@@ -14,12 +14,12 @@
 }
 
 .sync-indicator-button[data-state="synced"] {
-  color: #829ab1;
+  color: var(--faint);
 }
 
 .sync-indicator-button[data-state="saving"],
 .sync-indicator-button[data-state="fetching"] {
-  color: #2680c2;
+  color: var(--accent);
 }
 
 .sync-indicator-button[data-state="offline"],
@@ -31,7 +31,7 @@
 .sync-indicator-button[data-state="stopped"],
 .sync-indicator-button[data-state="outdated"],
 .sync-indicator-button[data-state="error"] {
-  color: #c0392b;
+  color: var(--error);
 }
 
 .sync-panel {
@@ -44,9 +44,9 @@
   width: min(300px, calc(100vw - 16px));
   box-sizing: border-box;
   padding: 12px;
-  border: 1px solid #9fb3c8;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  color: #243b53;
+  color: var(--ink);
   background: white;
   box-shadow: 0 12px 28px rgb(16 42 67 / 24%);
   font-size: 15px;
@@ -63,8 +63,8 @@
 }
 
 .sync-panel-note {
-  color: #627d98;
-  font-size: 13px;
+  color: var(--muted);
+  font-size: var(--text-body);
   overflow-wrap: anywhere;
 }
 
@@ -76,9 +76,9 @@
 .sync-panel-actions button {
   min-height: 44px;
   padding: 6px 12px;
-  border: 1px solid #9fb3c8;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  color: #243b53;
+  color: var(--ink);
   background: white;
   font: inherit;
   text-align: left;

@@ -4,9 +4,9 @@
   align-items: center;
   gap: 6px;
   padding: 0 10px;
-  color: #243b53;
+  color: var(--ink);
   background: #ffffff;
-  border-bottom: 1px solid #d9e2ec;
+  border-bottom: 1px solid var(--line);
 }
 .menubar-brand {
   display: flex;
@@ -23,10 +23,10 @@
   padding: 6px 11px;
   border: 0;
   border-radius: 5px;
-  color: #243b53;
+  color: var(--ink);
   background: transparent;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--text-body);
   cursor: pointer;
 }
 .menubar-trigger:hover,
@@ -39,18 +39,18 @@
   width: 1px;
   height: 24px;
   margin: 0 6px;
-  background: #d9e2ec;
+  background: var(--line);
 }
 .menu-content {
   z-index: 40;
   min-width: 240px;
   padding: 4px;
-  color: #243b53;
+  color: var(--ink);
   background: #ffffff;
   border: 1px solid #bcccdc;
   border-radius: 7px;
-  box-shadow: 0 8px 24px #102a4330;
-  font-size: 0.85rem;
+  box-shadow: 0 8px 24px var(--ink-strong) 30;
+  font-size: var(--text-body);
 }
 .menu-item {
   display: flex;
@@ -77,8 +77,8 @@
 .menu-item-hint {
   margin-left: auto;
   padding-left: 16px;
-  color: #829ab1;
-  font-size: 0.72rem;
+  color: var(--faint);
+  font-size: var(--text-small);
 }
 .menu-separator {
   height: 1px;
@@ -87,8 +87,8 @@
 }
 .menu-label {
   padding: 4px 10px;
-  color: #829ab1;
-  font-size: 0.66rem;
+  color: var(--faint);
+  font-size: var(--text-small);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -113,24 +113,24 @@
   padding: 4px 6px;
   border: 1px solid #bcccdc;
   border-radius: 5px;
-  color: #243b53;
+  color: var(--ink);
   background: #ffffff;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--text-body);
 }
 .level-switcher-label {
   padding: 0 2px;
-  color: #627d98;
-  font-size: 0.75rem;
+  color: var(--muted);
+  font-size: var(--text-note);
 }
 .level-switcher button {
   padding: 4px 12px;
   border: 0;
   border-radius: 5px;
-  color: #486581;
+  color: var(--label);
   background: transparent;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--text-body);
   cursor: pointer;
 }
 .level-switcher button:hover {
@@ -138,14 +138,14 @@
 }
 .level-switcher button[aria-pressed="true"] {
   color: #ffffff;
-  background: #2680c2;
+  background: var(--accent);
   font-weight: 600;
 }
 .menu-item-icon {
   display: inline-flex;
   width: 16px;
   justify-content: center;
-  color: #486581;
+  color: var(--label);
 }
 .menu-item[data-disabled] .menu-item-icon {
   color: inherit;
@@ -187,5 +187,5 @@
 }
 .menu-content-phone .menu-item {
   min-height: 42px;
-  font-size: 1rem;
+  font-size: var(--text-title);
 }

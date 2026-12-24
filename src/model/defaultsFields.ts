@@ -71,10 +71,7 @@ export type DefaultsSection =
   | "ceiling"
   | "floor"
   | "trim"
-  | "roofShape"
-  | "roofing"
-  | "roofTrim"
-  | "gutters"
+  | "roof"
   | "doors"
   | "fences"
   | "lights"
@@ -94,10 +91,7 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
   ceiling: "Ceilings",
   floor: "Floors",
   trim: "Trim",
-  roofShape: "Roof shape",
-  roofing: "Roofing",
-  roofTrim: "Fascia and soffits",
-  gutters: "Gutters",
+  roof: "Roof",
   doors: "Doors",
   fences: "Fences",
   lights: "Lights",
@@ -109,20 +103,7 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
 };
 
 export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
-  general: [
-    "walls",
-    "cladding",
-    "ceiling",
-    "floor",
-    "trim",
-    "roofShape",
-    "roofing",
-    "roofTrim",
-    "gutters",
-    "doors",
-    "lights",
-    "fences",
-  ],
+  general: ["walls", "cladding", "ceiling", "floor", "trim", "roof", "doors", "lights", "fences"],
   windows: ["sash", "glazingBars", "profiles", "post", "lining"],
 };
 
@@ -130,7 +111,8 @@ export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
 export const itemSectionNames: Partial<Record<DefaultsSection, string>> = {
   ceiling: "Ceiling",
   floor: "Floor",
-  roofShape: "Shape",
+  // Its shape is a section of its own there, with its edges
+  roof: "Roofing and trim",
 };
 
 /** The types of wall lining, and their names. */
@@ -568,36 +550,41 @@ export const defaultsFields: readonly DefaultsField[] = [
     description: "Seen where the sheet isn't painted.",
     builtIn: () => ({ colour: BUILT_IN_PROFILED_METAL_CLADDING.colour }),
   }),
-  field(["roof", "pitch"], "roofShape", "Pitch", {
+  field(["roof", "pitch"], "roof", "Pitch", {
+    group: "Shape",
     kind: "angle",
     maximumAngle: 90,
     overrideLabel: "Roof pitch",
     description: "Degrees above level, for sloped edges. A roof and each of its edges can set their own.",
     builtIn: () => ({ value: BUILT_IN_ROOF_PITCH_DEGREES }),
   }),
-  field(["roof", "eavesOverhang"], "roofShape", "Eaves overhang", {
+  field(["roof", "eavesOverhang"], "roof", "Eaves overhang", {
+    group: "Shape",
     minimum: "zero",
     description: "From the wall cladding's face out to the edge of the roof, along sloped edges.",
     builtIn: () => ({ value: BUILT_IN_EAVES_OVERHANG_MM }),
   }),
-  field(["roof", "gableOverhang"], "roofShape", "Verge overhang", {
+  field(["roof", "gableOverhang"], "roof", "Verge overhang", {
+    group: "Shape",
     minimum: "zero",
     overrideLabel: "Roof verge overhang",
     description: "From the wall cladding's face out to the edge of the roof, along gable ends.",
     builtIn: () => ({ value: BUILT_IN_GABLE_OVERHANG_MM }),
   }),
-  field(["roof", "roofing", "type"], "roofing", "Type", {
+  field(["roof", "roofing", "type"], "roof", "Type", {
+    group: "Roofing",
     kind: "choice",
     options: roofingTypeOptions,
     overrideLabel: "Roofing",
     builtIn: () => ({ name: "Profiled metal" }),
   }),
   {
-    ...colour("roof", "Paint", false, "roofing"),
+    ...colour("roof", "Paint", false, "roof"),
+    group: "Roofing",
     overrideLabel: "Roof colour",
     description: "The paint on the roofing.",
   },
-  field(["roof", "roofing", "profiledMetal", "profile"], "roofing", "Sheet profile", {
+  field(["roof", "roofing", "profiledMetal", "profile"], "roof", "Sheet profile", {
     group: "Profiled metal",
     kind: "choice",
     options: profiledMetalProfileOptions,
@@ -605,108 +592,118 @@ export const defaultsFields: readonly DefaultsField[] = [
     description: "The section of the sheet, whose corrugations run down the roof.",
     builtIn: () => ({ name: "Corrugated" }),
   }),
-  field(["roof", "roofing", "profiledMetal", "pitch"], "roofing", "Sheet pitch", {
+  field(["roof", "roofing", "profiledMetal", "pitch"], "roof", "Sheet pitch", {
     group: "Profiled metal",
     overrideLabel: "Roofing sheet pitch",
     description: "The spacing of the crests.",
     builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_SHEET.pitch }),
   }),
-  field(["roof", "roofing", "profiledMetal", "depth"], "roofing", "Sheet depth", {
+  field(["roof", "roofing", "profiledMetal", "depth"], "roof", "Sheet depth", {
     group: "Profiled metal",
     overrideLabel: "Roofing sheet depth",
     description: "From the bottom of a trough to the top of a crest.",
     builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_SHEET.depth }),
   }),
-  field(["roof", "roofing", "profiledMetal", "colour"], "roofing", "Sheet colour", {
+  field(["roof", "roofing", "profiledMetal", "colour"], "roof", "Sheet colour", {
     group: "Profiled metal",
     kind: "colour",
     overrideLabel: "Roofing sheet colour",
     description: "Seen where the roof isn't painted.",
     builtIn: () => ({ colour: BUILT_IN_ROOFING_COLOUR }),
   }),
-  field(["roof", "roofing", "polycarbonate", "thickness"], "roofing", "Sheet thickness", {
+  field(["roof", "roofing", "polycarbonate", "thickness"], "roof", "Sheet thickness", {
     group: "Polycarbonate",
     overrideLabel: "Polycarbonate sheet thickness",
     description: "Twin-wall polycarbonate, on aluminium glazing bars down the slope.",
     builtIn: () => ({ value: BUILT_IN_POLYCARBONATE_THICKNESS_MM }),
   }),
-  field(["roof", "roofing", "polycarbonate", "colour"], "roofing", "Sheet colour", {
+  field(["roof", "roofing", "polycarbonate", "colour"], "roof", "Sheet colour", {
     group: "Polycarbonate",
     kind: "colour",
     overrideLabel: "Polycarbonate sheet colour",
     description: "Its tint. It isn't painted.",
     builtIn: () => ({ colour: BUILT_IN_POLYCARBONATE_COLOUR }),
   }),
-  field(["roof", "roofing", "polycarbonate", "bars", "centreSpacing"], "roofing", "Bar centres", {
+  field(["roof", "roofing", "polycarbonate", "bars", "centreSpacing"], "roof", "Bar centres", {
     group: "Polycarbonate",
     overrideLabel: "Glazing bar centres",
     description:
       "The most the bars are apart, centre to centre; they're spaced evenly across each plane, edge to edge.",
     builtIn: () => ({ value: BUILT_IN_GLAZING_BAR_CENTRES_MM }),
   }),
-  field(["roof", "roofing", "polycarbonate", "bars", "width"], "roofing", "Bar width", {
+  field(["roof", "roofing", "polycarbonate", "bars", "width"], "roof", "Bar width", {
     group: "Polycarbonate",
     overrideLabel: "Glazing bar width",
     builtIn: () => ({ value: BUILT_IN_GLAZING_BAR_WIDTH_MM }),
   }),
-  field(["roof", "roofing", "polycarbonate", "bars", "depth"], "roofing", "Bar depth", {
+  field(["roof", "roofing", "polycarbonate", "bars", "depth"], "roof", "Bar depth", {
     group: "Polycarbonate",
     overrideLabel: "Glazing bar depth",
     description: "Under the sheet. Walls under the roof stop at the bars' underside.",
     builtIn: () => ({ value: BUILT_IN_GLAZING_BAR_DEPTH_MM }),
   }),
-  field(["roof", "roofing", "polycarbonate", "bars", "colour"], "roofing", "Bar colour", {
+  field(["roof", "roofing", "polycarbonate", "bars", "colour"], "roof", "Bar colour", {
     group: "Polycarbonate",
     kind: "colour",
     overrideLabel: "Glazing bar colour",
     builtIn: () => ({ colour: BUILT_IN_GLAZING_BAR_COLOUR }),
   }),
-  field(["roof", "fascia", "depth"], "roofTrim", "Fascia depth", {
+  field(["roof", "fascia", "depth"], "roof", "Fascia depth", {
+    group: "Fascia",
     description: "The height of the fascia along the eaves, and of the barge boards along the verges.",
     builtIn: () => ({ value: BUILT_IN_FASCIA_DEPTH_MM }),
   }),
-  field(["roof", "fascia", "thickness"], "roofTrim", "Fascia thickness", {
+  field(["roof", "fascia", "thickness"], "roof", "Fascia thickness", {
+    group: "Fascia",
     builtIn: () => ({ value: BUILT_IN_FASCIA_THICKNESS_MM }),
   }),
-  field(["roof", "fascia", "colour"], "roofTrim", "Fascia colour", {
+  field(["roof", "fascia", "colour"], "roof", "Fascia colour", {
+    group: "Fascia",
     kind: "colour",
     description: "Of the fascia and barge boards.",
     allSides: ["exteriorTrim", "colour"],
     allSidesName: "exterior trim",
     builtIn: () => ({ colour: BUILT_IN_ROOF_TRIM_COLOUR }),
   }),
-  field(["roof", "soffit", "type"], "roofTrim", "Soffit", {
+  field(["roof", "soffit", "type"], "roof", "Soffit", {
+    group: "Soffit",
     kind: "choice",
     options: soffitTypeOptions,
     description: "Level lines the eaves level, and the verges along their rake; none leaves them open.",
     builtIn: () => ({ name: "Level" }),
   }),
-  field(["roof", "soffit", "lip"], "roofTrim", "Soffit lip", {
+  field(["roof", "soffit", "lip"], "roof", "Soffit lip", {
+    group: "Soffit",
     minimum: "zero",
     description: "How far the fascia and barge boards come down below the soffit.",
     builtIn: () => ({ value: BUILT_IN_SOFFIT_LIP_MM }),
   }),
-  field(["roof", "soffit", "colour"], "roofTrim", "Soffit colour", {
+  field(["roof", "soffit", "colour"], "roof", "Soffit colour", {
+    group: "Soffit",
     kind: "colour",
     allSides: ["exteriorTrim", "colour"],
     allSidesName: "exterior trim",
     builtIn: () => ({ colour: BUILT_IN_ROOF_TRIM_COLOUR }),
   }),
-  field(["roof", "gutter", "type"], "gutters", "Gutters", {
+  field(["roof", "gutter", "type"], "roof", "Gutters", {
+    group: "Gutters",
     kind: "choice",
     options: gutterTypeOptions,
     description: "The shape of the gutters along the eaves, seen from their end.",
     builtIn: () => ({ name: "Ogee" }),
   }),
-  field(["roof", "gutter", "width"], "gutters", "Gutter width", {
+  field(["roof", "gutter", "width"], "roof", "Gutter width", {
+    group: "Gutters",
     description: "How far the gutters reach out from the fascia.",
     builtIn: () => ({ value: BUILT_IN_GUTTER_WIDTH_MM }),
   }),
-  field(["roof", "gutter", "height"], "gutters", "Gutter height", {
+  field(["roof", "gutter", "height"], "roof", "Gutter height", {
+    group: "Gutters",
     description: "From the gutters' underside to their rim.",
     builtIn: () => ({ value: BUILT_IN_GUTTER_HEIGHT_MM }),
   }),
-  field(["roof", "gutter", "colour"], "gutters", "Gutter colour", {
+  field(["roof", "gutter", "colour"], "roof", "Gutter colour", {
+    group: "Gutters",
     kind: "colour",
     allSides: ["exteriorTrim", "colour"],
     allSidesName: "exterior trim",

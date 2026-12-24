@@ -2,9 +2,9 @@
   width: min(360px, calc(100vw - 32px));
   box-sizing: border-box;
   padding: 0;
-  border: 1px solid #9fb3c8;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  color: #243b53;
+  color: var(--ink);
   background: white;
   box-shadow: 0 12px 28px rgb(16 42 67 / 24%);
 }
@@ -21,14 +21,14 @@
 
 .add-building-dialog h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--text-title);
 }
 
 .add-building-dialog label {
   display: grid;
   gap: 4px;
-  color: #486581;
-  font-size: 0.8rem;
+  color: var(--label);
+  font-size: var(--text-body);
   font-weight: 600;
 }
 
@@ -37,50 +37,34 @@
   width: 100%;
   height: 34px;
   padding: 0 8px;
-  border: 1px solid #9fb3c8;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  color: #243b53;
+  color: var(--ink);
   font: inherit;
   font-weight: 400;
 }
 
 .add-building-dialog input[aria-invalid="true"] {
-  border-color: #c0392b;
+  border-color: var(--error);
 }
 
 .add-building-hint,
 .add-building-error {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: var(--text-note);
   font-weight: 400;
 }
 
 .add-building-hint {
-  color: #829ab1;
+  color: var(--faint);
 }
 
 .add-building-error {
-  color: #c0392b;
+  color: var(--error);
 }
 
 .add-building-dialog footer {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-
-.add-building-dialog button {
-  padding: 6px 14px;
-  border: 1px solid #9fb3c8;
-  border-radius: 4px;
-  color: #243b53;
-  background: white;
-  font: inherit;
-  cursor: pointer;
-}
-
-.add-building-dialog .add-building-primary {
-  border-color: #2680c2;
-  color: white;
-  background: #2680c2;
 }

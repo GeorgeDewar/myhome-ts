@@ -305,9 +305,15 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
   return { target, values, initialValues: values };
 };
 
-/** Whether the draft's frame differs from the wall's, so that closing the window would lose work. */
-export const frameChanged = ({ values, initialValues }: PropertyDraft) =>
+/** Whether the draft's frame differs from the wall's. */
+const frameChanged = ({ values, initialValues }: PropertyDraft) =>
   JSON.stringify(values.frame ?? {}) !== JSON.stringify(initialValues.frame ?? {});
+
+/** The fields edited since the draft was started, which closing the window would lose. */
+export const changedValues = ({ values, initialValues }: PropertyDraft) =>
+  (Object.keys(values) as (keyof PropertyValues)[]).filter(
+    (field) => JSON.stringify(values[field]) !== JSON.stringify(initialValues[field]),
+  );
 
 export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): PropertyErrors => {
   const { target, values, initialValues } = draft;

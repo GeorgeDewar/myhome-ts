@@ -49,6 +49,7 @@ import {
   selectionTargetNames,
   toggleRoomSelection,
   toggleOpeningSelection,
+  targetPoints,
   type SelectionState,
   type SelectionTarget,
 } from "./gui/selection";
@@ -231,8 +232,10 @@ function Workspace({
   const leavePropertiesRef = useRef<() => boolean>(undefined);
   /** Edits another item, once the properties window agrees to lose its unapplied changes. */
   const editAnother = (target: EditableTarget) => {
-    if (target.item !== editingTarget?.item && leavePropertiesRef.current && !leavePropertiesRef.current()) return;
+    if (target.item !== editingTarget?.item && leavePropertiesRef.current && !leavePropertiesRef.current())
+      return false;
     setEditingTarget(target);
+    return true;
   };
   const editAnotherRef = useRef(editAnother);
   useEffect(() => {
@@ -303,8 +306,9 @@ function Workspace({
   const openDefaults = useCallback((owner: DefaultsOwner, field?: string) => {
     setContextMenu(undefined);
     if (owner instanceof Room || owner instanceof Roof) {
-      setEditingTarget(owner instanceof Room ? { kind: "room", item: owner } : { kind: "roof", item: owner });
-      setEditingField({ item: owner, field });
+      const target =
+        owner instanceof Room ? { kind: "room" as const, item: owner } : { kind: "roof" as const, item: owner };
+      if (editAnotherRef.current(target)) setEditingField({ item: owner, field });
       return;
     }
     const request = { owner, field };
@@ -692,7 +696,7 @@ function Workspace({
       if (
         event.target instanceof Element &&
         event.target.closest(
-          ".property-window, .opening-editor, .colours-dialog, .add-building-dialog, .object-context-menu, [contenteditable='true']",
+          ".property-window, .settings-dialog, .colours-dialog, .add-building-dialog, .object-context-menu, [contenteditable='true']",
         )
       )
         return;
@@ -705,6 +709,14 @@ function Workspace({
       ) {
         event.preventDefault();
         editAnotherRef.current(activeTarget);
+        return;
+      }
+      // A dialog over the plan takes its own keys
+      if (document.querySelector("dialog[open]")) return;
+      // Closes the properties window from the plan too, before letting go of what is selected
+      if (event.key === "Escape" && leavePropertiesRef.current) {
+        event.preventDefault();
+        if (leavePropertiesRef.current()) setEditingTarget(undefined);
         return;
       }
       if (tool || mapDraft) return;
@@ -764,6 +776,26 @@ function Workspace({
     selection.rooms?.length,
     selection.openings?.length,
   ]);
+
+  /** Where the plan is on the screen, and in the 2D view, the item whose properties window is opening. */
+  const findWindowPlace = () => {
+    const view = document.querySelector(".view-panel[data-state=active]")?.getBoundingClientRect();
+    if (!view) return undefined;
+    const points = editingTarget && activeView.kind === "2d" ? targetPoints(editingTarget) : [];
+    if (points.length === 0) return { view };
+    const { offset, scale } = twoDStatus;
+    const x = points.map((point) => view.left + (point.x - offset.x) * scale);
+    const y = points.map((point) => view.top + (point.y - offset.y) * scale);
+    return {
+      view,
+      item: {
+        left: Math.min(...x) - 10,
+        top: Math.min(...y) - 10,
+        right: Math.max(...x) + 10,
+        bottom: Math.max(...y) + 10,
+      },
+    };
+  };
 
   const levelElevation = (level: typeof currentLevel) =>
     (level?.building && levelElevations(level.building.levels).get(level)) ?? 0;
@@ -1306,6 +1338,7 @@ function Workspace({
               onChangeRoofOutline={changeRoofOutline}
               onChangeRoomOutline={changeRoomOutline}
               leaveRef={leavePropertiesRef}
+              findPlace={findWindowPlace}
               checkJoists={integrityChecks.unsupportedJoists}
             />
           )

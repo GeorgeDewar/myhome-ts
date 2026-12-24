@@ -168,7 +168,7 @@ export const OpenPlanDialog = ({ onClose, ...props }: PlanChooserProps & { onClo
         <h2 id="open-plan-title">Open a plan</h2>
         <PlanChooser {...props} />
         <footer>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="button" onClick={onClose}>
             Cancel
           </button>
         </footer>
