@@ -132,6 +132,17 @@ describe("snaps", () => {
     expect(leanToGeometry({ pitch: 4, eavesHeight: height + 250 }).cuts).toHaveLength(0);
   });
 
+  it("give the highest eaves that let the soffit fit under trusses, where that is below the level above's floor", () => {
+    const { roofs } = building({ pitch: 4 });
+    // A soffit 15mm above the fascia's bottom, 6mm thick, under chords at 2400mm
+    roofs[1].defaults = { roof: { framing: { type: "trusses" }, fascia: { depth: 100 }, soffit: { lip: 115 } } };
+    const geometry = roofGeometry(roofs[1])!;
+    expect(eavesSnaps(geometry, geometry.faces[0], ELEVATION)[0]).toEqual({
+      value: 2.379,
+      label: "Highest for the soffit",
+    });
+  });
+
   it("take the nearest named snap within reach on screen, then a step, then the value rounded", () => {
     const screenAt = (value: number) => new THREE.Vector2(value * 10, 0);
     const snaps = [{ value: 9.7, label: "Meets House" }];

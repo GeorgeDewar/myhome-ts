@@ -190,6 +190,44 @@ describe("property window", () => {
     await setHeights("2000", "2190");
   });
 
+  it("shows the height a roof's soffit is placed at while none is set, following the eaves height typed", async () => {
+    const { plan, editor } = setup();
+    const roof = plan.buildings[0].roofs[0];
+    const { host, setValue, showSection } = await render(plan, editor, { kind: "roof", item: roof });
+    const placeholder = async () => {
+      await showSection("Roofing and trim");
+      return host.querySelector<HTMLInputElement>("#property-setting-roof-soffit-height")!.placeholder;
+    };
+    expect(await placeholder()).toBe(String(roof.soffitHeight!.toJson()));
+    await showSection("Shape");
+    await setValue(host.querySelector<HTMLInputElement>("#property-eavesHeight")!, "2300");
+    expect(await placeholder()).toBe("2120");
+  });
+
+  it("shows a roof's eaves brought down for its soffit to fit under trusses, and why, as they are chosen", async () => {
+    const { plan, editor } = setup();
+    const roof = plan.buildings[0].roofs[0];
+    const { host, button, setValue, showSection } = await render(plan, editor, { kind: "roof", item: roof });
+    const floorAbove = roof.level.height.toJson();
+    const chords = roof.level.framingHeight.toJson();
+    await showSection("Framing");
+    await setValue(host.querySelector<HTMLSelectElement>("#property-setting-roof-framing-type")!, "trusses");
+    await showSection("Roofing and trim");
+    await setValue(host.querySelector<HTMLInputElement>("#property-setting-roof-fascia-depth")!, "10");
+    await setValue(host.querySelector<HTMLInputElement>("#property-setting-roof-soffit-lip")!, "15");
+    expect(host.querySelector<HTMLInputElement>("#property-setting-roof-soffit-height")!.placeholder).toBe(
+      String(chords - 6),
+    );
+    await showSection("Shape");
+    const highest = chords - 6 - 15 + 10;
+    expect(host.querySelector<HTMLInputElement>("#property-eavesHeight")!.placeholder).toBe(String(highest));
+    expect(host.textContent).toContain(`Blank is ${highest} mm, the highest that lets the soffit fit`);
+    expect(host.textContent).toContain(`The floor of the level above is at ${floorAbove} mm.`);
+    await act(async () => button("Apply")!.click());
+    expect(roof.eavesHeight).toBeUndefined();
+    expect(roof.effectiveEavesHeight.toJson()).toBe(highest);
+  });
+
   it("renames a level and sets its total height", async () => {
     const { plan, editor, notify } = setup();
     const level = plan.buildings[0].levels[0];

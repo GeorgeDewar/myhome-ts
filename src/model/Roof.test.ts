@@ -269,6 +269,27 @@ describe("a soffit's height", () => {
     expect(editor.updateRoof(longer.item, { eavesHeight: 2559 })).toEqual({ ok: true });
   });
 
+  it("brings eaves with no height set down to where the soffit fits under trusses", () => {
+    // A shallow fascia puts the soffit close to the eaves, which are at 2400mm without trusses
+    const shallow = { soffit: { lip: 15 }, fascia: { depth: 10 } };
+    const { plan, item } = load({});
+    const editor = new PlanEditor(plan, vi.fn());
+    const eavesWith = (settings: object) => {
+      expect(editor.updateDefaults(item, { roof: settings })).toEqual({ ok: true });
+      return item.effectiveEavesHeight.toJson();
+    };
+    expect(eavesWith(shallow)).toBe(2400);
+    expect(eavesWith({ ...shallow, framing: trusses })).toBe(2394 - 15 + 10);
+    expect(item.soffitHeight?.toJson()).toBe(2394);
+    expect(item.placedSoffitProblem).toBeUndefined();
+    expect(item.toJson().eavesHeight).toBeUndefined();
+    // Not without a soffit, nor where there is room for it, nor in place of a height that is set
+    expect(eavesWith({ ...shallow, soffit: { type: "none" }, framing: trusses })).toBe(2400);
+    expect(eavesWith({ framing: trusses })).toBe(2400);
+    expect(editor.updateRoof(item, { eavesHeight: 2500 })).toEqual({ ok: true });
+    expect(eavesWith({ ...shallow, framing: trusses })).toBe(2500);
+  });
+
   it("is refused above what fits below trusses, but only warned of where it is placed from the eaves", () => {
     expect(load({ height: 2395 }, {}, trusses).plan.loadWarnings[0]).toContain("more than the 2394 mm that fits");
     const { plan, item } = load({ height: 2394 }, {}, trusses);
@@ -285,5 +306,8 @@ describe("a soffit's height", () => {
     const turnOn = new PlanEditor(placed.plan, vi.fn());
     expect(turnOn.updateDefaults(placed.item, { roof: { framing: { type: "trusses" } } })).toEqual({ ok: true });
     expect(placed.item.placedSoffitProblem).toContain("The soffit's height of 2440 mm is more than the 2394 mm");
+    expect(placed.item.placedSoffitProblem).toContain("lower that to 2574 mm or less");
+    expect(turnOn.updateRoof(placed.item, { eavesHeight: null })).toEqual({ ok: true });
+    expect(placed.item.placedSoffitProblem).toBeUndefined();
   });
 });

@@ -200,7 +200,8 @@ export const pitchSnaps = (geometry: RoofGeometry, face: RoofFace, elevation: nu
 
 /**
  * The eaves heights, in metres above the level's floor, that an eaves handle snaps to, besides whole centimetres: the
- * level above's floor, which is the height without one of its own, and where the plane's highest point under another
+ * height without one of its own, which is the level above's floor or the highest that lets the soffit fit under trusses,
+ * and where the plane's highest point under another
  * roof's eaves meets the bottom of that roof's fascia, at the plane's pitch.
  */
 export const eavesSnaps = (geometry: RoofGeometry, face: RoofFace, elevation: number): RoofSnap[] => {
@@ -210,7 +211,12 @@ export const eavesSnaps = (geometry: RoofGeometry, face: RoofFace, elevation: nu
     label: `Meets ${other.name}`,
     guide: guideAt(from, to, elevation + fasciaBottom),
   }));
-  return [{ value: geometry.roof.level.height.metres, label: "Level above's floor" }, ...meets];
+  const { level, placedEavesHeight } = geometry.roof;
+  const lowered = placedEavesHeight.metres < level.height.metres;
+  return [
+    { value: placedEavesHeight.metres, label: lowered ? "Highest for the soffit" : "Level above's floor" },
+    ...meets,
+  ];
 };
 
 /** A dragged value, snapped as it is set. */

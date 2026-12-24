@@ -377,7 +377,7 @@
         "eavesHeight": {
           "type": "number",
           "minimum": 0,
-          "description": "Height of the roof's eaves above its level's floor, in millimetres: of its plane at the eaves line, the top of the fascia under the roofing. Missing means it is worked out from the soffit's height, if that is set, or else is the height of the level above's floor."
+          "description": "Height of the roof's eaves above its level's floor, in millimetres: of its plane at the eaves line, the top of the fascia under the roofing. Missing means it is worked out from the soffit's height, if that is set, or else is the height of the level above's floor, or lower where a soffit has to fit under trusses."
         },
         "edges": {
           "type": "array",

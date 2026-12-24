@@ -21,7 +21,8 @@ import {
 import { resolveDefault } from "../model/defaults";
 import { hasNoValleys } from "../model/geom/roofFraming";
 import { roofGeometry } from "../model/geom/roofGeometry";
-import type { CeilingLightMount, RoofEdgeType, WallType } from "../model/json/Document";
+import { Distance } from "../model/geom/Distance";
+import type { CeilingLightMount, JsonRoofDefaults, RoofEdgeType, WallType } from "../model/json/Document";
 import {
   CeilingLight,
   DEFAULT_PENDANT_DROP_MM,
@@ -37,7 +38,7 @@ import {
   BUILT_IN_EAVES_OVERHANG_MM,
   BUILT_IN_GABLE_OVERHANG_MM,
   BUILT_IN_ROOF_PITCH_DEGREES,
-  type Roof,
+  Roof,
 } from "../model/Roof";
 import { ActiveSettingContext, useActiveSetting } from "./activeSetting";
 import type { FieldView } from "./openingDraft";
@@ -642,8 +643,17 @@ const FloatingJoistsWarning = ({ room }: { room: Room }) => {
   );
 };
 
+/** What a roof's eaves height is when it is left blank, and why. */
+const blankEaves = (roof: Roof) => {
+  if (roof.soffit()?.height) return "Blank is worked out from the soffit's height, which is under Roofing and trim.";
+  const [placed, floorAbove] = [roof.placedEavesHeight, roof.level.height];
+  return placed.metres < floorAbove.metres
+    ? `Blank is ${placed.toJson()} mm, the highest that lets the soffit fit under the trusses' bottom chords. The floor of the level above is at ${floorAbove.toJson()} mm.`
+    : "Blank is the floor of the level above, as on joists carried out over the walls; set it for a lean-to lower than that.";
+};
+
 /** A roof's shape: its pitch, overhang and eaves height, and each edge's. */
-const RoofShapeFields = ({ roof, ...fields }: FieldsProps & { roof: Roof }) => {
+const RoofShapeFields = ({ roof, edited, ...fields }: FieldsProps & { roof: Roof; edited: Roof }) => {
   const { values, onChange } = fields;
   const inherited = roofDefaults(roof);
   const placedSoffit = roof.placedSoffitProblem;
@@ -673,12 +683,8 @@ const RoofShapeFields = ({ roof, ...fields }: FieldsProps & { roof: Roof }) => {
         <NumberField
           field="eavesHeight"
           label="Eaves height"
-          placeholder={String(roof.inheritedEavesHeight.toJson())}
-          hint={`From the level's floor to the top of the fascia. ${
-            roof.soffit()?.height
-              ? "Blank is worked out from the soffit's height, which is under Roofing and trim."
-              : "Blank is the floor of the level above, as on joists carried out over the walls; set it for a lean-to lower than that."
-          }`}
+          placeholder={String(edited.inheritedEavesHeight.toJson())}
+          hint={`From the level's floor to the top of the fascia. ${blankEaves(edited)}`}
           {...fields}
         />
         {lipDiffers && (
@@ -753,6 +759,40 @@ const RoofShapeFields = ({ roof, ...fields }: FieldsProps & { roof: Roof }) => {
       </FieldGroup>
     </>
   );
+};
+
+const SOFFIT_HEIGHT = "roof.soffit.height";
+
+/** A roof as the edits to its settings and eaves height would leave it, to show the heights worked out from them. */
+const editedRoof = (roof: Roof, eavesHeight: string | undefined, { pending }: ReturnType<typeof useScopeSettings>) => {
+  const eaves = eavesHeight?.trim() ? Number(eavesHeight) : NaN;
+  return new Roof(
+    roof.id,
+    roof.name,
+    roof.level,
+    roof.edges,
+    roof.explicitPitch,
+    roof.explicitOverhang,
+    Number.isFinite(eaves) ? Distance.fromJson(eaves) : undefined,
+    pending as JsonRoofDefaults | undefined,
+  );
+};
+
+/** A roof's settings, with the height its soffit is placed at where no soffit height is set. */
+const withPlacedSoffit = (edited: Roof, views: ReturnType<typeof useScopeSettings>["views"]) => {
+  const view = views.get(SOFFIT_HEIGHT);
+  const soffit = edited.soffit();
+  // A height set by the level, building or plan is shown as any inherited value is
+  if (!view || !soffit || Number.isFinite(Number(view.inherited || NaN))) return views;
+  const eaves = edited.eavesHeight ?? edited.placedEavesHeight;
+  const placed = String(eaves.minus(edited.fascia().depth).plus(soffit.lip).toJson());
+  const lowered = !edited.eavesHeight && edited.placedEavesHeight.metres < edited.level.height.metres;
+  const name = lowered ? "as high as fits under the trusses" : "placed down from the eaves";
+  return new Map(views).set(SOFFIT_HEIGHT, {
+    ...view,
+    inherited: placed,
+    ...(view.ownCount === 0 ? { placeholder: placed, source: { kind: "builtIn" as const, name } } : {}),
+  });
 };
 
 /** A note that a roof's trusses aren't drawn, if they can't be. */
@@ -949,7 +989,7 @@ export const PropertyWindow = ({
     let errors = applyPropertyDraft(draft, editPlan);
     let settingsApplied = false;
     // A roof's new eaves height may fit only its new soffit height, which is one of its settings
-    if (errors.eavesHeight && settings.draft["roof.soffit.height"] !== undefined && settings.apply(editPlan).ok) {
+    if (errors.eavesHeight && settings.draft[SOFFIT_HEIGHT] !== undefined && settings.apply(editPlan).ok) {
       settingsApplied = true;
       errors = applyPropertyDraft(draft, editPlan);
     }
@@ -1087,7 +1127,13 @@ export const PropertyWindow = ({
         name: "Shape",
         summary: roofShapeSummary(target.item, values),
         columns: true,
-        content: <RoofShapeFields roof={target.item} {...fields} />,
+        content: (
+          <RoofShapeFields
+            roof={target.item}
+            edited={editedRoof(target.item, values.eavesHeight, settings)}
+            {...fields}
+          />
+        ),
       },
     );
   } else if (target.kind === "roomLabel") {
@@ -1110,7 +1156,10 @@ export const PropertyWindow = ({
         sectionNames: itemSectionNames,
         fields: settings.applyingFields,
         notes: { trim: settings.trimNote, framing: target.kind === "roof" ? valleyNote(target.item) : undefined },
-        views: settings.views,
+        views:
+          target.kind === "roof"
+            ? withPlacedSoffit(editedRoof(target.item, values.eavesHeight, settings), settings.views)
+            : settings.views,
         errors: settings.errors,
         setField: settings.setField,
         onOpenDefaults,

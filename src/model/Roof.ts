@@ -309,11 +309,26 @@ export class Roof {
 
   /**
    * The height of the eaves above the level's floor without one of its own: worked out up from the soffit's height, if
-   * that is set, or else the level above's floor.
+   * that is set, or else `placedEavesHeight`.
    */
   get inheritedEavesHeight(): Distance {
     const soffit = this.soffit();
-    return soffit?.height ? soffit.height.minus(soffit.lip).plus(this.fascia().depth) : this.level.height;
+    return soffit?.height ? soffit.height.minus(soffit.lip).plus(this.fascia().depth) : this.placedEavesHeight;
+  }
+
+  /**
+   * The height of the eaves when neither they nor the soffit have a height set: the level above's floor, or lower where
+   * the soffit has to fit under trusses.
+   */
+  get placedEavesHeight(): Distance {
+    const highest = this.highestEavesOverSoffit;
+    return highest && highest.metres < this.level.height.metres ? highest : this.level.height;
+  }
+
+  /** The highest the eaves can be with the soffit placed down from them fitting under the trusses, if it has to. */
+  get highestEavesOverSoffit(): Distance | undefined {
+    const [soffit, highest] = [this.soffit(), this.highestSoffit];
+    return soffit && highest && Distance.fromJson(millimetres(highest.minus(soffit.lip).plus(this.fascia().depth)));
   }
 
   /** The height of the eaves above the level's floor: its own, or what it is without one. */
@@ -347,9 +362,7 @@ export class Roof {
   get highestEaves(): Distance | undefined {
     const soffit = this.soffit();
     if (!soffit?.height) return undefined;
-    const fascia = this.fascia().depth;
-    if (this.eavesHeight) return soffit.height.plus(fascia);
-    return this.highestSoffit?.minus(soffit.lip).plus(fascia);
+    return this.eavesHeight ? soffit.height.plus(this.fascia().depth) : this.highestEavesOverSoffit;
   }
 
   /** What is wrong with a soffit height that is set: too high for the trusses, or not reached by the fascia. */
@@ -368,12 +381,12 @@ export class Roof {
     ];
   }
 
-  /** What to say of a soffit placed down from the eaves, where that is too high for the trusses. */
+  /** What to say of a soffit placed down from an eaves height that is set, where that is too high for the trusses. */
   get placedSoffitProblem(): string | undefined {
     if (this.soffit()?.height) return undefined;
     const [height, highest] = [this.soffitHeight, this.highestSoffit];
     return height && highest && millimetres(height) > millimetres(highest)
-      ? `${soffitTooHigh(height, highest)} Set the soffit's height in the roof's defaults, or the eaves height.`
+      ? `${soffitTooHigh(height, highest)} It is placed down from the eaves height, which is set: lower that to ${millimetres(this.highestEavesOverSoffit!)} mm or less, or clear it to have it worked out.`
       : undefined;
   }
 

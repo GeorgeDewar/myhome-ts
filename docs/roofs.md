@@ -369,7 +369,7 @@ In the 3D view, on a selected roof, as the 2D plan has handles on a selected wal
 ### Handles
 
 - **Pitch:** a red arrow on each sloped plane, a little up the slope from the middle of its eaves, pointing up it. Dragging it turns the plane about its eaves line, the handle staying under the pointer: the pointer's ray meets the upright plane across the eaves through the handle, and the pitch is the angle from the eaves to that point. The edge's pitch is what changes: its own if it sets one, otherwise the roof's. So on an ordinary roof every plane moves together, and on a roof whose edges set their own pitches only that plane does.
-- **Eaves height:** a red dot on the fascia, in the middle of a sloped edge, for roofs on any level. Dragging it up or down moves the whole roof, keeping its pitch, along the upright line through the dot. Dragging it back to the level above's floor clears `eavesHeight`, so the roof follows the level again.
+- **Eaves height:** a red dot on the fascia, in the middle of a sloped edge, for roofs on any level. Dragging it up or down moves the whole roof, keeping its pitch, along the upright line through the dot. Dragging it back to the level above's floor, or to the highest that lets the soffit fit under the trusses where that is lower, clears `eavesHeight`, so the roof follows the level again.
 - Optional, left out unless wanted: a handle at the end of a gable's ridge, raising the ridge and working out the pitch from it, for roofs set out by ridge height.
 
 ### Snapping
@@ -378,7 +378,7 @@ As walls snap in the 2D plan, within 10 pixels, with a magenta guide and a label
 
 - **Whole degrees,** and half degrees under 5°. The pitch shows beside the handle as it changes, as "10.0°".
 - **Meeting another roof:** the pitch, or eaves height, at which the roof's highest point under another roof's eaves line meets the bottom of that roof's fascia, under its gutter, labelled "Meets Lower roof". This is the conservatory's case: drag the eaves to the front beam's height, then the pitch until it snaps to the lower roof.
-- **Eaves height:** the level above's floor (clearing it), whole 10 mm steps otherwise.
+- **Eaves height:** the height it is without one set, which is the level above's floor or, where that is lower, the highest that lets the soffit fit under the trusses (clearing it); whole 10 mm steps otherwise.
 - **The same pitch** as another roof of the building, labelled with its name.
 
 ### While dragging
@@ -507,8 +507,9 @@ On the user's house, ceiling joists or battens run below the bottom chords in th
 
 - **`soffit.height`** is the height of the eaves soffit's underside above the floor of the roof's level. The eaves height is worked out up from it (`Roof.inheritedEavesHeight`), as a level's height is from its ceiling height: the soffit's height, less the lip, plus the fascia's depth. So a lower soffit lowers the whole roof. It has no effect on a roof without a soffit.
 - **A set `eavesHeight` wins,** as a set `totalHeight` does. The lip along the eaves is then what is left (`Roof.eavesLip`), which the roof's properties give where it isn't the one set. Verge soffits keep the set lip. If the fascia stops above the soffit, loading warns and the editors refuse the change.
-- **Without it** nothing moves: the soffit is still placed down from the eaves height.
-- **Its limit** is the ceiling's: under trusses, the chords' underside less the lining (6 mm) (`Roof.highestSoffit`). Lower leaves a gap, where battens or joists are assumed but not drawn, as in a room whose ceiling is lower than its level's. A set height above it is warned of on loading, and refused by the editors. A soffit placed down from the eaves is only warned of, on loading and in the roof's properties, as the built-in heights put it too high under a storey, so refusing it would stop trusses being turned on.
+- **Without it,** the soffit is placed down from the eaves height. With neither set, the eaves are at the level above's floor, or lower where the soffit wouldn't otherwise fit under the trusses' bottom chords (`Roof.placedEavesHeight`; decided 2026-12-24): the limit below, less the lip, plus the fascia's depth. So turning trusses on can lower a roof: on the user's lower roof, from 2620 to 2589 mm. Eaves height in the roof's properties says so, as the highest that fits. A roof without trusses has no chords to fit under, so it stays at the floor. Before, the eaves stayed at the floor and the soffit was warned of, though nothing had been set. Meant as a first case of a principle still being worked out: what isn't set should give a valid result.
+- **While none is set,** the field in a roof's properties shows the height the soffit is placed at; in the defaults editor, which has no one roof, it shows "automatic".
+- **Its limit** is the ceiling's: under trusses, the chords' underside less the lining (6 mm) (`Roof.highestSoffit`). Lower leaves a gap, where battens or joists are assumed but not drawn, as in a room whose ceiling is lower than its level's. A set height above it is warned of on loading, and refused by the editors. A soffit placed too high by a set eaves height is only warned of, on loading and in the roof's properties, as refusing it would stop trusses being turned on.
 - **Dragging the eaves** in 3D changes the soffit's height, in the roof's own defaults, where the eaves follow it, and stops at the limit.
 - **Cladding where a storey cuts the roof away:** a wall in line with the storey's is clad all the way up there, as it has no soffit. It stopped at the soffit's height, which showed the framing once the soffit was lower than its top.
 - **Rejected:** settings for the joists below the chords, as the gap says enough; and placing the soffit by the chords by default, which would move existing roofs.

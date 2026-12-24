@@ -335,9 +335,9 @@ export const createRoofHandleControls = ({
   // The soffit's height in millimetres that puts the eaves at the value, where they follow it
   const soffitChange = ({ roof, value }: Drag) =>
     Math.round((value - roof.fascia().depth.metres + (roof.soffit()?.lip.metres ?? 0)) * 1000);
-  // The eaves height in millimetres, or null where it snapped to the level above's floor, which it is without one
+  // The eaves height in millimetres, or null where it snapped to the height it is without one
   const eavesChange = (current: Drag) =>
-    current.snap && current.snap.value === current.roof.level.height.metres && !current.snap.guide
+    current.snap && current.snap.value === current.roof.inheritedEavesHeight.metres && !current.snap.guide
       ? null
       : Math.round(current.value * 1000);
 
