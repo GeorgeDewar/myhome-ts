@@ -189,7 +189,8 @@ export const LightingPanel = ({
           </fieldset>
           <p className="lighting-panel-stats">
             Frame {summary.frameMs.toFixed(1)} ms ({summary.frameMs > 0 ? Math.round(1000 / summary.frameMs) : 0} fps) ·
-            JavaScript {summary.renderMs.toFixed(1)} ms · {summary.draws} draws
+            JavaScript {summary.renderMs.toFixed(1)} ms · {summary.draws} draws · {summary.pixelRatio.toFixed(1)}x
+            sharpness
             {summary.skyDone > 0 &&
               (summary.skyDone < 1
                 ? ` · sky ${Math.round(summary.skyDone * 100)}% worked out`

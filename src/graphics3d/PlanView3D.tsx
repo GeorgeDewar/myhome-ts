@@ -23,6 +23,7 @@ import {
 import { createPlanGeometry, disposePlanGeometry, highlightSelection } from "./planGeometry";
 import { createLighting, type Lighting } from "./lighting/lighting";
 import type { LightingSettings } from "./lighting/lightingSettings";
+import { createSharpness } from "./sharpness";
 import { FrameStats } from "./lighting/frameStats";
 import { LightingPanel } from "./lighting/LightingPanel";
 import { TouchControls } from "./TouchControls";
@@ -491,7 +492,8 @@ export const PlanView3D = ({
     reportStatus();
     reportStatusRef.current = reportStatus;
 
-    const renderer = new THREE.WebGLRenderer({ canvas });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    const sharpness = createSharpness(() => window.devicePixelRatio || 1);
     const lighting = createLighting(
       scene,
       renderer,
@@ -530,6 +532,7 @@ export const PlanView3D = ({
       camera.aspect = clientWidth / clientHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(clientWidth, clientHeight, false);
+      sharpness.reset();
       reportStatus();
       redraw();
     };
@@ -540,11 +543,13 @@ export const PlanView3D = ({
     // For the visual tests and the render page, which wait until the view has the plan and its light, with any adapting
     // exposure settled, and so won't change
     const showState = () => {
-      const state = lighting.settled && planGroupRef.current?.children.length ? "finished" : "working";
+      const finished = lighting.settled && sharpness.still && planGroupRef.current?.children.length;
+      const state = finished ? "finished" : "working";
       if (canvas.dataset.lighting !== state) canvas.dataset.lighting = state;
     };
     let previousTime = 0;
     let previousFrame = 0;
+    let drawnMode = lightingSettingsRef.current.mode;
     function animate(time: number) {
       const distance = previousTime === 0 ? 0 : movementSpeed * Math.min((time - previousTime) / 1000, 0.1);
       previousTime = time;
@@ -567,13 +572,21 @@ export const PlanView3D = ({
         !camera.position.equals(drawnPosition) ||
         !camera.quaternion.equals(drawnQuaternion) ||
         !camera.projectionMatrix.equals(drawnProjection);
-      if (!redrawNeeded && !moved && lighting.idle) {
+      const changed = redrawNeeded || moved;
+      if (lightingSettingsRef.current.mode !== drawnMode) {
+        drawnMode = lightingSettingsRef.current.mode;
+        sharpness.reset();
+      }
+      if (changed) sharpness.changed(time / 1000);
+      if (!lighting.finished) sharpness.working();
+      const sharpen = !changed && lighting.settled && sharpness.sharpen(time / 1000);
+      if (!changed && !sharpen && lighting.idle) {
         // The time between frames is counted again from the next frame drawn, if it isn't to come any moment
         if (lighting.settled) previousFrame = 0;
         showState();
         return;
       }
-      if (redrawNeeded || moved) lighting.viewChanged();
+      if (changed) lighting.viewChanged();
       redrawNeeded = false;
       drawnPosition.copy(camera.position);
       drawnQuaternion.copy(camera.quaternion);
@@ -581,6 +594,9 @@ export const PlanView3D = ({
 
       const seconds = previousFrame === 0 ? 0 : (time - previousFrame) / 1000;
       previousFrame = time;
+      // While the light is worked out, frames are slow whatever they are drawn with
+      if (changed && lighting.finished) sharpness.record(seconds);
+      if (renderer.getPixelRatio() !== sharpness.ratio) renderer.setPixelRatio(sharpness.ratio);
       lighting.beforeRender(camera, seconds);
       scene.background = lighting.background ?? SIMPLE_BACKGROUND;
       const started = performance.now();
@@ -588,6 +604,7 @@ export const PlanView3D = ({
       frameStats.record(seconds, performance.now() - started, renderer.info.render.calls);
       lighting.afterRender();
       frameStats.exposure = lighting.exposure;
+      frameStats.pixelRatio = sharpness.ratio;
       roofHandles.draw();
       showState();
       // For copying what is drawn, which is kept only until it is shown

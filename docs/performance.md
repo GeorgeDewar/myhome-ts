@@ -42,3 +42,15 @@ Experiments (the second was adopted):
 | Glass blended by opacity, one material per colour                           | 552 ms       |                | 17 / 50 ms                    | 15 ms                |
 
 The last row was measured with an earlier version of the browser script, before it repeated the switch.
+
+## Sharpness (2026-12-25)
+
+The view used to be drawn with one pixel for each layout pixel, without smoothing its edges. On the user's phone, whose screen has about 3 each way, lines looked jagged and thin ones broke into dashes. Compared at the phone's size, smoothing alone (4 samples a pixel) removed most of the steps but looked soft and left some thin lines broken, while 2 pixels each way with smoothing looked nearly as good as 3.
+
+- **Smoothing is always on,** as phones' and tablets' graphics chips are made to do it cheaply, and it adds little lighting work. It can't be changed without making the canvas again.
+- **Pixels are what cost,** as realistic lighting is worked out for each: 2 each way is 4 times as many, and 3 is 9 times. The user's tablet was already slow with realistic lighting at 1. So the view is drawn with 2 at most while moving, or fewer if frames are slow, and with all the screen has, up to 3, once it has been still for 0.2 seconds with its light settled. As a still view isn't drawn again, that costs one frame or so.
+- **Fewer when frames are slow** (`sharpness.ts`): every 12 frames of moving, if the median took longer than 1/40 second, it goes down to 1, and stays there only if that cut the time by at least 15%. After 5 seconds of moving smoothly it tries a step up (1.5, then 2), going back a step and waiting twice as long each time that proves too slow, so that it doesn't go back and forth. Changing the lighting mode or the view's size starts it again from the top. Frames while the light is being worked out don't count.
+- **Only if it helps:** a phone saving its battery may draw 30 frames a second whatever is in them, and a slow processor isn't helped by fewer pixels. The first version went soft for nothing there, so it now goes back to where it was if frames are no faster, and waits 5 seconds of moving before trying again, doubled each time.
+- **One change on its own stays sharp,** such as selecting something, rather than the view going soft for a moment.
+
+It hasn't been measured on a phone or tablet yet.

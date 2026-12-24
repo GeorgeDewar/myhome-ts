@@ -10,6 +10,8 @@ export class FrameStats {
   skyMs = 0;
   /** What the view is drawn with, in stops brighter than suits a living room by day. */
   exposure = 0;
+  /** How many pixels it is drawn with for each layout pixel, each way. */
+  pixelRatio = 1;
 
   identify(context: WebGLRenderingContext | WebGL2RenderingContext) {
     const info = context.getExtension("WEBGL_debug_renderer_info");
@@ -34,6 +36,7 @@ export class FrameStats {
       skyDone: this.skyDone,
       skyMs: this.skyMs,
       exposure: this.exposure,
+      pixelRatio: this.pixelRatio,
     };
   }
 }
