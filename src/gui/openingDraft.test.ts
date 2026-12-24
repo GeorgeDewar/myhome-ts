@@ -311,6 +311,15 @@ describe("opening drafts", () => {
     expect(applyOpeningDraft(opening, selection, { liteColumns: "1", liteRows: "1" }, editor)).toEqual({});
     expect(door.toJson().glazing).toEqual({ type: "glazed", widthBottom: 200, exterior: { bevelWidth: 8 } });
 
+    // A middle rail needs a height, and its width goes with it
+    expect(applyOpeningDraft(opening, selection, { midRailWidth: "50" }, editor)).toEqual({});
+    expect(door.toJson().glazing).not.toHaveProperty("midRail");
+    expect(applyOpeningDraft(opening, selection, { midRailHeight: "0" }, editor)).toHaveProperty("midRailHeight");
+    expect(applyOpeningDraft(opening, selection, { midRailHeight: "725", midRailWidth: "50" }, editor)).toEqual({});
+    expect(door.toJson().glazing).toHaveProperty("midRail", { height: 725, width: 50 });
+    expect(applyOpeningDraft(opening, selection, { midRailHeight: "" }, editor)).toEqual({});
+    expect(door.toJson().glazing).not.toHaveProperty("midRail");
+
     // The defaults can glaze doors, and a door can still be solid
     opening.wall!.level!.defaults = { door: { glazing: { type: "glazed" } } };
     expect(ids({}, selectItems([slidingDoor]))).toContain("door.glazing.widthTop");

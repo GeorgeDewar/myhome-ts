@@ -75,6 +75,7 @@ Trim means the finishing pieces that cover the joints where surfaces meet. The l
 
 ## Doors
 
+- **More than one middle rail, and solid panels (TODO):** a glazed door can have only one rail across it (`glazing.midRail`), added for the sliding doors of a conservatory (2026-12-24). It will need expanding for other common designs: several rails, and a solid panel below a rail. The likely shape is a list, `rails: [{ height, width }]`, replacing `midRail`, with an upgrade that rewrites plans that use it. Vertical divisions, nested splits and decorative shapes are left to custom door geometry, below.
 - **Custom door geometry (later):** fully custom doors, such as an imported 3D model. A door with a model would use it in place of its leaf and ignore its `glazing`, so glazing needs no reshaping for this.
 
 ## Drawing

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { Plan } from "../Plan";
-import { barCentres, glazingBarProfile, glazingBarRectangles } from "./glazingBars";
+import { SlidingDoor } from "../Opening";
+import {
+  barCentres,
+  doorGlazingBarRectangles,
+  doorMidRailRectangle,
+  glazingBarProfile,
+  glazingBarRectangles,
+} from "./glazingBars";
 
 const windowIn = (window: object) => {
   const plan = Plan.fromJson({
@@ -31,6 +38,29 @@ const windowIn = (window: object) => {
 };
 
 describe("glazing bars", () => {
+  it("places a door's middle rail from the bottom of the door, dividing the glass either side of it", () => {
+    const { opening } = windowIn({ type: "Window", windowType: "fixed" });
+    const door = (midRail: { height: number; width?: number }) =>
+      SlidingDoor.fromJson({ type: "SlidingDoor", glazing: { type: "glazed", lites: { columns: 2 }, midRail } });
+    const size = { width: 1000, height: 2000 };
+    // The glass is inside stiles and a top rail of 120, and a bottom rail of 250
+    expect(doorMidRailRectangle(opening, door({ height: 725, width: 50 }), size)).toEqual({
+      x: 120,
+      y: 1225,
+      width: 760,
+      height: 50,
+    });
+    expect(doorMidRailRectangle(opening, door({ height: 725 }), size)).toMatchObject({ y: 1155, height: 120 });
+    const bars = doorGlazingBarRectangles(opening, door({ height: 725, width: 50 }), size);
+    expect(bars.map(({ y, height }) => [y, height])).toEqual([
+      [120, 1105],
+      [1275, 475],
+    ]);
+    // A rail within the bottom rail or above the door isn't drawn
+    expect(doorMidRailRectangle(opening, door({ height: 100, width: 50 }), size)).toBeUndefined();
+    expect(doorMidRailRectangle(opening, door({ height: 2500, width: 50 }), size)).toBeUndefined();
+  });
+
   it("divides a length into equal lites between bars", () => {
     expect(barCentres(1000, 1, 20)).toEqual([]);
     expect(barCentres(1000, 2, 20)).toEqual([500]);

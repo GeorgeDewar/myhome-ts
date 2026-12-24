@@ -170,6 +170,10 @@ export type DoorGlazingUpdate = {
   bevels?: Partial<Record<BevelField, number | null>>;
   liteColumns?: number;
   liteRows?: number;
+  /** Height of the middle rail's underside above the bottom of the door, in millimetres; null removes the rail. */
+  midRailHeight?: number | null;
+  /** Width of the middle rail in millimetres, which only a door with one keeps. */
+  midRailWidth?: number | null;
   glazingBars?: Partial<Record<GlazingBarField, number | null>>;
   glazingBarColour?: string | null;
 };
@@ -178,7 +182,9 @@ type DoorGlazingErrorField =
   | `glazing.${DoorGlazingField | BevelField}`
   | `glazingBars.${GlazingBarField | "colour"}`
   | "liteColumns"
-  | "liteRows";
+  | "liteRows"
+  | "midRailHeight"
+  | "midRailWidth";
 type SlidingDoorUpdate = Pick<DoorUpdate, "thickness" | "colour" | "partColours" | "glazing">;
 
 const doorPartNames: Record<DoorPart, string> = {
@@ -1753,6 +1759,11 @@ export class PlanEditor {
         return error(field, "Lites must be a whole number of at least 1.");
       }
     }
+    for (const field of ["midRailHeight", "midRailWidth"] as const) {
+      const value = update[field];
+      const message = value == null ? undefined : positiveDistanceError(value, "Middle rail dimension");
+      if (message) return error(field, message);
+    }
     for (const field of glazingBarFields) {
       const value = update.glazingBars?.[field];
       if (value == null) continue;
@@ -1785,6 +1796,13 @@ export class PlanEditor {
         door[field] = value;
         if (!fields.includes("lites")) fields.push("lites");
       }
+    }
+    const { height, width } =
+      updatedDistances<"height" | "width">(door.midRail, { height: update.midRailHeight, width: update.midRailWidth })
+        .distances ?? {};
+    if (height?.metres !== door.midRail?.height.metres || (height && width?.metres !== door.midRail?.width?.metres)) {
+      door.midRail = height && { height, ...(width ? { width } : {}) };
+      fields.push("middle rail");
     }
     const bars = updatedDistances(door.glazingBars, update.glazingBars);
     door.glazingBars = bars.distances;

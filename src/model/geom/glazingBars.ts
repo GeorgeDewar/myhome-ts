@@ -51,18 +51,42 @@ export const glazingBarRectangles = (opening: Opening, window: Window, size: Siz
     opening.glazingBarDimension(window, "barWidth"),
   );
 
-/** The glazing bars of a glazed door leaf of the given size, as for a window's. */
+/** The middle rail of a glazed door leaf of the given size, if it has one, kept within the glass it divides. */
+export const doorMidRailRectangle = (
+  opening: Opening,
+  door: StandardDoor | SlidingDoor,
+  size: Size,
+): Rectangle | undefined => {
+  if (!door.midRail) return undefined;
+  const glass = doorGlassRectangle(opening, door, size);
+  const underside = size.height - door.midRail.height.toJson();
+  const top = Math.max(glass.y, underside - opening.doorMidRailWidth(door));
+  const bottom = Math.min(glass.y + glass.height, underside);
+  return glass.width > 0 && bottom > top ? { ...glass, y: top, height: bottom - top } : undefined;
+};
+
+/**
+ * The glazing bars of a glazed door leaf of the given size, as for a window's. The glass above and below a middle
+ * rail is divided separately, each into the door's lites.
+ */
 export const doorGlazingBarRectangles = (
   opening: Opening,
   door: StandardDoor | SlidingDoor,
   size: Size,
-): GlazingBarRectangle[] =>
-  liteBarRectangles(
-    doorGlassRectangle(opening, door, size),
-    door.liteColumns,
-    door.liteRows,
-    opening.doorGlazingBarDimension(door, "barWidth"),
-  );
+): GlazingBarRectangle[] => {
+  const glass = doorGlassRectangle(opening, door, size);
+  const rail = doorMidRailRectangle(opening, door, size);
+  const railBottom = rail && rail.y + rail.height;
+  const panes =
+    rail && railBottom !== undefined
+      ? [
+          { ...glass, height: rail.y - glass.y },
+          { ...glass, y: railBottom, height: glass.y + glass.height - railBottom },
+        ]
+      : [glass];
+  const barWidth = opening.doorGlazingBarDimension(door, "barWidth");
+  return panes.flatMap((pane) => liteBarRectangles(pane, door.liteColumns, door.liteRows, barWidth));
+};
 
 /** The bars of the given width that divide glass into equal lites, as for a window's. */
 export const liteBarRectangles = (

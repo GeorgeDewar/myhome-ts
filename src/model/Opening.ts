@@ -156,6 +156,11 @@ abstract class Door extends ItemGeometry {
   /** Number of lites across and up the glass; one of each is a single pane. */
   liteColumns = 1;
   liteRows = 1;
+  /**
+   * A rail across the glass, with its underside at a height above the bottom of the door.
+   * TODO: allow several rails, and solid panels between them (docs/todo.md, Doors).
+   */
+  midRail?: { height: Distance; width?: Distance };
   glazingBars?: Partial<Record<GlazingBarField, Distance>>;
   glazingBarColour?: string;
 
@@ -172,6 +177,13 @@ abstract class Door extends ItemGeometry {
     this.glazingBevels = readDistances(bevelFields, (field) => readBevelField(glazing, field));
     this.liteColumns = glazing.lites?.columns ?? 1;
     this.liteRows = glazing.lites?.rows ?? 1;
+    if (glazing.midRail) {
+      const { height, width } = glazing.midRail;
+      this.midRail = {
+        height: Distance.fromJson(height),
+        ...(width === undefined ? {} : { width: Distance.fromJson(width) }),
+      };
+    }
     this.glazingBars = readDistances(glazingBarFields, (field) => readGlazingBarField(glazing.glazingBars, field));
     this.glazingBarColour = glazing.glazingBars?.colour;
   }
@@ -195,6 +207,10 @@ abstract class Door extends ItemGeometry {
       ...(this.liteRows === 1 ? {} : { rows: this.liteRows }),
     };
     if (Object.keys(lites).length > 0) glazing.lites = lites;
+    if (this.midRail) {
+      const { height, width } = this.midRail;
+      glazing.midRail = { height: height.toJson(), ...(width === undefined ? {} : { width: width.toJson() }) };
+    }
     for (const field of doorGlazingFields) {
       const value = this.glazing?.[field];
       if (value !== undefined) glazing[field] = value.toJson();
@@ -546,6 +562,11 @@ export class Opening {
       this.doorGlazingDefault((glazing) => glazing[field]) ??
       DEFAULT_DOOR_FRAME_MM[field]
     );
+  }
+
+  /** The width of a glazed door's middle rail in millimetres: its own, or else the top rail's. */
+  doorMidRailWidth(door: StandardDoor | SlidingDoor) {
+    return door.midRail?.width?.toJson() ?? this.doorFrameWidth(door, "widthTop");
   }
 
   /**

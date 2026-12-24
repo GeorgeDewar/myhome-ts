@@ -66,6 +66,7 @@ import { itemRectangle } from "../model/geom/openingArrangement";
 import {
   doorGlassRectangle,
   doorGlazingBarRectangles,
+  doorMidRailRectangle,
   glazingBarProfile,
   glazingBarRectangles,
   sashMemberProfile,
@@ -410,8 +411,8 @@ const doorSideGroup = (split: number) => (from: THREE.Vector2, to: THREE.Vector2
 
 /**
  * A door leaf of the given size in metres, centred on the origin as it is when closed, with face A towards +Z and
- * the wall's direction along +X: a box, or for a glazed door, its stiles and rails around the glass and any glazing
- * bars. Each face is the colour of its side of the door, changing at the glass.
+ * the wall's direction along +X: a box, or for a glazed door, its stiles and rails around the glass, and any middle
+ * rail and glazing bars. Each face is the colour of its side of the door, changing at the glass.
  */
 const doorLeaf = (
   opening: Opening,
@@ -500,6 +501,21 @@ const doorLeaf = (
       glassMaterial(environment),
     ).position.set(x(glass.x + glass.width / 2), y(glass.y + glass.height / 2), split);
   }
+  // Bars and a middle rail run into the stiles and rails as far as their bevels reach, so that the bevels mitre together
+  const frameBevel = Math.max(bevel("interior").width, bevel("exterior").width);
+  const intoFrame = (side: "widthTop" | "widthRight" | "widthBottom" | "widthLeft") =>
+    Math.min(frameBevel, opening.doorFrameWidth(door, side));
+  const midRail = doorMidRailRectangle(opening, door, leafSize);
+  if (midRail) {
+    // Made like the other rails, but with glass on both sides of it
+    const profile = glazingBarProfile(midRail.height, depth, bevel("interior"), bevel("exterior")).map(
+      ([a, z]) => new THREE.Vector2(a / 1000, (z * exteriorSign) / 1000),
+    );
+    const start = midRail.x - intoFrame("widthLeft");
+    const length = midRail.x + midRail.width + intoFrame("widthRight") - start;
+    const geometry = groupedPrism(profile, length / 1000, doorSideGroup(split), 0, split);
+    add(geometry.applyMatrix4(horizontalBarBasis), faces).position.set(x(start), y(midRail.y + midRail.height / 2), 0);
+  }
   const bars = doorGlazingBarRectangles(opening, door, leafSize);
   if (bars.length === 0) return group;
   const dimension = (field: Parameters<Opening["doorGlazingBarDimension"]>[1]) =>
@@ -511,14 +527,15 @@ const doorLeaf = (
     { width: dimension("exteriorBevelWidth"), depth: dimension("exteriorBevelDepth") },
   ).map(([a, z]) => new THREE.Vector2(a / 1000, (z * exteriorSign) / 1000));
   const barFaces = [colour(opening.doorGlazingBarColour(door, "A")), colour(opening.doorGlazingBarColour(door, "B"))];
-  // Bars run into the stiles and rails as far as their bevels reach, so that the bevels mitre together
-  const frameBevel = Math.max(bevel("interior").width, bevel("exterior").width);
-  const intoFrame = (side: "widthTop" | "widthRight" | "widthBottom" | "widthLeft") =>
-    Math.min(frameBevel, opening.doorFrameWidth(door, side));
+  // The bars above and below a middle rail run into it, no further than its middle
+  const intoMidRail = midRail && Math.min(frameBevel, midRail.height / 2);
   for (const bar of bars) {
     const vertical = bar.orientation === "vertical";
-    const start = vertical ? bar.y - intoFrame("widthTop") : bar.x - intoFrame("widthLeft");
-    const end = vertical ? bar.y + bar.height + intoFrame("widthBottom") : bar.x + bar.width + intoFrame("widthRight");
+    const above = midRail && bar.y < midRail.y;
+    const intoTop = midRail && !above ? intoMidRail! : intoFrame("widthTop");
+    const intoBottom = above ? intoMidRail! : intoFrame("widthBottom");
+    const start = vertical ? bar.y - intoTop : bar.x - intoFrame("widthLeft");
+    const end = vertical ? bar.y + bar.height + intoBottom : bar.x + bar.width + intoFrame("widthRight");
     const geometry = groupedPrism(barProfile, (end - start) / 1000, doorSideGroup(split), 0, split).applyMatrix4(
       vertical ? verticalBarBasis : horizontalBarBasis,
     );

@@ -4,6 +4,7 @@ import { Fragment, useContext, useEffect, useRef, useState, type MouseEvent, typ
 import {
   doorGlassRectangle,
   doorGlazingBarRectangles,
+  doorMidRailRectangle,
   glazingBarRectangles,
   type GlazingBarRectangle,
 } from "../model/geom/glazingBars";
@@ -291,7 +292,7 @@ export const OpeningEditor = ({
       </span>
     </label>
   );
-  // A glazed door's lites aren't inherited, but belong with its glass
+  // A glazed door's lites and middle rail aren't inherited, but belong with its glass
   const glazedDoors =
     (selection.kind === "door" || selection.kind === "slidingDoor") &&
     selection.items.every((door) => effectiveDoorShape(opening, door, draft).glazed);
@@ -323,6 +324,44 @@ export const OpeningEditor = ({
       </div>
     </div>
   ));
+  const midRailHeight = fieldView(opening, selection, draft, "midRailHeight");
+  const midRailWidth = fieldView(opening, selection, draft, "midRailWidth");
+  const topRailWidth =
+    selection.kind === "door" || selection.kind === "slidingDoor"
+      ? effectiveLength(opening, selection.items[0], draft, "door.glazing.widthTop")
+      : undefined;
+  const midRailFields = (
+    [
+      [
+        "midRailHeight",
+        "Middle rail height",
+        { ...midRailHeight, placeholder: midRailHeight.mixed ? "mixed" : "None" },
+      ],
+      [
+        "midRailWidth",
+        "Middle rail width",
+        { ...midRailWidth, placeholder: midRailWidth.mixed ? "mixed" : String(topRailWidth ?? "") },
+      ],
+    ] as const
+  )
+    // Its width has no meaning until there is a rail
+    .filter(([field]) => field === "midRailHeight" || midRailHeight.value !== "" || midRailHeight.mixed)
+    .map(([field, label, view]) => (
+      <div key={field} className="opening-editor-setting">
+        <label htmlFor={fieldId(field)}>
+          {label}
+          <span className="opening-editor-setting-description">
+            {field === "midRailHeight"
+              ? "From the bottom of the door to the underside of a rail across the glass; blank for no rail."
+              : "The top rail's width when blank."}
+          </span>
+        </label>
+        <NumberInput field={field} view={view} error={errors[field]} setField={setField} onFocusField={setHighlight} />
+        <div className="opening-editor-source">
+          <FieldError field={field} error={errors[field]} />
+        </div>
+      </div>
+    ));
   const firstWindow = items.find((item) => item.type === "Window");
   const firstPost = items.find((item) => item.type === "Post");
   const sectionPost =
@@ -492,7 +531,7 @@ export const OpeningEditor = ({
             onFocusField={setHighlight}
             onOpenDefaults={onOpenDefaults}
             extras={selection.kind === "opening" ? { lining: noLiningSwitch } : {}}
-            after={glazedDoors ? { "door.glazing.type": doorLites } : {}}
+            after={glazedDoors ? { "door.glazing.type": [...doorLites, ...midRailFields] } : {}}
             hidden={(setting) =>
               noLining && setting.storage.kind === "openingLining" && setting.storage.property !== "colour"
             }
@@ -782,8 +821,12 @@ export const FaceView = ({
               ),
             );
             const glassArea = { ...glass, x: leaf.x + glass.x, y: leaf.y + glass.y };
-            panes(glassArea, bars).forEach((pane, paneIndex) =>
-              parts.push(<rect key={`leaf${leafIndex}pane${paneIndex}`} className="face-glass" {...pane} />),
+            // The leaf shows through as the middle rail, where there is no glass
+            const rail = doorMidRailRectangle(opening, item, leaf);
+            const midRail = rail && { ...rail, x: leaf.x + rail.x, y: leaf.y + rail.y };
+            panes(glassArea, midRail ? [...bars, { ...midRail, orientation: "horizontal" }] : bars).forEach(
+              (pane, paneIndex) =>
+                parts.push(<rect key={`leaf${leafIndex}pane${paneIndex}`} className="face-glass" {...pane} />),
             );
             // Stiles, rails and bars are drawn over the top only to show which one a focused setting applies to
             const members: [string, number, number, number, number][] = [
@@ -803,6 +846,17 @@ export const FaceView = ({
                 leaf.width - glass.x - glass.width,
                 glass.height,
               ],
+              ...(midRail
+                ? [
+                    ["midRailHeight", midRail.x, midRail.y, midRail.width, midRail.height] as [
+                      string,
+                      number,
+                      number,
+                      number,
+                      number,
+                    ],
+                  ]
+                : []),
               ...bars.map((bar): [string, number, number, number, number] => [
                 "door.glazingBars.barWidth",
                 bar.x,
@@ -815,7 +869,7 @@ export const FaceView = ({
               parts.push(
                 <rect
                   key={`leaf${leafIndex}member${memberIndex}`}
-                  className={`face-member${isSelected && lit([id]) ? " is-highlighted" : ""}`}
+                  className={`face-member${isSelected && lit(id === "midRailHeight" ? [id, "midRailWidth"] : [id]) ? " is-highlighted" : ""}`}
                   x={mx}
                   y={my}
                   width={Math.max(mw, 0)}

@@ -216,7 +216,8 @@ const DoorLengthField = ({
 }: {
   label: string;
   value: number | undefined;
-  inherited: number;
+  /** What a blank field comes to: a length, or a word such as None. */
+  inherited: number | string;
   onChange: (value: number | undefined) => void;
 }) => {
   const [text, setText] = useState(value === undefined ? "" : String(value));
@@ -300,8 +301,33 @@ const DoorFields = ({
               />
             ))}
           </div>
+          <div className="frame-section-pair">
+            <DoorLengthField
+              label="Middle rail height"
+              value={glazing?.midRail?.height}
+              inherited="None"
+              onChange={(height) =>
+                setGlazing({ midRail: height === undefined ? undefined : { ...glazing?.midRail, height } })
+              }
+            />
+            {glazing?.midRail && (
+              <DoorLengthField
+                label="Middle rail width"
+                value={glazing.midRail.width}
+                inherited={glazing.widthTop ?? opening.doorFrameWidth(plain, "widthTop")}
+                onChange={(width) =>
+                  setGlazing({
+                    midRail: { height: glazing.midRail!.height, ...(width === undefined ? {} : { width }) },
+                  })
+                }
+              />
+            )}
+          </div>
+          <span className="property-hint">
+            The middle rail's height is from the bottom of the door to the rail's underside.
+          </span>
           {item.type === "SlidingDoor" && (
-            <span className="property-hint">Each of its two leaves is made this way.</span>
+            <span className="property-hint">Each of the door's two leaves is made this way.</span>
           )}
         </>
       )}

@@ -240,6 +240,9 @@ const doorFields = (
     if (item.glazing.type === "glazed") {
       set("liteColumns", item.glazing.lites?.columns);
       set("liteRows", item.glazing.lites?.rows);
+      set("midRailHeight", item.glazing.midRail?.height);
+      // Its field shows once the rail has a height
+      if (item.glazing.midRail) set("midRailWidth", item.glazing.midRail.width);
     }
   }
   ["colour", "glazing"].forEach((key) => known.add(key));

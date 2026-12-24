@@ -365,6 +365,8 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
                         ...Object.fromEntries(
                           doorGlazingFields.map((field) => [`glazing.${field}`, item.glazing?.[field]]),
                         ),
+                        "glazing.midRail.height": item.glazing?.midRail?.height,
+                        "glazing.midRail.width": item.glazing?.midRail?.width,
                         "glazing.glazingBars.width": item.glazing?.glazingBars?.width,
                         "glazing.glazingBars.depth": item.glazing?.glazingBars?.depth,
                       }

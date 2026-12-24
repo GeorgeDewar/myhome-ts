@@ -71,6 +71,8 @@ export type EssentialField =
   | "windowType"
   | "liteColumns"
   | "liteRows"
+  | "midRailHeight"
+  | "midRailWidth"
   | "hingeSide"
   | "swingDirection"
   | "openAngle"
@@ -119,6 +121,14 @@ const essentialValues = (opening: Opening, item: OpeningItem | undefined, field:
       return item.type === "Post"
         ? {}
         : { own: item[field] === 1 ? undefined : text(item[field]), value: text(item[field]) };
+    case "midRailHeight":
+      return item.type === "StandardDoor" || item.type === "SlidingDoor"
+        ? { own: text(item.midRail?.height.toJson()), value: text(item.midRail?.height.toJson()) }
+        : {};
+    case "midRailWidth":
+      return item.type === "StandardDoor" || item.type === "SlidingDoor"
+        ? { own: text(item.midRail?.width?.toJson()), value: text(opening.doorMidRailWidth(item)) }
+        : {};
     case "hingeSide":
     case "swingDirection":
       return item.type === "StandardDoor" ? { own: item[field], value: item[field] } : {};
@@ -412,6 +422,8 @@ export const validateOpeningDraft = (
       case "width":
       case "height":
       case "openingHeight":
+      case "midRailHeight":
+      case "midRailWidth":
         if (number !== null && !(Number.isFinite(number) && number > 0)) errors[field] = essentialMessages.size;
         break;
       case "openingWidth":
@@ -439,7 +451,7 @@ const editorField = (field: string | undefined, kind: SelectionKind) => {
     return field;
   }
   if (kind === "door" || kind === "slidingDoor") {
-    if (field === "liteColumns" || field === "liteRows") return field;
+    if (["liteColumns", "liteRows", "midRailHeight", "midRailWidth"].includes(field)) return field;
     return doorParts.some((part) => part === field) ? `door.${field}.colour` : `door.${field}`;
   }
   if (kind === "post" && field === "colour") return "post.colour";
@@ -547,6 +559,8 @@ export const applyOpeningDraft = (
         glazingBars: {},
         liteColumns: parseCount(draft.liteColumns),
         liteRows: parseCount(draft.liteRows),
+        midRailHeight: has("midRailHeight") ? optionalNumber(value("midRailHeight")) : undefined,
+        midRailWidth: has("midRailWidth") ? optionalNumber(value("midRailWidth")) : undefined,
       };
       for (const setting of applicable) {
         const { storage } = setting;

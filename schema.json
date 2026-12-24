@@ -823,7 +823,25 @@
           "description": "Glass in the door, filling an opening through the leaf inside the door's stiles and rails. Its settings not given here are taken from the door glazing defaults.",
           "$ref": "#/$defs/doorGlazingProperties",
           "unevaluatedProperties": false,
-          "properties": { "lites": { "$ref": "#/$defs/lites" } }
+          "properties": { "lites": { "$ref": "#/$defs/lites" }, "midRail": { "$ref": "#/$defs/doorMidRail" } }
+        }
+      }
+    },
+    "doorMidRail": {
+      "type": "object",
+      "description": "A rail across the door between its top and bottom rails, dividing the glass. The glass above it and below it are each divided into the door's lites.",
+      "required": ["height"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Distance in millimetres from the bottom of the door to the underside of the rail"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width of the rail in millimetres. By default, the width of the top rail."
         }
       }
     },

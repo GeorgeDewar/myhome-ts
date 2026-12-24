@@ -102,7 +102,9 @@ export type JsonDoorGlazingProperties = {
   exterior?: JsonBevel;
   glazingBars?: JsonGlazingBars;
 };
-export type JsonDoorGlazing = JsonDoorGlazingProperties & { lites?: JsonLites };
+/** A rail across a door: how far its underside is above the bottom of the door, and its width. */
+export type JsonDoorMidRail = { height: number; width?: number };
+export type JsonDoorGlazing = JsonDoorGlazingProperties & { lites?: JsonLites; midRail?: JsonDoorMidRail };
 export type JsonDoorDefaults = {
   thickness?: number;
   glazing?: JsonDoorGlazingProperties;
