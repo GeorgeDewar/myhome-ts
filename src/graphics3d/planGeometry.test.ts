@@ -1594,6 +1594,24 @@ describe("cladding of gables", () => {
     expect(raycaster.intersectObjects(barges)[0]?.point.z).toBeCloseTo(3.045);
   });
 
+  it("carries on past a low soffit's height where the storey above cuts the roof away", () => {
+    const low = Plan.fromJson(plan.toJson());
+    low.buildings[0].roofs[0].defaults = { roof: { soffit: { height: 2250 } } };
+    const lowGroup = createPlanGeometry(low);
+    lowGroup.updateMatrixWorld(true);
+    const lowCladding: THREE.Mesh[] = [];
+    lowGroup.traverse((object) => {
+      if (object instanceof THREE.Mesh && object.name === "cladding") lowCladding.push(object);
+    });
+    const framing = low.buildings[0].levels[0].framingHeight.metres;
+    // On the west side, where the storeys' walls are in line
+    for (const height of [2.24, 2.3, framing - 0.01, framing + 0.05]) {
+      const raycaster = new THREE.Raycaster(new THREE.Vector3(-3, height, 2), new THREE.Vector3(1, 0, 0));
+      expect(raycaster.intersectObjects(lowCladding)[0]?.point.x, `at ${height}`).toBeLessThan(-0.045);
+    }
+    disposePlanGeometry(lowGroup);
+  });
+
   it("sets out courses in line where a storey's cladding meets the one below", () => {
     // The undersides of the boards on the west faces, where the storeys' walls are in line
     const undersides = new Set<string>();
@@ -1675,7 +1693,18 @@ describe("cladding under roofs", () => {
   };
 
   it("runs up to the eaves soffit, the lip above the fascia's bottom edge", () => {
-    expect(claddingOf("south", ground).max.y).toBeCloseTo(2.4 - 0.2 + 0.02, 3);
+    // Past the storey above, whose wall is in line with it: below that there are no eaves, and it is clad all the way up
+    const south = ground.walls.find(({ id }) => id === "south")!;
+    const heights = meshesFor(group, south)
+      .filter((mesh) => mesh.name === "cladding")
+      .flatMap((mesh) => {
+        const position = mesh.geometry.getAttribute("position");
+        return Array.from({ length: position.count }, (_, i) =>
+          new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld),
+        );
+      });
+    expect(Math.max(...heights.filter(({ x }) => x > 6.2).map(({ y }) => y))).toBeCloseTo(2.4 - 0.2 + 0.02, 3);
+    expect(Math.max(...heights.filter(({ x }) => x < 5.9).map(({ y }) => y))).toBeCloseTo(2.4, 3);
   });
 
   it("starts above a lower roof that a wall rises out of, and keeps it where the roof is cut away beside it", () => {

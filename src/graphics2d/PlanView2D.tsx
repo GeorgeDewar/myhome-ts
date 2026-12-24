@@ -1,3 +1,4 @@
+import { roofFraming } from "../model/geom/roofFraming";
 import { roofGeometry } from "../model/geom/roofGeometry";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { PlanContext } from "../context/PlanContext";
@@ -31,6 +32,7 @@ import {
   drawFloatingJoists,
   drawJoistEnds,
   drawJoists,
+  drawTrusses,
   drawRoofPick,
   drawRoofs,
   drawGrid,
@@ -343,6 +345,18 @@ export const PlanView2D = ({
     const roofs = layerVisibility.roofs
       ? plan.buildings.flatMap((building) =>
           building.roofs.filter((roof) => roof.level.number <= level).flatMap((roof) => roofGeometry(roof) ?? []),
+        )
+      : [];
+    // The trusses of the same roofs, whether or not the roofs are shown
+    const trusses = layerVisibility.trusses
+      ? plan.buildings.flatMap((building) =>
+          building.roofs
+            .filter((roof) => roof.level.number <= level)
+            .flatMap((roof) => {
+              const geometry = roof.framing() && roofGeometry(roof);
+              const outlines = geometry && roofFraming(geometry)?.trusses.map((truss) => truss.outline);
+              return outlines ? [{ roof, outlines }] : [];
+            }),
         )
       : [];
     // With the room tool, the spaces on every building's level shown that a room can be added in
@@ -730,6 +744,13 @@ export const PlanView2D = ({
         true,
       );
       drawOpenings(context, walls, viewport.scale, layerVisibility.doors);
+      drawWithMove(
+        trusses,
+        ({ roof }) => roof.level,
+        (shown) => {
+          for (const { outlines } of shown) drawTrusses(context, outlines, viewport.scale);
+        },
+      );
       drawWithMove(
         roofs,
         (geometry) => geometry.roof.level,

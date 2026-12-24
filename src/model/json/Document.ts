@@ -177,15 +177,35 @@ export type JsonRoofProperties = {
   fascia?: JsonFasciaDefaults;
   soffit?: JsonSoffitDefaults;
   gutter?: JsonGutterDefaults;
+  framing?: JsonRoofFramingDefaults;
 };
 /** The fascia along the eaves, and the barge boards along the verges. Millimetres. */
 export type JsonFasciaDefaults = { depth?: number; thickness?: number; colour?: JsonColourRef };
 export type SoffitType = "level" | "none";
-/** The lining under the eaves and verges; `lip` is in millimetres. */
-export type JsonSoffitDefaults = { type?: SoffitType; lip?: number; colour?: JsonColourRef };
+/**
+ * The lining under the eaves and verges. Millimetres; `height` is of the eaves soffit's underside above the floor of the
+ * roof's level, and sets the eaves height of a roof without its own.
+ */
+export type JsonSoffitDefaults = { type?: SoffitType; height?: number; lip?: number; colour?: JsonColourRef };
 export type GutterType = "none" | "ogee" | "quarterRound" | "box";
 /** The gutters along the eaves. Millimetres. */
 export type JsonGutterDefaults = { type?: GutterType; width?: number; height?: number; colour?: JsonColourRef };
+export type RoofFramingType = "none" | "trusses";
+export type PurlinType = "none" | "timber";
+/** The timber that holds a roof up, grouped by its type, and the purlins on it. Millimetres; `direction` in degrees. */
+export type JsonRoofFramingDefaults = {
+  type?: RoofFramingType;
+  colour?: JsonColourRef;
+  trusses?: {
+    centreSpacing?: number;
+    direction?: number;
+    thickness?: number;
+    chordDepth?: number;
+    webDepth?: number;
+    hipGirderDistance?: number;
+  };
+  purlins?: { type?: PurlinType; centreSpacing?: number; width?: number; depth?: number };
+};
 export type JsonExteriorWallProperties = { colour?: JsonColourRef; cladding?: JsonWallCladdingDefaults };
 export type JsonWindowProperties = { sash?: JsonSash; glazingBars?: JsonGlazingBars };
 
@@ -273,9 +293,9 @@ export type JsonRoof = {
   defaults?: JsonRoofDefaults;
 };
 
-/** A roof's own scope of defaults: only its finishes, as its pitch and overhangs are set on the roof. */
+/** A roof's own scope of defaults: only its finishes and framing, as its pitch and overhangs are set on the roof. */
 export type JsonRoofDefaults = {
-  roof?: Pick<JsonRoofProperties, "colour" | "roofing" | "fascia" | "soffit" | "gutter">;
+  roof?: Pick<JsonRoofProperties, "colour" | "roofing" | "fascia" | "soffit" | "gutter" | "framing">;
 };
 
 export type JsonLevel = {

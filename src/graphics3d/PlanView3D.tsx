@@ -59,6 +59,7 @@ export const PlanView3D = ({
   showCornices = true,
   showLights = true,
   showRoofs = true,
+  showRoofFraming = true,
   checkJoists = false,
   lightingWorkBudget,
 }: {
@@ -87,6 +88,7 @@ export const PlanView3D = ({
   /** Whether the fittings of lights are drawn. */
   showLights?: boolean;
   showRoofs?: boolean;
+  showRoofFraming?: boolean;
   /** The Unsupported joists plan integrity check. */
   checkJoists?: boolean;
   /** How long to spend working out the light each frame, in milliseconds, if not the usual. */
@@ -654,6 +656,7 @@ export const PlanView3D = ({
       showSkirting,
       showCornices,
       showRoofs,
+      showRoofFraming,
       showLights,
       checkJoists,
     });
@@ -689,6 +692,7 @@ export const PlanView3D = ({
     showSkirting,
     showCornices,
     showRoofs,
+    showRoofFraming,
     showLights,
     checkJoists,
   ]);
@@ -709,6 +713,7 @@ export const PlanView3D = ({
     showSkirting,
     showCornices,
     showRoofs,
+    showRoofFraming,
     showLights,
     checkJoists,
   ]);

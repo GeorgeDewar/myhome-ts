@@ -66,6 +66,10 @@ const summaryOf = (section: DefaultsSection, views: Map<string, FieldView>) => {
         .filter(Boolean)
         .join(" · ");
     }
+    case "framing": {
+      const type = lower("roof.framing.type");
+      return type === "none" ? "none" : `${type} at ${value("roof.framing.trusses.centreSpacing")}`;
+    }
     case "doors":
       return `${value("door.thickness")} thick`;
     case "fences":
@@ -127,7 +131,7 @@ export const scopeSections = ({
         id: section,
         name,
         summary: summaryOf(section, list.views),
-        columns: section === "trim" || section === "roof" || section === "doors",
+        columns: section === "trim" || section === "roof" || section === "framing" || section === "doors",
         count: members.filter(({ id }) => isSet(id)).length,
         content: (
           <>

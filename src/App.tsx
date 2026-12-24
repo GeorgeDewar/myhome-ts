@@ -1195,6 +1195,7 @@ function Workspace({
                 showCornices={shown3D.cornices}
                 showLights={shown3D.lights}
                 showRoofs={shown3D.roofs}
+                showRoofFraming={shown3D.roofFraming}
                 checkJoists={integrityChecks.unsupportedJoists}
               />
             </Tabs.Content>

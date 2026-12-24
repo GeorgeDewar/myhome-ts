@@ -19,6 +19,8 @@ import {
   WALL_WIDTH_DESCRIPTION,
 } from "../model/defaultsFields";
 import { resolveDefault } from "../model/defaults";
+import { hasNoValleys } from "../model/geom/roofFraming";
+import { roofGeometry } from "../model/geom/roofGeometry";
 import type { CeilingLightMount, RoofEdgeType, WallType } from "../model/json/Document";
 import {
   CeilingLight,
@@ -644,6 +646,10 @@ const FloatingJoistsWarning = ({ room }: { room: Room }) => {
 const RoofShapeFields = ({ roof, ...fields }: FieldsProps & { roof: Roof }) => {
   const { values, onChange } = fields;
   const inherited = roofDefaults(roof);
+  const placedSoffit = roof.placedSoffitProblem;
+  const soffitProblems = [...roof.soffitProblems(), ...(placedSoffit ? [placedSoffit] : [])];
+  const eavesLip = Math.round((roof.eavesLip?.metres ?? 0) * 1000);
+  const lipDiffers = eavesLip >= 0 && !!roof.eavesLip && eavesLip !== roof.soffit()?.lip.toJson();
   const roofPitch = values.pitch?.trim() ? values.pitch : String(inherited.pitch);
   const roofOverhang = values.overhang?.trim();
   const edges = values.edges ?? [];
@@ -667,10 +673,24 @@ const RoofShapeFields = ({ roof, ...fields }: FieldsProps & { roof: Roof }) => {
         <NumberField
           field="eavesHeight"
           label="Eaves height"
-          placeholder={String(roof.level.height.toJson())}
-          hint="From the level's floor to the top of the fascia. Blank is the floor of the level above, as on joists carried out over the walls; set it for a lean-to lower than that."
+          placeholder={String(roof.inheritedEavesHeight.toJson())}
+          hint={`From the level's floor to the top of the fascia. ${
+            roof.soffit()?.height
+              ? "Blank is worked out from the soffit's height, which is under Roofing and trim."
+              : "Blank is the floor of the level above, as on joists carried out over the walls; set it for a lean-to lower than that."
+          }`}
           {...fields}
         />
+        {lipDiffers && (
+          <p className="property-hint">
+            The fascia's lip below the soffit is {eavesLip} mm, from the eaves and soffit heights.
+          </p>
+        )}
+        {soffitProblems.map((problem) => (
+          <p className="property-warning" role="status" key={problem}>
+            {problem}
+          </p>
+        ))}
       </FieldGroup>
       <FieldGroup title="Edges" wide>
         <table className="property-roof-edges">
@@ -733,6 +753,16 @@ const RoofShapeFields = ({ roof, ...fields }: FieldsProps & { roof: Roof }) => {
       </FieldGroup>
     </>
   );
+};
+
+/** A note that a roof's trusses aren't drawn, if they can't be. */
+const valleyNote = (roof: Roof) => {
+  const geometry = roof.framing() && roofGeometry(roof);
+  return geometry && !hasNoValleys(geometry) ? (
+    <p className="property-warning" role="status">
+      Trusses can't yet be drawn under a roof with valleys, so only its purlins are.
+    </p>
+  ) : undefined;
 };
 
 /** A line about a roof's shape, below its section's name. */
@@ -916,13 +946,19 @@ export const PropertyWindow = ({
   };
 
   const apply = (close: boolean) => {
-    const errors = applyPropertyDraft(draft, editPlan);
+    let errors = applyPropertyDraft(draft, editPlan);
+    let settingsApplied = false;
+    // A roof's new eaves height may fit only its new soffit height, which is one of its settings
+    if (errors.eavesHeight && settings.draft["roof.soffit.height"] !== undefined && settings.apply(editPlan).ok) {
+      settingsApplied = true;
+      errors = applyPropertyDraft(draft, editPlan);
+    }
     if (Object.keys(errors).length > 0) {
       setEditor({ draft, errors });
       show(errors.pitch || errors.overhang || errors.eavesHeight ? "shape" : "details");
       return;
     }
-    const applied = settings.apply(editPlan);
+    const applied = settingsApplied ? { ok: true as const } : settings.apply(editPlan);
     if (!applied.ok) {
       setEditor({ draft: createPropertyDraft(target), errors: {} });
       const section = sectionOf(applied.fields[0]);
@@ -1073,7 +1109,7 @@ export const PropertyWindow = ({
         sections: defaultsPageSections.general,
         sectionNames: itemSectionNames,
         fields: settings.applyingFields,
-        notes: { trim: settings.trimNote },
+        notes: { trim: settings.trimNote, framing: target.kind === "roof" ? valleyNote(target.item) : undefined },
         views: settings.views,
         errors: settings.errors,
         setField: settings.setField,

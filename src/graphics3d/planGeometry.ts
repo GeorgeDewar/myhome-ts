@@ -48,8 +48,9 @@ import {
   vergeSoffitDrop,
   type RoofFinishKind,
 } from "../model/geom/roofFinishes";
+import { roofFraming } from "../model/geom/roofFraming";
 import { roofGutters } from "../model/geom/roofGutters";
-import { roofFinishGeometry, roofGuttersGeometry, roofingGeometry } from "./roofMeshes";
+import { roofFinishGeometry, roofGuttersGeometry, roofingGeometry, trussGeometry } from "./roofMeshes";
 import { claddingDepth, claddingSection, resolveWallCladding } from "../model/cladding";
 import {
   FRAMING_MEMBER_METRES,
@@ -1476,7 +1477,7 @@ const polycarbonateMaterial = (colour: number) => {
 
 /**
  * The line up to which cladding in line with a gable goes, along its wall and as far past its ends as it reaches: `drop`
- * below the roof, but no lower than `lowest`.
+ * below the roof, but no lower than `lowest`. None where the roof is cut away.
  */
 const gableTop = (
   geometry: RoofGeometry,
@@ -1559,9 +1560,16 @@ const fitCladdingToRoofs = (
       if (!gable && soffit === undefined) continue;
       // Without a soffit, up to the framing's top, or the roof
       const height = soffit ?? level.framingHeight.metres;
-      const raised = gable ? gableTop(geometry, piece, height, drop ?? 0) : [];
+      // Where a storey above cuts the roof away there is no soffit, and the cladding carries on up to the storey's
+      const cut = geometry.cuts.length > 0;
+      const raised = gable
+        ? gableTop(geometry, piece, height, drop ?? 0)
+        : cut
+          ? gableTop(geometry, piece, height, Infinity)
+          : [];
+      const rest = gable || cut ? Math.max(height, level.framingHeight.metres) : height;
       // A wall on the edges of two roofs, as one along a gable and then a lean-to's side, follows both
-      fitted.top = fitted.top ? { ...fitted.top, raised: [...fitted.top.raised, ...raised] } : { height, raised };
+      fitted.top = fitted.top ? { ...fitted.top, raised: [...fitted.top.raised, ...raised] } : { height: rest, raised };
     }
     // Any other face under the roof, such as a verandah's back wall, up to the soffit, for as far as it is under it
     if (!fitted.top) {
@@ -1705,6 +1713,29 @@ export const roofMeshGroup = (
   return roofGroup;
 };
 
+/** A roof's trusses and purlins, or undefined if it isn't framed. The group notes its roof in `userData.framingOf`. */
+const roofFramingGroup = (plan: Plan, geometry: RoofGeometry, elevation: number) => {
+  const framing = geometry.roof.framing();
+  const pieces = roofFraming(geometry);
+  if (!framing || !pieces) return undefined;
+  const group = new THREE.Group();
+  group.userData.framingOf = geometry.roof;
+  const add = (name: string, part: THREE.BufferGeometry) => {
+    const mesh = new THREE.Mesh(
+      part,
+      new THREE.MeshStandardMaterial({ color: hexColour(colourHex(plan.colours, framing.colour), FALLBACK_COLOUR) }),
+    );
+    mesh.name = name;
+    mesh.userData.item = geometry.roof;
+    mesh.userData.target = { kind: "roof", item: geometry.roof } satisfies SelectionTarget;
+    group.add(mesh);
+  };
+  const members = pieces.trusses.flatMap((truss) => truss.members);
+  if (members.length > 0) add("trusses", trussGeometry(members, elevation));
+  for (const purlins of pieces.purlins) add("purlins", roofFinishGeometry(purlins, elevation));
+  return group;
+};
+
 /**
  * The environment, if given, is reflected in glass. Wall linings, cladding, ceilings and floor structures are drawn
  * unless `showWallLinings`, `showWallCladding`, `showCeilings` or `showFloorStructures` is false, and skirting and cornices unless
@@ -1723,6 +1754,7 @@ export const createPlanGeometry = (
     showSkirting = true,
     showCornices = true,
     showRoofs = true,
+    showRoofFraming = true,
     showLights = true,
     checkJoists = false,
   }: {
@@ -1736,6 +1768,8 @@ export const createPlanGeometry = (
     showSkirting?: boolean;
     showCornices?: boolean;
     showRoofs?: boolean;
+    /** Whether the trusses and purlins under roofs are drawn, with or without the roofs. */
+    showRoofFraming?: boolean;
     /** Whether the fittings of lights are drawn. */
     showLights?: boolean;
     /** Whether joists with a floating end are drawn red: the Unsupported joists plan integrity check. */
@@ -1787,6 +1821,12 @@ export const createPlanGeometry = (
       for (const geometry of roofs) {
         const elevation = elevations.get(geometry.roof.level) ?? 0;
         group.add(roofMeshGroup(plan, geometry, elevation, firstCourse - elevation, showWallCladding));
+      }
+    }
+    if (showRoofFraming) {
+      for (const geometry of roofs) {
+        const framing = roofFramingGroup(plan, geometry, elevations.get(geometry.roof.level) ?? 0);
+        if (framing) group.add(framing);
       }
     }
     for (const level of building.levels) {

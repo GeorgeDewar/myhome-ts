@@ -5,7 +5,7 @@ import type { RoofEdge } from "../model/Roof";
 
 /**
  * The handles of a selected roof in the 3D view: an arrow up each sloped plane, which turns it about its eaves to change
- * its pitch, and a dot on each eaves' fascia, which moves the whole roof up or down to change its eaves height. Points
+ * its pitch, and a dot on each eaves' fascia, which moves the whole roof up or down to change its eaves height, or its soffit's where that sets the eaves. Points
  * are in the 3D view's world: x along the plan's x, y up, z along the plan's y.
  */
 

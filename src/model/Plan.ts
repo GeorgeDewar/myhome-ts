@@ -87,15 +87,35 @@ export class Plan {
     plan.colours = (document.colours ?? []).map((colour) => ({ ...colour }));
     if (document.defaults) plan.defaults = structuredClone(document.defaults);
     plan.buildings.forEach((building) => (building.plan = plan));
-    warnings.push(...plan.structureProblems().map((problem) => `${problem} The ceiling is drawn as high as fits.`));
+    warnings.push(
+      ...plan.ceilingProblems().map((problem) => `${problem} The ceiling is drawn as high as fits.`),
+      ...plan.roofs().flatMap(({ roof, name }) => {
+        const placed = roof.placedSoffitProblem;
+        return [...roof.soffitProblems(), ...(placed ? [placed] : [])].map((problem) => `${name}: ${problem}`);
+      }),
+    );
     // Validation reports and leaves out what it doesn't know, such as properties added by a newer version of the app
     // without changing the format, and writing the plan back out shows whether anything was left out
     plan.format.incomplete = !newer && !samePlanJson(upgraded.json, plan.toJson());
     return plan;
   }
 
-  /** Ceilings that don't fit below the floor structure above within their level's height (`Level.structureProblems`). */
+  private roofs() {
+    return this.buildings.flatMap((building) =>
+      building.roofs.map((roof) => ({ roof, name: `${building.name}, ${roof.name}` })),
+    );
+  }
+
+  /** Heights that are set but don't fit, which the editors refuse: ceilings', and soffits' (`Roof.soffitProblems`). */
   structureProblems(): string[] {
+    return [
+      ...this.ceilingProblems(),
+      ...this.roofs().flatMap(({ roof, name }) => roof.soffitProblems().map((problem) => `${name}: ${problem}`)),
+    ];
+  }
+
+  /** Ceilings that don't fit below the floor structure above within their level's height (`Level.structureProblems`). */
+  private ceilingProblems(): string[] {
     return this.buildings.flatMap((building) =>
       building.levels.flatMap((level) => level.structureProblems(`${building.name}, ${level.name}`)),
     );

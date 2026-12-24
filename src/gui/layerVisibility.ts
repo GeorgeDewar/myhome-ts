@@ -16,6 +16,8 @@ export const layers = [
   { id: "floorStructures", label: "Floor structure", group: "Structure", views: ["3d"] },
   { id: "decking", label: "Floor decking", group: "Structure", views: ["3d"], attachesTo: ["floorStructures"] },
   { id: "roofs", label: "Roofs", group: "Structure", views: ["2d", "3d"] },
+  { id: "trusses", label: "Roof framing", group: "Structure", views: ["2d"] },
+  { id: "roofFraming", label: "Roof framing", group: "Structure", views: ["3d"] },
   { id: "fences", label: "Fences", group: "Structure", views: ["2d"] },
   { id: "wallLinings", label: "Wall linings", group: "Finishes", views: ["2d", "3d"] },
   { id: "skirting", label: "Skirting", group: "Finishes", views: ["3d"], attachesTo: ["wallLinings"] },
@@ -61,6 +63,9 @@ export const defaultLayerVisibility: LayerVisibility = {
   skirting: true,
   cornices: true,
   roofs: true,
+  // Off in 2D and on in 3D, so each view has its own
+  trusses: false,
+  roofFraming: true,
   roomLabels: true,
   lights: true,
   doors: true,

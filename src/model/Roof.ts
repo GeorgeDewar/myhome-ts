@@ -1,15 +1,18 @@
-import { GREY, WHITE } from "./builtInColours";
+import { GREY, PINE, WHITE } from "./builtInColours";
 import { claddingDepth, resolveWallCladding } from "./cladding";
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import { resolveDefault, resolveDefaultPath } from "./defaults";
 import { Distance } from "./geom/Distance";
+import { SOFFIT_THICKNESS_METRES } from "./geom/roofFinishes";
 import type {
   GutterType,
   JsonColourRef,
   JsonRoof,
   JsonRoofDefaults,
   JsonRoofEdge,
+  PurlinType,
   RoofEdgeType,
+  RoofFramingType,
   RoofingType,
   SoffitType,
 } from "./json/Document";
@@ -37,13 +40,31 @@ export const BUILT_IN_GLAZING_BAR_CENTRES_MM = 600;
 export const BUILT_IN_GLAZING_BAR_WIDTH_MM = 50;
 export const BUILT_IN_GLAZING_BAR_DEPTH_MM = 60;
 export const BUILT_IN_GLAZING_BAR_COLOUR = WHITE;
+export const BUILT_IN_FRAMING_TYPE: RoofFramingType = "none";
+export const BUILT_IN_FRAMING_COLOUR = PINE;
+/** The sizes of trusses when no scope of defaults sets them, in millimetres. */
+export const BUILT_IN_TRUSSES = {
+  centreSpacing: 900,
+  thickness: 45,
+  chordDepth: 90,
+  webDepth: 70,
+  hipGirderDistance: 2400,
+} as const;
+export const BUILT_IN_PURLIN_TYPE: PurlinType = "timber";
+/** The sizes of purlins when no scope of defaults sets them, in millimetres. */
+export const BUILT_IN_PURLINS = { centreSpacing: 900, width: 70, depth: 45 } as const;
 /** Fascia, soffits and gutters fall back to the exterior trim colour, and then to this. */
 export const BUILT_IN_ROOF_TRIM_COLOUR = WHITE;
 
 /** The fascia along the eaves, and the barge boards along the verges, which take the same board. */
 export type Fascia = { depth: Distance; thickness: Distance; colour: JsonColourRef };
 /** The level lining under the eaves, and along the rake under the verges. */
-export type Soffit = { lip: Distance; colour: JsonColourRef };
+export type Soffit = {
+  /** Of the eaves soffit's underside above the floor of the roof's level, if set. */
+  height?: Distance;
+  lip: Distance;
+  colour: JsonColourRef;
+};
 /** The gutters along the eaves, hung on the fascia: how far out from it they reach, and their height up to the rim. */
 export type Gutter = { type: Exclude<GutterType, "none">; width: Distance; height: Distance; colour: JsonColourRef };
 
@@ -67,12 +88,24 @@ export const resolveFascia = (scopes: DefaultsScopes): Fascia => ({
   colour: trimColour(scopes, "fascia"),
 });
 
+const millimetres = (distance: Distance) => Math.round(distance.metres * 1000);
+const soffitTooHigh = (height: Distance, highest: Distance) =>
+  `The soffit's height of ${millimetres(height)} mm is more than the ${millimetres(highest)} mm that fits below the trusses.`;
+
+/** A roof's own defaults with its soffit's height set, in millimetres. */
+export const withSoffitHeight = (defaults: JsonRoofDefaults | undefined, height: number): JsonRoofDefaults => ({
+  ...defaults,
+  roof: { ...defaults?.roof, soffit: { ...defaults?.roof?.soffit, height } },
+});
+
 /** The soffit that scopes of defaults give, nearest first, or undefined where the eaves are left open. */
 export const resolveSoffit = (scopes: DefaultsScopes): Soffit | undefined => {
   const type =
     (resolveDefaultPath(scopes, ["roof", "soffit", "type"]) as SoffitType | undefined) ?? BUILT_IN_SOFFIT_TYPE;
   if (type === "none") return undefined;
+  const height = resolveDefaultPath(scopes, ["roof", "soffit", "height"]) as number | undefined;
   return {
+    ...(height === undefined ? {} : { height: Distance.fromJson(height) }),
     lip: Distance.fromJson(
       (resolveDefaultPath(scopes, ["roof", "soffit", "lip"]) as number | undefined) ?? BUILT_IN_SOFFIT_LIP_MM,
     ),
@@ -92,6 +125,40 @@ export const resolveGutter = (scopes: DefaultsScopes): Gutter | undefined => {
     width: size("width", BUILT_IN_GUTTER_WIDTH_MM),
     height: size("height", BUILT_IN_GUTTER_HEIGHT_MM),
     colour: trimColour(scopes, "gutter"),
+  };
+};
+
+/** Trusses' sizes; without a `direction`, in degrees, they run across the roof's longest ridge. */
+export type RoofTrusses = Record<keyof typeof BUILT_IN_TRUSSES, Distance> & { direction?: number };
+/** The timber that holds a roof up, under its planes, and the purlins between it and the roofing, if any. */
+export type RoofFraming = {
+  type: Exclude<RoofFramingType, "none">;
+  colour: JsonColourRef;
+  trusses: RoofTrusses;
+  purlins?: Record<keyof typeof BUILT_IN_PURLINS, Distance>;
+};
+
+/** The framing that scopes of defaults give, nearest first, or undefined where none is drawn. */
+export const resolveFraming = (scopes: DefaultsScopes): RoofFraming | undefined => {
+  const value = (...keys: string[]) => resolveDefaultPath(scopes, ["roof", "framing", ...keys]);
+  const type = (value("type") as RoofFramingType | undefined) ?? BUILT_IN_FRAMING_TYPE;
+  if (type === "none") return undefined;
+  const lengths = <K extends string>(group: string, builtIn: Readonly<Record<K, number>>) =>
+    Object.fromEntries(
+      (Object.keys(builtIn) as K[]).map((key) => [
+        key,
+        Distance.fromJson((value(group, key) as number | undefined) ?? builtIn[key]),
+      ]),
+    ) as Record<K, Distance>;
+  const purlins = (value("purlins", "type") as PurlinType | undefined) ?? BUILT_IN_PURLIN_TYPE;
+  return {
+    type,
+    colour: (value("colour") as JsonColourRef | undefined) ?? BUILT_IN_FRAMING_COLOUR,
+    trusses: {
+      ...lengths("trusses", BUILT_IN_TRUSSES),
+      direction: value("trusses", "direction") as number | undefined,
+    },
+    ...(purlins === "none" ? {} : { purlins: lengths("purlins", BUILT_IN_PURLINS) }),
   };
 };
 
@@ -192,7 +259,7 @@ export class Roof {
     public explicitOverhang?: Distance,
     /** Above the level's floor, in place of the level above's floor. */
     public eavesHeight?: Distance,
-    /** The roof's own scope of defaults, nearest of all: only its finishes. */
+    /** The roof's own scope of defaults, nearest of all: only its finishes and framing. */
     public defaults?: JsonRoofDefaults,
   ) {}
 
@@ -240,9 +307,74 @@ export class Roof {
     return [this, ...this.level.defaultsOwners()];
   }
 
-  /** The height of the eaves above the level's floor: its own, or the level above's floor. */
+  /**
+   * The height of the eaves above the level's floor without one of its own: worked out up from the soffit's height, if
+   * that is set, or else the level above's floor.
+   */
+  get inheritedEavesHeight(): Distance {
+    const soffit = this.soffit();
+    return soffit?.height ? soffit.height.minus(soffit.lip).plus(this.fascia().depth) : this.level.height;
+  }
+
+  /** The height of the eaves above the level's floor: its own, or what it is without one. */
   get effectiveEavesHeight(): Distance {
-    return this.eavesHeight ?? this.level.height;
+    return this.eavesHeight ?? this.inheritedEavesHeight;
+  }
+
+  /** Whether the eaves height is worked out from the soffit's height. */
+  get eavesFollowSoffit(): boolean {
+    return this.eavesHeight === undefined && this.soffit()?.height !== undefined;
+  }
+
+  /** The height of the eaves soffit's underside above the level's floor, or undefined without a soffit. */
+  get soffitHeight(): Distance | undefined {
+    const soffit = this.soffit();
+    return soffit && (soffit.height ?? this.effectiveEavesHeight.minus(this.fascia().depth).plus(soffit.lip));
+  }
+
+  /** How far the fascia comes down below the eaves soffit's underside, which is negative where it doesn't reach it. */
+  get eavesLip(): Distance | undefined {
+    return this.soffitHeight?.minus(this.effectiveEavesHeight.minus(this.fascia().depth));
+  }
+
+  /** The highest the eaves soffit's underside fits: its lining is under the trusses' bottom chords, on the plates. */
+  get highestSoffit(): Distance | undefined {
+    if (!this.framing()) return undefined;
+    return Distance.fromJson(Math.round((this.level.framingHeight.metres - SOFFIT_THICKNESS_METRES) * 1000));
+  }
+
+  /** The highest the eaves can be moved to with the soffit's height set, or undefined for no limit. */
+  get highestEaves(): Distance | undefined {
+    const soffit = this.soffit();
+    if (!soffit?.height) return undefined;
+    const fascia = this.fascia().depth;
+    if (this.eavesHeight) return soffit.height.plus(fascia);
+    return this.highestSoffit?.minus(soffit.lip).plus(fascia);
+  }
+
+  /** What is wrong with a soffit height that is set: too high for the trusses, or not reached by the fascia. */
+  soffitProblems(): string[] {
+    const height = this.soffit()?.height;
+    if (!height) return [];
+    const highest = this.highestSoffit;
+    const lip = this.eavesLip!;
+    return [
+      ...(highest && millimetres(height) > millimetres(highest) ? [soffitTooHigh(height, highest)] : []),
+      ...(millimetres(lip) < 0
+        ? [
+            `The fascia stops ${-millimetres(lip)} mm above the soffit: lower the eaves height to ${millimetres(height.plus(this.fascia().depth))} mm or less, or clear it to have it worked out from the soffit's height.`,
+          ]
+        : []),
+    ];
+  }
+
+  /** What to say of a soffit placed down from the eaves, where that is too high for the trusses. */
+  get placedSoffitProblem(): string | undefined {
+    if (this.soffit()?.height) return undefined;
+    const [height, highest] = [this.soffitHeight, this.highestSoffit];
+    return height && highest && millimetres(height) > millimetres(highest)
+      ? `${soffitTooHigh(height, highest)} Set the soffit's height in the roof's defaults, or the eaves height.`
+      : undefined;
   }
 
   /** The pitch of a sloped edge, in degrees. */
@@ -296,6 +428,10 @@ export class Roof {
 
   gutter(): Gutter | undefined {
     return resolveGutter(this.defaultsScopes());
+  }
+
+  framing(): RoofFraming | undefined {
+    return resolveFraming(this.defaultsScopes());
   }
 
   /** The colour of the finish (paint) on the roofing. */

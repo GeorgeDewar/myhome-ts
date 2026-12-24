@@ -45,6 +45,8 @@ export type RoofGeometry = {
    * on them.
    */
   base: number;
+  /** The height of the eaves soffit's underside above the level's floor, or undefined without one. */
+  soffitHeight?: number;
   faces: RoofFace[];
   /** The edges that are gables, with those in line with a longer gable. */
   gables: RoofEdge[];
@@ -408,7 +410,18 @@ export const roofGeometry = (roof: Roof): RoofGeometry | undefined => {
   for (const ridge of skeleton.ridges) addLine("ridge", ridge.from, ridge.to, ridge.time, ridge.time);
   const gables = lines.filter((line) => line.speed === 0).flatMap((line) => line.edges);
   const outlineLines = lines.map(({ edges, n, c, face, speed, joint }) => ({ edges, n, c, face, speed, joint }));
-  return { roof, base, faces, gables, lines: roofLines, outline, cuts, wallCuts, outlineLines };
+  return {
+    roof,
+    base,
+    soffitHeight: roof.soffitHeight?.metres,
+    faces,
+    gables,
+    lines: roofLines,
+    outline,
+    cuts,
+    wallCuts,
+    outlineLines,
+  };
 };
 
 /**

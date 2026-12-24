@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { JsonDefaults, JsonLevel, JsonRoomDefaults, JsonWall } from "./json/Document";
+import type { JsonDefaults, JsonLevel, JsonRoof, JsonRoomDefaults, JsonWall } from "./json/Document";
 import type { Joists, Slab } from "./levelStructure";
 import { Plan } from "./Plan";
 import { PlanEditor } from "./PlanEditor";
@@ -133,6 +133,51 @@ describe("ceilings and floor structures", () => {
     });
     expect(bedroom.defaults).toBeUndefined();
     expect(editor.updateDefaults(bedroom, { floor: { structure: { joists: { depth: 270 } } } })).toEqual({ ok: true });
+  });
+
+  it("check a ceiling against the trusses or the planes of a roof over the room", () => {
+    // A lean-to beside a storey whose floor is 260mm deep, with nothing but its roof over it
+    const plan = (roof: Partial<JsonRoof>, height: number) => {
+      const leanTo = room("Lean-to", 0, 4000, { ceiling: { height } });
+      return Plan.fromJson({
+        buildings: [
+          {
+            name: "House",
+            levels: [
+              level(0, "Ground", [leanTo], { defaults: ceilings }),
+              level(1, "First", [room("Loft", 0, 4000, { floor: { structure: { type: "none" } } })], {
+                defaults: firstFloor,
+              }),
+            ],
+            roofs: [
+              {
+                id: "r",
+                name: "Roof",
+                level: 0,
+                pitch: 45,
+                overhang: 100,
+                edges: leanTo.walls.map(({ id }) => ({ ref: id })),
+                ...roof,
+              },
+            ],
+          },
+        ],
+      });
+    };
+    const trusses = {
+      defaults: { roof: { framing: { type: "trusses" as const }, soffit: { type: "none" as const } } },
+    };
+    // The chords are on the plates, at 2410mm
+    expect(plan(trusses, 2400).loadWarnings).toEqual([]);
+    const high = plan(trusses, 2500);
+    expect(high.loadWarnings).toEqual([
+      "House, Ground, Lean-to: the ceiling height of 2500 mm is more than the 2400 mm that fits below the ceiling lining and the roof. The ceiling is drawn as high as fits.",
+    ]);
+    const [ground] = high.buildings[0].levels;
+    expect(ground.drawnRoomCeilingHeight(ground.rooms[0]).toJson()).toBe(2400);
+    // Without them it can go up to the planes, 145mm above the eaves over the middles of the walls
+    expect(plan({}, 2500).loadWarnings).toEqual([]);
+    expect(plan({ eavesHeight: 2200 }, 2400).loadWarnings[0]).toContain("more than the 2335 mm that fits");
   });
 });
 

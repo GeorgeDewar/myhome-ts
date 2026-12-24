@@ -1,7 +1,7 @@
 // The 3D view with simple lighting, which needs no light worked out, so layers can be changed cheaply here.
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { cameraLooking, show3D, simpleLighting } from "./harness";
+import { cameraLooking, plan, show3D, simpleLighting } from "./harness";
 
 test("3D, simple lighting, outside", async () => {
   const canvas = await show3D({ camera: cameraLooking([32, 14, 30], [18, 2, 11]), lighting: simpleLighting });
@@ -33,4 +33,18 @@ test("3D, simple lighting, framing where a partition meets an outside wall", asy
     layers: { wallLinings: false },
   });
   await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-partition-framing");
+});
+
+test("3D, simple lighting, the trusses and purlins under the roofs", async () => {
+  // Set here, as the test plan has none; it stays under the roofs in any other view
+  for (const roof of plan.buildings[0].roofs.filter(({ id }) => id === "roof1" || id === "roof2")) {
+    roof.defaults = { roof: { ...roof.defaults?.roof, framing: { type: "trusses" } } };
+  }
+  // The layers change too, which draws the plan again
+  const canvas = await show3D({
+    camera: cameraLooking([31, 11, 27], [20, 4.4, 11.5]),
+    lighting: simpleLighting,
+    layers: { roofs: false },
+  });
+  await expect.element(page.elementLocator(canvas)).toMatchScreenshot("3d-simple-roof-framing");
 });

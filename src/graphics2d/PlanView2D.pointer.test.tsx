@@ -96,6 +96,7 @@ const mount = async (
           camera: true,
           roofs: true,
           joists: false,
+          trusses: false,
         },
         onStatusChange,
         selection,

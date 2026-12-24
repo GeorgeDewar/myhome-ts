@@ -377,7 +377,7 @@
         "eavesHeight": {
           "type": "number",
           "minimum": 0,
-          "description": "Height of the roof's eaves above its level's floor, in millimetres: of its plane at the eaves line, the top of the fascia under the roofing. Missing means the height of the level above's floor."
+          "description": "Height of the roof's eaves above its level's floor, in millimetres: of its plane at the eaves line, the top of the fascia under the roofing. Missing means it is worked out from the soffit's height, if that is set, or else is the height of the level above's floor."
         },
         "edges": {
           "type": "array",
@@ -430,7 +430,8 @@
         "roofing": { "$ref": "#/$defs/roofingDefaults" },
         "fascia": { "$ref": "#/$defs/roofFascia" },
         "soffit": { "$ref": "#/$defs/roofSoffit" },
-        "gutter": { "$ref": "#/$defs/roofGutter" }
+        "gutter": { "$ref": "#/$defs/roofGutter" },
+        "framing": { "$ref": "#/$defs/roofFraming" }
       }
     },
     "roofingDefaults": {
@@ -1414,10 +1415,15 @@
           "description": "level lines the eaves level, and the verges along their rake; none leaves them open",
           "default": "level"
         },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Height of the eaves soffit's underside above the floor of the level the roof sits on, in millimetres. The eaves height is worked out from it: up by the fascia's depth, less the lip. Where the roof sets its own eavesHeight, that is kept, and the lip is what is left. Missing means the soffit is placed down from the eaves height, by the fascia's depth less the lip."
+        },
         "lip": {
           "type": "number",
           "minimum": 0,
-          "description": "How far the fascia and barge boards come down below the soffit's underside, in millimetres",
+          "description": "How far the fascia and barge boards come down below the soffit's underside, in millimetres. Not used on the eaves where both the soffit's height and the roof's eavesHeight are set.",
           "default": 20
         },
         "colour": {
@@ -1454,9 +1460,95 @@
         }
       }
     },
+    "roofFraming": {
+      "type": "object",
+      "description": "The timber that holds a roof up, under its planes, which it doesn't move. Its type is inherited like any other value; the values of trusses are grouped under their name.",
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": {
+          "enum": ["none", "trusses"],
+          "description": "What the roof is framed with; none draws no framing, or purlins",
+          "default": "none"
+        },
+        "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the framing. Missing means pine." },
+        "trusses": {
+          "type": "object",
+          "description": "Trusses across the roof, each shaped to fit under the roof where it stands",
+          "unevaluatedProperties": false,
+          "properties": {
+            "centreSpacing": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Greatest distance between the centres of neighbouring trusses, in millimetres",
+              "default": 900
+            },
+            "direction": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 180,
+              "description": "Direction in which the trusses run, in degrees anticlockwise from the plan's x axis. Missing means across the roof's longest ridge, or down the slope of a roof without one."
+            },
+            "thickness": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Thickness of each truss, seen from above, in millimetres",
+              "default": 45
+            },
+            "chordDepth": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Depth of the top and bottom chords, in millimetres, measured square to their length",
+              "default": 90
+            },
+            "webDepth": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Depth of the webs between the chords, in millimetres, measured square to their length",
+              "default": 70
+            },
+            "hipGirderDistance": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "At a hip end, distance in millimetres from the outside face of the end wall's framing to the centre of the girder truss that carries the jack trusses",
+              "default": 2400
+            }
+          }
+        },
+        "purlins": {
+          "type": "object",
+          "description": "Purlins or battens across the trusses, directly under the roofing",
+          "unevaluatedProperties": false,
+          "properties": {
+            "type": {
+              "enum": ["none", "timber"],
+              "description": "none leaves them out, with the trusses directly under the roofing",
+              "default": "timber"
+            },
+            "centreSpacing": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Greatest distance between the centres of neighbouring purlins, in millimetres, measured down the slope",
+              "default": 900
+            },
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Width of each purlin, in millimetres, measured down the slope",
+              "default": 70
+            },
+            "depth": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Depth of each purlin, in millimetres, measured square to the slope",
+              "default": 45
+            }
+          }
+        }
+      }
+    },
     "roofDefaults": {
       "type": "object",
-      "description": "Default properties for a roof's own finishes, nearer than its level's",
+      "description": "Default properties for a roof's own finishes and framing, nearer than its level's",
       "unevaluatedProperties": false,
       "properties": {
         "roof": {
@@ -1467,7 +1559,8 @@
             "roofing": { "$ref": "#/$defs/roofingDefaults" },
             "fascia": { "$ref": "#/$defs/roofFascia" },
             "soffit": { "$ref": "#/$defs/roofSoffit" },
-            "gutter": { "$ref": "#/$defs/roofGutter" }
+            "gutter": { "$ref": "#/$defs/roofGutter" },
+            "framing": { "$ref": "#/$defs/roofFraming" }
           }
         }
       }

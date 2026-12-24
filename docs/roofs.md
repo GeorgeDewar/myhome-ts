@@ -425,3 +425,101 @@ What this asks of the design:
 
 - Which shapes beyond those must be supported.
 - **Geometry:** outlines that aren't rectangles, with edges of different pitches, need a weighted straight skeleton, the hardest piece, which needs thorough tests. Edges at different heights (a split-level eaves line) complicate it further.
+
+## Phase 4: trusses and rafters (approved 2026-12-24; stage 1, trusses and purlins, built)
+
+The timber that holds a roof up, seen from an attic, or in 3D with the roofs hidden. Like a floor's joists and a wall's studs, it is worked out from a few settings, not placed piece by piece. It is a model of how the roof is built, not a structural design.
+
+### Decisions
+
+- **The framing hangs under the roof's planes, and never moves them.** The roofing lies on the plane; purlins are under it, and the trusses' top chords or the rafters under those. This settles the question Phase 1 left open. Worked out for the user's house, with 45 mm purlins and 90 mm chords: under the upper roof (25°, 440 mm eaves) the top chord comes down onto the bottom chord at the wall, overlapping it by about 25 mm, as a real heel does. Under the lower roof (16°) there is a gap between them at the wall, of about 110 mm at the back and 360 mm at the front, where the eaves are 1300 mm. The bottom chord runs on past the wall until the two meet, about 1.25 m out at the front.
+- **Where it doesn't fit, say so.** A low pitch with little overhang leaves no room over the plates: the Shed's rafters would be about 130 mm into its walls. The roof's properties then say so, with a **Fit to framing** button that sets the roof's `eavesHeight` to rest the framing on the plates. Rejected: raising the roof by itself, as choosing a rafter depth would then move the fascia, gutters and gable walls, and a set `eavesHeight` would mean something else.
+- **One kind of framing for each roof,** `trusses` or `rafters`, inherited like the roofing: from the plan, building, level or the roof's own defaults. It is `none` unless set, as floor joists are, so existing plans don't change. A roof under a building set to trusses can set `none`, as the conservatory's will, since its glazing bars hold its sheet up.
+- **The shape of each truss comes from the roof.** Nobody chooses "hip truss" or "half truss": the roof is cut across at each truss's position, and the truss fills the shape of the cut.
+
+### Trusses
+
+- **Direction:** across the roof's longest ridge, or down the slope of a roof without one. A `direction` can be set, as for joists, for a roof where that guess is wrong.
+- **Positions:** from the gable wall at one end, at the set centres, with the last bay left shorter, as studs are. The gable wall's own raised framing stands in for a truss there. In a hip roof they are set out from the girder truss at one end.
+- **The bottom chord** is on the plates of the walls, at the full depth all along, and carries on past them until it runs into the underside of the top chord, or to the back of the fascia if they don't meet before it, where a short upright joins them. Corrected 2026-12-24 from the user's photos of the garage's trusses, whose bottom chords run well past the wall to a nail plate near the eaves; it was first built stopping at the walls. Verandahs' trusses are drawn the same way, held at their outer ends by a beam that isn't drawn. That is assumed, as the photos don't show them.
+- **Full truss:** two top chords, a bottom chord and webs.
+- **Half truss:** where the storey above cuts the roof, a truss stops against that wall's framing, with an upright there. Most of the user's lower roof is these, front and back; only the last 2.7 m or so at the north end has full trusses.
+- **Hip ends:** between the ridge's end and the girder, trusses with flat tops, each lower than the last. From the girder out to the end wall, short jack trusses run the other way, with a hip member under each hip and shorter jacks against it. The girder stands `hipGirderDistance` in from the end wall, and is drawn as two trusses side by side.
+- **Webs** are chosen from the truss's size: an upright for a small truss, a W for a middling one, and more bays for a longer one, so that no stretch of top chord is longer than about 2.4 m. They are there to look right; a truss maker's design would differ.
+
+### Rafters (stage 2, not yet built)
+
+- **Common rafters** down each plane at the set centres, from the ridge to the back of the fascia, notched over the plate.
+- **Ridge board, hip and valley rafters** along the roof's lines, which the roof already works out. The common rafters are cut against them.
+- **Ceiling joists** beside the rafters, unless the level above has floor joists of its own there.
+- Rafters follow each plane on its own, so they suit any outline, with valleys and all.
+
+### Purlins
+
+Under the roofing, square to the slope, on both kinds of framing: a row at the eaves, one at the ridge, and others between at no more than the set centres. They run past a gable wall to the back of the barge board. Tile battens can be described the same way, smaller and closer.
+
+### Data
+
+A new optional `framing` in `defaults.roof` and in a roof's own defaults. The format version stays as it is. Lengths are in millimetres. The values shown are the built-in ones, except that `type` is `none`:
+
+```json
+"framing": {
+  "type": "trusses",
+  "colour": "pine",
+  "trusses": {
+    "centreSpacing": 900,
+    "thickness": 45,
+    "chordDepth": 90,
+    "webDepth": 70,
+    "hipGirderDistance": 2400
+  },
+  "purlins": { "type": "timber", "centreSpacing": 900, "width": 70, "depth": 45 }
+}
+```
+
+- **Rafters** will add `rafters` as a `type`, and a group with `centreSpacing` (900), `thickness` (45), `depth` (140) and `ceilingJoistDepth` (140). They are left out of the schema until they are built, as a plan could otherwise choose them and nothing would be drawn.
+- `direction` (0 to 180, as for joists) is optional in `trusses`, with no built-in value.
+- `purlins.type` can be `none`, and the chords then come up to the roofing.
+- **Where the values come from:** search summaries of BRANZ's pages, which couldn't be opened to check, give trusses at up to 900 mm centres under heavy roofs and 1200 mm under light ones, and 70 × 45 or 90 × 45 purlins at 900 to 1200 mm centres for long-run metal. The timber sizes of trusses and rafters and the girder's distance are estimates.
+
+### Drawing and editing
+
+- **3D:** a Roof framing layer under Structure, shown by default and separate from Roofs, so that hiding the roofs uncovers it. Clicking a member selects the roof.
+- **2D:** a layer of the same name, hidden by default: each truss or rafter as a strip, on the levels the roof is drawn on. It has an id of its own (`trusses`, the 3D one being `roofFraming`), as a layer in both views has one default for both.
+- **Editing:** a Framing section in a roof's properties window, and Roof framing in the defaults editor, each beside the roof's other settings. No tool, and no editing of single trusses.
+- **The Lower Attic's joists,** which the user's plan has turned off, can stay off: the bottom chords are what is there.
+
+### As built (stage 1)
+
+`roofFraming` (`src/model/geom/roofFraming.ts`) works out the members from `RoofGeometry`, each as a convex shape in an upright plane with a thickness, and the purlins as plan outlines with sloping heights.
+
+- A top chord is under the plane across its whole thickness, so where it runs across the slope (at a hip end, or with a `direction` set) it sits a little lower.
+- The top chords' tails are trimmed along their underside where they would come through the eaves' soffit. The bottom chords aren't: where they come through it, the soffit is too high (Soffit height, below).
+- A room's ceiling can be no higher than fits under the trusses over it, or without framing, under the roof's planes (`Level.highestRoomCeiling`). Before, a room with only a roof over it was checked as if the space went up to the next level's floor. A room without a ceiling lining isn't checked against the roof.
+- A ridge that is nearly level, as between walls slightly out of square, counts as a ridge when choosing the direction.
+- A truss that would stand in line with the end of a storey's wall is moved by up to its own thickness, so that it isn't cut in two along its length.
+- While a roof's pitch or eaves height is dragged, its framing is hidden, and it is worked out again when the drag ends.
+- Nothing yet says when trusses don't fit over the plates, as on the Shed. That comes with **Fit to framing**.
+
+### Soffit height (approved and built 2026-12-24)
+
+On the user's house, ceiling joists or battens run below the bottom chords in the eaves, and the soffit is fixed to them, so it is lower than the chords. But it was placed only from the roof's height: down from the eaves by the fascia's depth, less the lip. On the lower roof that puts it at 2435 mm, 25 mm above the chords' underside.
+
+- **`soffit.height`** is the height of the eaves soffit's underside above the floor of the roof's level. The eaves height is worked out up from it (`Roof.inheritedEavesHeight`), as a level's height is from its ceiling height: the soffit's height, less the lip, plus the fascia's depth. So a lower soffit lowers the whole roof. It has no effect on a roof without a soffit.
+- **A set `eavesHeight` wins,** as a set `totalHeight` does. The lip along the eaves is then what is left (`Roof.eavesLip`), which the roof's properties give where it isn't the one set. Verge soffits keep the set lip. If the fascia stops above the soffit, loading warns and the editors refuse the change.
+- **Without it** nothing moves: the soffit is still placed down from the eaves height.
+- **Its limit** is the ceiling's: under trusses, the chords' underside less the lining (6 mm) (`Roof.highestSoffit`). Lower leaves a gap, where battens or joists are assumed but not drawn, as in a room whose ceiling is lower than its level's. A set height above it is warned of on loading, and refused by the editors. A soffit placed down from the eaves is only warned of, on loading and in the roof's properties, as the built-in heights put it too high under a storey, so refusing it would stop trusses being turned on.
+- **Dragging the eaves** in 3D changes the soffit's height, in the roof's own defaults, where the eaves follow it, and stops at the limit.
+- **Cladding where a storey cuts the roof away:** a wall in line with the storey's is clad all the way up there, as it has no soffit. It stopped at the soffit's height, which showed the framing once the soffit was lower than its top.
+- **Rejected:** settings for the joists below the chords, as the gap says enough; and placing the soffit by the chords by default, which would move existing roofs.
+
+### Stages
+
+1. **Trusses and purlins** for roofs without valleys: full, half and hip-end trusses. This covers the House.
+2. **Rafters** for any roof, and **Fit to framing**. This covers the Shed.
+3. **Trusses where roofs meet in a valley,** as on an L-shaped house: the smaller wing's trusses, and the small ones that sit on the main roof. Until then a roof with a valley set to trusses has only its purlins drawn, and its properties say so (they will suggest rafters once those are built).
+4. **Later:** soffit joists fixed to the chords' tails, binders and bracing, beams over verandahs, raked ceilings, and openings such as skylights.
+
+### Tests
+
+Unit tests of truss shapes, positions and supports for a gable, a hip and a roof cut by a storey; that no member comes through the roofing, soffit or ceiling; and saving. One new visual test, of the test plan's framing with its roofs hidden.

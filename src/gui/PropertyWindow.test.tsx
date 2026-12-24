@@ -157,7 +157,7 @@ describe("property window", () => {
       { kind: "roof", item: roof },
       "roof.gutter.type",
     );
-    expect(sections()).toEqual(["Details", "Shape", "Roofing and trim"]);
+    expect(sections()).toEqual(["Details", "Shape", "Roofing and trim", "Framing"]);
     const gutter = () => host.querySelector<HTMLSelectElement>("#property-setting-roof-gutter-type")!;
     expect(document.activeElement).toBe(gutter());
     // Only the settings of the roofing it has, and once it has polycarbonate, those of polycarbonate
@@ -170,6 +170,24 @@ describe("property window", () => {
     await setValue(gutter(), "box");
     await act(async () => button("Apply")!.click());
     expect(roof.defaults).toEqual({ roof: { gutter: { type: "box" } } });
+  });
+
+  it("raises or lowers a roof's soffit and eaves together, though each fits only the other's new height", async () => {
+    const { plan, editor } = setup();
+    const roof = plan.buildings[0].roofs[0];
+    const { host, button, setValue, showSection } = await render(plan, editor, { kind: "roof", item: roof });
+    const setHeights = async (soffit: string, eaves: string) => {
+      await showSection("Shape");
+      await setValue(host.querySelector<HTMLInputElement>("#property-eavesHeight")!, eaves);
+      await showSection("Roofing and trim");
+      await setValue(host.querySelector<HTMLInputElement>("#property-setting-roof-soffit-height")!, soffit);
+      await act(async () => button("Apply")!.click());
+      expect(roof.soffit()?.height?.toJson()).toBe(Number(soffit));
+      expect(roof.eavesHeight?.toJson()).toBe(Number(eaves));
+    };
+    await setHeights("2100", "2290");
+    await setHeights("2300", "2490");
+    await setHeights("2000", "2190");
   });
 
   it("renames a level and sets its total height", async () => {

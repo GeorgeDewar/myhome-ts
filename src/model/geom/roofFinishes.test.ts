@@ -92,6 +92,24 @@ describe("roofEdgeFinishes", () => {
     expect(ofKind(parts, "barge")).toHaveLength(0);
   });
 
+  it("puts the soffit at its height where that is set, with the roof up from it unless it has its own eaves height", () => {
+    const parts = (more: Partial<JsonRoof>) => {
+      const roof = { id: "r", name: "Roof", level: 0, pitch: 45, edges: edges(["south", "east", "north", "west"]) };
+      const defaults = { roof: { soffit: { height: 2100, lip: 30 } } };
+      return roofEdgeFinishes(roofGeometry(planWith([{ ...roof, defaults, ...more }]).roofs[0])!);
+    };
+    const heights = (all: RoofFinishPart[], kind: RoofFinishPart["kind"]) => {
+      const [{ bottom, top }] = ofKind(all, kind);
+      return [heightAt(bottom, { x: 0, y: 0 }), heightAt(top, { x: 0, y: 0 })].map((height) =>
+        Math.round(height * 1000),
+      );
+    };
+    expect(heights(parts({}), "fascia")).toEqual([2070, 2270]);
+    expect(heights(parts({}), "eavesSoffit")).toEqual([2100, 2106]);
+    expect(heights(parts({ eavesHeight: 2250 }), "fascia")).toEqual([2050, 2250]);
+    expect(heights(parts({ eavesHeight: 2250 }), "eavesSoffit")).toEqual([2100, 2106]);
+  });
+
   it("follows the rake under a verge, with barge boards and soffit ends at the eaves", () => {
     const building = planWith([
       {

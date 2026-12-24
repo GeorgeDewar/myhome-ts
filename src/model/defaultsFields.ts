@@ -41,6 +41,9 @@ import {
   BUILT_IN_GUTTER_HEIGHT_MM,
   BUILT_IN_GUTTER_WIDTH_MM,
   BUILT_IN_SOFFIT_LIP_MM,
+  BUILT_IN_FRAMING_COLOUR,
+  BUILT_IN_PURLINS,
+  BUILT_IN_TRUSSES,
   BUILT_IN_POLYCARBONATE_THICKNESS_MM,
   BUILT_IN_POLYCARBONATE_COLOUR,
   BUILT_IN_GLAZING_BAR_CENTRES_MM,
@@ -72,6 +75,7 @@ export type DefaultsSection =
   | "floor"
   | "trim"
   | "roof"
+  | "framing"
   | "doors"
   | "fences"
   | "lights"
@@ -92,6 +96,7 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
   floor: "Floors",
   trim: "Trim",
   roof: "Roof",
+  framing: "Roof framing",
   doors: "Doors",
   fences: "Fences",
   lights: "Lights",
@@ -103,7 +108,7 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
 };
 
 export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
-  general: ["walls", "cladding", "ceiling", "floor", "trim", "roof", "doors", "lights", "fences"],
+  general: ["walls", "cladding", "ceiling", "floor", "trim", "roof", "framing", "doors", "lights", "fences"],
   windows: ["sash", "glazingBars", "profiles", "post", "lining"],
 };
 
@@ -113,6 +118,7 @@ export const itemSectionNames: Partial<Record<DefaultsSection, string>> = {
   floor: "Floor",
   // Its shape is a section of its own there, with its edges
   roof: "Roofing and trim",
+  framing: "Framing",
 };
 
 /** The types of wall lining, and their names. */
@@ -353,6 +359,18 @@ export const gutterTypeOptions = [
   ["ogee", "Ogee"],
   ["quarterRound", "Quarter round"],
   ["box", "Box"],
+] as const;
+
+/** What a roof can be framed with, and their names. */
+export const roofFramingTypeOptions = [
+  ["none", "None"],
+  ["trusses", "Trusses"],
+] as const;
+
+/** The types of purlin, and their names. */
+export const purlinTypeOptions = [
+  ["none", "None"],
+  ["timber", "Timber"],
 ] as const;
 
 /** What a glazed wall's frame can be made of, and their names. */
@@ -672,6 +690,12 @@ export const defaultsFields: readonly DefaultsField[] = [
     description: "Level lines the eaves level, and the verges along their rake; none leaves them open.",
     builtIn: () => ({ name: "Level" }),
   }),
+  field(["roof", "soffit", "height"], "roof", "Soffit height", {
+    group: "Soffit",
+    description:
+      "From the floor of the roof's level to the eaves soffit's underside. It sets the eaves height of a roof without its own. Blank places the soffit down from the eaves.",
+    builtIn: () => ({ name: "automatic" }),
+  }),
   field(["roof", "soffit", "lip"], "roof", "Soffit lip", {
     group: "Soffit",
     minimum: "zero",
@@ -708,6 +732,73 @@ export const defaultsFields: readonly DefaultsField[] = [
     allSides: ["exteriorTrim", "colour"],
     allSidesName: "exterior trim",
     builtIn: () => ({ colour: BUILT_IN_ROOF_TRIM_COLOUR }),
+  }),
+  field(["roof", "framing", "type"], "framing", "Framing", {
+    group: "Framing",
+    kind: "choice",
+    options: roofFramingTypeOptions,
+    overrideLabel: "Roof framing",
+    description: "The timber that holds the roof up. In 3D, hide the roofs to see it.",
+    builtIn: () => ({ name: "None" }),
+  }),
+  field(["roof", "framing", "colour"], "framing", "Framing colour", {
+    group: "Framing",
+    kind: "colour",
+    overrideLabel: "Roof framing colour",
+    builtIn: () => ({ colour: BUILT_IN_FRAMING_COLOUR }),
+  }),
+  field(["roof", "framing", "trusses", "centreSpacing"], "framing", "Truss centres", {
+    group: "Trusses",
+    description: "From one truss's centre to the next, set out from a gable's wall or a hip end's girder.",
+    builtIn: () => ({ value: BUILT_IN_TRUSSES.centreSpacing }),
+  }),
+  field(["roof", "framing", "trusses", "direction"], "framing", "Truss direction", {
+    group: "Trusses",
+    kind: "angle",
+    minimum: "zero",
+    description: "Degrees anticlockwise from the plan's x axis, which points right. Blank is across the longest ridge.",
+    builtIn: () => ({ name: "automatic" }),
+  }),
+  field(["roof", "framing", "trusses", "thickness"], "framing", "Truss thickness", {
+    group: "Trusses",
+    description: "Seen from above.",
+    builtIn: () => ({ value: BUILT_IN_TRUSSES.thickness }),
+  }),
+  field(["roof", "framing", "trusses", "chordDepth"], "framing", "Truss chord depth", {
+    group: "Trusses",
+    description: "The chords are the timbers along the top and bottom of a truss.",
+    builtIn: () => ({ value: BUILT_IN_TRUSSES.chordDepth }),
+  }),
+  field(["roof", "framing", "trusses", "webDepth"], "framing", "Truss web depth", {
+    group: "Trusses",
+    description: "The webs are the timbers between the chords.",
+    builtIn: () => ({ value: BUILT_IN_TRUSSES.webDepth }),
+  }),
+  field(["roof", "framing", "trusses", "hipGirderDistance"], "framing", "Hip girder distance", {
+    group: "Trusses",
+    description: "At a hip end, from the outside of the end wall's framing to the double truss that carries the hip.",
+    builtIn: () => ({ value: BUILT_IN_TRUSSES.hipGirderDistance }),
+  }),
+  field(["roof", "framing", "purlins", "type"], "framing", "Purlins", {
+    group: "Purlins",
+    kind: "choice",
+    options: purlinTypeOptions,
+    description: "Timbers across the trusses, under the roofing. Tile battens are smaller and closer.",
+    builtIn: () => ({ name: "Timber" }),
+  }),
+  field(["roof", "framing", "purlins", "centreSpacing"], "framing", "Purlin centres", {
+    group: "Purlins",
+    description: "The most they are apart down the slope; they're spaced evenly from the eaves to the ridge.",
+    builtIn: () => ({ value: BUILT_IN_PURLINS.centreSpacing }),
+  }),
+  field(["roof", "framing", "purlins", "width"], "framing", "Purlin width", {
+    group: "Purlins",
+    description: "Down the slope.",
+    builtIn: () => ({ value: BUILT_IN_PURLINS.width }),
+  }),
+  field(["roof", "framing", "purlins", "depth"], "framing", "Purlin depth", {
+    group: "Purlins",
+    builtIn: () => ({ value: BUILT_IN_PURLINS.depth }),
   }),
   // Without a ceiling height, what fits within the level's total height, or 2400, is used
   field(["ceiling", "height"], "ceiling", "Ceiling height", {
@@ -991,13 +1082,14 @@ export const defaultsFieldById = new Map(defaultsFields.map((candidate) => [cand
 
 export const isRoomOwner = (owner: DefaultsOwner): owner is Room => owner instanceof Room;
 
-// The finishes a roof can set for itself, as paths' starts
+// The finishes and framing a roof can set for itself, as paths' starts
 const ROOF_OWN_PATHS = [
   ["roof", "colour"],
   ["roof", "roofing"],
   ["roof", "fascia"],
   ["roof", "soffit"],
   ["roof", "gutter"],
+  ["roof", "framing"],
 ];
 
 /**

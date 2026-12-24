@@ -469,7 +469,7 @@ export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
   if (walls.points.length < 3) return parts;
   const under = cutAway(minus([[ring(inner.points)]], [[ring(walls.points)]]));
   const lip = soffit.lip.metres;
-  const eavesUnderside = base - depth + lip;
+  const eavesUnderside = eavesSoffitHeight(geometry) ?? base - depth + lip;
   const gaps = gableGaps(geometry);
   let eaves = under;
   // Under the verges, out from the gable walls' framing
@@ -535,7 +535,8 @@ export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
         parts.push({
           kind: "soffitEnd",
           polygons: closing,
-          bottom: level(eavesUnderside),
+          // Where the soffit is higher than the lip puts it, from the verge soffit's lowest
+          bottom: level(Math.min(eavesUnderside, base - depth + lip)),
           top: raise(underside, SOFFIT_THICKNESS_METRES),
         });
       }
@@ -594,11 +595,7 @@ export const roofEdgeFinishes = (geometry: RoofGeometry): RoofFinishPart[] => {
  * The height of the eaves soffit's underside above the roof's level's floor, which the cladding of the walls under the
  * eaves runs up to, or undefined if the roof has no soffit.
  */
-export const eavesSoffitHeight = (geometry: RoofGeometry): number | undefined => {
-  const soffit = geometry.roof.soffit();
-  if (!soffit) return undefined;
-  return geometry.base - geometry.roof.fascia().depth.metres + soffit.lip.metres;
-};
+export const eavesSoffitHeight = (geometry: RoofGeometry): number | undefined => geometry.soffitHeight;
 
 /**
  * The indoor rooms that roofs' eaves soffits are carried across (`soffitRooms`), with the height of the soffit's

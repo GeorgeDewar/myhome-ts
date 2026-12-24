@@ -3,7 +3,7 @@ import type { SelectionState } from "../gui/selection";
 import { Distance } from "../model/geom/Distance";
 import { roofGeometry, type RoofGeometry } from "../model/geom/roofGeometry";
 import type { Plan } from "../model/Plan";
-import type { Roof, RoofEdge } from "../model/Roof";
+import { withSoffitHeight, type Roof, type RoofEdge } from "../model/Roof";
 import type { Lighting } from "./lighting/lighting";
 import { disposePlanGeometry, highlightSelection, roofMeshGroup } from "./planGeometry";
 import {
@@ -23,7 +23,7 @@ import {
 } from "./roofHandles";
 
 /** A change made by dragging a roof's handle: its pitch, or the edge's, or its eaves height in millimetres, null to inherit. */
-export type RoofHandleChange = { pitch?: number; eavesHeight?: number | null };
+export type RoofHandleChange = { pitch?: number; eavesHeight?: number | null; soffitHeight?: number };
 
 // Sizes in screen pixels, as the 2D plan's handles
 const ARROW_LENGTH = 26;
@@ -284,10 +284,17 @@ export const createRoofHandleControls = ({
   // Shows the roof as it would be with a value: its pitch, or its eaves height
   const showValue = (current: Drag) => {
     const { roof, holder, handle } = current;
-    const saved = { roof: roof.explicitPitch, edge: holder?.explicitPitch, eaves: roof.eavesHeight };
+    const saved = {
+      roof: roof.explicitPitch,
+      edge: holder?.explicitPitch,
+      eaves: roof.eavesHeight,
+      defaults: roof.defaults,
+    };
     if (handle.kind === "pitch") {
       if (holder) holder.explicitPitch = current.value;
       else roof.explicitPitch = current.value;
+    } else if (roof.eavesFollowSoffit) {
+      roof.defaults = withSoffitHeight(roof.defaults, soffitChange(current));
     } else {
       roof.eavesHeight = eavesChange(current) === null ? undefined : Distance.fromJson(eavesChange(current)!);
     }
@@ -298,6 +305,7 @@ export const createRoofHandleControls = ({
       roof.explicitPitch = saved.roof;
       if (holder) holder.explicitPitch = saved.edge;
       roof.eavesHeight = saved.eaves;
+      roof.defaults = saved.defaults;
     }
     const group = planGroup();
     const currentPlan = plan();
@@ -310,6 +318,13 @@ export const createRoofHandleControls = ({
     group.add(preview);
     current.preview = preview;
     current.roofGroup.visible = false;
+    // Its trusses and purlins are drawn again once the handle is let go
+    showFraming(current, false);
+  };
+  const showFraming = (current: Drag, visible: boolean) => {
+    for (const object of current.roofGroup.parent?.children ?? []) {
+      if (object.userData.framingOf === current.roof) object.visible = visible;
+    }
   };
   const removePreview = (current: Drag) => {
     if (!current.preview) return;
@@ -317,6 +332,9 @@ export const createRoofHandleControls = ({
     disposePlanGeometry(current.preview);
     current.preview = undefined;
   };
+  // The soffit's height in millimetres that puts the eaves at the value, where they follow it
+  const soffitChange = ({ roof, value }: Drag) =>
+    Math.round((value - roof.fascia().depth.metres + (roof.soffit()?.lip.metres ?? 0)) * 1000);
   // The eaves height in millimetres, or null where it snapped to the level above's floor, which it is without one
   const eavesChange = (current: Drag) =>
     current.snap && current.snap.value === current.roof.level.height.metres && !current.snap.guide
@@ -368,12 +386,17 @@ export const createRoofHandleControls = ({
     }
     if (raw === undefined) return;
     const pitch = current.handle.kind === "pitch";
+    // No higher than the soffit's height allows, unless it was already
+    const limit = pitch ? undefined : current.roof.highestEaves?.metres;
+    const highest = limit === undefined ? Infinity : Math.max(limit, current.startBase);
+    raw = Math.min(raw, highest);
+    const snaps = current.snaps.filter(({ value }) => value <= highest);
     const screenAt = (value: number) => toScreen(dragHandleAt(current, value));
     const snapped = event.altKey
       ? { value: Math.round(raw / (pitch ? 0.1 : 0.001)) * (pitch ? 0.1 : 0.001) }
-      : snapValue(raw, current.snaps, pitch ? pitchStep(raw) : 0.01, pitch ? 0.1 : 0.01, screenAt, SNAP_PIXELS);
+      : snapValue(raw, snaps, pitch ? pitchStep(raw) : 0.01, pitch ? 0.1 : 0.01, screenAt, SNAP_PIXELS);
     if (snapped.value === current.value && snapped.snap === current.snap) return;
-    current.value = snapped.value;
+    current.value = Math.min(snapped.value, highest);
     current.snap = snapped.snap;
     showValue(current);
     redraw();
@@ -384,6 +407,7 @@ export const createRoofHandleControls = ({
     drag = undefined;
     removePreview(current);
     current.roofGroup.visible = true;
+    showFraming(current, true);
     if (canvas.hasPointerCapture(current.pointerId)) canvas.releasePointerCapture(current.pointerId);
     redraw();
   };
@@ -398,6 +422,9 @@ export const createRoofHandleControls = ({
     if (current.handle.kind === "pitch") {
       const pitch = Math.round(current.value * 100) / 100;
       if (Math.abs(pitch - current.startPitch) > 1e-9) change(current.roof, { pitch }, current.holder);
+    } else if (current.roof.eavesFollowSoffit) {
+      const soffitHeight = soffitChange(current);
+      if (soffitHeight !== current.roof.soffit()?.height?.toJson()) change(current.roof, { soffitHeight });
     } else {
       const eavesHeight = eavesChange(current);
       const before = current.roof.eavesHeight === undefined ? null : current.roof.eavesHeight.toJson();

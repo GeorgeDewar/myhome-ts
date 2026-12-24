@@ -118,7 +118,8 @@ const parse = (text, index) => {
   }
   for (const item of (params.get("layers") ?? "").split(",").filter(Boolean)) {
     const hide = item.startsWith("-");
-    view.layers[item.replace(/^[+-]/, "")] = !hide;
+    // A + in an address stands for a space
+    view.layers[item.replace(/^[+ -]/, "")] = !hide;
   }
   const time = params.get("time");
   view.lighting.date = !time

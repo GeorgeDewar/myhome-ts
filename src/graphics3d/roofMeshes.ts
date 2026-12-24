@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { heightAt, roofingPieces, type Linear, type RoofFinishPart } from "../model/geom/roofFinishes";
 import { GUTTER_THICKNESS_METRES, type RoofGutters } from "../model/geom/roofGutters";
 import { faceHeight, type RoofFace, type RoofGeometry } from "../model/geom/roofGeometry";
+import type { TrussMember } from "../model/geom/roofFraming";
 import type { Vec } from "../model/geom/roofSkeleton";
 import { sheetWave, type ProfiledMetalSheet } from "../model/profiledMetal";
 
@@ -131,7 +132,10 @@ export const roofingGeometry = (
  * shaded and face outwards, whichever way the outlines wind, as realistic light offsets shadows by the way they face, and
  * would draw a face pointing inwards in its own shadow.
  */
-export const roofFinishGeometry = (part: RoofFinishPart, elevation: number): THREE.BufferGeometry => {
+export const roofFinishGeometry = (
+  part: Pick<RoofFinishPart, "polygons" | "bottom" | "top">,
+  elevation: number,
+): THREE.BufferGeometry => {
   const positions: number[] = [];
   const at = (x: number, y: number, height: Linear) =>
     [x, elevation + heightAt(height, { x, y }), y] as [number, number, number];
@@ -169,6 +173,41 @@ export const roofFinishGeometry = (part: RoofFinishPart, elevation: number): THR
         }
       });
     }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+};
+
+/**
+ * The members of trusses in the 3D view's coordinates, with `elevation` the level's: each its shape in an upright plane,
+ * given its thickness. The shapes are convex. Their faces are flat shaded and face outwards, as a finish's do.
+ */
+export const trussGeometry = (members: readonly TrussMember[], elevation: number): THREE.BufferGeometry => {
+  const positions: number[] = [];
+  const triangle = (a: number[], b: number[], c: number[]) => positions.push(...a, ...b, ...c);
+  for (const { origin, along, polygon, thickness } of members) {
+    // Anticlockwise, seen with `along` to the right and up upwards
+    const clockwise = THREE.ShapeUtils.area(polygon.map(([x, y]) => new THREE.Vector2(x, y))) < 0;
+    const shape = clockwise ? polygon.toReversed() : polygon;
+    // The side facing whoever sees it that way round, and the far one
+    const [near, far] = [thickness / 2, -thickness / 2].map((out) =>
+      shape.map(([distance, height]) => [
+        origin.x + along.x * distance - along.y * out,
+        elevation + height,
+        origin.y + along.y * distance + along.x * out,
+      ]),
+    );
+    for (let index = 1; index < shape.length - 1; index++) {
+      triangle(near[0], near[index], near[index + 1]);
+      triangle(far[0], far[index + 1], far[index]);
+    }
+    near.forEach((corner, index) => {
+      const next = (index + 1) % near.length;
+      triangle(corner, far[index], far[next]);
+      triangle(corner, far[next], near[next]);
+    });
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));

@@ -173,6 +173,14 @@ export const drawJoists = (
   }
 };
 
+/** Trusses over the plan, with the Roof framing layer, as deep joists are drawn. */
+export const drawTrusses = (context: CanvasRenderingContext2D, outlines: readonly Polygon[], scale: number) =>
+  drawJoists(
+    context,
+    outlines.map((polygon) => ({ polygon, depth: 0.24 })),
+    scale,
+  );
+
 /**
  * The ends of whole joists, as heavy lines across them, over any floating joists' red, so where joists stop shows apart
  * from where they merely pass from one room into the next.

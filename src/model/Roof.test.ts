@@ -211,3 +211,79 @@ describe("gutters", () => {
     expect(resolveGutter([{ roof: { gutter: { type: "none" } } }, plan])).toBeUndefined();
   });
 });
+
+describe("framing", () => {
+  it("is loaded and saved, on a roof and in the defaults, and filled in from the built-in sizes", () => {
+    const framed = { ...roof, defaults: { roof: { framing: { trusses: { direction: 90 }, colour: "brown" } } } };
+    const defaults = { roof: { framing: { type: "trusses", purlins: { type: "none" } } } };
+    const { document, warnings } = validatePlanJson({ ...json([framed]), defaults });
+    expect(warnings).toEqual([]);
+    const plan = Plan.fromJson(document);
+    const framing = plan.buildings[0].roofs[0].framing()!;
+    expect(framing).toMatchObject({ type: "trusses", colour: "brown", trusses: { direction: 90 } });
+    expect(framing.trusses.centreSpacing.metres).toBe(0.9);
+    expect(framing.purlins).toBeUndefined();
+    expect(plan.toJson().buildings?.[0].roofs).toEqual([framed]);
+    expect(plan.toJson().defaults).toEqual(defaults);
+    expect(colourUses(plan, "brown")).toContain("Main roof defaults: Roof framing colour");
+  });
+});
+
+describe("a soffit's height", () => {
+  // Trusses' chords are on the plates, at 2400mm, as nothing is above; the soffit's lining is 6mm
+  const load = (soffit: object, more: object = {}, framing?: object) => {
+    const own = {
+      ...roof,
+      eavesHeight: undefined,
+      ...more,
+      defaults: { roof: { soffit, ...(framing ? { framing } : {}) } },
+    };
+    const plan = Plan.fromJson(validatePlanJson(json([JSON.parse(JSON.stringify(own))])).document);
+    return { plan, item: plan.buildings[0].roofs[0] };
+  };
+  const trusses = { type: "trusses" };
+
+  it("sets the eaves height, up by the fascia's depth less the lip", () => {
+    const { plan, item } = load({ height: 2359, lip: 15 });
+    expect(item.effectiveEavesHeight.toJson()).toBe(2359 - 15 + 200);
+    expect(item.eavesLip?.toJson()).toBe(15);
+    expect(plan.loadWarnings).toEqual([]);
+    expect(plan.toJson().buildings?.[0].roofs?.[0].defaults).toEqual({ roof: { soffit: { height: 2359, lip: 15 } } });
+    // Not for a roof with its eaves left open
+    expect(load({ height: 2359, type: "none" }).item.effectiveEavesHeight.toJson()).toBe(2400);
+  });
+
+  it("leaves the lip as what is left where the roof has its own eaves height, and warns if the fascia stops short", () => {
+    const longer = load({ height: 2359, lip: 15 }, { eavesHeight: 2530 });
+    expect(longer.item.effectiveEavesHeight.toJson()).toBe(2530);
+    expect(longer.item.soffitHeight?.toJson()).toBe(2359);
+    expect(longer.item.eavesLip?.toJson()).toBe(29);
+    expect(longer.plan.loadWarnings).toEqual([]);
+    const { plan } = load({ height: 2359, lip: 15 }, { eavesHeight: 2620 });
+    expect(plan.loadWarnings).toHaveLength(1);
+    expect(plan.loadWarnings[0]).toContain(
+      "The fascia stops 61 mm above the soffit: lower the eaves height to 2559 mm",
+    );
+    const editor = new PlanEditor(longer.plan, vi.fn());
+    expect(editor.updateRoof(longer.item, { eavesHeight: 2620 })).toMatchObject({ ok: false, field: "eavesHeight" });
+    expect(editor.updateRoof(longer.item, { eavesHeight: 2559 })).toEqual({ ok: true });
+  });
+
+  it("is refused above what fits below trusses, but only warned of where it is placed from the eaves", () => {
+    expect(load({ height: 2395 }, {}, trusses).plan.loadWarnings[0]).toContain("more than the 2394 mm that fits");
+    const { plan, item } = load({ height: 2394 }, {}, trusses);
+    expect(plan.loadWarnings).toEqual([]);
+    const editor = new PlanEditor(plan, vi.fn());
+    const higher = { roof: { soffit: { height: 2395 }, framing: { type: "trusses" as const } } };
+    expect(editor.updateDefaults(item, higher)).toMatchObject({ ok: false });
+    expect(editor.updateRoof(item, { soffitHeight: 2395 })).toMatchObject({ ok: false });
+    expect(editor.updateRoof(item, { soffitHeight: 2350 })).toEqual({ ok: true });
+    expect(item.defaults?.roof).toEqual({ soffit: { height: 2350 }, framing: { type: "trusses" } });
+
+    const placed = load({}, { eavesHeight: 2620 });
+    expect(placed.plan.loadWarnings).toEqual([]);
+    const turnOn = new PlanEditor(placed.plan, vi.fn());
+    expect(turnOn.updateDefaults(placed.item, { roof: { framing: { type: "trusses" } } })).toEqual({ ok: true });
+    expect(placed.item.placedSoffitProblem).toContain("The soffit's height of 2440 mm is more than the 2394 mm");
+  });
+});

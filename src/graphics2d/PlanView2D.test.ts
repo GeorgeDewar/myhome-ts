@@ -232,6 +232,7 @@ describe("drawFences", () => {
       camera: true,
       roofs: true,
       joists: false,
+      trusses: false,
     };
     const setup = () => {
       const plan = Plan.fromJson({

@@ -33,7 +33,7 @@ Requested and agreed by the user on 2026-12-16.
 Fifteen so far:
 
 - **2D plan:** each storey whole; a close view of the lounge with doors, windows and room labels; a selected wall with its handles.
-- **3D, simple lighting:** the house from outside; the lower roof's gable end; a gutter's end at a verge, close up; the lounge from inside; with linings hidden, framing where a partition meets an outside wall.
+- **3D, simple lighting:** the house from outside; the lower roof's gable end; a gutter's end at a verge, close up; the lounge from inside; with linings hidden, framing where a partition meets an outside wall; with roofs hidden, the trusses and purlins under them, which the test sets as the test plan has none.
 - **3D, realistic lighting by day:** the house from outside; the lounge; the shed, with corrugated iron walls and roof in sun and shade, as simple lighting has no sun to show the corrugations.
 - **3D, realistic lighting at night:** the lounge; the house from outside, lit from within.
 - **3D, realistic lighting, framing only:** the office. Linings, cladding, ceilings, decking and roofs are hidden, leaving the framing of walls and floors. The user plans to add more.

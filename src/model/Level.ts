@@ -14,6 +14,8 @@ import {
 } from "./levelStructure";
 import { CeilingLight } from "./Light";
 import { liningOuterRectangle } from "./geom/openingLining";
+import { faceSpansAlong } from "./geom/roofFinishes";
+import { faceHeight, roofGeometry } from "./geom/roofGeometry";
 import { polygonsOverlap, roomPolygon } from "./geom/roomPolygon";
 import { Room } from "./Room";
 import { Wall } from "./Wall";
@@ -144,9 +146,48 @@ export class Level {
     return ceiling.metres > highest.metres ? highest : ceiling;
   }
 
-  /** A room's ceiling height as drawn: no higher than fits below its lining and the floor structure over it. */
+  /**
+   * How high the underside of the lowest roof on this level's walls is over a room, or undefined with none over it: the
+   * trusses' bottom chords, on the walls' plates, or without framing, the lowest that its planes come down to there.
+   */
+  private roofUndersideOver(room: Room): Distance | undefined {
+    const outline = roomPolygon(room);
+    const heights = (this.building?.roofs ?? []).flatMap((roof) => {
+      if (roof.level !== this) return [];
+      const geometry = roofGeometry(roof);
+      if (!geometry || !polygonsOverlap(outline, geometry.outline)) return [];
+      if (roof.framing()) return [this.framingHeight.metres];
+      const underside = roof.undersideDepth().metres;
+      // Its planes are lowest at the corners of the room or where they change along its edges
+      return outline.flatMap((from, index) => {
+        const to = outline[(index + 1) % outline.length];
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        return faceSpansAlong(geometry, from, to).flatMap(({ a, b, face }) =>
+          [a, b].map((along) => {
+            const point = {
+              x: from.x + ((to.x - from.x) * along) / length,
+              y: from.y + ((to.y - from.y) * along) / length,
+            };
+            return faceHeight(geometry, face, point) - underside;
+          }),
+        );
+      });
+    });
+    return heights.length === 0 ? undefined : Distance.fromJson(Math.round(Math.min(...heights) * 1000));
+  }
+
+  /** The highest a room's ceiling can be: below its lining, and the floor structure and any roof over it. */
+  highestRoomCeiling(room: Room): Distance {
+    const underFloor = this.highestCeiling(room.ceilingLining, this.floorStructureOver(room));
+    // Without a lining there's no ceiling to come through the roof
+    const roof = room.ceilingLining && this.roofUndersideOver(room);
+    const underRoof = roof?.minus(room.ceilingLining!.thickness);
+    return underRoof && underRoof.metres < underFloor.metres ? underRoof : underFloor;
+  }
+
+  /** A room's ceiling height as drawn: no higher than fits below its lining and the floor structure or roof over it. */
   drawnRoomCeilingHeight(room: Room): Distance {
-    const highest = this.highestCeiling(room.ceilingLining, this.floorStructureOver(room));
+    const highest = this.highestRoomCeiling(room);
     const ceiling = room.ceilingHeight;
     return ceiling.metres > highest.metres ? highest : ceiling;
   }
@@ -220,8 +261,8 @@ export class Level {
 
   /**
    * Ceilings that don't fit: where a ceiling, its lining and the floor structure above need more than the level's
-   * height. The level's own values are checked against the level above's, and then each room against the rooms above
-   * it, unless it needs no more than the level.
+   * height, or a room's come through the roof over it. The level's own values are checked against the level above's, and
+   * then each room against the rooms above it, unless it needs no more than the level.
    */
   structureProblems(prefix: string): string[] {
     const problems: string[] = [];
@@ -238,6 +279,15 @@ export class Level {
     }
     for (const room of this.rooms) {
       const floorAbove = this.floorStructureOver(room);
+      const highest = this.highestRoomCeiling(room);
+      if (highest.metres < this.highestCeiling(room.ceilingLining, floorAbove).metres) {
+        if (millimetres(room.ceilingHeight) > millimetres(highest)) {
+          problems.push(
+            `${prefix}, ${room.name}: the ceiling height of ${millimetres(room.ceilingHeight)} mm is more than the ${millimetres(highest)} mm that fits below the ceiling lining and the roof.`,
+          );
+        }
+        continue;
+      }
       const roomNeeds = millimetres(needed(room.ceilingHeight, room.ceilingLining, floorAbove));
       if (roomNeeds <= height || (levelNeeds > height && roomNeeds <= levelNeeds)) continue;
       report(`${prefix}, ${room.name}`, room.ceilingHeight, this.highestCeiling(room.ceilingLining, floorAbove));

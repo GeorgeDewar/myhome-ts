@@ -68,7 +68,7 @@ import {
   type ItemRectangle,
 } from "./geom/openingArrangement";
 import type { Plan } from "./Plan";
-import { Roof, RoofEdge } from "./Roof";
+import { Roof, RoofEdge, withSoffitHeight } from "./Roof";
 import { Room } from "./Room";
 import { Wall, type WallFace } from "./Wall";
 import { isWindowType, windowTypes } from "./windowTypes";
@@ -125,6 +125,8 @@ type RoofUpdate = {
   overhang?: number | null;
   /** Millimetres above the level's floor; for the roof alone. */
   eavesHeight?: number | null;
+  /** Of the eaves soffit's underside above the level's floor, in millimetres, set in the roof's own defaults. */
+  soffitHeight?: number;
 };
 
 type RoomUpdate = {
@@ -1229,6 +1231,26 @@ export class PlanEditor {
       if (!isValidPositionInMillimetres(update.eavesHeight)) {
         return { ok: false, field: "eavesHeight", error: "Enter a whole number of millimetres." };
       }
+      const soffit = roof.soffit()?.height;
+      const highest = soffit && Math.round(soffit.plus(roof.fascia().depth).metres * 1000);
+      if (
+        highest !== undefined &&
+        update.eavesHeight > highest &&
+        !sameDistance(roof.eavesHeight, update.eavesHeight)
+      ) {
+        return {
+          ok: false,
+          field: "eavesHeight",
+          error: `Enter ${highest}mm or less, for the fascia to reach the soffit, whose height is set. Blank works it out.`,
+        };
+      }
+    }
+    if (update.soffitHeight !== undefined && !(update.soffitHeight > 0)) {
+      return { ok: false, error: "Enter a soffit height of more than 0mm." };
+    }
+    const highestSoffit = roof.highestSoffit?.toJson();
+    if (update.soffitHeight !== undefined && highestSoffit !== undefined && update.soffitHeight > highestSoffit) {
+      return { ok: false, error: `Enter a soffit height of ${highestSoffit}mm or less, to fit below the trusses.` };
     }
     const fields: string[] = [];
     let rename: Rename | undefined;
@@ -1253,6 +1275,10 @@ export class PlanEditor {
     if (!edge && update.eavesHeight !== undefined && !sameDistance(roof.eavesHeight, update.eavesHeight)) {
       roof.eavesHeight = update.eavesHeight === null ? undefined : Distance.fromJson(update.eavesHeight);
       fields.push("eaves height");
+    }
+    if (!edge && update.soffitHeight !== undefined && !sameDistance(roof.soffit()?.height, update.soffitHeight)) {
+      roof.defaults = withSoffitHeight(roof.defaults, update.soffitHeight);
+      fields.push("soffit height");
     }
     if (rename || fields.length > 0) this.onChange(describeEdit("roof", roof.name, roofName(roof), fields, rename));
     return { ok: true };
