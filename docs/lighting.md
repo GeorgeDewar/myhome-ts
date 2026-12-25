@@ -2,7 +2,7 @@
 
 How daylight and room lights are worked out in the 3D view, and why it is done this way. It was tuned with the user on a phone up to 2026-12-14. Planned work is in todo.md.
 
-The view opens with "Realistic lighting" on, which is what is described here (2026-12-15; before then it opened with simple lighting). Turning it off in the lighting panel (`LightingPanel.tsx`) gives simple, even lighting. The light is for a date and time at the plan's georeference, or near the middle of New Zealand without one. These settings are kept while switching to the 2D plan and back, but aren't saved in the plan. The files named here are in `src/graphics3d/lighting/`, except `shaderPatch.ts`, which the plan's geometry uses too.
+The view opens with "Realistic lighting" on, which is what is described here (2026-12-15; before then it opened with simple lighting), unless it was last off on that device. Turning it off in the lighting panel (`LightingPanel.tsx`) gives simple, even lighting. The light is for a date and time at the plan's georeference, or near the middle of New Zealand without one. These settings are kept while switching to the 2D plan and back, but aren't saved in the plan. The files named here are in `src/graphics3d/lighting/`, except `shaderPatch.ts`, which the plan's geometry uses too.
 
 ## How it works
 

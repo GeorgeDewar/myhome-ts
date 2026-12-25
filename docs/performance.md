@@ -53,4 +53,12 @@ The view used to be drawn with one pixel for each layout pixel, without smoothin
 - **Only if it helps:** a phone saving its battery may draw 30 frames a second whatever is in them, and a slow processor isn't helped by fewer pixels. The first version went soft for nothing there, so it now goes back to where it was if frames are no faster, and waits 5 seconds of moving before trying again, doubled each time.
 - **One change on its own stays sharp,** such as selecting something, rather than the view going soft for a moment.
 
-It hasn't been measured on a phone or tablet yet.
+The user tried it and found that it works well (2026-12-25).
+
+## Offering basic lighting (2026-12-25)
+
+Realistic lighting is too slow on some devices, such as the user's tablet, so the app offers to turn it off there. It goes by how fast the view really moves, as a graphics chip's name is hidden or vague in some browsers and a list of them would need keeping up, and a quick test on opening would delay it and miss a device that slows down as it warms up. The user chose a message over switching by itself.
+
+- **Under 25 frames a second for 5 seconds** (`slowness.ts`), judged a second at a time and starting again after any second that is fast enough. Several short movements add up. A phone saving its battery, at 30, doesn't count as slow.
+- **Only while moving, with the light worked out.** A still view isn't drawn, and working out the light is slow on any device but soon over.
+- **Sharpness comes down first,** within the first second, so a device that is smooth with fewer pixels isn't asked.

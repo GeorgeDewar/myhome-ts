@@ -10,7 +10,13 @@ import { PlanView2D, type PlanTool, type PlanView2DStatus, type RoofPick } from 
 import type { BaseMapSettings } from "./graphics2d/BaseMap";
 import { automaticApiKey } from "./gui/linzApiKey";
 import { planToGeographic, referenceAt, type Point } from "./graphics2d/georeference";
-import { initialLightingSettings } from "./graphics3d/lighting/lightingSettings";
+import { BasicLightingOffer } from "./graphics3d/lighting/BasicLightingOffer";
+import {
+  loadLightingSettings,
+  loadOfferAnswered,
+  saveLightingSettings,
+  saveOfferAnswered,
+} from "./graphics3d/lighting/lightingStorage";
 import { PlanView3D, type PlanView3DStatus } from "./graphics3d/PlanView3D";
 import {
   CAMERA_EYE_HEIGHT_METRES,
@@ -323,7 +329,20 @@ function Workspace({
     scale: 20,
   });
   // Kept here, like the camera, as the 3D view is unmounted while hidden
-  const [lightingSettings, setLightingSettings] = useState(initialLightingSettings);
+  const [lightingSettings, setLightingSettings] = useState(loadLightingSettings);
+  useEffect(() => saveLightingSettings(lightingSettings), [lightingSettings]);
+  // Basic lighting is offered once on a device, if the 3D view is slow with realistic lighting
+  const [basicLightingOffer, setBasicLightingOffer] = useState<"unmade" | "shown" | "answered">(() =>
+    loadOfferAnswered() ? "answered" : "unmade",
+  );
+  const offerBasicLighting = useCallback(
+    () => setBasicLightingOffer((offer) => (offer === "unmade" ? "shown" : offer)),
+    [],
+  );
+  const answerBasicLightingOffer = () => {
+    setBasicLightingOffer("answered");
+    saveOfferAnswered();
+  };
   const [threeDStatus, setThreeDStatus] = useState<PlanView3DStatus>({
     position: { x: 0, y: 15, z: 45 },
     rotation: { x: 0, y: 0, z: 0 },
@@ -1184,7 +1203,12 @@ function Workspace({
                 onContextMenu={openContextMenu}
                 onRoofChange={changeRoof}
                 lightingSettings={lightingSettings}
-                onLightingSettingsChange={setLightingSettings}
+                onLightingSettingsChange={(settings) => {
+                  setLightingSettings(settings);
+                  // Turning it off in the panel answers the offer too
+                  if (basicLightingOffer === "shown" && settings.mode === "simple") answerBasicLightingOffer();
+                }}
+                onSlowLighting={offerBasicLighting}
                 version={planVersion}
                 showWallLinings={shown3D.wallLinings}
                 showWallCladding={shown3D.wallCladding}
@@ -1198,6 +1222,14 @@ function Workspace({
                 showRoofFraming={shown3D.roofFraming}
                 checkJoists={integrityChecks.unsupportedJoists}
               />
+              {basicLightingOffer === "shown" && (
+                <BasicLightingOffer
+                  onAnswer={(basic) => {
+                    if (basic) setLightingSettings((settings) => ({ ...settings, mode: "simple" }));
+                    answerBasicLightingOffer();
+                  }}
+                />
+              )}
             </Tabs.Content>
           </Tabs.Root>
         </section>

@@ -1,0 +1,42 @@
+/* At the top, as the touch controls are at the bottom, and below the button for the lighting panel */
+.basic-lighting-offer {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  /* Over the touch controls, but under the lighting panel */
+  z-index: 1;
+  width: 340px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink);
+  background: #ffffff;
+  box-shadow: 0 6px 16px rgb(16 42 67 / 20%);
+  font-size: var(--text-body);
+  transform: translateX(-50%);
+}
+.basic-lighting-offer p {
+  margin: 0 0 10px;
+}
+.basic-lighting-offer div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.basic-lighting-offer button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink-strong);
+  background: #ffffff;
+  font: inherit;
+  cursor: pointer;
+}
+.basic-lighting-offer button.is-primary {
+  border-color: var(--ink-strong);
+  color: #ffffff;
+  background: var(--ink-strong);
+}

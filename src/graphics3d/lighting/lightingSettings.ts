@@ -20,6 +20,15 @@ export type LightingSettings = {
   bounceStrength: number;
 };
 
+/** What each amount can be set to in the lighting panel. Manual exposure is from a sunny garden to a room at night. */
+export const LIGHTING_RANGES = {
+  exposureStops: { min: -3, max: 3, step: 0.5 },
+  manualStops: { min: -7, max: 8, step: 0.1 },
+  bounceStrength: { min: 0, max: 1.5, step: 0.05 },
+};
+/** The choices of how many seconds exposure takes to adapt, from slow to fast. */
+export const ADAPT_SECONDS = [30, 20, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1];
+
 export const initialLightingSettings = (): LightingSettings => {
   // Midday today, so that the view opens in daylight
   const date = new Date();

@@ -1,7 +1,7 @@
 import { Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FrameStats } from "./frameStats";
-import type { LightingSettings } from "./lightingSettings";
+import { ADAPT_SECONDS, LIGHTING_RANGES, type LightingSettings } from "./lightingSettings";
 import "./LightingPanel.css";
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -9,11 +9,6 @@ const dateText = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 
 const minutesOf = (date: Date) => date.getHours() * 60 + date.getMinutes();
 
 const stopsText = (stops: number) => `${stops > 0 ? "+" : ""}${Number(stops.toFixed(1))}`;
-
-// The range of manual exposure, from a sunny garden to a room at night
-const MANUAL_STOPS = { min: -7, max: 8, step: 0.1 };
-// The choices of how many seconds exposure takes to adapt, from slow to fast
-const ADAPT_SECONDS = [30, 20, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1];
 
 /** Chooses daylight lighting, the date and time, whether the room lights are on, and how light is exposed and shown. */
 export const LightingPanel = ({
@@ -103,7 +98,7 @@ export const LightingPanel = ({
               disabled={!daylight}
               onChange={(event) => {
                 // By hand, it starts from what it is now, so that the view doesn't change
-                const { min, max } = MANUAL_STOPS;
+                const { min, max } = LIGHTING_RANGES.manualStops;
                 const manualStops = Math.min(max, Math.max(min, Math.round(stats.exposure * 10) / 10));
                 onChange(
                   event.target.checked
@@ -120,9 +115,7 @@ export const LightingPanel = ({
                 Adjust by {stopsText(settings.exposureStops)}
                 <input
                   type="range"
-                  min={-3}
-                  max={3}
-                  step={0.5}
+                  {...LIGHTING_RANGES.exposureStops}
                   value={settings.exposureStops}
                   disabled={!daylight}
                   onChange={(event) => onChange({ ...settings, exposureStops: Number(event.target.value) })}
@@ -149,7 +142,7 @@ export const LightingPanel = ({
               Exposure {stopsText(settings.manualStops)}
               <input
                 type="range"
-                {...MANUAL_STOPS}
+                {...LIGHTING_RANGES.manualStops}
                 value={settings.manualStops}
                 disabled={!daylight}
                 onChange={(event) => onChange({ ...settings, manualStops: Number(event.target.value) })}
@@ -178,9 +171,7 @@ export const LightingPanel = ({
               Bounce strength {Math.round(settings.bounceStrength * 100)}%
               <input
                 type="range"
-                min={0}
-                max={1.5}
-                step={0.05}
+                {...LIGHTING_RANGES.bounceStrength}
                 value={settings.bounceStrength}
                 disabled={!settings.bounce}
                 onChange={(event) => onChange({ ...settings, bounceStrength: Number(event.target.value) })}

@@ -25,6 +25,7 @@ import { createLighting, type Lighting } from "./lighting/lighting";
 import type { LightingSettings } from "./lighting/lightingSettings";
 import { createSharpness } from "./sharpness";
 import { FrameStats } from "./lighting/frameStats";
+import { createSlowness } from "./lighting/slowness";
 import { LightingPanel } from "./lighting/LightingPanel";
 import { TouchControls } from "./TouchControls";
 import { createRoofHandleControls, type RoofHandleChange } from "./roofHandleControls";
@@ -50,6 +51,7 @@ export const PlanView3D = ({
   onRoofChange,
   lightingSettings,
   onLightingSettingsChange,
+  onSlowLighting,
   version,
   showWallLinings = true,
   showWallCladding = true,
@@ -78,6 +80,8 @@ export const PlanView3D = ({
   onRoofChange?: (roof: Roof, change: RoofHandleChange, edge?: RoofEdge) => void;
   lightingSettings: LightingSettings;
   onLightingSettingsChange: (settings: LightingSettings) => void;
+  /** Called when the view has moved slowly for some time with realistic lighting. */
+  onSlowLighting?: () => void;
   version: number;
   showWallLinings?: boolean;
   showWallCladding?: boolean;
@@ -112,6 +116,7 @@ export const PlanView3D = ({
   const hasFittedRef = useRef(false);
   const selectionRef = useRef(selection);
   const contextMenuRef = useRef(onContextMenu);
+  const slowLightingRef = useRef(onSlowLighting);
   // The camera as given, applied when the view opens
   const cameraPropRef = useRef(cameraProp);
   // Every state this view has reported. While moving, the camera given back can lag a frame or more behind, and
@@ -134,6 +139,10 @@ export const PlanView3D = ({
   useEffect(() => {
     contextMenuRef.current = onContextMenu;
   }, [onContextMenu]);
+
+  useEffect(() => {
+    slowLightingRef.current = onSlowLighting;
+  }, [onSlowLighting]);
 
   useEffect(() => {
     planRef.current = plan;
@@ -494,6 +503,7 @@ export const PlanView3D = ({
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     const sharpness = createSharpness(() => window.devicePixelRatio || 1);
+    const slowness = createSlowness();
     const lighting = createLighting(
       scene,
       renderer,
@@ -551,6 +561,7 @@ export const PlanView3D = ({
     let previousFrame = 0;
     let drawnMode = lightingSettingsRef.current.mode;
     function animate(time: number) {
+      const drewLast = previousFrame === previousTime;
       const distance = previousTime === 0 ? 0 : movementSpeed * Math.min((time - previousTime) / 1000, 0.1);
       previousTime = time;
 
@@ -576,6 +587,7 @@ export const PlanView3D = ({
       if (lightingSettingsRef.current.mode !== drawnMode) {
         drawnMode = lightingSettingsRef.current.mode;
         sharpness.reset();
+        slowness.reset();
       }
       if (changed) sharpness.changed(time / 1000);
       if (!lighting.finished) sharpness.working();
@@ -595,7 +607,10 @@ export const PlanView3D = ({
       const seconds = previousFrame === 0 ? 0 : (time - previousFrame) / 1000;
       previousFrame = time;
       // While the light is worked out, frames are slow whatever they are drawn with
-      if (changed && lighting.finished) sharpness.record(seconds);
+      if (changed && lighting.finished) {
+        sharpness.record(seconds);
+        if (drawnMode === "realistic" && drewLast && slowness.record(seconds)) slowLightingRef.current?.();
+      }
       if (renderer.getPixelRatio() !== sharpness.ratio) renderer.setPixelRatio(sharpness.ratio);
       lighting.beforeRender(camera, seconds);
       scene.background = lighting.background ?? SIMPLE_BACKGROUND;

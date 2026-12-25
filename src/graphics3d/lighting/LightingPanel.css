@@ -2,8 +2,9 @@
   position: absolute;
   top: 12px;
   right: 12px;
-  /* Lets clicks and touches through beside the panel, and keeps it on top of the touch controls */
-  z-index: 1;
+  /* Lets clicks and touches through beside the panel, and keeps it on top of the touch controls and the offer of basic
+     lighting */
+  z-index: 2;
   max-height: calc(100% - 24px);
   pointer-events: none;
   display: flex;
