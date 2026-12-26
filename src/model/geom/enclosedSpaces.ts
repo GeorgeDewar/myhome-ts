@@ -6,8 +6,7 @@ import { pointInPolygon, polygonsOverlap, roomPolygon } from "./roomPolygon";
 type Point = { x: number; y: number };
 
 /**
- * A space enclosed by walls that no room covers yet: the walls around it, in order, as a room lists them, and its
- * outline in plan metres.
+ * A space enclosed by walls: the walls around it, in order, as a room lists them, and its outline in plan metres.
  */
 export type EnclosedSpace = { level: Level; walls: Wall[]; polygon: Point[] };
 
@@ -25,30 +24,17 @@ const signedArea = (points: readonly Point[]) =>
 
 const key = ({ x, y }: Point) => `${Math.round(x * 100)},${Math.round(y * 100)}`;
 
-/**
- * The spaces enclosed by a level's walls, virtual and attic walls included, that no room on the level already covers.
- * Wall ends within 10mm of each other meet, walls are split where others end on them (within 10mm) or cross them, wall
- * ends that lead nowhere are left out, and each smallest area the rest enclose is a space. A space is left out if a
- * room overlaps it (`polygonsOverlap`, so overlaps narrower than 100mm are missed), or if a room listing its walls
- * wouldn't have its outline.
- */
-export const enclosedSpaces = (level: Level): EnclosedSpace[] => {
-  const rooms = level.rooms.map(roomPolygon).filter((points) => points.length >= 3);
-  return tracedAreas(level).flatMap(({ points, sides, area }) => {
-    if (area < MIN_AREA) return [];
-    return spaceAround(level, points, sides, area, rooms) ?? [];
-  });
-};
-
 /** One of the smallest areas a level's walls enclose, rooms or not; `id` stays the same while its walls do. */
 export type WallArea = { id: string; polygon: Point[]; area: number; group: number };
 
 type Piece = { from: string; to: string; point: Point; wall: Wall };
 
 /**
- * The smallest areas a level's walls enclose, joined as for `enclosedSpaces`, whether or not rooms cover them, with the
- * group of joined walls each is in, for picking the areas a roof covers. `outline` gives the walls round some of them,
- * in order, or undefined unless they make one area without holes.
+ * The smallest areas a level's walls enclose, virtual and attic walls included, whether or not rooms cover them, with the
+ * group of joined walls each is in, for picking the areas a room or roof covers. Wall ends within 10mm of each other
+ * meet, walls are split where others end on them (within 10mm) or cross them, and wall ends that lead nowhere are left
+ * out. `outline` gives the walls round some of the areas, in order, or undefined unless they make one area without
+ * holes, or if a room listing its walls wouldn't have its outline.
  */
 export const wallAreas = (
   level: Level,
@@ -105,9 +91,18 @@ export const wallAreas = (
     }
     // A hole, or areas apart, leave pieces over
     if (points.length !== boundary.length || piece !== boundary[0]) return undefined;
-    return spaceAround(level, points, sides, signedArea(points) / 1e6, []);
+    return spaceAround(level, points, sides, signedArea(points) / 1e6);
   };
   return { areas, outline };
+};
+
+/**
+ * Those of a level's areas that no room covers yet, which a new room can be made of. Overlaps narrower than 100mm are
+ * missed (`polygonsOverlap`).
+ */
+export const areasWithoutRooms = (level: Level, areas: readonly WallArea[]): WallArea[] => {
+  const rooms = level.rooms.map(roomPolygon).filter((points) => points.length >= 3);
+  return areas.filter(({ polygon }) => !rooms.some((room) => polygonsOverlap(polygon, room)));
 };
 
 /** The ids of the areas inside an outline in plan metres, as a roof's, judged by a point just inside each. */
@@ -267,13 +262,7 @@ const tracedAreas = (level: Level) => {
   return areas;
 };
 
-const spaceAround = (
-  level: Level,
-  points: Point[],
-  sides: Wall[],
-  area: number,
-  rooms: Point[][],
-): EnclosedSpace | undefined => {
+const spaceAround = (level: Level, points: Point[], sides: Wall[], area: number): EnclosedSpace | undefined => {
   // Pieces of the same wall in a row are one side; start at a change of wall so that a run isn't split
   const startAt = sides.findIndex((wall, index) => wall !== sides[(index - 1 + sides.length) % sides.length]);
   if (startAt < 0) return;
@@ -288,6 +277,5 @@ const spaceAround = (
   const outline = roomPolygon(new Room("", walls));
   if (outline.length < 3 || Math.abs(Math.abs(signedArea(outline)) - area) > Math.max(MIN_AREA, area * 1e-3)) return;
   const polygon = points.map(({ x, y }) => ({ x: x / 1000, y: y / 1000 }));
-  if (rooms.some((room) => polygonsOverlap(polygon, room))) return;
   return { level, walls, polygon };
 };

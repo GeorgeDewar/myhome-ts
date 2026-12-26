@@ -3,6 +3,8 @@
 // is never changed once released. Steps run before validation, so they assume nothing about the file and
 // leave anything unexpected for validation to report.
 
+import { giveIdsAndNames } from "./upgradeIds";
+
 type JsonObject = Record<string, unknown>;
 
 /** A step bringing a plan from format `to - 1` to format `to`. */
@@ -76,6 +78,11 @@ const UPGRADES: readonly Upgrade[] = [
         Object.assign(door, Object.fromEntries(entries));
       }
     },
+  },
+  {
+    to: 6,
+    description: "Give everything an ID that is unique for its type, and names to items whose IDs were chosen",
+    apply: giveIdsAndNames,
   },
 ];
 

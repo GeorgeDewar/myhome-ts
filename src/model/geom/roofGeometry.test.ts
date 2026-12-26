@@ -30,10 +30,11 @@ const planWith = (roofs: JsonRoof[], defaults = {}) =>
     defaults: { roof: { eavesOverhang: 500, gableOverhang: 300, ...defaults } },
     buildings: [
       {
+        id: "test",
         name: "Test",
         levels: [
-          { number: 0, name: "Ground", totalHeight: 2400, walls: box },
-          { number: 1, name: "Upper", totalHeight: 2400, walls: upper },
+          { id: "ground", number: 0, name: "Ground", totalHeight: 2400, walls: box },
+          { id: "upper", number: 1, name: "Upper", totalHeight: 2400, walls: upper },
         ],
         roofs,
       },
@@ -55,14 +56,15 @@ const leanToPlan = (pitch: number) =>
     defaults: { roof: { eavesOverhang: 500, gableOverhang: 300 } },
     buildings: [
       {
+        id: "test",
         name: "Test",
-        levels: [{ number: 0, name: "Ground", totalHeight: 2400, walls: [...box, ...leanTo] }],
+        levels: [{ id: "ground", number: 0, name: "Ground", totalHeight: 2400, walls: [...box, ...leanTo] }],
         roofs: [
-          { id: "house", name: "House", level: 0, pitch: 30, edges: edges(["south", "east", "north", "west"]) },
+          { id: "house", name: "House", level: "ground", pitch: 30, edges: edges(["south", "east", "north", "west"]) },
           {
             id: "leanTo",
             name: "Lean-to",
-            level: 0,
+            level: "ground",
             pitch,
             overhang: 0,
             eavesHeight: 2000,
@@ -122,7 +124,7 @@ describe("roofGeometry", () => {
 
   it("rises from the eaves at the level above's floor, over the joists carried out to them", () => {
     const building = planWith([
-      { id: "r", name: "Roof", level: 0, pitch: 45, edges: edges(["south", "east", "north", "west"]) },
+      { id: "r", name: "Roof", level: "ground", pitch: 45, edges: edges(["south", "east", "north", "west"]) },
     ]);
     const geometry = roofGeometry(building.roofs[0])!;
     expect(geometry.base).toBeCloseTo(2.4);
@@ -144,7 +146,7 @@ describe("roofGeometry", () => {
       {
         id: "r",
         name: "Roof",
-        level: 0,
+        level: "ground",
         pitch: 45,
         edges: edges(["south", "east", "north", "west"], ["east", "west"]),
       },
@@ -166,8 +168,8 @@ describe("roofGeometry", () => {
 
   it("is cut away where a higher roof's walls rise through it", () => {
     const building = planWith([
-      { id: "lower", name: "Lower", level: 0, edges: edges(["south", "east", "north", "west"], ["west"]) },
-      { id: "upper", name: "Upper", level: 1, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
+      { id: "lower", name: "Lower", level: "ground", edges: edges(["south", "east", "north", "west"], ["west"]) },
+      { id: "upper", name: "Upper", level: "upper", edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
     ]);
     const lower = roofGeometry(building.roofs[0])!;
     expect(lower.cuts).toHaveLength(1);
@@ -204,10 +206,12 @@ describe("roofGeometry", () => {
     const building = Plan.fromJson({
       buildings: [
         {
+          id: "test",
           name: "Test",
           levels: [
-            { number: 0, name: "Ground", totalHeight: 2400, walls: box },
+            { id: "ground", number: 0, name: "Ground", totalHeight: 2400, walls: box },
             {
+              id: "upper",
               number: 1,
               name: "Upper",
               totalHeight: 2400,
@@ -223,12 +227,12 @@ describe("roofGeometry", () => {
             {
               id: "lower",
               name: "Lower",
-              level: 0,
+              level: "ground",
               pitch: 20,
               overhang: 400,
               edges: [{ ref: "south", overhang: 1300 }, { ref: "east" }, { ref: "north" }, { ref: "west" }],
             },
-            { id: "upper", name: "Upper", level: 1, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
+            { id: "upper", name: "Upper", level: "upper", edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
           ],
         },
       ],
@@ -247,9 +251,11 @@ describe("roofGeometry", () => {
     const building = Plan.fromJson({
       buildings: [
         {
+          id: "test",
           name: "Test",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -261,7 +267,9 @@ describe("roofGeometry", () => {
               ],
             },
           ],
-          roofs: [{ id: "r", name: "Roof", level: 0, edges: edges(["south", "east", "north", "westA", "westB"]) }],
+          roofs: [
+            { id: "r", name: "Roof", level: "ground", edges: edges(["south", "east", "north", "westA", "westB"]) },
+          ],
         },
       ],
     } as JsonPlan).buildings[0];
@@ -275,11 +283,11 @@ describe("roofGeometry", () => {
 
   it("gives nothing for edges that don't make an outline, or that are all gables", () => {
     const building = planWith([
-      { id: "a", name: "A", level: 0, edges: edges(["south", "east", "north"]) },
+      { id: "a", name: "A", level: "ground", edges: edges(["south", "east", "north"]) },
       {
         id: "b",
         name: "B",
-        level: 0,
+        level: "ground",
         edges: edges(["south", "east", "north", "west"], ["south", "east", "north", "west"]),
       },
     ]);

@@ -44,10 +44,11 @@ const planWith = (roofs: JsonRoof[], roof = {}) =>
     defaults: { roof: { eavesOverhang: 500, gableOverhang: 300, ...roof } },
     buildings: [
       {
+        id: "test",
         name: "Test",
         levels: [
-          { number: 0, name: "Ground", totalHeight: 2400, walls: box },
-          { number: 1, name: "Upper", totalHeight: 2400, walls: upper },
+          { id: "ground", number: 0, name: "Ground", totalHeight: 2400, walls: box },
+          { id: "upper", number: 1, name: "Upper", totalHeight: 2400, walls: upper },
         ],
         roofs,
       },
@@ -74,7 +75,7 @@ const points = (part: RoofFinishPart) => part.polygons.flatMap((polygon) => poly
 describe("roofEdgeFinishes", () => {
   it("runs a fascia round a hip roof's eaves, with a level soffit the lip above its bottom edge", () => {
     const building = planWith([
-      { id: "r", name: "Roof", level: 0, pitch: 45, edges: edges(["south", "east", "north", "west"]) },
+      { id: "r", name: "Roof", level: "ground", pitch: 45, edges: edges(["south", "east", "north", "west"]) },
     ]);
     const parts = roofEdgeFinishes(roofGeometry(building.roofs[0])!);
     const fascias = ofKind(parts, "fascia");
@@ -94,7 +95,13 @@ describe("roofEdgeFinishes", () => {
 
   it("puts the soffit at its height where that is set, with the roof up from it unless it has its own eaves height", () => {
     const parts = (more: Partial<JsonRoof>) => {
-      const roof = { id: "r", name: "Roof", level: 0, pitch: 45, edges: edges(["south", "east", "north", "west"]) };
+      const roof = {
+        id: "r",
+        name: "Roof",
+        level: "ground",
+        pitch: 45,
+        edges: edges(["south", "east", "north", "west"]),
+      };
       const defaults = { roof: { soffit: { height: 2100, lip: 30 } } };
       return roofEdgeFinishes(roofGeometry(planWith([{ ...roof, defaults, ...more }]).roofs[0])!);
     };
@@ -115,7 +122,7 @@ describe("roofEdgeFinishes", () => {
       {
         id: "r",
         name: "Roof",
-        level: 0,
+        level: "ground",
         pitch: 45,
         edges: edges(["south", "east", "north", "west"], ["east", "west"]),
       },
@@ -145,7 +152,7 @@ describe("roofEdgeFinishes", () => {
 
   it("leaves the eaves open without a soffit, with the fascia in the settings' size", () => {
     const building = planWith(
-      [{ id: "r", name: "Roof", level: 0, pitch: 30, edges: edges(["south", "east", "north", "west"]) }],
+      [{ id: "r", name: "Roof", level: "ground", pitch: 30, edges: edges(["south", "east", "north", "west"]) }],
       { soffit: { type: "none" }, fascia: { depth: 150, thickness: 40 } },
     );
     const parts = roofEdgeFinishes(roofGeometry(building.roofs[0])!);
@@ -156,8 +163,8 @@ describe("roofEdgeFinishes", () => {
 
   it("stops the fascia and soffit where a storey above cuts the roof away", () => {
     const building = planWith([
-      { id: "lower", name: "Lower", level: 0, pitch: 30, edges: edges(["south", "east", "north", "west"]) },
-      { id: "upper", name: "Upper", level: 1, pitch: 30, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
+      { id: "lower", name: "Lower", level: "ground", pitch: 30, edges: edges(["south", "east", "north", "west"]) },
+      { id: "upper", name: "Upper", level: "upper", pitch: 30, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
     ]);
     const geometry = roofGeometry(building.roofs[0])!;
     const parts = roofEdgeFinishes(geometry);
@@ -177,9 +184,11 @@ describe("roofEdgeFinishes under a verandah", () => {
       defaults: { roof: { eavesOverhang: 500 } },
       buildings: [
         {
+          id: "test",
           name: "Test",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               totalHeight: 2400,
@@ -190,8 +199,9 @@ describe("roofEdgeFinishes under a verandah", () => {
                 { ...wall("vEast", [10000, -2000], [10000, 0]), virtual: true },
               ],
               rooms: [
-                { name: "House", walls: ["south", "east", "north", "west"].map((ref) => ({ ref })) },
+                { id: "house", name: "House", walls: ["south", "east", "north", "west"].map((ref) => ({ ref })) },
                 {
+                  id: "verandah",
                   name: "Verandah",
                   outdoor: true,
                   walls: ["south", "vEast", "vSouth", "vWest"].map((ref) => ({ ref })),
@@ -203,7 +213,7 @@ describe("roofEdgeFinishes under a verandah", () => {
             {
               id: "r",
               name: "Roof",
-              level: 0,
+              level: "ground",
               pitch: 20,
               edges: edges(["vSouth", "vEast", "east", "north", "west", "vWest"]),
             },
@@ -236,9 +246,11 @@ describe("roofEdgeFinishes under an eave across a room", () => {
       defaults: { roof: { eavesOverhang: 500 } },
       buildings: [
         {
+          id: "test",
           name: "Test",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               totalHeight: 2400,
@@ -251,11 +263,13 @@ describe("roofEdgeFinishes under an eave across a room", () => {
               ],
               rooms: [
                 {
+                  id: "house",
                   name: "House",
                   walls: ["south", "east", "north", "west"].map((ref) => ({ ref })),
                   defaults: { ceiling: { lining: { type: "none" } } },
                 },
                 {
+                  id: "sunroom",
                   name: "Sunroom",
                   walls: ["south", "sEast", "sSouth", "sWest"].map((ref) => ({ ref })),
                   defaults: { ceiling: { lining: { type: sunroomCeiling } } },
@@ -263,7 +277,9 @@ describe("roofEdgeFinishes under an eave across a room", () => {
               ],
             },
           ],
-          roofs: [{ id: "r", name: "Roof", level: 0, pitch: 20, edges: edges(["eaves", "sEast", "north", "sWest"]) }],
+          roofs: [
+            { id: "r", name: "Roof", level: "ground", pitch: 20, edges: edges(["eaves", "sEast", "north", "sWest"]) },
+          ],
         },
       ],
     } as JsonPlan).buildings[0];
@@ -303,8 +319,8 @@ describe("roofEdgeFinishes under an eave across a room", () => {
 
 describe("roofFlashings", () => {
   const building = planWith([
-    { id: "lower", name: "Lower", level: 0, pitch: 30, edges: edges(["south", "east", "north", "west"]) },
-    { id: "upper", name: "Upper", level: 1, pitch: 30, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
+    { id: "lower", name: "Lower", level: "ground", pitch: 30, edges: edges(["south", "east", "north", "west"]) },
+    { id: "upper", name: "Upper", level: "upper", pitch: 30, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
   ]);
 
   it("flashes the lower roof against the storey above, up its framing face and over the roofing", () => {
@@ -330,8 +346,8 @@ describe("roofFlashings", () => {
   it("leaves flashings out without roofing", () => {
     const bare = planWith(
       [
-        { id: "lower", name: "Lower", level: 0, pitch: 30, edges: edges(["south", "east", "north", "west"]) },
-        { id: "upper", name: "Upper", level: 1, pitch: 30, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
+        { id: "lower", name: "Lower", level: "ground", pitch: 30, edges: edges(["south", "east", "north", "west"]) },
+        { id: "upper", name: "Upper", level: "upper", pitch: 30, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
       ],
       { roofing: { type: "none" } },
     );
@@ -342,7 +358,9 @@ describe("roofFlashings", () => {
 describe("roofRidgeFlashings", () => {
   const sides = ["south", "east", "north", "west"];
   const geometryOf = (edgesOf: JsonRoof["edges"], roof = {}, others: JsonRoof[] = []) =>
-    roofGeometry(planWith([{ id: "r", name: "Roof", level: 0, pitch: 30, edges: edgesOf }, ...others], roof).roofs[0])!;
+    roofGeometry(
+      planWith([{ id: "r", name: "Roof", level: "ground", pitch: 30, edges: edgesOf }, ...others], roof).roofs[0],
+    )!;
   /** The heights of the caps' tops over a point just to each side of it, along y. */
   const topsAcross = (parts: RoofFinishPart[], at: { x: number; y: number }) =>
     [-1e-4, 1e-4].map((by) => {
@@ -406,7 +424,7 @@ describe("roofRidgeFlashings", () => {
 
   it("stops where a storey above cuts the roof away", () => {
     const geometry = geometryOf(edges(sides, ["east", "west"]), {}, [
-      { id: "u", name: "Upper", level: 1, pitch: 30, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
+      { id: "u", name: "Upper", level: "upper", pitch: 30, edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
     ]);
     const xs = roofRidgeFlashings(geometry)
       .flatMap(points)
@@ -428,9 +446,10 @@ describe("roofRidgeFlashings", () => {
     const building = Plan.fromJson({
       buildings: [
         {
+          id: "test",
           name: "Test",
-          levels: [{ number: 0, name: "Ground", totalHeight: 2400, walls }],
-          roofs: [{ id: "r", name: "Roof", level: 0, pitch: 30, edges: edges(walls.map(({ id }) => id)) }],
+          levels: [{ id: "ground", number: 0, name: "Ground", totalHeight: 2400, walls }],
+          roofs: [{ id: "r", name: "Roof", level: "ground", pitch: 30, edges: edges(walls.map(({ id }) => id)) }],
         },
       ],
     } as JsonPlan).buildings[0];
@@ -471,7 +490,7 @@ describe("roofPolycarbonate", () => {
           {
             id: "r",
             name: "Roof",
-            level: 0,
+            level: "ground",
             pitch: 10,
             edges: edges(["south", "east", "north", "west"], ["east", "north", "west"]),
           },
@@ -534,7 +553,7 @@ describe("roofPolycarbonate", () => {
 describe("roofingPieces", () => {
   const sides = ["south", "east", "north", "west"];
   const geometryOf = (edgesOf: JsonRoof["edges"], roof = {}) =>
-    roofGeometry(planWith([{ id: "r", name: "Roof", level: 0, pitch: 30, edges: edgesOf }], roof).roofs[0])!;
+    roofGeometry(planWith([{ id: "r", name: "Roof", level: "ground", pitch: 30, edges: edgesOf }], roof).roofs[0])!;
   const roofedArea = (geometry: ReturnType<typeof geometryOf>) =>
     area(
       geometry.faces.flatMap((face) =>

@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { Plan } from "./Plan";
 import { PlanEditor } from "./PlanEditor";
-import { areasWithin, enclosedSpaces, wallAreas } from "./geom/enclosedSpaces";
+import { areasWithin, wallAreas } from "./geom/enclosedSpaces";
 import { roomPolygon } from "./geom/roomPolygon";
 
 const setup = () => {
-  const plan = Plan.fromJson({ buildings: [{ name: "House", levels: [{ number: 0, name: "Ground" }] }] });
+  const plan = Plan.fromJson({
+    buildings: [{ id: "house", name: "House", levels: [{ id: "ground", number: 0, name: "Ground" }] }],
+  });
   const notify = vi.fn();
   return { plan, level: plan.buildings[0].levels[0], notify, editor: new PlanEditor(plan, notify) };
 };
@@ -78,7 +80,7 @@ describe("creating plan objects", () => {
     expect(notify).toHaveBeenCalledTimes(3);
   });
 
-  it("adds rooms in the spaces walls enclose, numbering their names", () => {
+  it("adds rooms over the areas picked, with an ID from the name, and says which part of a name or ID is wrong", () => {
     const { plan, level, editor, notify } = setup();
     const corners: [number, number][] = [
       [0, 0],
@@ -89,20 +91,28 @@ describe("creating plan objects", () => {
     corners.forEach((corner, index) => editor.addWall(level, corner, corners[(index + 1) % corners.length]));
     editor.addWall(level, [2000, 0], [2000, 3000]);
     notify.mockClear();
-    const spaces = enclosedSpaces(level);
-    expect(spaces).toHaveLength(2);
-    const first = editor.addRoom(level, spaces[0].walls);
-    if (!first.ok) throw new Error(first.error);
-    expect(first.item.name).toBe("Room 1");
-    expect(enclosedSpaces(level)).toHaveLength(1);
-    const second = editor.addRoom(level, enclosedSpaces(level)[0].walls);
-    if (!second.ok) throw new Error(second.error);
-    expect(second.item.name).toBe("Room 2");
-    expect(enclosedSpaces(level)).toEqual([]);
+    const { areas, outline } = wallAreas(level);
+    const [first, second] = areas.map(({ id }) => outline(new Set([id]))!.walls);
+    expect(editor.addRoom(level, first, { name: " " })).toMatchObject({ ok: false, field: "name" });
+    expect(editor.addRoom(level, first, { name: "Lounge", id: "the lounge" })).toMatchObject({
+      ok: false,
+      field: "id",
+    });
+    expect(notify).not.toHaveBeenCalled();
+    expect(editor.addRoom(level, first, { name: "Sophie's Room" })).toMatchObject({ item: { id: "sophies-room" } });
+    // Covered already
+    expect(editor.addRoom(level, first, { name: "Lounge" }).ok).toBe(false);
+    expect(editor.addRoom(level, second, { name: "Lounge", id: "sophies-room" })).toMatchObject({
+      ok: false,
+      field: "id",
+    });
+    // Names can be shared, but not IDs
+    expect(editor.addRoom(level, second, { name: "Sophie's Room" })).toMatchObject({ item: { id: "sophies-room-2" } });
     expect(notify).toHaveBeenCalledTimes(2);
-    expect(Plan.fromJson(plan.toJson()).buildings[0].levels[0].rooms.map(({ name }) => name)).toEqual([
-      "Room 1",
-      "Room 2",
+    const reloaded = Plan.fromJson(plan.toJson()).buildings[0].levels[0].rooms;
+    expect(reloaded.map(({ id, name }) => [id, name])).toEqual([
+      ["sophies-room", "Sophie's Room"],
+      ["sophies-room-2", "Sophie's Room"],
     ]);
   });
 
@@ -111,10 +121,10 @@ describe("creating plan objects", () => {
     editor.addWall(level, [0, 0], [4000, 0]);
     editor.addWall(level, [4000, 0], [4000, 3000]);
     notify.mockClear();
-    expect(editor.addRoom(level, level.walls).ok).toBe(false);
+    expect(editor.addRoom(level, level.walls, { name: "Open" }).ok).toBe(false);
     const other = setup();
     other.editor.addWall(other.level, [0, 0], [0, 3000]);
-    expect(editor.addRoom(level, [...level.walls, other.level.walls[0]]).ok).toBe(false);
+    expect(editor.addRoom(level, [...level.walls, other.level.walls[0]], { name: "Open" }).ok).toBe(false);
     expect(level.rooms).toEqual([]);
     expect(notify).not.toHaveBeenCalled();
   });
@@ -130,7 +140,7 @@ describe("creating plan objects", () => {
     corners.forEach((corner, index) => editor.addWall(level, corner, corners[(index + 1) % corners.length]));
     editor.addWall(level, [2000, 0], [2000, 3000]);
     const { areas, outline } = wallAreas(level);
-    const whole = editor.addRoom(level, outline(new Set(areas.map(({ id }) => id)))!.walls);
+    const whole = editor.addRoom(level, outline(new Set(areas.map(({ id }) => id)))!.walls, { name: "Whole" });
     if (!whole.ok) throw new Error(whole.error);
     const room = whole.item;
     room.name = "Attic";
@@ -147,7 +157,9 @@ describe("creating plan objects", () => {
       detail: "Change the outline of room Attic on Ground",
     });
     // With a room in the east half, the room can't take it back
-    const east = editor.addRoom(level, enclosedSpaces(level)[0].walls);
+    const east = editor.addRoom(level, outline(new Set([areas.find((area) => area !== west)!.id]))!.walls, {
+      name: "East",
+    });
     if (!east.ok) throw new Error(east.error);
     const result = editor.setRoomOutline(room, outline(new Set(areas.map(({ id }) => id)))!.walls);
     expect(result).toEqual({ ok: false, error: `This outline would overlap ${east.item.name}.` });

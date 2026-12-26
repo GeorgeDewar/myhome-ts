@@ -1,0 +1,17 @@
+.advanced > summary {
+  width: max-content;
+  padding: 4px 0;
+  color: var(--label);
+  font-size: var(--text-note);
+  cursor: pointer;
+}
+
+.advanced-hint {
+  margin: 4px 0 0;
+  color: var(--faint);
+  font-size: var(--text-note);
+}
+
+.is-phone .advanced > summary {
+  padding: 10px 0;
+}

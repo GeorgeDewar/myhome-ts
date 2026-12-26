@@ -1,3 +1,4 @@
+import { PLAN_FORMAT_VERSION } from "./json/upgrades";
 import Ajv2020 from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import schema from "../../schema.json";
@@ -71,12 +72,15 @@ describe("glazed wall frames", () => {
 
   it("are saved as they were loaded, on a glazed wall, which takes its member width from its material", () => {
     const json = {
+      formatVersion: PLAN_FORMAT_VERSION,
       defaults: { wall: { glazed: { width: 92, material: "timber" } } },
       buildings: [
         {
+          id: "b",
           name: "B",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -109,8 +113,7 @@ describe("glazed wall frames", () => {
     expect(wall.colour).toBe("white");
     expect(other.memberWidth.metres).toBeCloseTo(0.04);
     expect(other.liningAt("A")).toBeUndefined();
-    const { formatVersion: _version, ...saved } = plan.toJson();
-    expect(saved).toEqual(json);
+    expect(plan.toJson()).toEqual(json);
     expect(new Ajv2020({ strict: false }).validate(schema, plan.toJson())).toBe(true);
     // The cells stand in for openings, with no lining and the frame's colour for their doors
     const cell = frameCells(wall.framePart, { left: 0, right: 3, bottom: 0, top: 2.4 }, 0.065)[0];

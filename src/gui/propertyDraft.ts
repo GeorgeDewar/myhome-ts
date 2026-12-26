@@ -5,6 +5,7 @@ import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
 import type { CeilingLightMount, GlazedMaterial, JsonFramePart, RoofEdgeType, WallType } from "../model/json/Document";
 import { BUILT_IN_MEMBER_WIDTH_MM } from "../model/glazedFrame";
+import { itemPhrase } from "../model/itemNames";
 import { CeilingLight, type FixedLight } from "../model/Light";
 import type { WallFace } from "../model/Wall";
 import type { SelectionTarget } from "./selection";
@@ -206,6 +207,7 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
   switch (target.kind) {
     case "building":
       values = {
+        id: target.item.id,
         name: target.item.name,
         // Blank is on the ground
         heightAboveGround:
@@ -214,12 +216,14 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
       break;
     case "level":
       values = {
+        id: target.item.id,
         name: target.item.name,
         totalHeight: target.item.totalHeight === undefined ? "" : String(target.item.totalHeight.toJson()),
       };
       break;
     case "roof":
       values = {
+        id: target.item.id,
         name: target.item.name,
         pitch: target.item.explicitPitch === undefined ? "" : String(target.item.explicitPitch),
         overhang: target.item.explicitOverhang === undefined ? "" : String(target.item.explicitOverhang.toJson()),
@@ -232,7 +236,12 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
       };
       break;
     case "room":
-      values = { name: target.item.name, outdoor: target.item.outdoor ?? false, attic: target.item.attic ?? false };
+      values = {
+        id: target.item.id,
+        name: target.item.name,
+        outdoor: target.item.outdoor ?? false,
+        attic: target.item.attic ?? false,
+      };
       break;
     case "roomLabel":
       values = {
@@ -245,6 +254,7 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
       const light = target.item;
       const shared = {
         id: light.id,
+        name: light.name ?? "",
         lumens: light.explicitLumens === undefined ? "" : String(light.explicitLumens),
         colourTemperature: light.explicitColourTemperature === undefined ? "" : String(light.explicitColourTemperature),
       };
@@ -272,6 +282,7 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
     case "fence":
       values = {
         id: target.item.id,
+        name: target.item.name ?? "",
         // Blank inherits the width
         width: target.item.explicitWidth === undefined ? "" : String(target.item.explicitWidth.toJson()),
         ...(target.kind === "fence"
@@ -344,8 +355,9 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
     const y = parseDistance(yField);
     return x === undefined || y === undefined ? undefined : [x, y];
   };
-  // Spaces around an ID are almost certainly a mistake, so drop them
+  // Spaces around an ID or a name are almost certainly a mistake, so drop them
   const id = values.id !== undefined && values.id !== initialValues.id ? values.id.trim() : undefined;
+  const name = values.name !== undefined && values.name !== initialValues.name ? values.name.trim() : undefined;
   const report = (
     result: { ok: true } | { ok: false; error: string; field?: Exclude<keyof PropertyErrors, "form"> },
   ) => {
@@ -355,28 +367,17 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
 
   switch (target.kind) {
     case "building":
-      // Spaces around a name are almost certainly a mistake too
       {
         const heightAboveGround = optionalDistance("heightAboveGround");
         if (Object.keys(errors).length > 0) break;
-        report(
-          editPlan.updateBuilding(target.item, {
-            name: values.name !== initialValues.name ? values.name?.trim() : undefined,
-            heightAboveGround,
-          }),
-        );
+        report(editPlan.updateBuilding(target.item, { id, name, heightAboveGround }));
       }
       break;
     case "level": {
       const text = values.totalHeight ?? "";
       const totalHeight =
         text === (initialValues.totalHeight ?? "") ? undefined : text.trim() === "" ? null : Number(text);
-      report(
-        editPlan.updateLevel(target.item, {
-          name: values.name !== initialValues.name ? values.name?.trim() : undefined,
-          totalHeight,
-        }),
-      );
+      report(editPlan.updateLevel(target.item, { id, name, totalHeight }));
       break;
     }
     case "roof": {
@@ -385,7 +386,8 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
         text === undefined || text === initial ? undefined : text.trim() === "" ? null : Number(text);
       report(
         editPlan.updateRoof(target.item, {
-          name: values.name !== initialValues.name ? values.name?.trim() : undefined,
+          id,
+          name,
           pitch: optional(values.pitch, initialValues.pitch),
           overhang: optional(values.overhang, initialValues.overhang),
           eavesHeight: optional(values.eavesHeight, initialValues.eavesHeight),
@@ -405,14 +407,15 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
           },
           edge,
         );
-        if (!result.ok) errors.form = `Edge on ${edge.wall.id}: ${result.error}`;
+        if (!result.ok) errors.form = `Edge on ${itemPhrase(edge.wall)}: ${result.error}`;
       });
       break;
     }
     case "room":
       report(
         editPlan.updateRoom(target.item, {
-          name: values.name !== initialValues.name ? values.name : undefined,
+          id,
+          name,
           outdoor: values.outdoor !== initialValues.outdoor ? values.outdoor : undefined,
           attic: values.attic !== initialValues.attic ? values.attic : undefined,
         }),
@@ -487,11 +490,13 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
           end !== undefined ||
           virtual !== undefined ||
           attic !== undefined ||
+          name !== undefined ||
           id !== undefined)
       ) {
         report(
           editPlan.updateWall(target.item, {
             id,
+            name,
             width,
             studCentreSpacing,
             blockingRows,
@@ -536,6 +541,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       report(
         editPlan.updateLight(target.item, {
           id,
+          name,
           lumens,
           colourTemperature,
           drop,
@@ -555,7 +561,7 @@ export const applyPropertyDraft = (draft: PropertyDraft, editPlan: PlanEditor): 
       const end = point("endX", "endY");
       const colour = values.colour === initialValues.colour ? undefined : values.colour || null;
       if (Object.keys(errors).length === 0)
-        report(editPlan.updateFence(target.item, { id, width, height, start, end, colour }));
+        report(editPlan.updateFence(target.item, { id, name, width, height, start, end, colour }));
       break;
     }
   }

@@ -8,7 +8,7 @@ import { wallLiningPieces } from "../model/geom/wallLinings";
 import { floorStructurePieces } from "../model/geom/floorStructures";
 import { floatingJoists } from "../model/geom/joistSupport";
 import { joistEnds } from "../model/geom/joistBearing";
-import { enclosedSpaces, wallAreas, type EnclosedSpace, type WallArea } from "../model/geom/enclosedSpaces";
+import { areasWithoutRooms, wallAreas, type WallArea } from "../model/geom/enclosedSpaces";
 import type { Level } from "../model/Level";
 import type { Roof } from "../model/Roof";
 import type { GhostLevel, ViewVisibility } from "../gui/layerVisibility";
@@ -44,7 +44,6 @@ import {
   drawWallLinings,
   drawWalls,
   drawOpeningPreview,
-  drawEnclosedSpaces,
   isVisibleTarget,
   mapRotationHandle,
   rotateMapFromDrag,
@@ -133,7 +132,7 @@ type Point = { x: number; y: number };
 type Viewport = { offsetX: number; offsetY: number; scale: number };
 
 /**
- * The areas picked with the roof tool, by `WallArea.id`, on a level; with `roof`, to change that roof's outline, and
+ * The areas picked with the room or roof tool, by `WallArea.id`, on a level; with `roof`, to change that roof's outline, and
  * with `room`, with the outline tool, to change that room's.
  */
 export type RoofPick = { level: Level; ids: readonly string[]; roof?: Roof; room?: Room };
@@ -197,7 +196,6 @@ export const PlanView2D = ({
   onLineStartChange,
   onDrawLine,
   onPlaceOpening,
-  onPlaceRoom,
   onPlaceLight = () => false,
   measureStart,
   measurePreview,
@@ -240,7 +238,6 @@ export const PlanView2D = ({
   onDrawLine: (tool: "wall" | "fence", start: JsonPosition, end: JsonPosition) => boolean;
   onPlaceOpening: (wall: Wall, distanceAlongWall: number) => boolean;
   /** Called with the space clicked with the room tool. */
-  onPlaceRoom: (space: EnclosedSpace) => boolean;
   /** Called with where the light tool would put a light, when clicked. */
   onPlaceLight?: (placement: LightPlacement) => boolean;
   /** The first of the two faces picked with the Measure tool. */
@@ -395,22 +392,21 @@ export const PlanView2D = ({
             }),
         )
       : [];
-    // With the room tool, the spaces on every building's level shown that a room can be added in
-    const spaces =
-      tool === "room"
-        ? plan.buildings.flatMap((building) =>
-            building.levels.filter((candidate) => candidate.number === level).flatMap(enclosedSpaces),
-          )
-        : [];
-    const spaceAt = (point: Point) => spaces.findLast((space) => pointInPolygon(point, space.polygon));
     // With the roof or outline tool, every area the walls enclose on the levels shown, to pick those a roof or room
-    // covers
-    const picking = tool === "roof" || tool === "outline";
+    // covers, and with the room tool, those that no room covers yet
+    const picking = tool === "room" || tool === "roof" || tool === "outline";
     const roofLevels = picking
       ? plan.buildings.flatMap((building) =>
           building.levels
             .filter((candidate) => candidate.number === level)
-            .map((candidate) => ({ level: candidate, ...wallAreas(candidate) })),
+            .map((candidate) => {
+              const { areas, outline } = wallAreas(candidate);
+              return {
+                level: candidate,
+                areas: tool === "room" ? areasWithoutRooms(candidate, areas) : areas,
+                outline,
+              };
+            }),
         )
       : [];
     const roofAreaAt = (point: Point) => {
@@ -434,6 +430,13 @@ export const PlanView2D = ({
     const pickRoofArea = (point: Point) => {
       const hit = roofAreaAt(point);
       if (!hit) return;
+      if (tool === "room") {
+        // Most rooms are one area, so each is picked on its own
+        const picked = roofPick?.level === hit.level ? roofPick.ids : [];
+        const ids = picked.includes(hit.area.id) ? picked.filter((id) => id !== hit.area.id) : [...picked, hit.area.id];
+        onRoofPickChange(ids.length === 0 ? undefined : { level: hit.level, ids });
+        return;
+      }
       if (roofPick && hit.level === roofPick.level && pickedGroups.has(hit.area.group)) {
         const ids = pickedIds.has(hit.area.id)
           ? roofPick.ids.filter((id) => id !== hit.area.id)
@@ -540,7 +543,6 @@ export const PlanView2D = ({
     let lineCursor: Point | undefined;
     let lineFree = false;
     let openingHover: WallPosition | undefined;
-    let roomHover: EnclosedSpace | undefined;
     let measureHover: MeasurePick | undefined;
     let roofHover: WallArea | undefined;
     const touches = (touchesRef.current ??= new TouchTracker());
@@ -749,7 +751,6 @@ export const PlanView2D = ({
         );
         context.restore();
       }
-      if (tool === "room") drawEnclosedSpaces(context, spaces, roomHover, viewport.scale);
       if (picking) {
         drawRoofPick(
           context,
@@ -1305,7 +1306,6 @@ export const PlanView2D = ({
         }
         if (tool === "opening") openingHover = wallPositionAtPoint(walls, cursor, hoverTolerance());
         if (tool === "light") lightHover = lightPlacementAt(walls, rooms, cursor, hoverTolerance());
-        if (tool === "room") roomHover = spaceAt(cursor);
         if (tool === "measure") {
           if (dragStart) measureHover = measureSwipe(event);
           else if (!isTouch(event)) measureHover = measurePick(cursor);
@@ -1537,12 +1537,6 @@ export const PlanView2D = ({
           }
           if (picking) {
             pickRoofArea(point);
-            dragOrigin = undefined;
-            return;
-          }
-          if (tool === "room") {
-            const space = spaceAt(point);
-            if (space) onPlaceRoom(space);
             dragOrigin = undefined;
             return;
           }
@@ -1879,7 +1873,6 @@ export const PlanView2D = ({
     onDrawLine,
     onLineStartChange,
     onPlaceOpening,
-    onPlaceRoom,
     onPlaceLight,
     onMeasurePick,
     measurePans,

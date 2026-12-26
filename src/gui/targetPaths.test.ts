@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import testPlan from "../testData/McKeefry.json";
 import { Plan } from "../model/Plan";
 import { selectionTargetForOpeningItem, type SelectionTarget } from "./selection";
-import { retarget, retargetOwner, retargetSelection, targetPath } from "./targetPaths";
+import { findLevel, retarget, retargetOwner, retargetSelection, targetPath } from "./targetPaths";
 
 const load = () => Plan.fromJson(testPlan);
 // A replacement plan with the same content and all new objects, as after an undo
@@ -73,11 +73,23 @@ describe("target paths", () => {
     expect(retarget(replacement, selectionTargetForOpeningItem(item, opening))).toBeUndefined();
   });
 
-  it("follow a renamed building only by its new name", () => {
+  it("follow items by ID, whatever they are now called", () => {
     const plan = load();
     const replacement = copy(plan);
     replacement.buildings[0].name = "Renamed";
-    expect(retarget(replacement, { kind: "building", item: plan.buildings[0] })).toBeUndefined();
+    expect(retarget(replacement, { kind: "building", item: plan.buildings[0] })?.item).toBe(replacement.buildings[0]);
+  });
+});
+
+describe("findLevel", () => {
+  it("finds a level by its ID, or as older links give it", () => {
+    const plan = load();
+    const [house] = plan.buildings;
+    house.name = "House: old & new";
+    expect(findLevel(plan, house.levels[1].id)).toBe(house.levels[1]);
+    expect(findLevel(plan, "House: old & new:1")).toBe(house.levelNumbered(1));
+    expect(findLevel(plan, "House:1")).toBeUndefined();
+    expect(findLevel(plan, undefined)).toBeUndefined();
   });
 });
 

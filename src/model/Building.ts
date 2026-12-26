@@ -1,4 +1,5 @@
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
+import { generatedId } from "./idText";
 import { Distance } from "./geom/Distance";
 import type { JsonBuilding, JsonDefaults } from "./json/Document";
 import { Level } from "./Level";
@@ -15,12 +16,13 @@ export class Building {
   constructor(
     public name: string,
     public plan?: Plan,
+    public id: string = generatedId("building"),
   ) {
     this.levels = [];
   }
 
   static fromJson(json: JsonBuilding): Building {
-    const building = new Building(json.name);
+    const building = new Building(json.name, undefined, json.id);
     if (json.defaults) building.defaults = structuredClone(json.defaults);
     if (json.heightAboveGround) building.heightAboveGround = Distance.fromJson(json.heightAboveGround);
     building.levels = json.levels.map(Level.fromJson);
@@ -32,6 +34,7 @@ export class Building {
 
   toJson(): JsonBuilding {
     return {
+      id: this.id,
       name: this.name,
       ...(this.defaults === undefined ? {} : { defaults: structuredClone(this.defaults) }),
       ...(this.heightAboveGround ? { heightAboveGround: this.heightAboveGround.toJson() } : {}),

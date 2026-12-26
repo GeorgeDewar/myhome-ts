@@ -1,5 +1,6 @@
 import { CeilingLight, type FixedLight } from "./Light";
 import { Building } from "./Building";
+import { itemPhrase, type NameableItem } from "./itemNames";
 import type { Fence } from "./Fence";
 import { Level } from "./Level";
 import type { Measurement } from "./Measurement";
@@ -11,7 +12,7 @@ import type { Wall } from "./Wall";
 
 /*
  * Short descriptions of edits, in the imperative as git messages are, such as "Move wall wall1 on
- * Floor 0", used as commit messages. Items are named by their IDs and names, as the plan tree shows them.
+ * Floor 0", used as commit messages. Items are called what the plan tree calls them: their names, or where they are.
  */
 
 const itemTypeNames: Record<OpeningItem["type"], string> = {
@@ -30,19 +31,23 @@ export const levelName = (level: Level) => {
 /** " on Floor 0", or nothing when the level isn't known. */
 export const onLevel = (level: Level | undefined) => (level ? ` on ${levelName(level)}` : "");
 
+/** "wall North wall", or for one without a name, "wall between Lounge and Hallway". */
+const named = (kind: string, item: NameableItem) =>
+  item.name === undefined ? itemPhrase(item) : `${kind} ${item.name}`;
+
 export const buildingName = (building: Building) => `building ${building.name}`;
-export const fenceName = (fence: Fence) => `fence ${fence.id}`;
-export const wallName = (wall: Wall) => `wall ${wall.id}${onLevel(wall.level)}`;
+export const fenceName = (fence: Fence) => named("fence", fence);
+export const wallName = (wall: Wall) => `${named("wall", wall)}${onLevel(wall.level)}`;
 export const roomName = (room: Room) => `room ${room.name}${onLevel(room.level)}`;
 export const roofName = (roof: Roof) =>
   `roof ${roof.name}${(roof.building?.plan?.buildings.length ?? 1) > 1 && roof.building ? ` of ${roof.building.name}` : ""}`;
 export const lightName = (light: FixedLight) =>
   light instanceof CeilingLight
-    ? `ceiling light ${light.id}${onLevel(light.level)}`
-    : `wall light ${light.id}${light.wall ? ` on wall ${light.wall.id}${onLevel(light.wall.level)}` : ""}`;
+    ? `${named("ceiling light", light)}${onLevel(light.level)}`
+    : `${named("wall light", light)}${light.wall ? ` on ${wallName(light.wall)}` : ""}`;
 export const measurementName = (measurement: Measurement) =>
-  `measurement ${measurement.id}${onLevel(measurement.level)}`;
-export const openingName = (opening: Opening) => `opening ${opening.id}${onLevel(opening.wall?.level)}`;
+  `measurement of ${itemPhrase(measurement)}${onLevel(measurement.level)}`;
+export const openingName = (opening: Opening) => `${named("opening", opening)}${onLevel(opening.wall?.level)}`;
 
 /** "window in opening frontDoor on Floor 0", numbered when the opening has more than one window. */
 export const openingItemName = (item: OpeningItem, opening: Opening | undefined) => {
@@ -66,8 +71,8 @@ export const defaultsOwnerName = (owner: Plan | Building | Level | Room | Roof, 
   return roomName(owner as Room);
 };
 
-/** A change of an item's ID or name, for `describeEdit`. */
-export type Rename = { field: "ID" | "name"; from: string; to: string; suffix?: string };
+/** A change of an item's name, for `describeEdit`; `from` is what it was called before, named or not. */
+export type Rename = { from: string; to: string; suffix?: string };
 
 /**
  * What a change did: a short summary as an undo menu would show it, such as "Move wall12", and the
@@ -95,16 +100,16 @@ export const describeEdit = (
   if (rename && fields.length === 0) {
     return change(
       `Rename ${rename.from} to ${rename.to}`,
-      `Rename ${kind} ${rename.from} to ${rename.to}${rename.suffix ?? ""}`,
+      `Rename ${rename.from.startsWith(kind) ? "" : `${kind} `}${rename.from} to ${rename.to}${rename.suffix ?? ""}`,
     );
   }
-  const list = [...(rename ? [`${rename.field} (was ${rename.from})`] : []), ...fields];
+  const list = [...(rename ? [`name (was ${rename.from})`] : []), ...fields];
   return change(`Edit ${shortName}`, `Edit ${name}${list.length > 0 ? `: ${list.join(", ")}` : ""}`);
 };
 
 /** A change to something in an opening, summarised as an edit of the opening. */
 export const inOpening = (opening: Opening | undefined, detail: string): Change =>
-  change(opening ? `Edit ${opening.id}` : detail, detail);
+  change(opening ? `Edit ${itemPhrase(opening)}` : detail, detail);
 
 const unique = (values: readonly string[]) => values.filter((value, index) => values.indexOf(value) === index);
 

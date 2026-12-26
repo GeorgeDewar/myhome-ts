@@ -34,14 +34,16 @@ const buildPlan = (overrides: Partial<JsonPlan> = {}) =>
     },
     buildings: [
       {
+        id: "house",
         name: "House",
         defaults: { roof: { colour: "brown" }, interiorWall: { colour: "green" } },
         levels: [
           {
+            id: "ground",
             number: 0,
             name: "Ground",
             walls: structuredClone(squareWalls),
-            rooms: [{ name: "Room", walls: squareWalls.map(({ id }) => ({ ref: id })) }],
+            rooms: [{ id: "room", name: "Room", walls: squareWalls.map(({ id }) => ({ ref: id })) }],
           },
         ],
       },
@@ -372,8 +374,8 @@ describe("openings", () => {
                   start: [0, 0],
                   end: [8000, 0],
                   openings: [
-                    { id: "verandahDoor", width: 1000, distanceAlongWall: 2000, contents: [door] },
-                    { id: "conservatoryDoor", width: 1000, distanceAlongWall: 6500, contents: [door] },
+                    { id: "verandahDoor", width: 1000, distanceAlongWall: 2000, contents: [{ ...door }] },
+                    { id: "conservatoryDoor", width: 1000, distanceAlongWall: 6500, contents: [{ ...door }] },
                   ],
                 },
                 { id: "east", start: [8000, 0], end: [8000, 3000] },
@@ -539,8 +541,9 @@ describe("round-tripping and validation", () => {
           faceA: { trim: { colour: "white" } },
           lining: { colour: "white", projectionA: 8, bottom: { thickness: 0 }, head: { projectionB: 3 } },
           contents: [
-            { type: "SlidingDoor", colour: "blue", thickness: 40 },
+            { id: "item-1", type: "SlidingDoor", colour: "blue", thickness: 40 },
             {
+              id: "item-2",
               type: "Window",
               windowType: "fixed",
               sash: {
@@ -552,12 +555,19 @@ describe("round-tripping and validation", () => {
               },
             },
             {
+              id: "item-3",
               type: "Window",
               windowType: "direct",
               lites: { columns: 4, rows: 2 },
               glazingBars: { colour: "blue", width: 18, depth: 30, interior: { bevelWidth: 6, bevelDepth: 1.5 } },
             },
-            { type: "Window", windowType: "fixed", lites: { rows: 3 }, glazingBars: { exterior: { bevelDepth: 8 } } },
+            {
+              id: "item-4",
+              type: "Window",
+              windowType: "fixed",
+              lites: { rows: 3 },
+              glazingBars: { exterior: { bevelDepth: 8 } },
+            },
           ],
         },
       ],

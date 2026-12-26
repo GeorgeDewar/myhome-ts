@@ -50,9 +50,11 @@ describe("Plan", () => {
     const plan = Plan.fromJson({
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -100,9 +102,11 @@ describe("Plan", () => {
     const document = {
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -145,9 +149,11 @@ describe("Plan", () => {
     const plan = Plan.fromJson({
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -188,16 +194,18 @@ describe("Plan", () => {
     const plan = Plan.fromJson({
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
                 { id: "a", start: [0, 0], end: [1000, 0] },
                 { id: "b", start: [1000, 0], end: [1000, 1000] },
               ],
-              rooms: [{ name: "Room", walls: [{ ref: "b" }, { ref: "a" }] }],
+              rooms: [{ id: "room", name: "Room", walls: [{ ref: "b" }, { ref: "a" }] }],
             },
           ],
         },
@@ -206,7 +214,7 @@ describe("Plan", () => {
     const level = plan.buildings[0].levels[0];
     expect(level.rooms[0].walls).toEqual([level.walls[1], level.walls[0]]);
     level.walls[1].id = "renamed";
-    expect(level.rooms[0].toJson()).toEqual({ name: "Room", walls: [{ ref: "renamed" }, { ref: "a" }] });
+    expect(level.rooms[0].toJson()).toEqual({ id: "room", name: "Room", walls: [{ ref: "renamed" }, { ref: "a" }] });
     const reloaded = Plan.fromJson(plan.toJson());
     expect(reloaded.loadWarnings).toEqual([]);
     expect(reloaded.buildings[0].levels[0].rooms[0].walls.map((wall) => wall.id)).toEqual(["renamed", "a"]);
@@ -214,11 +222,14 @@ describe("Plan", () => {
 
   it("uses the default wall width when the optional width is omitted", () => {
     const document = {
+      formatVersion: PLAN_FORMAT_VERSION,
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [{ id: "wall-1", type: "timberFramed", start: [0, 0], end: [1000, 0] }],
@@ -245,9 +256,11 @@ describe("Plan", () => {
       formatVersion: PLAN_FORMAT_VERSION,
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -261,7 +274,10 @@ describe("Plan", () => {
                       id: "opening",
                       width: 2000,
                       distanceAlongWall: 2000,
-                      contents: [{ type: "SlidingDoor" }, { type: "SlidingDoor", thickness: 60 }],
+                      contents: [
+                        { id: "door-1", type: "SlidingDoor" },
+                        { id: "door-2", type: "SlidingDoor", thickness: 60 },
+                      ],
                     },
                   ],
                 },
@@ -294,12 +310,15 @@ describe("Plan", () => {
 
   it("omits empty optional arrays but retains required arrays and other fields", () => {
     const document = {
+      formatVersion: PLAN_FORMAT_VERSION,
       fences: [{ id: "fence", start: [0, 0], end: [1000, 0], height: 1800 }],
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -312,9 +331,9 @@ describe("Plan", () => {
                   openings: [{ id: "opening", width: 800, distanceAlongWall: 500, contents: [] }],
                 },
               ],
-              rooms: [{ name: "Empty", walls: [] }],
+              rooms: [{ id: "empty", name: "Empty", walls: [] }],
             },
-            { number: 1, name: "Empty", walls: [], rooms: [] },
+            { id: "empty", number: 1, name: "Empty", walls: [], rooms: [] },
           ],
         },
       ],
@@ -325,9 +344,11 @@ describe("Plan", () => {
       fences: [{ id: "fence", start: [0, 0], end: [1000, 0], height: 1800 }],
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -340,18 +361,18 @@ describe("Plan", () => {
                   openings: [{ id: "opening", width: 800, distanceAlongWall: 500 }],
                 },
               ],
-              rooms: [{ name: "Empty", walls: [] }],
+              rooms: [{ id: "empty", name: "Empty", walls: [] }],
             },
-            { number: 1, name: "Empty" },
+            { id: "empty", number: 1, name: "Empty" },
           ],
         },
       ],
     });
     expect(Plan.fromJson({}).toJson()).toEqual({ formatVersion: PLAN_FORMAT_VERSION });
     expect(Plan.fromJson({ fences: [], buildings: [] }).toJson()).toEqual({ formatVersion: PLAN_FORMAT_VERSION });
-    expect(Plan.fromJson({ buildings: [{ name: "Empty", levels: [] }] }).toJson()).toEqual({
+    expect(Plan.fromJson({ buildings: [{ id: "empty", name: "Empty", levels: [] }] }).toJson()).toEqual({
       formatVersion: PLAN_FORMAT_VERSION,
-      buildings: [{ name: "Empty", levels: [] }],
+      buildings: [{ id: "empty", name: "Empty", levels: [] }],
     });
     expect(Plan.fromJson({ $schema: "" }).toJson()).toEqual({ $schema: "", formatVersion: PLAN_FORMAT_VERSION });
   });
@@ -369,7 +390,7 @@ describe("Plan", () => {
     // A property added by a newer version without changing the format, as a building's height above ground once was
     const plan = Plan.fromJson({
       formatVersion: PLAN_FORMAT_VERSION,
-      buildings: [{ name: "House", levels: [], plinthHeight: 100 }],
+      buildings: [{ id: "house", name: "House", levels: [], plinthHeight: 100 }],
     });
     expect(plan.format).toMatchObject({ newer: false, incomplete: true });
     expect(losesDataOnSaving(plan)).toBe(true);
@@ -387,7 +408,11 @@ describe("Plan", () => {
     expect(() => Room.fromJson({ name: "missing-walls" } as JsonRoom, new Map())).toThrow(
       "Room 'missing-walls' requires a walls array",
     );
-    expect(Room.fromJson({ name: "empty", walls: [] }, new Map()).toJson()).toEqual({ name: "empty", walls: [] });
+    expect(Room.fromJson({ id: "empty", name: "empty", walls: [] }, new Map()).toJson()).toEqual({
+      id: "empty",
+      name: "empty",
+      walls: [],
+    });
   });
 
   it("rejects fences without both endpoints", () => {
@@ -403,9 +428,11 @@ describe("Plan", () => {
     const zeroWall = {
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [{ id: "wall", type: "timberFramed", start: [100, 200], end: [100, 200] }],
@@ -428,9 +455,11 @@ describe("Plan", () => {
     const plan = Plan.fromJson({
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -480,8 +509,16 @@ describe("Plan", () => {
     const document = {
       buildings: [
         {
+          id: "house",
           name: "House",
-          levels: [{ number: 0, name: "Ground", rooms: [{ name: "Room", walls: [{ ref: "missing" }] }] }],
+          levels: [
+            {
+              id: "ground",
+              number: 0,
+              name: "Ground",
+              rooms: [{ id: "room", name: "Room", walls: [{ ref: "missing" }] }],
+            },
+          ],
         },
       ],
     } satisfies JsonPlan;

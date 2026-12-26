@@ -57,7 +57,11 @@
         "required": ["id", "start", "end"],
         "unevaluatedProperties": false,
         "properties": {
-          "id": { "type": "string" },
+          "id": { "$ref": "#/$defs/id" },
+          "name": {
+            "type": "string",
+            "description": "Displayable name. Missing means it is described by where it is."
+          },
           "start": {
             "$ref": "#/$defs/position",
             "description": "Position of the start of the fence (left side when viewing face A) relative to the ground, in millimetres. The position is midway through the thickness of the fence."
@@ -79,9 +83,10 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "levels"],
+        "required": ["id", "name", "levels"],
         "unevaluatedProperties": false,
         "properties": {
+          "id": { "$ref": "#/$defs/id" },
           "name": { "type": "string" },
           "defaults": { "$ref": "#/$defs/defaults" },
           "heightAboveGround": {
@@ -94,10 +99,14 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["number", "name"],
+              "required": ["id", "number", "name"],
               "unevaluatedProperties": false,
               "properties": {
-                "number": { "type": "integer", "description": "Floor number, starting from 0 for the ground floor" },
+                "id": { "$ref": "#/$defs/id" },
+                "number": {
+                  "type": "integer",
+                  "description": "Floor number, starting from 0 for the ground floor, which puts the levels in order"
+                },
                 "name": { "type": "string", "description": "Displayable name of the floor" },
                 "defaults": { "$ref": "#/$defs/defaults" },
                 "totalHeight": {
@@ -118,6 +127,11 @@
     }
   },
   "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+      "description": "Unique among the ids of items of the same type in the plan. Ceiling and wall lights count as one type, as do the doors, windows and posts in openings."
+    },
     "position": {
       "type": "array",
       "items": { "type": "integer" },
@@ -130,7 +144,8 @@
       "required": ["id", "type", "start", "end"],
       "unevaluatedProperties": false,
       "properties": {
-        "id": { "type": "string" },
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "description": "Displayable name. Missing means it is described by where it is." },
         "type": {
           "enum": ["timberFramed", "glazed"],
           "description": "What the wall's core (its structure) is made of, which decides its other properties. Its width and colour are those of the core, without lining or cladding."
@@ -182,7 +197,11 @@
             "required": ["id", "width", "distanceAlongWall"],
             "unevaluatedProperties": false,
             "properties": {
-              "id": { "type": "string" },
+              "id": { "$ref": "#/$defs/id" },
+              "name": {
+                "type": "string",
+                "description": "Displayable name. Missing means it is described by where it is."
+              },
               "shape": { "type": "string", "enum": ["rectangle", "halfCircleArch"], "default": "rectangle" },
               "width": {
                 "type": "number",
@@ -218,9 +237,10 @@
                   "anyOf": [
                     {
                       "type": "object",
-                      "required": ["type", "hingeSide", "swingDirection"],
+                      "required": ["id", "type", "hingeSide", "swingDirection"],
                       "unevaluatedProperties": false,
                       "properties": {
+                        "id": { "$ref": "#/$defs/id" },
                         "x": { "type": "integer", "minimum": 0 },
                         "y": { "type": "integer", "minimum": 0 },
                         "width": { "type": "number", "exclusiveMinimum": 0 },
@@ -230,9 +250,10 @@
                     },
                     {
                       "type": "object",
-                      "required": ["type"],
+                      "required": ["id", "type"],
                       "unevaluatedProperties": false,
                       "properties": {
+                        "id": { "$ref": "#/$defs/id" },
                         "x": { "type": "integer", "minimum": 0 },
                         "y": { "type": "integer", "minimum": 0 },
                         "width": { "type": "number", "exclusiveMinimum": 0 },
@@ -242,9 +263,10 @@
                     },
                     {
                       "type": "object",
-                      "required": ["type", "windowType"],
+                      "required": ["id", "type", "windowType"],
                       "unevaluatedProperties": false,
                       "properties": {
+                        "id": { "$ref": "#/$defs/id" },
                         "x": { "type": "integer", "minimum": 0 },
                         "y": { "type": "integer", "minimum": 0 },
                         "width": { "type": "number", "exclusiveMinimum": 0 },
@@ -254,9 +276,10 @@
                     },
                     {
                       "type": "object",
-                      "required": ["type"],
+                      "required": ["id", "type"],
                       "unevaluatedProperties": false,
                       "properties": {
+                        "id": { "$ref": "#/$defs/id" },
                         "x": { "type": "integer", "minimum": 0 },
                         "y": { "type": "integer", "minimum": 0 },
                         "width": { "type": "number", "exclusiveMinimum": 0 },
@@ -306,9 +329,10 @@
     },
     "room": {
       "type": "object",
-      "required": ["name", "walls"],
+      "required": ["id", "name", "walls"],
       "unevaluatedProperties": false,
       "properties": {
+        "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string" },
         "outdoor": {
           "type": "boolean",
@@ -360,11 +384,11 @@
       "required": ["id", "name", "level", "edges"],
       "unevaluatedProperties": false,
       "properties": {
-        "id": { "type": "string", "description": "Unique within the building" },
+        "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string" },
         "level": {
-          "type": "integer",
-          "description": "Number of the level whose walls the roof sits on: its planes rise from the outside faces of that level's walls, at the height of the level above's floor, over the joists on the walls' plates"
+          "type": "string",
+          "description": "ID of the level whose walls the roof sits on: its planes rise from the outside faces of that level's walls, at the height of the level above's floor, over the joists on the walls' plates"
         },
         "pitch": {
           "$ref": "#/$defs/roofPitch",
@@ -945,7 +969,8 @@
       "unevaluatedProperties": false,
       "allOf": [{ "$ref": "#/$defs/lightProperties" }],
       "properties": {
-        "id": { "type": "string" },
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "description": "Displayable name. Missing means it is described by where it is." },
         "position": {
           "$ref": "#/$defs/position",
           "description": "Position of the centre of the light within the level, in millimetres"
@@ -984,7 +1009,7 @@
       "required": ["id", "from", "to", "distance"],
       "unevaluatedProperties": false,
       "properties": {
-        "id": { "type": "string", "description": "Unique within the level" },
+        "id": { "$ref": "#/$defs/id" },
         "from": { "$ref": "#/$defs/measuredFace" },
         "to": { "$ref": "#/$defs/measuredFace" },
         "distance": {
@@ -1017,7 +1042,8 @@
       "unevaluatedProperties": false,
       "allOf": [{ "$ref": "#/$defs/lightProperties" }],
       "properties": {
-        "id": { "type": "string" },
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "description": "Displayable name. Missing means it is described by where it is." },
         "face": { "enum": ["A", "B"], "description": "Which face of the wall it is mounted on" },
         "distanceAlongWall": {
           "type": "integer",

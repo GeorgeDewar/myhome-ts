@@ -36,20 +36,21 @@ const building = (leanTo: { pitch?: number; eavesHeight?: number } = {}) =>
     defaults: { roof: { eavesOverhang: 500, gableOverhang: 300, fascia: { depth: 200 } } },
     buildings: [
       {
+        id: "test",
         name: "Test",
-        levels: [{ number: 0, name: "Ground", totalHeight: 2400, walls }],
+        levels: [{ id: "ground", number: 0, name: "Ground", totalHeight: 2400, walls }],
         roofs: [
           {
             id: "house",
             name: "House",
-            level: 0,
+            level: "ground",
             pitch: 30,
             edges: [{ ref: "south" }, { ref: "east" }, { ref: "north" }, { ref: "west" }],
           },
           {
             id: "leanTo",
             name: "Lean-to",
-            level: 0,
+            level: "ground",
             pitch: 5,
             overhang: 0,
             eavesHeight: 2000,

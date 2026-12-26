@@ -25,7 +25,11 @@ const wall = (id: string, start: [number, number], end: [number, number], more =
   end,
   ...more,
 });
-const room = (name: string, ...walls: string[]) => ({ name, walls: walls.map((ref) => ({ ref })) });
+const room = (name: string, ...walls: string[]) => ({
+  id: name.toLowerCase(),
+  name,
+  walls: walls.map((ref) => ({ ref })),
+});
 
 // Three rooms side by side, 4m, 3m and 2m wide between centre lines. The first partition meets the outside walls
 // partway along them, and the second stands between the ends of two walls.
@@ -46,9 +50,11 @@ const setup = (extra: Partial<JsonLevel> = {}) => {
     },
     buildings: [
       {
+        id: "house",
         name: "House",
         levels: [
           {
+            id: "ground",
             number: 0,
             name: "Ground",
             walls,
@@ -150,7 +156,9 @@ describe("fitting walls to a measurement", () => {
     ]);
     expect(find("north1").openings[0].distanceAlongWall.toJson()).toBe(5500);
     expect(notify).toHaveBeenCalledOnce();
-    expect(notify.mock.calls[0][0].detail).toBe("Add measurement measurement1 on Ground, moving partition1");
+    expect(notify.mock.calls[0][0].detail).toBe(
+      "Add measurement of Lounge: West to Partition 1 on Ground, moving Partition 1",
+    );
   });
 
   it("moves the other end instead, keeping openings where they are", () => {
@@ -236,7 +244,7 @@ describe("fitting walls to a measurement", () => {
     const span = across(6, 1.4);
     expect(span.from.wall.id).toBe("stub");
     const down = editor.addMeasurement(level, span, { distance: 4000 }, "from");
-    expect(down).toMatchObject({ ok: false, error: "That would pull stub away from east." });
+    expect(down).toMatchObject({ ok: false, error: "That would pull Stub away from East." });
     expect(level.measurements).toEqual([]);
     expect(notify).not.toHaveBeenCalled();
   });
@@ -300,11 +308,12 @@ describe("keeping measurements", () => {
     const { editor, level, find, notify } = setup({ measurements });
     editor.deleteWall(find("partition1"));
     expect(level.measurements).toEqual([]);
-    expect(notify.mock.calls[0][0].detail).toContain("and measurement1");
+    expect(notify.mock.calls[0][0].detail).toContain("and a measurement to it");
   });
 
   it("ignores ones in a plan file that don't make sense, with a warning", () => {
     const level = {
+      id: "ground",
       number: 0,
       name: "Ground",
       walls: [wall("west", [0, 0], [0, 3000]), wall("east", [4000, 0], [4000, 3000])],
@@ -316,7 +325,7 @@ describe("keeping measurements", () => {
         { id: "zero", from: { wall: "west", face: "A" }, to: { wall: "east", face: "B" }, distance: 0 },
       ],
     };
-    const { document, warnings } = validatePlanJson({ buildings: [{ name: "House", levels: [level] }] });
+    const { document, warnings } = validatePlanJson({ buildings: [{ id: "house", name: "House", levels: [level] }] });
     expect(document.buildings![0].levels![0].measurements!.map(({ id }) => id)).toEqual(["good"]);
     expect(warnings).toHaveLength(4);
   });

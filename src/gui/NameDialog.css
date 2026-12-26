@@ -1,0 +1,32 @@
+.name-dialog-id {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+  align-items: center;
+}
+
+.name-dialog-id > :is(input, .add-building-error) {
+  grid-column: 1 / -1;
+}
+
+.add-building-dialog input:read-only {
+  color: var(--label);
+  background: var(--panel, #f0f4f8);
+}
+
+.name-dialog-auto {
+  min-height: 20px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--accent);
+  background: #e3ebf3;
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.is-phone .name-dialog-auto {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+}

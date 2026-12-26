@@ -6,6 +6,7 @@ import { defaultLabelPosition } from "../model/geom/labelPosition";
 import { roomPolygon, wallsPolygon } from "../model/geom/roomPolygon";
 import { areasWithin, wallAreas, type WallArea } from "../model/geom/enclosedSpaces";
 import type { Building } from "../model/Building";
+import { levelItemNames } from "../model/itemNames";
 import type { AppDriver, Position } from "./driver";
 
 /** The area that the plan's walls and fences cover, with a margin. */
@@ -42,7 +43,7 @@ export async function buildWalls(
   for (const wall of walls) {
     await app.drawLine(wall.start, wall.end, extent);
     await app.editDrawn();
-    await app.fill({ ID: wall.id });
+    await app.fill({ Name: wall.name ?? "", ID: wall.id });
     await app.check("Virtual", !!wall.virtual);
     await app.check("Attic", !!wall.attic);
     await app.fixEnds(wall.start, wall.end);
@@ -79,10 +80,10 @@ export async function buildBuilding(app: AppDriver, building: JsonBuilding, firs
   const [lowest, ...others] = building.levels;
   if (first) {
     await app.editTreeParent("House");
-    await app.fill({ Name: building.name });
+    await app.fill({ Name: building.name, ID: building.id });
     await app.ok();
     await app.editTreeParent(building.name, "Ground");
-    await app.fill({ Name: lowest.name });
+    await app.fill({ Name: lowest.name, ID: lowest.id });
     await app.ok();
   } else {
     await app.menu("Add", /^Building/);
@@ -90,6 +91,9 @@ export async function buildBuilding(app: AppDriver, building: JsonBuilding, firs
     await dialog.getByLabel("Name", { exact: true }).fill(building.name);
     await dialog.getByLabel("First floor", { exact: true }).fill(lowest.name);
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await app.editTreeParent(building.name, lowest.name);
+    await app.fill({ ID: lowest.id });
+    await app.ok();
   }
   if (building.heightAboveGround !== undefined) {
     await app.editTreeParent(building.name);
@@ -102,6 +106,9 @@ export async function buildBuilding(app: AppDriver, building: JsonBuilding, firs
     const dialog = app.page.locator("dialog.add-building-dialog");
     await dialog.getByLabel("Name", { exact: true }).fill(level.name);
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await app.editTreeParent(building.name, level.name);
+    await app.fill({ ID: level.id });
+    await app.ok();
   }
   const scopes: [object | undefined, string[]][] = [
     [building.defaults, [building.name]],
@@ -114,7 +121,7 @@ export async function buildBuilding(app: AppDriver, building: JsonBuilding, firs
   }
 }
 
-/** Where a room is clicked with the Room tool, and where its label goes unless placed: as far inside it as can be. */
+/** Where a room's label goes unless placed: as far inside it as can be. */
 export const roomPoint = (level: Level, index: number): Position => {
   const corners = roomPolygon(level.rooms[index]);
   const { x, y } = defaultLabelPosition(corners);
@@ -122,7 +129,7 @@ export const roomPoint = (level: Level, index: number): Position => {
 };
 
 /**
- * Adds a level's rooms with the Room tool, clicking inside each, then sets each one's name, whether it's outdoors or
+ * Adds a level's rooms with the Room tool, picking the areas each covers and naming it, then sets whether it's outdoors or
  * an attic space, and its label: text, size and rotation in the label's property window, and its place by dragging it.
  * Its own settings, such as its lining, are set afterwards, in its property window again.
  */
@@ -137,20 +144,20 @@ export async function buildRooms(
   if (rooms.length === 0) return;
   await app.chooseLevel(place.building, place.level);
   await app.menu("Add", /^Room/);
-  for (const index of rooms.keys()) {
-    const point = roomPoint(level, index);
-    await app.ensureVisible([point], extent);
-    await app.clickPlan(point);
+  for (const [index, room] of rooms.entries()) {
+    const { areas, wanted } = areasFor(level, roomPolygon(level.rooms[index]));
+    await pickAreas(app, areas, new Set(), wanted, extent);
+    await app.nameNew(room);
   }
   await app.page.keyboard.press("Escape");
   for (const [index, room] of rooms.entries()) {
-    await app.editInTree(place, "Rooms", `Room ${index + 1}`);
-    await app.fill({ Name: room.name });
+    if (!room.outdoor && !room.attic) continue;
+    const nth = rooms.slice(0, index).filter((other) => other.name === room.name).length;
+    await app.editInTree(place, "Rooms", room.name, nth);
     await app.check("Outdoors", !!room.outdoor);
     await app.check("Attic space", !!room.attic);
     await app.ok();
   }
-  for (const index of rooms.keys()) await changeRoomOutline(app, place, level, index, extent);
   for (const [index, room] of rooms.entries()) {
     const label = room.label;
     if (!label) continue;
@@ -197,7 +204,8 @@ const itemFields = (item: JsonItem): Record<string, string> => {
   const fields: Record<string, string> = {};
   const set = (field: string, value: unknown) => (fields[field] = value === undefined ? "" : String(value));
   for (const field of ["x", "y", "width", "height"] as const) set(field, item[field]);
-  const known = new Set(["type", "x", "y", "width", "height"]);
+  set("itemId", item.id);
+  const known = new Set(["id", "type", "x", "y", "width", "height"]);
   switch (item.type) {
     case "Window":
       set("windowType", item.windowType);
@@ -268,13 +276,10 @@ export async function buildOpenings(
       await app.menu("Add", /^Opening/);
       await app.clickPlan(point);
       await app.page.keyboard.press("Escape");
-      // The app names a new opening with the first number its wall's openings don't use
-      const taken = (wall.openings ?? []).slice(0, openingIndex).map((other) => other.id);
-      let number = 1;
-      while (taken.includes(`opening${number}`)) number++;
-      await app.editOpening(place, wall.id, `opening${number}`);
+      await app.editNewOpening();
       const known = new Set([
         "id",
+        "name",
         "shape",
         "width",
         "height",
@@ -286,6 +291,7 @@ export async function buildOpenings(
       const unknown = Object.keys(opening).filter((key) => !known.has(key));
       if (unknown.length > 0) throw new Error(`No step sets ${unknown.join(", ")} on an opening.`);
       const fields: Record<string, string> = {
+        openingName: opening.name ?? "",
         openingId: opening.id,
         shape: opening.shape ?? "rectangle",
         openingWidth: String(opening.width),
@@ -317,18 +323,6 @@ export async function buildOpenings(
   }
 }
 
-const inside = (point: { x: number; y: number }, polygon: readonly { x: number; y: number }[]) => {
-  let result = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const a = polygon[i];
-    const b = polygon[j];
-    if (a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) {
-      result = !result;
-    }
-  }
-  return result;
-};
-
 /** A point well inside an area the Room and Roof tools offer, in millimetres. */
 const areaPoint = (area: WallArea): Position => {
   const { x, y } = defaultLabelPosition(area.polygon);
@@ -336,8 +330,8 @@ const areaPoint = (area: WallArea): Position => {
 };
 
 /**
- * With the Roof tool or a Change outline… pick under way, clicks the areas whose picking must change, from those
- * picked (`picked`) to those wanted, then presses Enter to add the roof or change the outline.
+ * With the Room or Roof tool, clicks the areas whose picking must change, from those picked (`picked`) to those wanted,
+ * then presses Enter to go on to naming the room or roof.
  */
 async function pickAreas(
   app: AppDriver,
@@ -362,33 +356,9 @@ const areasFor = (level: Level, corners: { x: number; y: number }[]) => {
 };
 
 /**
- * Gives a room that covers more than one of the areas the Room tool offers, such as one across a virtual wall, its
- * whole outline with Change outline… in its property window. The Room tool gave it the area clicked in.
- */
-export async function changeRoomOutline(
-  app: AppDriver,
-  place: Place,
-  level: Level,
-  index: number,
-  extent: readonly [Position, Position],
-) {
-  const room = level.rooms[index];
-  const { areas, wanted } = areasFor(level, roomPolygon(room));
-  if (wanted.size <= 1) return;
-  const clicked = roomPoint(level, index);
-  const picked = new Set(
-    areas.filter((area) => inside({ x: clicked[0] / 1000, y: clicked[1] / 1000 }, area.polygon)).map(({ id }) => id),
-  );
-  const nth = level.rooms.slice(0, index).filter((other) => other.name === room.name).length;
-  await app.editInTree(place, "Rooms", room.name, nth);
-  await app.properties.getByRole("button", { name: "Change outline…" }).click();
-  await pickAreas(app, areas, picked, wanted, extent);
-}
-
-/**
  * Adds a building's roofs with the Roof tool: a click in one of the areas under the roof picks the areas of its group
- * of walls, and further clicks leave out or put back areas until they're those under the roof. Then it sets each
- * roof's name, pitch, overhang, eaves height edges and own settings in its property window.
+ * of walls, and further clicks leave out or put back areas until they're those under the roof. Then it names
+ * it, and sets its pitch, overhang, eaves height, edges and own settings in its property window.
  */
 export async function buildRoofs(
   app: AppDriver,
@@ -410,29 +380,26 @@ export async function buildRoofs(
     await app.clickPlan(point);
     const picked = new Set(areas.filter((area) => area.group === first.group).map(({ id }) => id));
     await pickAreas(app, areas, picked, wanted, extent);
-    // The app names a new roof with the first number its building's roof names don't use
-    const names = roofs.slice(0, index).map((other) => other.name);
-    let number = 1;
-    while (names.includes(`Roof ${number}`)) number++;
-    const made = `Roof ${number}`;
-    await app.editInTree({ building: building.name, level: level.name }, "Roofs", made);
+    await app.nameNew(roof);
+    const nth = roofs.slice(0, index).filter((other) => other.name === roof.name && other.level === roof.level).length;
+    await app.editInTree({ building: building.name, level: level.name }, "Roofs", roof.name, nth);
     const known = new Set(["id", "name", "level", "pitch", "overhang", "eavesHeight", "edges", "defaults"]);
     const unknown = Object.keys(roof).filter((key) => !known.has(key));
     if (unknown.length > 0) throw new Error(`No step sets ${unknown.join(", ")} on a roof.`);
-    await app.showSection("details");
-    await app.fill({ Name: roof.name });
     await app.showSection("shape");
     await app.fill({
       "Pitch °": roof.pitch === undefined ? "" : String(roof.pitch),
       "Overhang mm": roof.overhang === undefined ? "" : String(roof.overhang),
       "Eaves height mm": roof.eavesHeight === undefined ? "" : String(roof.eavesHeight),
     });
-    for (const edge of roof.edges) {
-      const type = app.properties.getByLabel(`Edge on ${edge.ref}`, { exact: true });
+    const names = levelItemNames(level);
+    for (const [edgeIndex, edge] of roof.edges.entries()) {
+      const wall = names.get(shown.edges[edgeIndex].wall);
+      const type = app.properties.getByLabel(`Edge on ${wall}`, { exact: true });
       await type.selectOption(edge.type ?? "sloped");
       await app.fill({
-        [`Pitch of the edge on ${edge.ref}`]: edge.pitch === undefined ? "" : String(edge.pitch),
-        [`Overhang of the edge on ${edge.ref}`]: edge.overhang === undefined ? "" : String(edge.overhang),
+        [`Pitch of the edge on ${wall}`]: edge.pitch === undefined ? "" : String(edge.pitch),
+        [`Overhang of the edge on ${wall}`]: edge.overhang === undefined ? "" : String(edge.overhang),
       });
     }
     if (roof.defaults) await app.setItemSettings(roof.defaults);
@@ -448,7 +415,7 @@ export async function buildFences(app: AppDriver, plan: JsonPlan, extent: readon
   for (const fence of fences) {
     await app.drawLine(fence.start, fence.end, extent);
     await app.editDrawn();
-    await app.fill({ ID: fence.id });
+    await app.fill({ Name: fence.name ?? "", ID: fence.id });
     await app.fixEnds(fence.start, fence.end);
     await app.ok();
   }

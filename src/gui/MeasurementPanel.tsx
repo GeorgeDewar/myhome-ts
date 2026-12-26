@@ -10,8 +10,10 @@ import {
 } from "../model/geom/measurements";
 import type { JsonPosition, MeasuredSurface, MeasurementMethod } from "../model/json/Document";
 import type { Level } from "../model/Level";
-import { defaultTolerance, spanName, type MeasuredSpan, type Measurement } from "../model/Measurement";
+import { itemPhrase, spanName } from "../model/itemNames";
+import { defaultTolerance, type MeasuredSpan, type Measurement } from "../model/Measurement";
 import type { MeasurementField, PlanEditor } from "../model/PlanEditor";
+import { Advanced } from "./Advanced";
 import { NumberKeypad } from "./NumberKeypad";
 import { WindowHeader } from "./WindowFrame";
 import "./MeasurementPanel.css";
@@ -34,10 +36,10 @@ const describeMove = ([x, y]: JsonPosition) => {
 };
 
 const describeFit = (choice: FitChoice, span: MeasuredSpan, fit: MeasurementFit) => {
-  if (!fit.ok) return choice === "width" ? "Change the wall's width" : `Move ${span[choice].wall.id}`;
+  if (!fit.ok) return choice === "width" ? "Change the wall's width" : `Move ${itemPhrase(span[choice].wall)}`;
   if (fit.kind === "width") return `Change the wall's framing to ${fit.width} mm`;
   const others = fit.moving.length - 1;
-  const name = `${span[choice === "from" ? "from" : "to"].wall.id}${others > 0 ? ` and ${others} more` : ""}`;
+  const name = `${itemPhrase(span[choice === "from" ? "from" : "to"].wall)}${others > 0 ? ` and ${others} more` : ""}`;
   return `Move ${name} ${describeMove(fit.delta)}`;
 };
 
@@ -90,10 +92,11 @@ export const MeasurementPanel = ({
   const [tolerance, setTolerance] = useState(String(measurement?.explicitTolerance ?? ""));
   const [surfaces, setSurfaces] = useState({ from: span.from.surface, to: span.to.surface });
   const [note, setNote] = useState(measurement?.note ?? "");
+  const [id, setId] = useState(measurement?.id ?? "");
   const [chosen, setChosen] = useState<Choice>();
   // Set by saving a distance that looked half typed, to choose what moves for it after all
   const [finished, setFinished] = useState(false);
-  const [error, setError] = useState<{ field?: MeasurementField; text: string }>();
+  const [error, setError] = useState<{ field?: MeasurementField | "id"; text: string }>();
   const formRef = useRef<HTMLFormElement>(null);
   const distanceRef = useRef<HTMLInputElement>(null);
   const toleranceRef = useRef<HTMLInputElement>(null);
@@ -191,6 +194,11 @@ export const MeasurementPanel = ({
       else setError({ field: "field" in result ? result.field : undefined, text: result.error });
       return;
     }
+    const identified = editPlan.updateId(measurement, id.trim());
+    if (!identified.ok) {
+      setError({ field: "id", text: identified.error });
+      return;
+    }
     const result = editPlan.updateMeasurement(measurement, values, fitted);
     if (result.ok) onSave(measurement, method);
     else setError({ field: result.field, text: result.error });
@@ -202,7 +210,7 @@ export const MeasurementPanel = ({
     <form
       ref={formRef}
       className="measurement-panel"
-      aria-label={measurement ? `Measurement ${measurement.id}` : "New measurement"}
+      aria-label={measurement ? "Measurement" : "New measurement"}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -304,6 +312,26 @@ export const MeasurementPanel = ({
                 onChange={(event) => setNote(event.target.value)}
               />
             </div>
+          )}
+          {measurement && (
+            <Advanced failed={error?.field === "id"}>
+              <div className="measurement-row">
+                <label htmlFor="measurement-id">ID</label>
+                <input
+                  id="measurement-id"
+                  className="measurement-wide"
+                  type="text"
+                  spellCheck={false}
+                  value={id}
+                  aria-invalid={error?.field === "id"}
+                  onFocus={() => setKeypadField(undefined)}
+                  onChange={(event) => {
+                    setId(event.target.value);
+                    setError(undefined);
+                  }}
+                />
+              </div>
+            </Advanced>
           )}
           {difference !== 0 && !typing && plan !== undefined && (
             <fieldset className="measurement-fit">

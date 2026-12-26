@@ -94,7 +94,6 @@ export const RenderView = ({ request, plan, id, onCommit }: RenderViewProps) => 
           onContextMenu={() => false}
           onDrawLine={() => false}
           onPlaceOpening={() => false}
-          onPlaceRoom={() => false}
           editPlan={editor}
           version={0}
           onPlaceCamera={ignore}

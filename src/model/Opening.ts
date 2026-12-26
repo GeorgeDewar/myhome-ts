@@ -1,4 +1,5 @@
 import { colourHex, WHITE } from "./builtInColours";
+import { generatedId } from "./idText";
 import { Distance } from "./geom/Distance";
 import { resolveDefault, resolveGlazingBarProperty, resolveLiningProperty, resolveSashProperty } from "./defaults";
 import type { DefaultsOwner } from "./defaults";
@@ -103,13 +104,20 @@ const writeGlazingBarField = (bars: JsonGlazingBars, field: GlazingBarField, val
   else writeBevelField(bars, field, value);
 };
 
-class ItemGeometry {
+abstract class Item {
+  id: string;
   x?: Distance;
   y?: Distance;
   width?: Distance;
   height?: Distance;
 
-  loadGeometry(json: JsonItemGeometry) {
+  constructor(idPrefix: "door" | "window" | "post") {
+    this.id = generatedId(idPrefix);
+  }
+
+  /** Reads what all items share. An item in a glazed wall's frame has no id in the file. */
+  loadItem(json: JsonItemGeometry & { id?: string }) {
+    if (json.id !== undefined) this.id = json.id;
     this.x = json.x === undefined ? undefined : Distance.fromJson(json.x);
     this.y = json.y === undefined ? undefined : Distance.fromJson(json.y);
     this.width = json.width === undefined ? undefined : Distance.fromJson(json.width);
@@ -125,6 +133,9 @@ class ItemGeometry {
     };
   }
 }
+
+/** An item in a file; one in a glazed wall's frame has no id. */
+type ItemJson<T extends OpeningItem["type"]> = Omit<Extract<JsonOpeningItem, { type: T }>, "id"> & { id?: string };
 
 /** The parts of a door that can each have their own colour. */
 export const doorParts = ["faceA", "faceB", "edges"] as const satisfies readonly DoorPart[];
@@ -142,7 +153,7 @@ const readDistances = <F extends string>(
 };
 
 /** What doors of all kinds have: their colours, and any glass. */
-abstract class Door extends ItemGeometry {
+abstract class Door extends Item {
   /** The colour of the whole door, except the parts with their own. */
   colour?: string;
   /** The colours of the door's faces and edges that differ from the rest of it. */
@@ -163,6 +174,10 @@ abstract class Door extends ItemGeometry {
   midRail?: { height: Distance; width?: Distance };
   glazingBars?: Partial<Record<GlazingBarField, Distance>>;
   glazingBarColour?: string;
+
+  constructor() {
+    super("door");
+  }
 
   protected loadDoor(json: JsonDoorProperties) {
     this.colour = json.colour;
@@ -245,7 +260,7 @@ export class StandardDoor extends Door {
     return this.openAngle ?? 90;
   }
 
-  static fromJson(json: Extract<JsonOpeningItem, { type: "StandardDoor" }>) {
+  static fromJson(json: ItemJson<"StandardDoor">) {
     const item = new StandardDoor(
       json.hingeSide,
       json.swingDirection,
@@ -253,12 +268,13 @@ export class StandardDoor extends Door {
       json.openAngle,
     );
     item.loadDoor(json);
-    item.loadGeometry(json);
+    item.loadItem(json);
     return item;
   }
 
   toJson(): Extract<JsonOpeningItem, { type: "StandardDoor" }> {
     return {
+      id: this.id,
       type: this.type,
       ...this.geometryJson(),
       ...(this.openAngle === undefined ? {} : { openAngle: this.openAngle }),
@@ -271,7 +287,7 @@ export class StandardDoor extends Door {
   }
 }
 
-export class Window extends ItemGeometry {
+export class Window extends Item {
   readonly type = "Window" as const;
   sash?: Partial<Record<SashField, Distance>>;
   sashColour?: string;
@@ -283,12 +299,12 @@ export class Window extends ItemGeometry {
   glazingBarColour?: string;
 
   constructor(public windowType: WindowType) {
-    super();
+    super("window");
   }
 
-  static fromJson(json: Extract<JsonOpeningItem, { type: "Window" }>) {
+  static fromJson(json: ItemJson<"Window">) {
     const item = new Window(json.windowType);
-    item.loadGeometry(json);
+    item.loadItem(json);
     item.sashColour = json.sash?.colour;
     if (json.sash !== undefined) {
       item.sash = {};
@@ -334,6 +350,7 @@ export class Window extends ItemGeometry {
       ...(this.liteRows === 1 ? {} : { rows: this.liteRows }),
     };
     return {
+      id: this.id,
       type: this.type,
       windowType: this.windowType,
       ...this.geometryJson(),
@@ -345,15 +362,19 @@ export class Window extends ItemGeometry {
 }
 
 /** A post between an opening's items, which windows and doors are hung from and close against. */
-export class Post extends ItemGeometry {
+export class Post extends Item {
   readonly type = "Post" as const;
   colour?: string;
   depth?: Distance;
   setback?: Distance;
 
-  static fromJson(json: Extract<JsonOpeningItem, { type: "Post" }>) {
+  constructor() {
+    super("post");
+  }
+
+  static fromJson(json: ItemJson<"Post">) {
     const item = new Post();
-    item.loadGeometry(json);
+    item.loadItem(json);
     if (json.colour !== undefined) item.colour = json.colour;
     if (json.depth !== undefined) item.depth = Distance.fromJson(json.depth);
     if (json.setback !== undefined) item.setback = Distance.fromJson(json.setback);
@@ -362,6 +383,7 @@ export class Post extends ItemGeometry {
 
   toJson(): Extract<JsonOpeningItem, { type: "Post" }> {
     return {
+      id: this.id,
       type: this.type,
       ...this.geometryJson(),
       ...(this.colour === undefined ? {} : { colour: this.colour }),
@@ -378,15 +400,16 @@ export class SlidingDoor extends Door {
     super();
   }
 
-  static fromJson(json: Extract<JsonOpeningItem, { type: "SlidingDoor" }>) {
+  static fromJson(json: ItemJson<"SlidingDoor">) {
     const item = new SlidingDoor(json.thickness === undefined ? undefined : Distance.fromJson(json.thickness));
     item.loadDoor(json);
-    item.loadGeometry(json);
+    item.loadItem(json);
     return item;
   }
 
   toJson(): Extract<JsonOpeningItem, { type: "SlidingDoor" }> {
     return {
+      id: this.id,
       type: this.type,
       ...this.geometryJson(),
       ...this.coloursJson(),
@@ -414,6 +437,7 @@ const copyLining = (lining: JsonOpeningLining): JsonOpeningLining => {
 };
 
 export class Opening {
+  public name?: string;
   public wall?: Wall;
   public contents: OpeningItem[];
   public faceA?: JsonOpeningFace;
@@ -445,6 +469,7 @@ export class Opening {
       json.distanceFromFloor === undefined ? undefined : Distance.fromJson(json.distanceFromFloor),
       json.shape === "rectangle" ? undefined : json.shape,
     );
+    opening.name = json.name;
     if (json.faceA) opening.faceA = copyFace(json.faceA);
     if (json.faceB) opening.faceB = copyFace(json.faceB);
     if (json.lining) opening.lining = copyLining(json.lining);
@@ -468,6 +493,7 @@ export class Opening {
   toJson(): JsonOpening {
     return {
       id: this.id,
+      ...(this.name === undefined ? {} : { name: this.name }),
       ...(this.shape === undefined || this.shape === "rectangle" ? {} : { shape: this.shape }),
       distanceAlongWall: this.distanceAlongWall.toPositionJson(),
       width: this.width.toJson(),

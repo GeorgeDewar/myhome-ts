@@ -6,12 +6,15 @@ import type { JsonPlan } from "./json/Document";
 
 // Two rooms side by side, 4m by 3m each, divided by wall w2
 const json = (): JsonPlan => ({
+  formatVersion: PLAN_FORMAT_VERSION,
   defaults: { light: { lumens: 900 } },
   buildings: [
     {
+      id: "house",
       name: "House",
       levels: [
         {
+          id: "ground",
           number: 0,
           name: "Ground",
           walls: [
@@ -22,8 +25,9 @@ const json = (): JsonPlan => ({
             { id: "w5", type: "timberFramed", start: [8000, 0], end: [8000, 3000] },
           ],
           rooms: [
-            { name: "West", walls: [{ ref: "w1" }, { ref: "w2" }, { ref: "w3" }, { ref: "w4" }] },
+            { id: "west", name: "West", walls: [{ ref: "w1" }, { ref: "w2" }, { ref: "w3" }, { ref: "w4" }] },
             {
+              id: "east",
               name: "East",
               walls: [{ ref: "w1" }, { ref: "w5" }, { ref: "w3" }, { ref: "w2" }],
               defaults: { light: { colourTemperature: 4000 }, defaultLighting: false },
@@ -57,7 +61,7 @@ describe("lights", () => {
     expect(east.defaultLighting).toBe(false);
     expect(east.lights).toEqual([pendant]);
     expect(west.lights).toEqual([]);
-    expect(plan.toJson()).toEqual({ formatVersion: PLAN_FORMAT_VERSION, ...json() });
+    expect(plan.toJson()).toEqual(json());
   });
 
   it("are added, edited and deleted", () => {
@@ -76,16 +80,16 @@ describe("lights", () => {
     });
     const ceiling = editor.addCeilingLight(level, [2000, 1500], "recessed");
     if (!ceiling.ok) throw new Error(ceiling.error);
-    expect(ceiling.item.id).toBe("light2");
+    expect(ceiling.item.id).toMatch(/^light-\w{6}$/);
     expect(ceiling.item.drop.metres).toBe(0);
     expect(editor.updateLight(ceiling.item, { id: "light1" })).toMatchObject({ ok: false, field: "id" });
     expect(editor.moveLevel(level, [100, 0]).ok).toBe(true);
     expect(ceiling.item.position.toJson()).toEqual([2100, 1500]);
     const saved = plan.toJson().buildings![0].levels[0];
     expect(saved.walls![1].lights).toEqual([
-      { id: "light1", face: "A", distanceAlongWall: 1500, distanceFromFloor: 1700, lumens: 450 },
+      { id: added.item.id, face: "A", distanceAlongWall: 1500, distanceFromFloor: 1700, lumens: 450 },
     ]);
-    expect(saved.ceilingLights![1]).toEqual({ id: "light2", position: [2100, 1500], mount: "recessed" });
+    expect(saved.ceilingLights![1]).toEqual({ id: ceiling.item.id, position: [2100, 1500], mount: "recessed" });
     expect(editor.deleteLight(added.item).ok).toBe(true);
     expect(editor.contains(added.item)).toBe(false);
     expect(notify).toHaveBeenCalledTimes(5);

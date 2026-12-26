@@ -74,9 +74,9 @@ const frameItemFromJson = (json: JsonFrameItem): FrameItem => {
   }
 };
 
-// Items in a frame have no position or size of their own
+// Items in a frame have no id, position or size in the file
 const frameItemToJson = (item: FrameItem): JsonFrameItem => {
-  const { x: _x, y: _y, width: _width, height: _height, ...rest } = item.toJson();
+  const { id: _id, x: _x, y: _y, width: _width, height: _height, ...rest } = item.toJson();
   return rest as JsonFrameItem;
 };
 

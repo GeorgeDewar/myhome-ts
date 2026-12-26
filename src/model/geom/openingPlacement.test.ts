@@ -50,7 +50,7 @@ describe("placing an opening by clicking on a wall", () => {
     const editor = new PlanEditor(plan, () => {});
     const added = editor.addOpeningAt(wall, 700);
     if (!added.ok) throw new Error(added.error);
-    expect(added.item.toJson()).toEqual({ id: "opening1", distanceAlongWall: 400, width: 800 });
+    expect(added.item.toJson()).toEqual({ id: added.item.id, distanceAlongWall: 400, width: 800 });
     expect(editor.addOpeningAt(wall, 100).ok).toBe(false);
   });
 });

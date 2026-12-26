@@ -1,3 +1,4 @@
+import { PLAN_FORMAT_VERSION } from "./json/upgrades";
 import { resolveGutter, resolveRoofing } from "./Roof";
 import { colourUses, renameColourReferences } from "./colourReferences";
 import { describe, expect, it, vi } from "vitest";
@@ -25,12 +26,15 @@ const box = [
 ];
 
 const json = (roofs: unknown[]): JsonPlan =>
-  ({ buildings: [{ name: "Test", levels: [{ number: 0, name: "Ground", walls: box }], roofs }] }) as JsonPlan;
+  ({
+    formatVersion: PLAN_FORMAT_VERSION,
+    buildings: [{ id: "test", name: "Test", levels: [{ id: "ground", number: 0, name: "Ground", walls: box }], roofs }],
+  }) as JsonPlan;
 
 const roof = {
   id: "main",
   name: "Main roof",
-  level: 0,
+  level: "ground",
   pitch: 30,
   edges: [{ ref: "south" }, { ref: "east", type: "gable", overhang: 200 }, { ref: "north" }, { ref: "west" }],
 };
@@ -50,7 +54,7 @@ describe("roofs in plans", () => {
   it("are left out, with a warning, when they refer to a level or wall that isn't there", () => {
     const { document, warnings } = validatePlanJson(
       json([
-        { ...roof, level: 3 },
+        { ...roof, level: "missing" },
         { ...roof, id: "other", edges: [...roof.edges, { ref: "missing" }] },
       ]),
     );
@@ -69,26 +73,26 @@ describe("editing roofs", () => {
     return { plan, level: plan.buildings[0].levels[0], notify, editor: new PlanEditor(plan, notify) };
   };
 
-  it("adds a roof with every edge sloped, numbered after the others", () => {
+  it("adds a named roof with every edge sloped", () => {
     const { plan, level, notify, editor } = setUp();
-    const first = editor.addRoof(level, outer(level));
-    const second = editor.addRoof(level, outer(level));
+    const first = editor.addRoof(level, outer(level), { name: "Main" });
+    const second = editor.addRoof(level, outer(level), { name: "Porch", id: "front" });
     expect(first.ok && second.ok).toBe(true);
     if (!first.ok || !second.ok) return;
-    expect([first.item.id, first.item.name, second.item.name]).toEqual(["roof1", "Roof 1", "Roof 2"]);
+    expect([first.item.id, first.item.name, second.item.id]).toEqual(["main", "Main", "front"]);
     expect(first.item.edges.every((edge) => edge.type === "sloped")).toBe(true);
     expect(plan.buildings[0].roofs).toHaveLength(2);
-    expect(notify).toHaveBeenLastCalledWith({ summary: "Add Roof 2", detail: "Add roof Roof 2" });
+    expect(notify).toHaveBeenLastCalledWith({ summary: "Add Porch", detail: "Add roof Porch" });
   });
 
   it("won't add a roof whose walls don't make an outline", () => {
     const { level, editor } = setUp();
-    expect(editor.addRoof(level, level.walls.slice(0, 2)).ok).toBe(false);
+    expect(editor.addRoof(level, level.walls.slice(0, 2), { name: "Roof" }).ok).toBe(false);
   });
 
   it("sets and clears a roof's and an edge's settings", () => {
     const { level, notify, editor } = setUp();
-    const added = editor.addRoof(level, outer(level));
+    const added = editor.addRoof(level, outer(level), { name: "Roof 1" });
     if (!added.ok) throw new Error(added.error);
     const item = added.item;
     expect(editor.updateRoof(item, { name: "Main", pitch: 35 })).toEqual({ ok: true });
@@ -112,7 +116,7 @@ describe("editing roofs", () => {
 
   it("sets a roof's own defaults, nearest of its scopes", () => {
     const { level, notify, editor } = setUp();
-    const added = editor.addRoof(level, outer(level));
+    const added = editor.addRoof(level, outer(level), { name: "Roof 1" });
     if (!added.ok) throw new Error(added.error);
     const item = added.item;
     expect(editor.updateDefaults(item, { roof: { roofing: { type: "polycarbonate" } } }).ok).toBe(true);
@@ -123,22 +127,22 @@ describe("editing roofs", () => {
 
   it("deletes a roof, and a roof with the wall it follows", () => {
     const { plan, level, notify, editor } = setUp();
-    const first = editor.addRoof(level, outer(level));
-    editor.addRoof(level, outer(level));
+    const first = editor.addRoof(level, outer(level), { name: "Roof 1" });
+    editor.addRoof(level, outer(level), { name: "Roof 2" });
     if (!first.ok) throw new Error(first.error);
     expect(editor.deleteRoof(first.item)).toEqual({ ok: true });
     expect(plan.buildings[0].roofs.map((item) => item.name)).toEqual(["Roof 2"]);
     editor.deleteWall(level.walls[0]);
     expect(plan.buildings[0].roofs).toEqual([]);
     expect(notify).toHaveBeenLastCalledWith({
-      summary: "Delete south and Roof 2",
-      detail: "Delete wall south on Ground, and roof Roof 2",
+      summary: "Delete wall 1 and Roof 2",
+      detail: "Delete wall 1 on Ground, and roof Roof 2",
     });
   });
 
   it("changes a roof's outline to the areas picked, keeping the settings of edges it keeps", () => {
     const { level, notify, editor } = setUp();
-    const added = editor.addRoof(level, outer(level));
+    const added = editor.addRoof(level, outer(level), { name: "Roof 1" });
     if (!added.ok) throw new Error(added.error);
     const item = added.item;
     editor.updateRoof(item, { pitch: 40 }, item.edges[0]);

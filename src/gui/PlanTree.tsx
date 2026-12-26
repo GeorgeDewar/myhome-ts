@@ -8,8 +8,8 @@ import {
   type SelectionTarget,
 } from "./selection";
 import { PressTracker } from "./touchGestures";
-import { WallLight, type FixedLight } from "../model/Light";
-import { spanName } from "../model/Measurement";
+import type { FixedLight } from "../model/Light";
+import { fenceNames, levelItemNames } from "../model/itemNames";
 
 /** A level's lights: those on its ceilings, then those on its walls. */
 const lightsOf = (level: Level): FixedLight[] => [
@@ -106,6 +106,7 @@ export const PlanTree = ({
     };
   }, []);
 
+  const fences = fenceNames(plan.fences);
   return (
     <nav ref={navRef}>
       <details className="tree-group tree-category">
@@ -121,12 +122,12 @@ export const PlanTree = ({
             onDoubleClick={() => edit({ kind: "fence", item: fence })}
             onContextMenu={(event) => contextMenu(event, { kind: "fence", item: fence })}
           >
-            <span>{fence.id}</span>
+            <span>{fences.get(fence)}</span>
           </div>
         ))}
       </details>
-      {plan.buildings.map((building, buildingIndex) => (
-        <details className="tree-group tree-building" key={buildingIndex} open>
+      {plan.buildings.map((building) => (
+        <details className="tree-group tree-building" key={building.id} open>
           <summary
             className={`${rowClassName({ kind: "building", item: building })} tree-parent${activeLevel?.building === building ? " is-building-active" : ""}`}
             onClick={(event) => selectParent(event, { kind: "building", item: building })}
@@ -135,141 +136,144 @@ export const PlanTree = ({
           >
             <span>{building.name}</span>
           </summary>
-          {building.levels.map((level) => (
-            <details className="tree-group tree-level" key={level.number} open>
-              <summary
-                className={`${rowClassName({ kind: "level", item: level })}${level === activeLevel ? " is-level-active" : ""}`}
-                // One selected earlier that isn't the active level now is made active again, rather than deselected
-                onClick={(event) => selectParent(event, { kind: "level", item: level }, level === activeLevel)}
-                onDoubleClick={() => edit({ kind: "level", item: level })}
-                onContextMenu={(event) => contextMenu(event, { kind: "level", item: level })}
-              >
-                <span>{level.name}</span>
-              </summary>
-              <details className="tree-group tree-category">
-                <summary className="tree-row">
-                  <span>Walls</span>
-                  <span className="tree-count">{level.walls.length}</span>
+          {building.levels.map((level) => {
+            const names = levelItemNames(level);
+            return (
+              <details className="tree-group tree-level" key={level.id} open>
+                <summary
+                  className={`${rowClassName({ kind: "level", item: level })}${level === activeLevel ? " is-level-active" : ""}`}
+                  // One selected earlier that isn't the active level now is made active again, rather than deselected
+                  onClick={(event) => selectParent(event, { kind: "level", item: level }, level === activeLevel)}
+                  onDoubleClick={() => edit({ kind: "level", item: level })}
+                  onContextMenu={(event) => contextMenu(event, { kind: "level", item: level })}
+                >
+                  <span>{level.name}</span>
                 </summary>
-                {level.walls.map((wall) => (
-                  <details className="tree-group tree-wall" key={wall.id}>
-                    <summary
-                      className={rowClassName({ kind: "wall", item: wall })}
-                      onClick={() => select({ kind: "wall", item: wall })}
-                      onDoubleClick={() => edit({ kind: "wall", item: wall })}
-                      onContextMenu={(event) => contextMenu(event, { kind: "wall", item: wall })}
-                    >
-                      <span>{wall.id}</span>
-                    </summary>
-                    {wall.openings.map((opening) => (
-                      <details className="tree-group tree-opening" key={opening.id}>
-                        <summary
-                          className={rowClassName({ kind: "opening", item: opening })}
-                          onClick={(event) =>
-                            select({ kind: "opening", item: opening }, event.ctrlKey || event.metaKey)
-                          }
-                          onDoubleClick={() => edit({ kind: "opening", item: opening })}
-                          onContextMenu={(event) => contextMenu(event, { kind: "opening", item: opening })}
-                        >
-                          <span>{opening.id}</span>
-                        </summary>
-                        {opening.contents.map((content, index) => {
-                          const target = selectionTargetForOpeningItem(content, opening);
-                          return (
-                            <div
-                              className={`${rowClassName(target)} tree-item`}
-                              key={`${opening.id}-${index}`}
-                              onClick={() => select(target)}
-                              onDoubleClick={() => edit(target)}
-                              onContextMenu={(event) => contextMenu(event, target)}
-                            >
-                              <span>{selectionTargetNames[target.kind]}</span>
-                            </div>
-                          );
-                        })}
-                      </details>
-                    ))}
-                  </details>
-                ))}
-              </details>
-              <details className="tree-group tree-category">
-                <summary className="tree-row">
-                  <span>Rooms</span>
-                  <span className="tree-count">{level.rooms.length}</span>
-                </summary>
-                {level.rooms.map((room, index) => (
-                  <div
-                    className={`${rowClassName({ kind: "room", item: room })} tree-room`}
-                    key={`${room.name}-${index}`}
-                    onClick={(event) => select({ kind: "room", item: room }, event.ctrlKey || event.metaKey)}
-                    onDoubleClick={() => edit({ kind: "room", item: room })}
-                    onContextMenu={(event) => contextMenu(event, { kind: "room", item: room })}
-                  >
-                    <span>{room.name}</span>
-                  </div>
-                ))}
-              </details>
-              {lightsOf(level).length > 0 && (
                 <details className="tree-group tree-category">
                   <summary className="tree-row">
-                    <span>Lights</span>
-                    <span className="tree-count">{lightsOf(level).length}</span>
+                    <span>Walls</span>
+                    <span className="tree-count">{level.walls.length}</span>
                   </summary>
-                  {lightsOf(level).map((light) => (
-                    <div
-                      className={`${rowClassName({ kind: "light", item: light })} tree-room`}
-                      key={light instanceof WallLight ? `wall-${light.wall?.id}-${light.id}` : `ceiling-${light.id}`}
-                      onClick={() => select({ kind: "light", item: light })}
-                      onDoubleClick={() => edit({ kind: "light", item: light })}
-                      onContextMenu={(event) => contextMenu(event, { kind: "light", item: light })}
-                    >
-                      <span>{light instanceof WallLight ? `${light.id} on ${light.wall?.id}` : light.id}</span>
-                    </div>
-                  ))}
-                </details>
-              )}
-              {level.measurements.length > 0 && (
-                <details className="tree-group tree-category">
-                  <summary className="tree-row">
-                    <span>Measurements</span>
-                    <span className="tree-count">{level.measurements.length}</span>
-                  </summary>
-                  {level.measurements.map((measurement) => (
-                    <div
-                      className={`${rowClassName({ kind: "measurement", item: measurement })} tree-room`}
-                      key={measurement.id}
-                      onClick={() => select({ kind: "measurement", item: measurement })}
-                      onDoubleClick={() => edit({ kind: "measurement", item: measurement })}
-                      onContextMenu={(event) => contextMenu(event, { kind: "measurement", item: measurement })}
-                    >
-                      <span>{`${measurement.distance} mm, ${spanName(measurement)}`}</span>
-                    </div>
-                  ))}
-                </details>
-              )}
-              {building.roofs.some((roof) => roof.level === level) && (
-                <details className="tree-group tree-category">
-                  <summary className="tree-row">
-                    <span>Roofs</span>
-                    <span className="tree-count">{building.roofs.filter((roof) => roof.level === level).length}</span>
-                  </summary>
-                  {building.roofs
-                    .filter((roof) => roof.level === level)
-                    .map((roof) => (
-                      <div
-                        className={`${rowClassName({ kind: "roof", item: roof })} tree-room`}
-                        key={roof.id}
-                        onClick={() => select({ kind: "roof", item: roof })}
-                        onDoubleClick={() => edit({ kind: "roof", item: roof })}
-                        onContextMenu={(event) => contextMenu(event, { kind: "roof", item: roof })}
+                  {level.walls.map((wall) => (
+                    <details className="tree-group tree-wall" key={wall.id}>
+                      <summary
+                        className={rowClassName({ kind: "wall", item: wall })}
+                        onClick={() => select({ kind: "wall", item: wall })}
+                        onDoubleClick={() => edit({ kind: "wall", item: wall })}
+                        onContextMenu={(event) => contextMenu(event, { kind: "wall", item: wall })}
                       >
-                        <span>{roof.name}</span>
+                        <span>{names.get(wall)}</span>
+                      </summary>
+                      {wall.openings.map((opening) => (
+                        <details className="tree-group tree-opening" key={opening.id}>
+                          <summary
+                            className={rowClassName({ kind: "opening", item: opening })}
+                            onClick={(event) =>
+                              select({ kind: "opening", item: opening }, event.ctrlKey || event.metaKey)
+                            }
+                            onDoubleClick={() => edit({ kind: "opening", item: opening })}
+                            onContextMenu={(event) => contextMenu(event, { kind: "opening", item: opening })}
+                          >
+                            <span>{names.get(opening)}</span>
+                          </summary>
+                          {opening.contents.map((content) => {
+                            const target = selectionTargetForOpeningItem(content, opening);
+                            return (
+                              <div
+                                className={`${rowClassName(target)} tree-item`}
+                                key={content.id}
+                                onClick={() => select(target)}
+                                onDoubleClick={() => edit(target)}
+                                onContextMenu={(event) => contextMenu(event, target)}
+                              >
+                                <span>{selectionTargetNames[target.kind]}</span>
+                              </div>
+                            );
+                          })}
+                        </details>
+                      ))}
+                    </details>
+                  ))}
+                </details>
+                <details className="tree-group tree-category">
+                  <summary className="tree-row">
+                    <span>Rooms</span>
+                    <span className="tree-count">{level.rooms.length}</span>
+                  </summary>
+                  {level.rooms.map((room) => (
+                    <div
+                      className={`${rowClassName({ kind: "room", item: room })} tree-room`}
+                      key={room.id}
+                      onClick={(event) => select({ kind: "room", item: room }, event.ctrlKey || event.metaKey)}
+                      onDoubleClick={() => edit({ kind: "room", item: room })}
+                      onContextMenu={(event) => contextMenu(event, { kind: "room", item: room })}
+                    >
+                      <span>{room.name}</span>
+                    </div>
+                  ))}
+                </details>
+                {lightsOf(level).length > 0 && (
+                  <details className="tree-group tree-category">
+                    <summary className="tree-row">
+                      <span>Lights</span>
+                      <span className="tree-count">{lightsOf(level).length}</span>
+                    </summary>
+                    {lightsOf(level).map((light) => (
+                      <div
+                        className={`${rowClassName({ kind: "light", item: light })} tree-room`}
+                        key={light.id}
+                        onClick={() => select({ kind: "light", item: light })}
+                        onDoubleClick={() => edit({ kind: "light", item: light })}
+                        onContextMenu={(event) => contextMenu(event, { kind: "light", item: light })}
+                      >
+                        <span>{names.get(light)}</span>
                       </div>
                     ))}
-                </details>
-              )}
-            </details>
-          ))}
+                  </details>
+                )}
+                {level.measurements.length > 0 && (
+                  <details className="tree-group tree-category">
+                    <summary className="tree-row">
+                      <span>Measurements</span>
+                      <span className="tree-count">{level.measurements.length}</span>
+                    </summary>
+                    {level.measurements.map((measurement) => (
+                      <div
+                        className={`${rowClassName({ kind: "measurement", item: measurement })} tree-room`}
+                        key={measurement.id}
+                        onClick={() => select({ kind: "measurement", item: measurement })}
+                        onDoubleClick={() => edit({ kind: "measurement", item: measurement })}
+                        onContextMenu={(event) => contextMenu(event, { kind: "measurement", item: measurement })}
+                      >
+                        <span>{`${measurement.distance} mm, ${names.get(measurement)}`}</span>
+                      </div>
+                    ))}
+                  </details>
+                )}
+                {building.roofs.some((roof) => roof.level === level) && (
+                  <details className="tree-group tree-category">
+                    <summary className="tree-row">
+                      <span>Roofs</span>
+                      <span className="tree-count">{building.roofs.filter((roof) => roof.level === level).length}</span>
+                    </summary>
+                    {building.roofs
+                      .filter((roof) => roof.level === level)
+                      .map((roof) => (
+                        <div
+                          className={`${rowClassName({ kind: "roof", item: roof })} tree-room`}
+                          key={roof.id}
+                          onClick={() => select({ kind: "roof", item: roof })}
+                          onDoubleClick={() => edit({ kind: "roof", item: roof })}
+                          onContextMenu={(event) => contextMenu(event, { kind: "roof", item: roof })}
+                        >
+                          <span>{roof.name}</span>
+                        </div>
+                      ))}
+                  </details>
+                )}
+              </details>
+            );
+          })}
         </details>
       ))}
     </nav>

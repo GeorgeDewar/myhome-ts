@@ -26,16 +26,17 @@ const geometryOf = (walls: JsonWall[], { gables = [] as number[], roof = {}, upp
     of.map(({ id }, index) => (gabled.includes(index) ? { ref: id, type: "gable" as const } : { ref: id }));
   // A 6m by 4m storey over the west end, its walls in line with those below
   const storey = loop("u", rectangle(6000, 4000));
-  const roofs: JsonRoof[] = [{ id: "r", name: "Roof", level: 0, pitch: 30, edges: edgesOf(walls, gables) }];
-  if (upper) roofs.push({ id: "u", name: "Upper", level: 1, pitch: 30, edges: edgesOf(storey, []) });
+  const roofs: JsonRoof[] = [{ id: "r", name: "Roof", level: "ground", pitch: 30, edges: edgesOf(walls, gables) }];
+  if (upper) roofs.push({ id: "u", name: "Upper", level: "upper", pitch: 30, edges: edgesOf(storey, []) });
   const plan = Plan.fromJson({
     defaults: { roof: { eavesOverhang: 500, gableOverhang: 300, ...roof } },
     buildings: [
       {
+        id: "test",
         name: "Test",
         levels: [
-          { number: 0, name: "Ground", totalHeight: 2400, walls },
-          { number: 1, name: "Upper", totalHeight: 2400, walls: storey },
+          { id: "ground", number: 0, name: "Ground", totalHeight: 2400, walls },
+          { id: "upper", number: 1, name: "Upper", totalHeight: 2400, walls: storey },
         ],
         roofs,
       },

@@ -87,6 +87,7 @@ export class Plan {
     plan.colours = (document.colours ?? []).map((colour) => ({ ...colour }));
     if (document.defaults) plan.defaults = structuredClone(document.defaults);
     plan.buildings.forEach((building) => (building.plan = plan));
+    plan.fences.forEach((fence) => (fence.plan = plan));
     warnings.push(
       ...plan.ceilingProblems().map((problem) => `${problem} The ceiling is drawn as high as fits.`),
       ...plan.roofs().flatMap(({ roof, name }) => {

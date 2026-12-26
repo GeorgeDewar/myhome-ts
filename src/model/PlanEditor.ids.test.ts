@@ -82,21 +82,22 @@ describe("renaming items", () => {
     expect(editor.updateWall(wall1, { id: "north" })).toMatchObject({ ok: false, field: "id" });
     expect(editor.updateWall(wall1, { id: " " })).toMatchObject({ ok: false, field: "id" });
     expect(editor.updateWall(wall1, { id: " east" })).toMatchObject({ ok: false, field: "id" });
+    expect(editor.updateWall(wall1, { id: "east wall" })).toMatchObject({ ok: false, field: "id" });
     expect(wall1.id).toBe("wall1");
     expect(notify).toHaveBeenCalledOnce();
   });
 
-  it("renames fences and openings, with ids unique among their siblings", () => {
+  it("renames fences and openings, with ids unique for their type", () => {
     const { plan, editor, level } = setup();
     const [fence0, fence1] = plan.fences;
     expect(editor.updateFence(fence1, { id: "fence0" })).toMatchObject({ ok: false, field: "id" });
-    expect(editor.updateFence(fence0, { id: "Boundary, north" }).ok).toBe(true);
-    expect(plan.toJson().fences?.[0].id).toBe("Boundary, north");
+    expect(editor.updateFence(fence0, { id: "north-boundary" }).ok).toBe(true);
+    expect(plan.toJson().fences?.[0].id).toBe("north-boundary");
 
     const [opening0, opening1] = level.walls[0].openings;
     expect(editor.updateOpening(opening1, { id: "opening0" })).toMatchObject({ ok: false, field: "id" });
-    expect(editor.updateOpening(opening0, { id: "Lounge window" }).ok).toBe(true);
-    expect(plan.toJson().buildings?.[0].levels[0].walls?.[0].openings?.[0].id).toBe("Lounge window");
+    expect(editor.updateOpening(opening0, { id: "lounge-window" }).ok).toBe(true);
+    expect(plan.toJson().buildings?.[0].levels[0].walls?.[0].openings?.[0].id).toBe("lounge-window");
   });
 
   it("points every reference to a colour at its new id", () => {

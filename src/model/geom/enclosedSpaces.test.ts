@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import testPlan from "../../testData/McKeefry.json";
 import { Plan } from "../Plan";
 import type { JsonPlan, JsonWall } from "../json/Document";
-import { enclosedSpaces, wallAreas } from "./enclosedSpaces";
+import { areasWithoutRooms, wallAreas } from "./enclosedSpaces";
+import type { Level } from "../Level";
 
 const wall = (id: string, start: [number, number], end: [number, number]): JsonWall => ({
   id,
@@ -40,15 +41,21 @@ const box = [
   wall("stub", [4000, 1500], [3000, 1500]),
 ];
 
+// The spaces a room can be added in, picking one area each
+const freeSpaces = (level: Level) => {
+  const { areas, outline } = wallAreas(level);
+  return areasWithoutRooms(level, areas).map(({ id }) => outline(new Set([id]))!);
+};
+
 const ids = (walls: { id: string }[]) => walls.map(({ id }) => id);
 const sameCycle = (actual: string[], first: string) => {
   const start = actual.indexOf(first);
   return [...actual.slice(start), ...actual.slice(0, start)];
 };
 
-describe("enclosedSpaces", () => {
+describe("areasWithoutRooms", () => {
   it("finds each smallest space, with its walls in order and free ends left out", () => {
-    const spaces = enclosedSpaces(planWith(box));
+    const spaces = freeSpaces(planWith(box));
     expect(spaces).toHaveLength(2);
     const walls = spaces
       .map((space) => ids(space.walls))
@@ -59,7 +66,7 @@ describe("enclosedSpaces", () => {
 
   it("gives each space's outline, through walls that end on others and walls that cross", () => {
     const crossing = [...box.slice(0, 4), wall("across", [2000, -500], [2000, 3500])];
-    const spaces = enclosedSpaces(planWith(crossing));
+    const spaces = freeSpaces(planWith(crossing));
     expect(spaces).toHaveLength(2);
     const areas = spaces.map(({ polygon }) =>
       Math.abs(
@@ -80,7 +87,7 @@ describe("enclosedSpaces", () => {
       wall("notchNorth", [1500, 500], [2500, 500]),
       wall("notchEast", [2500, 500], [2500, 0]),
     ];
-    const spaces = enclosedSpaces(planWith(notched));
+    const spaces = freeSpaces(planWith(notched));
     expect(spaces).toHaveLength(2);
     const room = spaces.find((space) => space.walls.length > 4)!;
     expect(sameCycle(ids(room.walls), "east")).toEqual([
@@ -97,24 +104,24 @@ describe("enclosedSpaces", () => {
 
   it("joins wall ends that miss each other by a few millimetres", () => {
     const missing = [...box.slice(0, 3), wall("west", [0, 3000], [5, 4])];
-    expect(enclosedSpaces(planWith(missing))).toHaveLength(1);
+    expect(freeSpaces(planWith(missing))).toHaveLength(1);
   });
 
   it("leaves out spaces a room already covers", () => {
     const level = planWith(box, [{ name: "Left", walls: ["split", "north", "west", "south"] }]);
-    const spaces = enclosedSpaces(level);
+    const spaces = freeSpaces(level);
     expect(spaces).toHaveLength(1);
     expect(spaces[0].walls).toContain(level.walls.find(({ id }) => id === "east"));
   });
 
   it("finds nothing where walls don't enclose a space", () => {
-    expect(enclosedSpaces(planWith(box.slice(0, 3)))).toEqual([]);
+    expect(freeSpaces(planWith(box.slice(0, 3)))).toEqual([]);
   });
 
   it("offers no space in the test plan's Shed, which has its room", () => {
     const plan = Plan.fromJson(testPlan);
     const shed = plan.buildings.find(({ name }) => name === "Shed")!.levels[0];
-    expect(enclosedSpaces(shed)).toEqual([]);
+    expect(freeSpaces(shed)).toEqual([]);
   });
 });
 

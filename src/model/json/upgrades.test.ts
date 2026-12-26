@@ -86,6 +86,7 @@ describe("upgrading plan files", () => {
       "Give every wall a type (timber framed), and keep wall widths under the type in the defaults",
       "Allow colours to refer to the built-in colours (white, grey and pine)",
       "Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
+      "Give everything an ID that is unique for its type, and names to items whose IDs were chosen",
     ]);
     const plan = json as typeof input;
     expect(plan.defaults).toEqual({ wall: { timberFramed: { width: 90 } }, interiorWall: { colour: "white" } });
@@ -93,8 +94,8 @@ describe("upgrading plan files", () => {
     expect(plan.buildings[0].levels[0].defaults).toEqual({ wall: { timberFramed: { width: 140 } } });
     // A wall's own width stays where it is
     expect(plan.buildings[0].levels[0].walls).toEqual([
-      { id: "a", start: [0, 0], end: [1, 0], width: 70, type: "timberFramed" },
-      { id: "b", start: [0, 0], end: [0, 1], type: "timberFramed" },
+      { id: "a", name: "A", start: [0, 0], end: [1, 0], width: 70, type: "timberFramed" },
+      { id: "b", name: "B", start: [0, 0], end: [0, 1], type: "timberFramed" },
     ]);
   });
 
@@ -112,6 +113,7 @@ describe("upgrading plan files", () => {
     const { json, steps } = upgradePlanJson(input);
     expect(steps).toEqual([
       "Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
+      "Give everything an ID that is unique for its type, and names to items whose IDs were chosen",
     ]);
     const plan = json as typeof input;
     expect(plan.defaults.door).toEqual({ thickness: 40, colour: "white", exterior: { colour: "green" } });
@@ -119,6 +121,73 @@ describe("upgrading plan files", () => {
     // An empty interior is dropped; a scope that somehow has both is left for validation to report
     expect(plan.buildings[0].defaults.door).toEqual({});
     expect(plan.buildings[0].levels[0].defaults.door).toEqual({ colour: "red", interior: { colour: "blue" } });
+  });
+
+  it("5 to 6: gives everything an ID unique for its type, names from chosen IDs, and roofs their level's ID", () => {
+    const level = (number: number, contents: object[]) => ({
+      number,
+      name: `Floor ${number}`,
+      walls: [
+        { id: "wall1", openings: [{ id: "loungeFrontWindow", contents }] },
+        { id: "dsExtWall2", openings: [] },
+      ],
+      rooms: [
+        { name: "Lounge", walls: [{ ref: "wall1" }] },
+        { name: "Sophie's Room", walls: [] },
+      ],
+      measurements: [{ id: "measurement1", from: { wall: "wall1" }, to: { wall: "dsExtWall2" } }],
+    });
+    const input = {
+      formatVersion: 5,
+      fences: [{ id: "Boundary, north" }],
+      buildings: [
+        {
+          name: "House",
+          levels: [level(0, [{ type: "Window" }])],
+          roofs: [{ id: "roof1", level: 0, edges: [{ ref: "wall1" }] }],
+        },
+        {
+          name: "House",
+          levels: [level(0, [{ type: "Post" }])],
+          roofs: [{ id: "roof1", level: 0, edges: [{ ref: "wall1" }] }],
+        },
+      ],
+    };
+    const { json } = upgradePlanJson(input);
+    // Copies upgraded on different devices must match
+    expect(upgradePlanJson(input).json).toEqual(json);
+    expect(json).toMatchObject({
+      fences: [{ id: "Boundary-north", name: "Boundary north" }],
+      buildings: [
+        { id: "house", roofs: [{ id: "roof1", level: "floor-0", edges: [{ ref: "wall1" }] }] },
+        {
+          id: "house-2",
+          levels: [
+            {
+              id: "floor-0-2",
+              walls: [
+                {
+                  id: "wall1-2",
+                  openings: [
+                    {
+                      id: "loungeFrontWindow-2",
+                      name: "Lounge front window",
+                      contents: [{ id: expect.stringMatching(/^post-\w{6}$/) }],
+                    },
+                  ],
+                },
+                { id: "dsExtWall2-2", name: "Downstairs exterior wall 2" },
+              ],
+              rooms: [{ id: "lounge-2", walls: [{ ref: "wall1-2" }] }, { id: "sophies-room-2" }],
+              measurements: [{ id: "measurement1-2", from: { wall: "wall1-2" }, to: { wall: "dsExtWall2-2" } }],
+            },
+          ],
+          roofs: [{ id: "roof1-2", level: "floor-0-2", edges: [{ ref: "wall1-2" }] }],
+        },
+      ],
+    });
+    // Those numbered by the app get no name
+    expect(JSON.stringify(json)).not.toContain('"name":"Wall 1"');
   });
 
   it("are applied when a plan is read, which records what was done", () => {
@@ -131,6 +200,7 @@ describe("upgrading plan files", () => {
         "Give every wall a type (timber framed), and keep wall widths under the type in the defaults",
         "Allow colours to refer to the built-in colours (white, grey and pine)",
         "Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
+        "Give everything an ID that is unique for its type, and names to items whose IDs were chosen",
       ],
       newer: false,
       incomplete: false,

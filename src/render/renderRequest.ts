@@ -2,7 +2,6 @@
 import type { CameraPose } from "../graphics3d/camera";
 import type { LightingMode } from "../graphics3d/lighting/lightingSettings";
 import type { LayerVisibility } from "../gui/layerVisibility";
-import type { LevelPath } from "../gui/targetPaths";
 import type { PlanView2DPosition } from "../gui/viewLocation";
 import type { JsonPlan } from "../model/json/Document";
 
@@ -13,8 +12,8 @@ export type RenderRequest = {
   kind: "2d" | "3d";
   width: number;
   height: number;
-  /** The level the 2D plan shows; the first if not given. */
-  level?: LevelPath;
+  /** The ID of the level the 2D plan shows, or its building's name and number, as in "House:0"; the first if not given. */
+  level?: string;
   /** Where the 3D camera is; where the app first puts it if not given. */
   camera?: CameraPose;
   /** Where the 2D plan is looking; fitted to the plan if not given. */

@@ -74,8 +74,8 @@ describe("opening drafts", () => {
     const selection: OpeningSelection = { kind: "opening" };
     expect(fieldView(opening, selection, {}, "openingId").value).toBe("opening");
     expect(applyOpeningDraft(opening, selection, { openingId: "  " }, editor)).toEqual({ openingId: "Enter an ID." });
-    expect(applyOpeningDraft(opening, selection, { openingId: " Lounge window " }, editor)).toEqual({});
-    expect(opening.id).toBe("Lounge window");
+    expect(applyOpeningDraft(opening, selection, { openingId: " lounge-window " }, editor)).toEqual({});
+    expect(opening.id).toBe("lounge-window");
   });
 
   it("shows where inherited values come from", () => {
@@ -242,7 +242,7 @@ describe("opening drafts", () => {
     expect(discardsSash(windows(second), { windowType: "direct" })).toBe(false);
     expect(discardsSash(windows(first), { windowType: "fixed" })).toBe(false);
     expect(applyOpeningDraft(opening, windows(first), { windowType: "direct", "sash.depth": "x" }, editor)).toEqual({});
-    expect(first.toJson()).toEqual({ type: "Window", windowType: "direct", width: 1000, height: 1000 });
+    expect(first.toJson()).toEqual({ id: first.id, type: "Window", windowType: "direct", width: 1000, height: 1000 });
   });
 
   it("edits door settings, letting the thickness and open angle inherit again", () => {

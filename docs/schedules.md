@@ -48,11 +48,11 @@ On a phone, the tab becomes a full-screen page from the menu. The table scrolls 
 
 ## Identifying items: marks
 
-Schedules usually give each door and window a mark, such as D01 or W12, which also goes on drawings. In the plan, though, walls, fences and openings have IDs, and rooms have names, but doors and windows have neither: they are items inside an opening, known only by their position in it.
+Schedules usually give each door and window a mark, such as D01 or W12, which also goes on drawings. In the plan, though, doors and windows have only an ID, which is generated and not meant to be read (ids-and-names.md); the opening they are in can have a name.
 
 Proposed:
 
-1. **Phase 1:** marks are worked out when shown: W and D numbered by building, level, then along the walls in plan order. Each row also shows its opening's ID and the item's place in it ("lounge-north, 2 of 3"). Worked-out marks change when items are added or removed, so the schedule says so in a note.
+1. **Phase 1:** marks are worked out when shown: W and D numbered by building, level, then along the walls in plan order. Each row also shows its opening's name, or where it is, and the item's place in it ("Lounge front window, 2 of 3"). Worked-out marks change when items are added or removed, so the schedule says so in a note.
 2. **Later:** an optional stored `mark` on doors and windows (a schema change, for approval), which the opening editor can set and a "Number marks" action can fill in. Stored marks would then come before worked-out ones.
 
 ## The first schedules

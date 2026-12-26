@@ -3,7 +3,7 @@ import { spanEnds } from "../model/geom/measurements";
 import type { Measurement } from "../model/Measurement";
 import type { FixedLight } from "../model/Light";
 import { lightAtPoint, lightPoint } from "./lightSymbols";
-import type { EnclosedSpace, WallArea } from "../model/geom/enclosedSpaces";
+import type { WallArea } from "../model/geom/enclosedSpaces";
 import type { FloatingJoist } from "../model/geom/joistSupport";
 import { difference, union, type Polygon } from "polygon-clipping";
 import type { ViewVisibility } from "../gui/layerVisibility";
@@ -124,30 +124,6 @@ export const drawOpeningPreview = (context: CanvasRenderingContext2D, hit: WallP
   context.fillStyle = placement ? "rgba(38, 128, 194, 0.35)" : "rgba(214, 69, 69, 0.35)";
   context.fill();
   context.strokeStyle = placement ? "#2680c2" : "#d64545";
-  context.lineWidth = 2 / scale;
-  context.setLineDash([5 / scale, 3 / scale]);
-  context.stroke();
-  context.setLineDash([]);
-};
-
-/**
- * The spaces a room can be added in, shaded lightly, with the one under the pointer shaded more and outlined, as the
- * opening preview is.
- */
-export const drawEnclosedSpaces = (
-  context: CanvasRenderingContext2D,
-  spaces: readonly EnclosedSpace[],
-  hovered: EnclosedSpace | undefined,
-  scale: number,
-) => {
-  for (const space of spaces) {
-    drawPolygon(context, space.polygon);
-    context.fillStyle = space === hovered ? "rgba(38, 128, 194, 0.35)" : "rgba(38, 128, 194, 0.12)";
-    context.fill();
-  }
-  if (!hovered) return;
-  drawPolygon(context, hovered.polygon);
-  context.strokeStyle = "#2680c2";
   context.lineWidth = 2 / scale;
   context.setLineDash([5 / scale, 3 / scale]);
   context.stroke();

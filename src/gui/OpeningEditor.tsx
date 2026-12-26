@@ -1,3 +1,5 @@
+import { itemName as nameOf } from "../model/itemNames";
+import { Advanced } from "./Advanced";
 import { availableColours } from "../model/builtInColours";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -545,8 +547,12 @@ export const OpeningEditor = ({
       >
         <WindowHeader
           id="opening-editor-title"
-          title={opening.id}
-          context={`Opening · ${[opening.wall?.level?.building?.name, opening.wall?.level?.name, opening.wall?.id]
+          title={nameOf(opening)}
+          context={`Opening · ${[
+            opening.wall?.level?.building?.name,
+            opening.wall?.level?.name,
+            opening.wall && nameOf(opening.wall),
+          ]
             .filter(Boolean)
             .join(" › ")}`}
           closeLabel="Close opening editor"
@@ -710,7 +716,7 @@ const ItemList = ({
         aria-pressed={selection.kind === "opening"}
         onClick={onOpeningClick}
       >
-        <span className="settings-nav-name">{opening.id}</span>
+        <span className="settings-nav-name">{nameOf(opening)}</span>
         <span className="settings-nav-summary">
           {width} × {height}
         </span>
@@ -792,6 +798,21 @@ const Essentials = ({
       </div>
     );
   };
+  const textRow = (field: string, label: string) => (
+    <div className="setting-row has-select">
+      <label htmlFor={fieldId(field)}>{label}</label>
+      <input
+        id={fieldId(field)}
+        value={view(field).value}
+        placeholder={view(field).placeholder}
+        spellCheck={false}
+        aria-invalid={!!errors[field]}
+        aria-describedby={errors[field] ? `${fieldId(field)}-error` : undefined}
+        onChange={(event) => setField(field, event.target.value)}
+      />
+      {failure(field)}
+    </div>
+  );
   const numbers = (fields: [field: string, label: string, unit?: string][], step: "1" | "any" = "1") =>
     fields.map(([field, label, unit]) => (
       <div key={field} className="setting-row">
@@ -817,22 +838,12 @@ const Essentials = ({
       {selection.kind === "opening" && (
         <>
           <FieldGroup title={title}>
-            <div className="setting-row has-select">
-              <label htmlFor={fieldId("openingId")}>ID</label>
-              <input
-                id={fieldId("openingId")}
-                value={view("openingId").value}
-                spellCheck={false}
-                aria-invalid={!!errors.openingId}
-                aria-describedby={errors.openingId ? `${fieldId("openingId")}-error` : undefined}
-                onChange={(event) => setField("openingId", event.target.value)}
-              />
-              {failure("openingId")}
-            </div>
+            {textRow("openingName", "Name")}
             {choice("shape", "Shape", [
               ["rectangle", "Rectangle"],
               ["halfCircleArch", "Half-circle arch"],
             ])}
+            <Advanced failed={!!errors.openingId}>{textRow("openingId", "ID")}</Advanced>
           </FieldGroup>
           <FieldGroup title="Size and position">
             {numbers(
@@ -887,6 +898,7 @@ const Essentials = ({
             ],
             "any",
           )}
+          {items.length === 1 && <Advanced failed={!!errors.itemId}>{textRow("itemId", "ID")}</Advanced>}
         </FieldGroup>
       )}
     </>

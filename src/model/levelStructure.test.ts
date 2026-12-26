@@ -24,7 +24,15 @@ const room = (name: string, x: number, width: number, defaults?: JsonRoomDefault
     start,
     end: corners[(index + 1) % 4],
   }));
-  return { walls, room: { name, ...(defaults ? { defaults } : {}), walls: walls.map(({ id }) => ({ ref: id })) } };
+  return {
+    walls,
+    room: {
+      id: name.toLowerCase(),
+      name,
+      ...(defaults ? { defaults } : {}),
+      walls: walls.map(({ id }) => ({ ref: id })),
+    },
+  };
 };
 
 const level = (
@@ -33,6 +41,7 @@ const level = (
   rooms: ReturnType<typeof room>[],
   rest: Partial<JsonLevel> = {},
 ): JsonLevel => ({
+  id: name.toLowerCase(),
   number,
   name,
   ...rest,
@@ -49,6 +58,7 @@ const house = ({
   Plan.fromJson({
     buildings: [
       {
+        id: "house",
         name: "House",
         levels: [
           level(0, "Ground", [room("Bathroom", 0, 4000, bathroom)], {
@@ -142,6 +152,7 @@ describe("ceilings and floor structures", () => {
       return Plan.fromJson({
         buildings: [
           {
+            id: "house",
             name: "House",
             levels: [
               level(0, "Ground", [leanTo], { defaults: ceilings }),
@@ -153,7 +164,7 @@ describe("ceilings and floor structures", () => {
               {
                 id: "r",
                 name: "Roof",
-                level: 0,
+                level: "ground",
                 pitch: 45,
                 overhang: 100,
                 edges: leanTo.walls.map(({ id }) => ({ ref: id })),
@@ -194,9 +205,11 @@ describe("slabs and lower floors", () => {
     Plan.fromJson({
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               defaults,
@@ -213,15 +226,16 @@ describe("slabs and lower floors", () => {
                 wall("west", [0, 3000], [0, 0]),
               ],
               rooms: [
-                { name: "Lounge", walls: ["north", "between", "south", "west"].map((ref) => ({ ref })) },
+                { id: "lounge", name: "Lounge", walls: ["north", "between", "south", "west"].map((ref) => ({ ref })) },
                 {
+                  id: "garage",
                   name: "Garage",
                   defaults: { floor: { offset: 100 } },
                   walls: ["north", "east", "south", "between"].map((ref) => ({ ref })),
                 },
               ],
             },
-            { number: 1, name: "First", defaults: { floor: { structure: { type: "slab" } } } },
+            { id: "first", number: 1, name: "First", defaults: { floor: { structure: { type: "slab" } } } },
           ],
         },
       ],

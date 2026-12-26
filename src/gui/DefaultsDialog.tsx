@@ -13,6 +13,7 @@ import {
 import { Point2D } from "../model/geom/Point2D";
 import type { JsonDefaults } from "../model/json/Document";
 import { Level } from "../model/Level";
+import { itemName, levelItemNames } from "../model/itemNames";
 import { Opening, type Post, type Window } from "../model/Opening";
 import { resolveSetting, settingById, windowShape } from "../model/openingSettings";
 import { Plan } from "../model/Plan";
@@ -64,19 +65,20 @@ const postsIn = (owner: DefaultsOwner) =>
   );
 
 const windowsIn = (owner: DefaultsOwner): WindowEntry[] =>
-  ownerLevels(owner).flatMap((level) =>
-    level.walls.flatMap((wall) =>
+  ownerLevels(owner).flatMap((level) => {
+    const names = levelItemNames(level);
+    return level.walls.flatMap((wall) =>
       wall.openings.flatMap((opening) =>
         opening.contents
           .filter((item): item is Window => item.type === "Window")
           .map((window) => ({
             opening,
             window,
-            label: `${opening.id} · ${capitalise(window.windowType)} · ${level.name} › ${wall.id}`,
+            label: `${names.get(opening)} · ${capitalise(window.windowType)} · ${level.name}`,
           })),
       ),
-    ),
-  );
+    );
+  });
 
 // The window shown when a scope has none of its own
 const sampleWindow = () => {
@@ -86,7 +88,7 @@ const sampleWindow = () => {
     width: 900,
     height: 1200,
     distanceAlongWall: 1500,
-    contents: [{ type: "Window", windowType: "awning", lites: { columns: 2, rows: 1 } }],
+    contents: [{ id: "sample", type: "Window", windowType: "awning", lites: { columns: 2, rows: 1 } }],
   });
   opening.wall = wall;
   return { opening, window: opening.contents[0] as Window };
@@ -286,7 +288,7 @@ export const DefaultsDialog = ({
                 className="link-button"
                 onClick={() => onOpenItem(entry.opening, entry.item)}
               >
-                {entry.opening.id}
+                {itemName(entry.opening)}
               </button>
             ))}
           </span>

@@ -24,6 +24,7 @@ export const resolveDefaultLighting = (scopes: DefaultsScopes) =>
 
 /** What a light has whether it is on a ceiling or a wall: its output and colour, its own or from the room it is in. */
 abstract class Light {
+  public name?: string;
   /** Its output in lumens, overriding the defaults. */
   public explicitLumens?: number;
   /** Its colour temperature in kelvin, overriding the defaults. */
@@ -56,7 +57,8 @@ abstract class Light {
     };
   }
 
-  protected readLight(json: { lumens?: number; colourTemperature?: number }) {
+  protected readLight(json: { name?: string; lumens?: number; colourTemperature?: number }) {
+    this.name = json.name;
     if (json.lumens !== undefined) this.explicitLumens = json.lumens;
     if (json.colourTemperature !== undefined) this.explicitColourTemperature = json.colourTemperature;
     return this;
@@ -105,6 +107,7 @@ export class CeilingLight extends Light {
   toJson(): JsonCeilingLight {
     return {
       id: this.id,
+      ...(this.name === undefined ? {} : { name: this.name }),
       position: this.position.toJson(),
       ...(this.mount === "surface" ? {} : { mount: this.mount }),
       ...(this.explicitDrop ? { drop: this.explicitDrop.toJson() } : {}),
@@ -152,6 +155,7 @@ export class WallLight extends Light {
   toJson(): JsonWallLight {
     return {
       id: this.id,
+      ...(this.name === undefined ? {} : { name: this.name }),
       face: this.face,
       distanceAlongWall: this.distanceAlongWall.toPositionJson(),
       ...(this.explicitDistanceFromFloor ? { distanceFromFloor: this.explicitDistanceFromFloor.toPositionJson() } : {}),

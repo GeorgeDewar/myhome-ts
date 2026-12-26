@@ -99,7 +99,7 @@ describe("defaults dialog", () => {
     expect(host.textContent).toContain("from Plan defaults");
     expect(host.textContent).toContain("1 window sets its own depth");
     await act(async () => button("show").click());
-    await act(async () => button("opening").click());
+    await act(async () => button("Window in Lounge").click());
     expect(onOpenItem).toHaveBeenCalledWith(plan.buildings[0].levels[0].walls[0].openings[0], expect.anything());
 
     await setValue(depth, "50");

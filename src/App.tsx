@@ -1,4 +1,4 @@
-import { areasWithin, wallAreas, type EnclosedSpace } from "./model/geom/enclosedSpaces";
+import { areasWithin, wallAreas } from "./model/geom/enclosedSpaces";
 import { roofWallCorners } from "./model/geom/roofGeometry";
 import { Roof, type RoofEdge } from "./model/Roof";
 import type { RoofHandleChange } from "./graphics3d/roofHandleControls";
@@ -43,6 +43,7 @@ import { PropertyWindow } from "./gui/PropertyWindow";
 import { OpeningEditor } from "./gui/OpeningEditor";
 import { ColoursDialog } from "./gui/ColoursDialog";
 import { AddBuildingDialog } from "./gui/AddBuildingDialog";
+import { NameDialog } from "./gui/NameDialog";
 import { AddLevelDialog } from "./gui/AddLevelDialog";
 import { DefaultsDialog, type DefaultsDialogHandle, type DefaultsRequest } from "./gui/DefaultsDialog";
 // After the styles it adjusts
@@ -59,8 +60,10 @@ import {
   type SelectionState,
   type SelectionTarget,
 } from "./gui/selection";
-import { findLevel, levelPath, retarget, retargetOwner, retargetSelection } from "./gui/targetPaths";
-import type { JsonGeoreference, JsonPosition } from "./model/json/Document";
+import type { NewIdentity } from "./model/PlanEditor";
+import { itemPhrase } from "./model/itemNames";
+import { findLevel, retarget, retargetOwner, retargetSelection } from "./gui/targetPaths";
+import type { JsonGeoreference, JsonPlan, JsonPosition } from "./model/json/Document";
 import { Plan, PLAN_FORMAT_VERSION } from "./model/Plan";
 import { PlanDocument } from "./model/PlanDocument";
 import { GitHubDialog } from "./gui/GitHubDialog";
@@ -285,6 +288,8 @@ function Workspace({
     [tool, currentLevel],
   );
   const [roofPick, setRoofPick] = useState<RoofPick>();
+  // Whether the new room or roof over the areas picked is being named
+  const [naming, setNaming] = useState(false);
   // With the Measure tool, the first of two faces picked, and then the span whose distance is being entered
   const [measuring, setMeasuring] = useState<{ start?: MeasureStart; span?: MeasuredSpan }>();
   // On a phone, whether a finger moves around the plan with the Measure tool, rather than measuring
@@ -401,10 +406,11 @@ function Workspace({
       const target = retarget(plan, current);
       return target && canEdit(target) ? target : undefined;
     });
-    setCurrentLevel((current) => findLevel(plan, levelPath(current)) ?? plan.buildings[0]?.levels[0]);
+    setCurrentLevel((current) => findLevel(plan, current?.id) ?? plan.buildings[0]?.levels[0]);
     setContextMenu(undefined);
     setTool(undefined);
     setRoofPick(undefined);
+    setNaming(false);
     setMeasuring(undefined);
     setToolMessage(undefined);
     setDefaultsRequest((current) => {
@@ -521,22 +527,12 @@ function Workspace({
     [editPlan, failTool, setSelection, setToolMessage],
   );
 
-  const placeRoom = useCallback(
-    (space: EnclosedSpace) => {
-      const result = editPlan.addRoom(space.level, space.walls);
-      if (!result.ok) return failTool(result.error);
-      setSelection({ targets: [{ kind: "room", item: result.item }], activeIndex: 0 });
-      setToolMessage(undefined);
-      return true;
-    },
-    [editPlan, failTool, setSelection, setToolMessage],
-  );
-
   const chooseTool = useCallback(
     (next?: PlanTool) => {
       setTool(next);
       setDrawing(undefined);
       setRoofPick(undefined);
+      setNaming(false);
       setMeasuring(undefined);
       setMeasurePans(false);
       setToolMessage(undefined);
@@ -572,7 +568,7 @@ function Workspace({
     [setToolMessage],
   );
 
-  // The outline the areas picked with the roof tool make, if they join up
+  // The outline the areas picked with the room or roof tool make, if they join up
   const roofPickOutline = roofPick && wallAreas(roofPick.level).outline(new Set(roofPick.ids));
   const confirmRoofPick = () => {
     if (!roofPick || !roofPickOutline) return;
@@ -591,11 +587,27 @@ function Workspace({
       chooseTool();
       return;
     }
-    const result = editPlan.addRoof(roofPick.level, roofPickOutline.walls);
-    if (!result.ok) return failTool(result.error);
-    setSelection({ targets: [{ kind: "roof", item: result.item }], activeIndex: 0 });
+    setNaming(true);
+  };
+  /** Adds the room or roof over the areas picked, once it is named. */
+  const addPicked = (identity: NewIdentity) => {
+    if (!roofPick || !roofPickOutline) return undefined;
+    const { level } = roofPick;
+    const { walls } = roofPickOutline;
+    if (tool === "room") {
+      const result = editPlan.addRoom(level, walls, identity);
+      if (!result.ok) return result;
+      setSelection({ targets: [{ kind: "room", item: result.item }], activeIndex: 0 });
+    } else {
+      const result = editPlan.addRoof(level, walls, identity);
+      if (!result.ok) return result;
+      setSelection({ targets: [{ kind: "roof", item: result.item }], activeIndex: 0 });
+    }
+    // The tool stays, ready for the next
+    setNaming(false);
     setRoofPick(undefined);
     setToolMessage(undefined);
+    return undefined;
   };
   const confirmRoofPickRef = useRef(confirmRoofPick);
   useLayoutEffect(() => {
@@ -651,7 +663,7 @@ function Workspace({
       if (
         lost > 0 &&
         !window.confirm(
-          `Delete ${(target.item as Wall).id}? ${lost === 1 ? "A measurement" : `${lost} measurements`} taken to it will be deleted too.`,
+          `Delete ${itemPhrase(target.item as Wall)}? ${lost === 1 ? "A measurement" : `${lost} measurements`} taken to it will be deleted too.`,
         )
       ) {
         setContextMenu(undefined);
@@ -759,7 +771,7 @@ function Workspace({
         return;
       }
       if (
-        (tool === "roof" || tool === "outline") &&
+        (tool === "room" || tool === "roof" || tool === "outline") &&
         event.key === "Enter" &&
         !(event.target instanceof HTMLButtonElement)
       ) {
@@ -914,7 +926,7 @@ function Workspace({
     }
   };
   const viewKind = activeView.kind;
-  const levelInLocation = levelPath(currentLevel);
+  const levelInLocation = currentLevel?.id;
   useEffect(() => {
     onLocationChange?.({
       view: viewKind,
@@ -922,13 +934,10 @@ function Workspace({
       camera: { x: camera.x, y: camera.y, z: camera.z, yaw: camera.yaw, pitch: camera.pitch },
       plan2D: plan2DPosition,
     });
-    // The level path is a new object each time; its parts say whether it changed
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
     onLocationChange,
     viewKind,
-    levelInLocation?.building,
-    levelInLocation?.level,
+    levelInLocation,
     camera.x,
     camera.y,
     camera.z,
@@ -958,25 +967,25 @@ function Workspace({
                   ? "Drag to move around the plan"
                   : "Swipe from wall to wall, or tap two walls"
                 : `Measure — drag across a room in the direction to measure, or click in it or on two walls${finish}`
-          : tool === "room"
-            ? `Add room — ${click} a shaded space enclosed by walls${finish}`
-            : tool === "roof" || tool === "outline"
-              ? !roofPick
-                ? `Add roof — ${click} inside walls to pick their outline${finish}`
-                : roofPickOutline
-                  ? `${roofPick.room ? `Change ${roofPick.room.name}` : roofPick.roof ? `Change ${roofPick.roof.name}` : "Add roof"} — ${click} areas to leave out or put back${finish}`
-                  : roofPick.ids.length === 0
-                    ? `${click[0].toUpperCase()}${click.slice(1)} an area to pick it`
-                    : "The areas picked must join up, without holes"
-              : tool
-                ? lineStart
-                  ? `Add ${tool} — ${click} the end point${phone ? "" : `${drawing?.after ? " · Enter to edit the last" : ""} · Esc to start elsewhere`}`
-                  : `Add ${tool} — ${click} the start point${finish}`
-                : phone && mapDraft && activeView.kind === "2d"
-                  ? choosingMapPivot
-                    ? "Tap the point to rotate the map about"
-                    : "Drag the map to align it — open the panels to apply"
-                  : undefined;
+          : tool === "room" || tool === "roof" || tool === "outline"
+            ? !roofPick
+              ? tool === "room"
+                ? `Add room — ${click} the area it covers, or each of them${finish}`
+                : `Add roof — ${click} inside walls to pick their outline${finish}`
+              : roofPickOutline
+                ? `${roofPick.room ? `Change ${roofPick.room.name}` : roofPick.roof ? `Change ${roofPick.roof.name}` : tool === "room" ? "Add room" : "Add roof"} — ${click} areas to ${tool === "room" ? "add or remove them" : "leave out or put back"}${finish}`
+                : roofPick.ids.length === 0
+                  ? `${click[0].toUpperCase()}${click.slice(1)} an area to pick it`
+                  : "The areas picked must join up, without holes"
+            : tool
+              ? lineStart
+                ? `Add ${tool} — ${click} the end point${phone ? "" : `${drawing?.after ? " · Enter to edit the last" : ""} · Esc to start elsewhere`}`
+                : `Add ${tool} — ${click} the start point${finish}`
+              : phone && mapDraft && activeView.kind === "2d"
+                ? choosingMapPivot
+                  ? "Tap the point to rotate the map about"
+                  : "Drag the map to align it — open the panels to apply"
+                : undefined;
 
   // The measurement being entered or changed, in the 2D plan
   const editedMeasurement = editingTarget?.kind === "measurement" ? editingTarget.item : undefined;
@@ -1212,7 +1221,6 @@ function Workspace({
                 onLineStartChange={changeLineStart}
                 onDrawLine={drawLine}
                 onPlaceOpening={placeOpening}
-                onPlaceRoom={placeRoom}
                 onPlaceLight={placeLight}
                 measureStart={measuring?.start}
                 measurePans={phone && measurePans}
@@ -1277,7 +1285,7 @@ function Workspace({
                   {toolMessage ?? toolHint}
                   {roofPick && (
                     <button type="button" disabled={!roofPickOutline} onClick={confirmRoofPick}>
-                      {roofPick.roof || roofPick.room ? "Change outline" : "Add roof"}
+                      {roofPick.roof || roofPick.room ? "Change outline" : tool === "room" ? "Add room" : "Add roof"}
                     </button>
                   )}
                   {phone && (tool === "wall" || tool === "fence") && (
@@ -1520,6 +1528,14 @@ function Workspace({
             onClose={() => setManagingColours(false)}
           />
         )}
+        {naming && roofPick && (
+          <NameDialog
+            type={tool === "room" ? "room" : "roof"}
+            editor={editPlan}
+            onAdd={addPicked}
+            onClose={() => setNaming(false)}
+          />
+        )}
         {addingLevel && currentLevel?.building && (
           <AddLevelDialog
             key={`addLevel-${replacements}`}
@@ -1549,9 +1565,9 @@ function Workspace({
 }
 
 /** What a new plan starts with, so that walls can be drawn at once. */
-const NEW_PLAN = {
+const NEW_PLAN: JsonPlan = {
   formatVersion: PLAN_FORMAT_VERSION,
-  buildings: [{ name: "House", levels: [{ number: 0, name: "Ground" }] }],
+  buildings: [{ id: "house", name: "House", levels: [{ id: "ground", number: 0, name: "Ground" }] }],
 };
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));

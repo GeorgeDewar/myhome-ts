@@ -289,8 +289,19 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
   // References can also name built-in colours
   for (const builtIn of BUILT_IN_COLOURS) colourIds.add(builtIn.id);
 
-  const fences: JsonFence[] = [];
+  // Ids are unique for each type of item across the plan
+  const buildingIds = new Set<string>();
+  const levelIds = new Set<string>();
+  const roomIds = new Set<string>();
+  const roofIds = new Set<string>();
+  const wallIds = new Set<string>();
+  const openingIds = new Set<string>();
+  const itemIds = new Set<string>();
   const fenceIds = new Set<string>();
+  const lightIds = new Set<string>();
+  const measurementIds = new Set<string>();
+
+  const fences: JsonFence[] = [];
   (input.fences ?? []).forEach((value, index) => {
     const path = `fences[${index}]`;
     if (!isValid(validateFence, value, path, warnings)) return;
@@ -301,11 +312,10 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
   });
 
   const buildings: JsonBuilding[] = [];
-  const buildingNames = new Set<string>();
   (input.buildings ?? []).forEach((buildingValue, buildingIndex) => {
     const buildingPath = `buildings[${buildingIndex}]`;
     if (!isValid(validateBuilding, buildingValue, buildingPath, warnings)) return;
-    if (duplicate(buildingNames, buildingValue.name, "building name", buildingPath, warnings)) return;
+    if (duplicate(buildingIds, buildingValue.id, "building id", buildingPath, warnings)) return;
     const levels: JsonLevel[] = [];
     const levelNumbers = new Set<number>();
     buildingValue.levels.forEach((levelValue, levelIndex) => {
@@ -313,9 +323,10 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
       if (!isValid(validateLevel, levelValue, levelPath, warnings)) return;
       if (!validDimensions({ totalHeight: levelValue.totalHeight }, levelPath, warnings)) return;
       if (duplicate(levelNumbers, levelValue.number, "level number", levelPath, warnings)) return;
+      if (duplicate(levelIds, levelValue.id, "level id", levelPath, warnings)) return;
 
       const walls: JsonWall[] = [];
-      const wallIds = new Set<string>();
+      const isOnLevel = (id: string) => walls.some((wall) => wall.id === id);
       (levelValue.walls ?? []).forEach((wallValue, wallIndex) => {
         const wallPath = `${levelPath}.walls[${wallIndex}]`;
         if (!isValid(validateWall, wallValue, wallPath, warnings)) return;
@@ -331,7 +342,6 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
         if (duplicate(wallIds, wallValue.id, "wall id", wallPath, warnings)) return;
 
         const openings: JsonOpening[] = [];
-        const openingIds = new Set<string>();
         (wallValue.openings ?? []).forEach((openingValue, openingIndex) => {
           const openingPath = `${wallPath}.openings[${openingIndex}]`;
           if (!isValid(validateOpening, openingValue, openingPath, warnings)) return;
@@ -418,12 +428,12 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
               warnings.push(`${itemPath}: item extends outside the opening; ignored.`);
               return;
             }
+            if (duplicate(itemIds, item.id, "door, window or post id", itemPath, warnings)) return;
             contents.push(withKnownColours(item, itemPath, colourIds, warnings));
           });
           openings.push({ ...withKnownColours(openingValue, openingPath, colourIds, warnings), contents });
         });
         const lights: JsonWallLight[] = [];
-        const lightIds = new Set<string>();
         (wallValue.lights ?? []).forEach((lightValue, lightIndex) => {
           const lightPath = `${wallPath}.lights[${lightIndex}]`;
           if (!isValid(validateWallLight, lightValue, lightPath, warnings)) return;
@@ -455,11 +465,12 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
           );
           return;
         }
-        const missing = roomValue.walls.find(({ ref }) => !wallIds.has(ref));
+        const missing = roomValue.walls.find(({ ref }) => !isOnLevel(ref));
         if (missing) {
           warnings.push(`${roomPath}: references unknown wall '${missing.ref}'; ignored.`);
           return;
         }
+        if (duplicate(roomIds, roomValue.id, "room id", roomPath, warnings)) return;
         rooms.push(
           withDefaults(
             roomValue,
@@ -468,7 +479,6 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
         );
       });
       const ceilingLights: JsonCeilingLight[] = [];
-      const ceilingLightIds = new Set<string>();
       (levelValue.ceilingLights ?? []).forEach((lightValue, lightIndex) => {
         const lightPath = `${levelPath}.ceilingLights[${lightIndex}]`;
         if (!isValid(validateCeilingLight, lightValue, lightPath, warnings)) return;
@@ -477,16 +487,15 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
           warnings.push(`${lightPath}: position cannot be accurately represented in integer millimetres; ignored.`);
           return;
         }
-        if (duplicate(ceilingLightIds, lightValue.id, "light id", lightPath, warnings)) return;
+        if (duplicate(lightIds, lightValue.id, "light id", lightPath, warnings)) return;
         ceilingLights.push(lightValue);
       });
       const measurements: JsonMeasurement[] = [];
-      const measurementIds = new Set<string>();
       (levelValue.measurements ?? []).forEach((measurementValue, measurementIndex) => {
         const measurementPath = `${levelPath}.measurements[${measurementIndex}]`;
         if (!isValid(validateMeasurement, measurementValue, measurementPath, warnings)) return;
         const { from, to } = measurementValue;
-        const missing = [from, to].find(({ wall }) => !wallIds.has(wall));
+        const missing = [from, to].find(({ wall }) => !isOnLevel(wall));
         if (missing) {
           warnings.push(`${measurementPath}: references unknown wall '${missing.wall}'; ignored.`);
           return;
@@ -512,13 +521,12 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
       );
     });
     const roofs: JsonRoof[] = [];
-    const roofIds = new Set<string>();
     (buildingValue.roofs ?? []).forEach((roofValue, roofIndex) => {
       const roofPath = `${buildingPath}.roofs[${roofIndex}]`;
       if (!isValid(validateRoof, roofValue, roofPath, warnings)) return;
-      const level = levels.find((candidate) => candidate.number === roofValue.level);
+      const level = levels.find((candidate) => candidate.id === roofValue.level);
       if (!level) {
-        warnings.push(`${roofPath}: references unknown level ${roofValue.level}; ignored.`);
+        warnings.push(`${roofPath}: references unknown level '${roofValue.level}'; ignored.`);
         return;
       }
       const missing = roofValue.edges.find(({ ref }) => !level.walls?.some((wall) => wall.id === ref));

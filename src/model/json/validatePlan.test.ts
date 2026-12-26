@@ -1,3 +1,4 @@
+import { PLAN_FORMAT_VERSION } from "./upgrades";
 import Ajv2020 from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import schema from "../../../schema.json";
@@ -95,7 +96,7 @@ describe("plan loading validation", () => {
     expect(plan.loadWarnings).toHaveLength(1);
     const saved = plan.toJson();
     expect(saved.buildings![0].levels[0].walls![0].openings![0].contents).toEqual([
-      { type: "Window", windowType: "direct" },
+      { id: expect.any(String), type: "Window", windowType: "direct" },
     ]);
     expectValidPlan(saved);
     expect(Plan.fromJson(saved).loadWarnings).toEqual([]);
@@ -154,11 +155,12 @@ describe("plan loading validation", () => {
     const items = saved.buildings![0].levels[0].walls![0].openings![0].contents!;
     expect(items).toEqual([
       {
+        id: expect.any(String),
         type: "Window",
         windowType: "fixed",
         sash: { widthTop: 20.5, widthRight: 30, widthBottom: 35, widthLeft: 40, depth: 50 },
       },
-      { type: "Window", windowType: "awning", sash: {} },
+      { id: expect.any(String), type: "Window", windowType: "awning", sash: {} },
     ]);
     expectValidPlan(saved);
     expect(Plan.fromJson(saved).toJson()).toEqual(saved);
@@ -205,7 +207,7 @@ describe("plan loading validation", () => {
     expect(plan.defaults).toBeUndefined();
     const saved = plan.toJson();
     expect(saved.buildings![0].levels[0].walls![0].openings![0].contents).toEqual([
-      window({ lites: { columns: 2, rows: 3 }, glazingBars: { interior: { bevelWidth: 0 } } }),
+      window({ id: expect.any(String), lites: { columns: 2, rows: 3 }, glazingBars: { interior: { bevelWidth: 0 } } }),
     ]);
     expectValidPlan(saved);
   });
@@ -473,20 +475,23 @@ describe("plan loading validation", () => {
     expect(level.rooms[0].walls).toEqual([level.walls[0]]);
     expect(plan.loadWarnings).toHaveLength(9);
     expect(plan.loadWarnings[0]).toContain("buildings[0]: missing required property 'levels'");
-    expect(plan.loadWarnings[1]).toContain("levels[0]: missing required property 'name'");
+    expect(plan.loadWarnings[1]).toContain("levels[0]: missing required property 'id'");
     expect(plan.loadWarnings[2]).toContain("walls[0]: missing required property 'start'");
     expect(plan.loadWarnings[3]).toContain("walls[1]: start and end");
     expect(plan.loadWarnings[4]).toContain("openings[0]: missing required property 'distanceAlongWall'");
     expect(plan.loadWarnings[5]).toContain("unknown opening item type 'Unknown'");
     expect(plan.loadWarnings[6]).toContain("contents[1]");
     expect(plan.loadWarnings[7]).toContain("rooms[0]: references unknown wall 'missing-start'");
-    expect(plan.loadWarnings[8]).toContain("rooms[1]: missing required property 'name'");
+    expect(plan.loadWarnings[8]).toContain("rooms[1]: missing required property 'id'");
     expect(plan.loadWarnings.every((warning) => !warning.includes("Unexamined"))).toBe(true);
-    expect(plan.toJson().buildings![0].levels[0].rooms).toEqual([{ name: "Valid", walls: [{ ref: "valid" }] }]);
+    expect(plan.toJson().buildings![0].levels[0].rooms).toEqual([
+      { id: "valid", name: "Valid", walls: [{ ref: "valid" }] },
+    ]);
   });
 
-  it("keeps the first valid identifier in each scope and ignores duplicates", () => {
+  it("keeps the first valid identifier of each type and ignores duplicates", () => {
     const plan = Plan.fromJson({
+      formatVersion: PLAN_FORMAT_VERSION,
       fences: [
         { id: "f", start: [0, 0], end: [0, 0] },
         { id: "f", start: [0, 0], end: [1000, 0] },
@@ -494,15 +499,18 @@ describe("plan loading validation", () => {
       ],
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
-                { id: "w", start: [0, 0], end: [0, 0] },
+                { id: "w", type: "timberFramed", start: [0, 0], end: [0, 0] },
                 {
                   id: "w",
+                  type: "timberFramed",
                   start: [0, 0],
                   end: [3000, 0],
                   openings: [
@@ -510,11 +518,11 @@ describe("plan loading validation", () => {
                     { id: "o", width: 1000, distanceAlongWall: 1000, contents: [{ type: "Unexamined" }] },
                   ],
                 },
-                { id: "w", start: [0, 0], end: [4000, 0], openings: [{ id: "Unexamined" }] },
+                { id: "w", type: "timberFramed", start: [0, 0], end: [4000, 0], openings: [{ id: "Unexamined" }] },
               ],
-              rooms: [{ name: "Room", walls: [{ ref: "w" }] }],
+              rooms: [{ id: "room", name: "Room", walls: [{ ref: "w" }] }],
             },
-            { number: 0, name: "Duplicate", walls: [{ id: "Unexamined" }] },
+            { id: "duplicate", number: 0, name: "Duplicate", walls: [{ id: "Unexamined" }] },
           ],
         },
       ],

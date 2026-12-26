@@ -1,5 +1,6 @@
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import { resolveDefault } from "./defaults";
+import { generatedId } from "./idText";
 import { Distance } from "./geom/Distance";
 import { BUILT_IN_CEILING_HEIGHT_MM, resolveCeilingLining, resolveFloorStructure } from "./levelStructure";
 import type { JsonRoom, JsonRoomDefaults, JsonRoomLabel } from "./json/Document";
@@ -21,6 +22,7 @@ export class Room {
     public name: string,
     public walls: readonly Wall[],
     public label?: JsonRoomLabel,
+    public id: string = generatedId("room"),
   ) {}
 
   static fromJson(json: JsonRoom, wallsById: ReadonlyMap<string, Wall>): Room {
@@ -43,6 +45,7 @@ export class Room {
             ...(label.rotation !== undefined ? { rotation: label.rotation } : {}),
             ...(label.fontSize !== undefined ? { fontSize: label.fontSize } : {}),
           },
+      json.id,
     );
     if (json.defaults) room.defaults = structuredClone(json.defaults);
     if (json.outdoor) room.outdoor = true;
@@ -52,6 +55,7 @@ export class Room {
 
   toJson(): JsonRoom {
     return {
+      id: this.id,
       name: this.name,
       ...(this.outdoor ? { outdoor: true } : {}),
       ...(this.attic ? { attic: true } : {}),

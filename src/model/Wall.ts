@@ -47,6 +47,7 @@ export const resolveWallLining = (scopes: DefaultsScopes): WallLining | undefine
 };
 
 export class Wall {
+  public name?: string;
   public openings: Opening[];
   public lights: WallLight[] = [];
   public level?: Level;
@@ -226,6 +227,7 @@ export class Wall {
       json.virtual,
       json.attic,
     );
+    wall.name = json.name;
     wall.type = json.type;
     if (json.colour !== undefined) wall.explicitColour = json.colour;
     if (json.studCentreSpacing !== undefined)
@@ -244,6 +246,7 @@ export class Wall {
   toJson(): JsonWall {
     return {
       id: this.id,
+      ...(this.name === undefined ? {} : { name: this.name }),
       type: this.type,
       start: this.from.toJson(),
       end: this.to.toJson(),

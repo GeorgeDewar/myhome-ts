@@ -365,7 +365,8 @@ describe("PlanSync", () => {
         `Upgrade to format ${PLAN_FORMAT_VERSION}\n\n- Rename the opening lining defaults from lining to openingLining\n` +
           "- Give every wall a type (timber framed), and keep wall widths under the type in the defaults\n" +
           "- Allow colours to refer to the built-in colours (white, grey and pine)\n" +
-          "- Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
+          "- Make the interior door colour the colour of all doors, with the exterior colour for exterior faces\n" +
+          "- Give everything an ID that is unique for its type, and names to items whose IDs were chosen",
       );
       expect(trailers(upgrade.message)).toEqual({ Upgrade: `1 to ${PLAN_FORMAT_VERSION}` });
       expect(JSON.parse(upgrade.text)).toMatchObject({

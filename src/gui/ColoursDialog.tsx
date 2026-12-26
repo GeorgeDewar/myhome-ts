@@ -1,6 +1,6 @@
 import { ArrowLeft, GripVertical, X } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { uniqueColourId } from "../model/colourId";
+import { nameId } from "../model/idText";
 import { availableColours, builtInColour, isBuiltInColour } from "../model/builtInColours";
 import { colourUses } from "../model/colourReferences";
 import type { JsonColour } from "../model/json/Document";
@@ -53,7 +53,7 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
   const takenIds = availableColours(plan.colours)
     .filter((colour) => colour !== existing)
     .map((colour) => colour.id);
-  const generatedId = uniqueColourId(draft.name, takenIds);
+  const generatedId = nameId(draft.name, takenIds);
   const trimmedName = draft.name.trim().toLowerCase();
   const duplicateName =
     trimmedName !== "" &&
@@ -312,10 +312,7 @@ export const ColoursDialog = ({ plan, editor, onClose }: { plan: Plan; editor: P
                   aria-invalid={!!errors.name}
                   onChange={(event) =>
                     change(
-                      {
-                        name: event.target.value,
-                        ...(autoId ? { id: uniqueColourId(event.target.value, takenIds) } : {}),
-                      },
+                      { name: event.target.value, ...(autoId ? { id: nameId(event.target.value, takenIds) } : {}) },
                       "name",
                     )
                   }

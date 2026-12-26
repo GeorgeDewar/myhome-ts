@@ -96,7 +96,7 @@ The app always works on a git repository on the device, and treats the chosen st
 - **Merging by object:**
   - Walls, openings and so on are matched by ID, in TypeScript, not line by line.
   - If both devices changed the same property, the user chooses.
-  - Lists without IDs, such as an opening's items, count as one property.
+  - Lists without IDs, such as a roof's edges, count as one property. An opening's items have had IDs since format 6.
   - The result must pass validation.
   - Both sides stay in the history.
 - **Sign-in:** Google Drive and OneDrive allow sign-in and file access from the browser alone, but Google then needs a click to renew access, so its sign-in is to go through our Worker too (decided 2026-12-20, storage-choices.md). The narrow permissions, `drive.file` and OneDrive's app folder, let the app see only its own files, and keep Google's review lighter. GitHub's sign-in needs a client secret, and its token endpoint doesn't accept browser requests, even with PKCE (added in July 2025), so it goes through our Worker (below).

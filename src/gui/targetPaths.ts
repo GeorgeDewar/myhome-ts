@@ -1,181 +1,117 @@
 import { Building } from "../model/Building";
 import type { DefaultsOwner } from "../model/defaults";
 import { Level } from "../model/Level";
-import { CeilingLight } from "../model/Light";
-import type { Opening } from "../model/Opening";
 import { Plan } from "../model/Plan";
-import type { Room } from "../model/Room";
-import type { Wall } from "../model/Wall";
+import type { Roof } from "../model/Roof";
+import { Room } from "../model/Room";
 import { selectionTargetForOpeningItem, type SelectionState, type SelectionTarget } from "./selection";
 
-// Paths find a plan's objects again in a replacement plan, such as the result of an undo. They use IDs
-// where objects have them: building names, level numbers, and wall, fence, opening, light and measurement IDs. Rooms and
-// an opening's items have no IDs, so they go by their position in their level or opening.
+// Paths find a plan's objects again in a replacement plan, such as the result of an undo, by their type and ID.
 
-export type LevelPath = { building: string; level: number };
-type WallPath = LevelPath & { wall: string };
-type OpeningPath = WallPath & { opening: string };
+export type TargetPath = { kind: SelectionTarget["kind"]; id: string };
 
-export type TargetPath =
-  | { kind: "building"; building: string }
-  | { kind: "level"; level: LevelPath }
-  | { kind: "room" | "roomLabel"; level: LevelPath; index: number }
-  | { kind: "wall"; wall: WallPath }
-  | { kind: "fence"; id: string }
-  | { kind: "roof"; building: string; id: string }
-  | { kind: "ceilingLight" | "measurement"; level: LevelPath; id: string }
-  | { kind: "wallLight"; wall: WallPath; id: string }
-  | { kind: "opening"; opening: OpeningPath }
-  | { kind: "door" | "slidingDoor" | "window" | "post"; opening: OpeningPath; index: number };
+export type OwnerPath = { kind: "plan" } | { kind: "building" | "level" | "room" | "roof"; id: string };
 
-export type OwnerPath =
-  | { kind: "plan" }
-  | { kind: "building"; building: string }
-  | { kind: "level"; level: LevelPath }
-  | { kind: "room"; level: LevelPath; index: number };
-
-export function levelPath(level: Level | undefined): LevelPath | undefined {
-  const building = level?.building;
-  return level && building ? { building: building.name, level: level.number } : undefined;
+export function targetPath(target: SelectionTarget): TargetPath {
+  return { kind: target.kind, id: target.item.id };
 }
 
-function wallPath(wall: Wall | undefined): WallPath | undefined {
-  const level = levelPath(wall?.level);
-  return wall && level ? { ...level, wall: wall.id } : undefined;
-}
+const levelsOf = (plan: Plan) => plan.buildings.flatMap((building) => building.levels);
+const withId = <T extends { id: string }>(items: readonly T[], id: string) => items.find((item) => item.id === id);
 
-function openingPath(opening: Opening): OpeningPath | undefined {
-  const wall = wallPath(opening.wall);
-  return wall && { ...wall, opening: opening.id };
-}
-
-function roomIndex(room: Room) {
-  return room.level ? room.level.rooms.indexOf(room) : -1;
-}
-
-export function targetPath(target: SelectionTarget): TargetPath | undefined {
-  switch (target.kind) {
-    case "building":
-      return { kind: "building", building: target.item.name };
-    case "level": {
-      const level = levelPath(target.item);
-      return level && { kind: "level", level };
-    }
-    case "room":
-    case "roomLabel": {
-      const level = levelPath(target.item.level);
-      const index = roomIndex(target.item);
-      return level && index >= 0 ? { kind: target.kind, level, index } : undefined;
-    }
-    case "wall": {
-      const wall = wallPath(target.item);
-      return wall && { kind: "wall", wall };
-    }
-    case "fence":
-      return { kind: "fence", id: target.item.id };
-    case "roof": {
-      const building = target.item.building;
-      return building && { kind: "roof", building: building.name, id: target.item.id };
-    }
-    case "measurement": {
-      const level = levelPath(target.item.level);
-      return level && { kind: "measurement", level, id: target.item.id };
-    }
-    case "opening": {
-      const opening = openingPath(target.item);
-      return opening && { kind: "opening", opening };
-    }
-    case "light": {
-      const light = target.item;
-      if (light instanceof CeilingLight) {
-        const level = levelPath(light.level);
-        return level && { kind: "ceilingLight", level, id: light.id };
-      }
-      const wall = wallPath(light.wall);
-      return wall && { kind: "wallLight", wall, id: light.id };
-    }
-    default: {
-      const opening = openingPath(target.opening);
-      const index = target.opening.contents.indexOf(target.item);
-      return opening && index >= 0 ? { kind: target.kind, opening, index } : undefined;
-    }
-  }
-}
-
-export function findBuilding(plan: Plan, name: string): Building | undefined {
-  return plan.buildings.find((building) => building.name === name);
-}
-
-export function findLevel(plan: Plan, path: LevelPath | undefined): Level | undefined {
-  return path && findBuilding(plan, path.building)?.levels.find((level) => level.number === path.level);
-}
-
-function findWall(plan: Plan, path: WallPath): Wall | undefined {
-  return findLevel(plan, path)?.walls.find((wall) => wall.id === path.wall);
-}
-
-function findOpening(plan: Plan, path: OpeningPath): Opening | undefined {
-  return findWall(plan, path)?.openings.find((opening) => opening.id === path.opening);
+/**
+ * The level with an ID, as links give it. Links made before levels had IDs give the building's name and the level's
+ * number, as in "House:0"; the name may contain colons, but IDs can't.
+ */
+export function findLevel(plan: Plan, link: string | undefined): Level | undefined {
+  if (link === undefined) return undefined;
+  const colon = link.lastIndexOf(":");
+  if (colon < 0) return withId(levelsOf(plan), link);
+  const number = Number(link.slice(colon + 1));
+  return plan.buildings
+    .find((building) => building.name === link.slice(0, colon))
+    ?.levels.find((level) => level.number === number);
 }
 
 const itemKinds = { door: "StandardDoor", slidingDoor: "SlidingDoor", window: "Window", post: "Post" } as const;
 
-export function findTarget(plan: Plan, path: TargetPath): SelectionTarget | undefined {
-  switch (path.kind) {
+export function findTarget(plan: Plan, { kind, id }: TargetPath): SelectionTarget | undefined {
+  const levels = levelsOf(plan);
+  const walls = levels.flatMap((level) => level.walls);
+  switch (kind) {
     case "building": {
-      const item = findBuilding(plan, path.building);
-      return item && { kind: "building", item };
+      const item = withId(plan.buildings, id);
+      return item && { kind, item };
     }
     case "level": {
-      const item = findLevel(plan, path.level);
-      return item && { kind: "level", item };
+      const item = withId(levels, id);
+      return item && { kind, item };
     }
     case "room":
     case "roomLabel": {
-      const item = findLevel(plan, path.level)?.rooms[path.index];
-      return item && { kind: path.kind, item };
+      const item = withId(
+        levels.flatMap((level) => level.rooms),
+        id,
+      );
+      return item && { kind, item };
     }
     case "wall": {
-      const item = findWall(plan, path.wall);
-      return item && { kind: "wall", item };
+      const item = withId(walls, id);
+      return item && { kind, item };
     }
     case "fence": {
-      const item = plan.fences.find((fence) => fence.id === path.id);
-      return item && { kind: "fence", item };
+      const item = withId(plan.fences, id);
+      return item && { kind, item };
     }
     case "roof": {
-      const item = findBuilding(plan, path.building)?.roofs.find((roof) => roof.id === path.id);
-      return item && { kind: "roof", item };
+      const item = findRoof(plan, id);
+      return item && { kind, item };
     }
     case "opening": {
-      const item = findOpening(plan, path.opening);
-      return item && { kind: "opening", item };
+      const item = withId(
+        walls.flatMap((wall) => wall.openings),
+        id,
+      );
+      return item && { kind, item };
     }
     case "measurement": {
-      const item = findLevel(plan, path.level)?.measurements.find((measurement) => measurement.id === path.id);
-      return item && { kind: "measurement", item };
+      const item = withId(
+        levels.flatMap((level) => level.measurements),
+        id,
+      );
+      return item && { kind, item };
     }
-    case "ceilingLight": {
-      const item = findLevel(plan, path.level)?.ceilingLights.find((light) => light.id === path.id);
-      return item && { kind: "light", item };
-    }
-    case "wallLight": {
-      const item = findWall(plan, path.wall)?.lights.find((light) => light.id === path.id);
-      return item && { kind: "light", item };
+    case "light": {
+      const item =
+        withId(
+          levels.flatMap((level) => level.ceilingLights),
+          id,
+        ) ??
+        withId(
+          walls.flatMap((wall) => wall.lights),
+          id,
+        );
+      return item && { kind, item };
     }
     default: {
-      const opening = findOpening(plan, path.opening);
-      const item = opening?.contents[path.index];
-      // An item of a different kind in the same place is not the same item
-      return opening && item?.type === itemKinds[path.kind] ? selectionTargetForOpeningItem(item, opening) : undefined;
+      for (const opening of walls.flatMap((wall) => wall.openings)) {
+        const item = withId(opening.contents, id);
+        // One that has become another kind of item isn't the same item
+        if (item) return item.type === itemKinds[kind] ? selectionTargetForOpeningItem(item, opening) : undefined;
+      }
     }
   }
 }
 
+const findRoof = (plan: Plan, id: string): Roof | undefined =>
+  withId(
+    plan.buildings.flatMap((building) => building.roofs),
+    id,
+  );
+
 /** The same target in another plan, if it is still there. */
 export function retarget(plan: Plan, target: SelectionTarget | undefined): SelectionTarget | undefined {
-  const path = target && targetPath(target);
-  return path && findTarget(plan, path);
+  return target && findTarget(plan, targetPath(target));
 }
 
 /** The selection with each item found again in another plan; items no longer there are dropped. */
@@ -199,34 +135,25 @@ export function retargetSelection(plan: Plan, selection: SelectionState): Select
   return { targets, activeIndex, ...(rooms ? { rooms } : {}), ...(openings ? { openings } : {}) };
 }
 
-export function ownerPath(owner: DefaultsOwner): OwnerPath | undefined {
+export function ownerPath(owner: DefaultsOwner): OwnerPath {
   if (owner instanceof Plan) return { kind: "plan" };
-  if (owner instanceof Building) return { kind: "building", building: owner.name };
-  if (owner instanceof Level) {
-    const level = levelPath(owner);
-    return level && { kind: "level", level };
-  }
-  const room = owner as Room;
-  const level = levelPath(room.level);
-  const index = roomIndex(room);
-  return level && index >= 0 ? { kind: "room", level, index } : undefined;
+  const kind =
+    owner instanceof Building ? "building" : owner instanceof Level ? "level" : owner instanceof Room ? "room" : "roof";
+  return { kind, id: (owner as Building | Level | Room | Roof).id };
 }
 
 export function findOwner(plan: Plan, path: OwnerPath): DefaultsOwner | undefined {
   switch (path.kind) {
     case "plan":
       return plan;
-    case "building":
-      return findBuilding(plan, path.building);
-    case "level":
-      return findLevel(plan, path.level);
-    case "room":
-      return findLevel(plan, path.level)?.rooms[path.index];
+    case "roof":
+      return findRoof(plan, path.id);
+    default:
+      return findTarget(plan, path)?.item as Building | Level | Room | undefined;
   }
 }
 
 /** The same defaults owner in another plan, if it is still there. */
 export function retargetOwner(plan: Plan, owner: DefaultsOwner): DefaultsOwner | undefined {
-  const path = ownerPath(owner);
-  return path && findOwner(plan, path);
+  return findOwner(plan, ownerPath(owner));
 }

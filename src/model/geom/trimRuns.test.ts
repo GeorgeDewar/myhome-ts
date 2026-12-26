@@ -29,9 +29,11 @@ const plan = ({ virtualWest = false, defaults = {} } = {}) => {
     },
     buildings: [
       {
+        id: "house",
         name: "House",
         levels: [
           {
+            id: "ground",
             number: 0,
             name: "Ground",
             walls: [
@@ -42,7 +44,7 @@ const plan = ({ virtualWest = false, defaults = {} } = {}) => {
               }),
               wall("west", [0, 3000], [0, 0], virtualWest ? { virtual: true } : {}),
             ],
-            rooms: [{ name: "Room", walls: ["north", "east", "south", "west"].map((ref) => ({ ref })) }],
+            rooms: [{ id: "room", name: "Room", walls: ["north", "east", "south", "west"].map((ref) => ({ ref })) }],
           },
         ],
       },
@@ -181,9 +183,11 @@ describe("cornice runs under an eaves soffit", () => {
       },
       buildings: [
         {
+          id: "test",
           name: "Test",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               totalHeight: 2400,
@@ -198,8 +202,12 @@ describe("cornice runs under an eaves soffit", () => {
                 { ...wall("eaves", [0, -1000], [10000, -1000]), virtual: true },
               ],
               rooms: [
-                { name: "House", walls: ["south", "east", "north", "west"].map((ref) => ({ ref })) },
-                { name: "Sunroom", walls: ["south", "sEast", "sSouth", "sWest"].map((ref) => ({ ref })) },
+                { id: "house", name: "House", walls: ["south", "east", "north", "west"].map((ref) => ({ ref })) },
+                {
+                  id: "sunroom",
+                  name: "Sunroom",
+                  walls: ["south", "sEast", "sSouth", "sWest"].map((ref) => ({ ref })),
+                },
               ],
             },
           ],
@@ -207,7 +215,7 @@ describe("cornice runs under an eaves soffit", () => {
             {
               id: "r",
               name: "Roof",
-              level: 0,
+              level: "ground",
               pitch: 20,
               edges: ["eaves", "sEast", "north", "sWest"].map((ref) => ({ ref })),
             },
@@ -314,9 +322,11 @@ describe("skirting in a room with a lower floor", () => {
       },
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -335,13 +345,15 @@ describe("skirting in a room with a lower floor", () => {
                 wall("workshopSouth", [9000, 3000], [7000, 3000]),
               ],
               rooms: [
-                { name: "Lounge", walls: ["north", "between", "south", "west"].map((ref) => ({ ref })) },
+                { id: "lounge", name: "Lounge", walls: ["north", "between", "south", "west"].map((ref) => ({ ref })) },
                 {
+                  id: "garage",
                   name: "Garage",
                   defaults: { floor: { offset: 100 } },
                   walls: ["north", "east", "south", "between"].map((ref) => ({ ref })),
                 },
                 {
+                  id: "workshop",
                   name: "Workshop",
                   defaults: { floor: { offset: 200 } },
                   walls: ["workshopNorth", "workshopEast", "workshopSouth", "east"].map((ref) => ({ ref })),

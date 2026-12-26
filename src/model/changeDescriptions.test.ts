@@ -41,12 +41,14 @@ describe("PlanEditor's descriptions", () => {
     editor.updateWall(wall("wall12"), { id: "hallWall" });
     editor.updateWall(wall("hallWall"), { id: "wall12", width: 120, attic: true });
     editor.addWall(level, [0, 0], [1000, 0]);
+    // Those without names are described by where they are
+    const between = "wall between Kitchen and Dining Room";
     expect(changes).toEqual([
-      change("Move wall12", "Move wall wall12 on Floor 0 of House"),
-      change("Move wall12", "Move the start of wall wall12 on Floor 0 of House"),
-      change("Rename wall12 to hallWall", "Rename wall wall12 to hallWall on Floor 0 of House"),
-      change("Edit wall12", "Edit wall wall12 on Floor 0 of House: ID (was hallWall), width, attic"),
-      change(`Add wall: ${level.walls.at(-1)!.id}`, `Add wall ${level.walls.at(-1)!.id} on Floor 0 of House`),
+      change(`Move ${between}`, `Move ${between} on Floor 0 of House`),
+      change(`Move ${between}`, `Move the start of ${between} on Floor 0 of House`),
+      change(`Edit ${between}`, `Edit ${between} on Floor 0 of House: ID (was wall12)`),
+      change(`Edit ${between}`, `Edit ${between} on Floor 0 of House: ID (was hallWall), width, attic`),
+      change("Add wall", expect.stringMatching(/^Add wall.* on Floor 0 of House$/)),
     ]);
   });
 
@@ -58,9 +60,9 @@ describe("PlanEditor's descriptions", () => {
     editor.updateDoor(door, { hingeSide: door.hingeSide === "left" ? "right" : "left", openAngle: 30 });
     editor.deleteOpeningItem(door);
     expect(changes).toEqual([
-      change("Edit frontDoor", "Edit window 2 in opening frontDoor on Floor 0 of House: lites"),
-      change("Edit frontDoor", "Edit door in opening frontDoor on Floor 0 of House: hinge side, open angle"),
-      change("Edit frontDoor", "Delete door in opening frontDoor on Floor 0 of House"),
+      change("Edit Front door", "Edit window 2 in opening Front door on Floor 0 of House: lites"),
+      change("Edit Front door", "Edit door in opening Front door on Floor 0 of House: hinge side, open angle"),
+      change("Edit Front door", "Delete door in opening Front door on Floor 0 of House"),
     ]);
   });
 
@@ -69,8 +71,8 @@ describe("PlanEditor's descriptions", () => {
     editor.deleteWall(wall("wall10"));
     expect(changes).toEqual([
       change(
-        "Delete wall10, Lounge, Kitchen, Hallway, and Coat Cupboard",
-        "Delete wall wall10 on Floor 0 of House, and rooms Lounge, Kitchen, Hallway, Coat Cupboard",
+        "Delete wall between Lounge and Hallway, Lounge, Kitchen, Hallway, and Coat Cupboard",
+        "Delete wall between Lounge and Hallway on Floor 0 of House, and rooms Lounge, Kitchen, Hallway, Coat Cupboard",
       ),
     ]);
   });

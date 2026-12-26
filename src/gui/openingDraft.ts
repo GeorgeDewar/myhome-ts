@@ -1,3 +1,4 @@
+import { nameWithoutOwn } from "../model/itemNames";
 import type { DoorGlazingUpdate, OpeningLiningUpdate, PlanEditor } from "../model/PlanEditor";
 import {
   bevelFields,
@@ -78,6 +79,8 @@ export type EssentialField =
   | "openAngle"
   | "shape"
   | "openingId"
+  | "openingName"
+  | "itemId"
   | (typeof geometryFields)[number]
   | (typeof openingFields)[number];
 
@@ -98,6 +101,10 @@ const essentialValues = (opening: Opening, item: OpeningItem | undefined, field:
       return { own: opening.shape ?? "rectangle", value: opening.shape ?? "rectangle" };
     case "openingId":
       return { own: opening.id, value: opening.id };
+    case "openingName":
+      return { own: opening.name, value: nameWithoutOwn(opening) };
+    case "itemId":
+      return { own: item?.id, value: item?.id };
     case "openingWidth":
       return { own: text(opening.width.toJson()), value: text(opening.width.toJson()) };
     case "distanceAlongWall":
@@ -397,7 +404,7 @@ export const validateOpeningDraft = (
       }
       continue;
     }
-    if (field === "openingId") {
+    if (field === "openingId" || field === "itemId") {
       if (value.trim() === "") errors[field] = "Enter an ID.";
       continue;
     }
@@ -443,6 +450,7 @@ const colourValue = (value: string) => (value.trim() === "" ? null : value);
 // Maps the fields that PlanEditor reports back to the editor's fields
 const editorField = (field: string | undefined, kind: SelectionKind) => {
   if (field === undefined) return "form";
+  if (field === "id" && kind !== "opening") return "itemId";
   if (kind === "opening") {
     if (field === "id") return "openingId";
     if (settingById.has(field)) return field;
@@ -504,6 +512,7 @@ export const applyOpeningDraft = (
         trim,
         // Spaces around an ID are almost certainly a mistake, so drop them
         id: has("openingId") ? value("openingId").trim() : undefined,
+        name: has("openingName") ? value("openingName") : undefined,
         shape: shape === "rectangle" || shape === "halfCircleArch" ? shape : undefined,
         width: number("openingWidth") ?? undefined,
         distanceAlongWall: number("distanceAlongWall") ?? undefined,
@@ -519,6 +528,7 @@ export const applyOpeningDraft = (
   for (const item of selection.items) {
     const prefix = multiple ? `Item ${opening.contents.indexOf(item) + 1}: ` : "";
     let ok = true;
+    if (has("itemId") && !multiple && !report(editPlan.updateId(item, value("itemId").trim()))) continue;
     if (item.type === "Window") {
       const sash: Partial<Record<SashField, number | null>> = {};
       const sashBevels: Partial<Record<BevelField, number | null>> = {};

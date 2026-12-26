@@ -22,9 +22,11 @@ const sunroom = () =>
     defaults: { roof: { eavesOverhang: 500 } },
     buildings: [
       {
+        id: "test",
         name: "Test",
         levels: [
           {
+            id: "ground",
             number: 0,
             name: "Ground",
             totalHeight: 2400,
@@ -39,8 +41,9 @@ const sunroom = () =>
               wall("eaves", [0, -1000], [10000, -1000], { virtual: true }),
             ],
             rooms: [
-              { name: "House", walls: ["south", "east", "north", "west"].map((ref) => ({ ref })) },
+              { id: "house", name: "House", walls: ["south", "east", "north", "west"].map((ref) => ({ ref })) },
               {
+                id: "sunroom",
                 name: "Sunroom",
                 walls: ["south", "sEast", "sSouth", "sWest"].map((ref) => ({ ref })),
                 defaults: { ceiling: { lining: { type: "none" } } },
@@ -52,7 +55,7 @@ const sunroom = () =>
           {
             id: "r",
             name: "Roof",
-            level: 0,
+            level: "ground",
             pitch: 20,
             edges: ["eaves", "sEast", "north", "sWest"].map((ref) => ({ ref })),
           },
@@ -86,9 +89,11 @@ describe("glazed walls' tops", () => {
     const building = Plan.fromJson({
       buildings: [
         {
+          id: "test",
           name: "Test",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               totalHeight: 2400,
@@ -98,14 +103,14 @@ describe("glazed walls' tops", () => {
                 wall("north", [6000, 4000], [0, 4000]),
                 wall("west", [0, 4000], [0, 0]),
               ],
-              rooms: [{ name: "Room", walls: ["south", "east", "north", "west"].map((ref) => ({ ref })) }],
+              rooms: [{ id: "room", name: "Room", walls: ["south", "east", "north", "west"].map((ref) => ({ ref })) }],
             },
           ],
           roofs: [
             {
               id: "r",
               name: "Roof",
-              level: 0,
+              level: "ground",
               pitch: 30,
               edges: [
                 { ref: "south" },

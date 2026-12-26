@@ -1,3 +1,5 @@
+import { idError, idForName, idWithoutName, type Identified, type IdType } from "./ids";
+import { itemPhrase, type NameableItem } from "./itemNames";
 import { knownColourIds } from "./builtInColours";
 import { Distance, isValidPositiveDistance, isValidPositionInMillimetres } from "./geom/Distance";
 import { Point2D } from "./geom/Point2D";
@@ -98,6 +100,8 @@ import {
 
 type WallUpdate = {
   id?: string;
+  /** Blank or null for none. */
+  name?: string | null;
   /** The framing width in millimetres, or null to inherit it from the defaults. */
   width?: number | null;
   /** The distance between stud centres in millimetres, or null to inherit it from the defaults. */
@@ -122,6 +126,7 @@ type WallUpdate = {
 };
 /** For `updateRoof`: null clears a value, so it is inherited; `type` is for an edge alone. */
 type RoofUpdate = {
+  id?: string;
   name?: string;
   type?: RoofEdgeType;
   pitch?: number | null;
@@ -133,6 +138,7 @@ type RoofUpdate = {
 };
 
 type RoomUpdate = {
+  id?: string;
   name?: string;
   outdoor?: boolean;
   attic?: boolean;
@@ -144,6 +150,8 @@ export type OpeningLiningUpdate = Partial<
 >;
 type OpeningUpdate = {
   id?: string;
+  /** Blank or null for none. */
+  name?: string | null;
   shape?: NonNullable<Opening["shape"]>;
   width?: number;
   distanceAlongWall?: number;
@@ -209,6 +217,10 @@ type WindowUpdate = {
   sashColour?: string | null;
   glazingBarColour?: string | null;
 };
+/** What a new room or roof is called; without an id, it gets one made from its name. */
+export type NewIdentity = { name: string; id?: string };
+type AddNamedResult<T> = AddResult<T> | { ok: false; error: string; field: "name" | "id" };
+
 /** What was measured, as entered; null clears a value. */
 export type MeasurementUpdate = {
   /** Whole millimetres. */
@@ -224,6 +236,8 @@ export type MeasurementUpdate = {
 export type MeasurementField = "distance" | "tolerance";
 export type LightUpdate = {
   id?: string;
+  /** Blank or null for none. */
+  name?: string | null;
   lumens?: number | null;
   colourTemperature?: number | null;
   position?: JsonPosition;
@@ -299,23 +313,9 @@ const lineError = (start: JsonPosition, end: JsonPosition) => {
   if (!Number.isFinite(length) || length === 0) return "Start and end must define a finite, non-zero line.";
 };
 
-/** Why an item can't take the id, given the other items whose ids must differ from it. */
-const idError = (id: string, others: readonly { id: string }[], duplicate: string) => {
-  if (id.trim() === "") return "Enter an ID.";
-  if (id !== id.trim()) return "An ID can't start or end with a space.";
-  if (others.some((other) => other.id === id)) return duplicate;
-};
-
-const nameError = (name: string, others: readonly { name: string }[], duplicate: string) => {
+const nameError = (name: string) => {
   if (name.trim() === "") return "Enter a name.";
   if (name !== name.trim()) return "A name can't start or end with a space.";
-  if (others.some((other) => other.name === name)) return duplicate;
-};
-
-const nextId = (prefix: string, ids: readonly string[]) => {
-  let number = 1;
-  while (ids.includes(`${prefix}${number}`)) number++;
-  return `${prefix}${number}`;
 };
 
 export class PlanEditor {
@@ -429,6 +429,56 @@ export class PlanEditor {
     return { ok: true };
   }
 
+  /** Why a new item can't have an id, or undefined if it can. */
+  newIdError(type: IdType, id: string) {
+    return idError(this.plan, type, id);
+  }
+
+  /** The id a new item gets from its name. */
+  idForName(type: IdType, name: string) {
+    return idForName(this.plan, type, name);
+  }
+
+  /** Changes the id of a door, window or post in an opening, or of a measurement. */
+  updateId(item: OpeningItem | Measurement, id: string): EditResult<"id"> {
+    if (!this.contains(item)) return { ok: false, error: "This item is no longer in the plan." };
+    const error = idError(this.plan, item instanceof Measurement ? "measurement" : "item", id, item);
+    if (error) return { ok: false, field: "id", error };
+    if (id === item.id) return { ok: true };
+    const field = `ID (was ${item.id})`;
+    item.id = id;
+    this.onChange(
+      item instanceof Measurement
+        ? change("Edit measurement", `Edit ${measurementName(item)}: ${field}`)
+        : this.#itemEdit(item, [field]),
+    );
+    return { ok: true };
+  }
+
+  /** Why an item can't take a new id, if one is given. */
+  #idUpdateError(type: IdType, item: Identified, id: string | undefined) {
+    const error = id === undefined ? undefined : idError(this.plan, type, id, item);
+    return error === undefined ? undefined : ({ ok: false, field: "id", error } as const);
+  }
+
+  /** Sets an item's id if one is given that differs, returning how a description lists it. References follow it. */
+  #setId(item: Identified, id: string | undefined): string[] {
+    if (id === undefined || id === item.id) return [];
+    const field = `ID (was ${item.id})`;
+    item.id = id;
+    return [field];
+  }
+
+  /** Sets the name of an item that needn't have one, blank or null for none, returning the change for a description. */
+  #setName(item: NameableItem, name: string | null | undefined, suffix = ""): Rename | undefined {
+    if (name === undefined) return undefined;
+    const next = name?.trim() || undefined;
+    if (next === item.name) return undefined;
+    const from = itemPhrase(item);
+    item.name = next;
+    return { from, to: itemPhrase(item), suffix };
+  }
+
   private get levels() {
     return this.plan.buildings.flatMap((building) => building.levels);
   }
@@ -480,11 +530,11 @@ export class PlanEditor {
     name: string,
     levelName: string,
   ): AddResult<Building> | { ok: false; error: string; field: "name" | "levelName" } {
-    const error = nameError(name, this.plan.buildings, "Another building already has this name.");
+    const error = nameError(name);
     if (error) return { ok: false, field: "name", error };
     if (levelName.trim() === "") return { ok: false, field: "levelName", error: "Enter a name." };
-    const building = new Building(name, this.plan);
-    const level = new Level(0, levelName);
+    const building = new Building(name, this.plan, this.idForName("building", name));
+    const level = new Level(0, levelName, undefined, this.idForName("level", levelName));
     level.building = building;
     building.levels.push(level);
     this.plan.buildings.push(building);
@@ -495,8 +545,8 @@ export class PlanEditor {
   /** Renames a building, or sets its height above the ground in millimetres, where null means on the ground. */
   updateBuilding(
     building: Building,
-    update: { name?: string; heightAboveGround?: number | null },
-  ): EditResult<"name" | "heightAboveGround"> {
+    update: { id?: string; name?: string; heightAboveGround?: number | null },
+  ): EditResult<"id" | "name" | "heightAboveGround"> {
     if (!this.plan.buildings.includes(building)) return { ok: false, error: "This building is no longer in the plan." };
     const rename = update.name !== undefined && update.name !== building.name ? update.name : undefined;
     const height =
@@ -504,21 +554,28 @@ export class PlanEditor {
         ? update.heightAboveGround
         : undefined;
     if (rename !== undefined) {
-      const others = this.plan.buildings.filter((other) => other !== building);
-      const error = nameError(rename, others, "Another building already has this name.");
+      const error = nameError(rename);
       if (error) return { ok: false, field: "name", error };
     }
+    const idProblem = this.#idUpdateError("building", building, update.id);
+    if (idProblem) return idProblem;
     if (height !== undefined && height !== null && !(Number.isFinite(height) && height >= 0)) {
       return { ok: false, field: "heightAboveGround", error: "Enter a number of millimetres, zero or more." };
     }
-    if (rename === undefined && height === undefined) return { ok: true };
     const from = building.name;
+    const fields = this.#setId(building, update.id);
+    if (rename === undefined && height === undefined && fields.length === 0) return { ok: true };
     if (rename !== undefined) building.name = rename;
     if (height !== undefined) building.heightAboveGround = height ? Distance.fromJson(height) : undefined;
+    if (height !== undefined) fields.push("height above ground");
     this.onChange(
-      rename !== undefined
-        ? change(`Rename ${from} to ${rename}`, `Rename building ${from} to ${rename}`)
-        : change(`Set ${from}'s height above ground`, `Set building ${from}'s height above ground`),
+      describeEdit(
+        "building",
+        building.name,
+        buildingName(building),
+        fields,
+        rename === undefined ? undefined : { from, to: rename },
+      ),
     );
     return { ok: true };
   }
@@ -526,10 +583,10 @@ export class PlanEditor {
   /** Adds an empty level above a building's top level, numbered one more than it. */
   addLevel(building: Building, name: string): AddResult<Level> | { ok: false; error: string; field: "name" } {
     if (!this.plan.buildings.includes(building)) return { ok: false, error: "This building is no longer in the plan." };
-    const error = nameError(name, building.levels, "Another level of this building has this name.");
+    const error = nameError(name);
     if (error) return { ok: false, field: "name", error };
     const top = Math.max(...building.levels.map((level) => level.number));
-    const level = new Level(top + 1, name);
+    const level = new Level(top + 1, name, undefined, this.idForName("level", name));
     level.building = building;
     building.levels.push(level);
     this.onChange(change(`Add ${name}`, `Add level ${levelName(level)}`));
@@ -539,8 +596,8 @@ export class PlanEditor {
   /** Renames a level or sets its total height, in millimetres; null clears the height, to work it out. */
   updateLevel(
     level: Level,
-    update: { name?: string; totalHeight?: number | null },
-  ): EditResult<"name" | "totalHeight"> {
+    update: { id?: string; name?: string; totalHeight?: number | null },
+  ): EditResult<"id" | "name" | "totalHeight"> {
     if (!this.levels.includes(level)) return { ok: false, error: "This level is no longer in the plan." };
     const rename = update.name !== undefined && update.name !== level.name ? update.name : undefined;
     const height =
@@ -548,15 +605,15 @@ export class PlanEditor {
         ? update.totalHeight
         : undefined;
     if (rename !== undefined) {
-      const others = level.building?.levels.filter((other) => other !== level) ?? [];
-      const error = nameError(rename, others, "Another level of this building has this name.");
+      const error = nameError(rename);
       if (error) return { ok: false, field: "name", error };
     }
+    const idProblem = this.#idUpdateError("level", level, update.id);
+    if (idProblem) return idProblem;
     if (height !== undefined && height !== null) {
       const error = positiveDistanceError(height, "Total height");
       if (error) return { ok: false, field: "totalHeight", error };
     }
-    if (rename === undefined && height === undefined) return { ok: true };
     // Refuse a height that would leave a ceiling that doesn't fit, unless it already didn't
     const before = new Set(this.plan.structureProblems());
     const previous = level.totalHeight;
@@ -566,15 +623,19 @@ export class PlanEditor {
       level.totalHeight = previous;
       return { ok: false, field: "totalHeight", error: added.join(" ") };
     }
+    const fields = this.#setId(level, update.id);
+    if (height !== undefined) fields.push("total height");
+    if (rename === undefined && fields.length === 0) return { ok: true };
     const from = levelName(level);
     if (rename !== undefined) level.name = rename;
     this.onChange(
-      rename !== undefined && height === undefined
-        ? change(`Rename ${from} to ${rename}`, `Rename level ${from} to ${rename}`)
-        : describeEdit("level", level.name, levelName(level), [
-            ...(rename !== undefined ? [`name (was ${from})`] : []),
-            "total height",
-          ]),
+      describeEdit(
+        "level",
+        level.name,
+        levelName(level),
+        fields,
+        rename === undefined ? undefined : { from, to: rename },
+      ),
     );
     return { ok: true };
   }
@@ -643,33 +704,20 @@ export class PlanEditor {
     if (!this.levels.includes(level)) return { ok: false, error: "This level is no longer in the plan." };
     const error = lineError(start, end);
     if (error) return { ok: false, error };
-    const wall = new Wall(
-      nextId(
-        "wall",
-        level.walls.map((item) => item.id),
-      ),
-      Point2D.fromJson(start),
-      Point2D.fromJson(end),
-    );
+    const wall = new Wall(idWithoutName(this.plan, "wall"), Point2D.fromJson(start), Point2D.fromJson(end));
     wall.level = level;
     level.walls.push(wall);
-    this.onChange(change(`Add wall: ${wall.id}`, `Add ${wallName(wall)}`));
+    this.onChange(change("Add wall", `Add ${wallName(wall)}`));
     return { ok: true, item: wall };
   }
 
   addFence(start: JsonPosition, end: JsonPosition): AddResult<Fence> {
     const error = lineError(start, end);
     if (error) return { ok: false, error };
-    const fence = new Fence(
-      nextId(
-        "fence",
-        this.plan.fences.map((item) => item.id),
-      ),
-      Point2D.fromJson(start),
-      Point2D.fromJson(end),
-    );
+    const fence = new Fence(idWithoutName(this.plan, "fence"), Point2D.fromJson(start), Point2D.fromJson(end));
+    fence.plan = this.plan;
     this.plan.fences.push(fence);
-    this.onChange(change(`Add fence: ${fence.id}`));
+    this.onChange(change("Add fence"));
     return { ok: true, item: fence };
   }
 
@@ -694,10 +742,7 @@ export class PlanEditor {
       return { ok: false, error: "Positions must be accurately representable integer millimetres." };
     }
     const opening = new Opening(
-      nextId(
-        "opening",
-        wall.openings.map((item) => item.id),
-      ),
+      idWithoutName(this.plan, "opening"),
       Distance.fromJson(width),
       Distance.fromJson(distanceAlongWall),
       height === undefined ? undefined : Distance.fromJson(height),
@@ -705,7 +750,7 @@ export class PlanEditor {
     );
     opening.wall = wall;
     wall.openings.push(opening);
-    this.onChange(change(`Add opening: ${opening.id}`, `Add opening ${opening.id} to ${wallName(wall)}`));
+    this.onChange(change("Add opening", `Add opening to ${wallName(wall)}`));
     return { ok: true, item: opening };
   }
 
@@ -804,17 +849,10 @@ export class PlanEditor {
     if (!position.every(isValidPositionInMillimetres)) {
       return { ok: false, error: "Positions must be accurately representable integer millimetres." };
     }
-    const light = new CeilingLight(
-      nextId(
-        "light",
-        level.ceilingLights.map((item) => item.id),
-      ),
-      Point2D.fromJson(position),
-      mount,
-    );
+    const light = new CeilingLight(idWithoutName(this.plan, "light"), Point2D.fromJson(position), mount);
     light.level = level;
     level.ceilingLights.push(light);
-    this.onChange(change(`Add light: ${light.id}`, `Add ${lightName(light)}`));
+    this.onChange(change("Add light", `Add ${lightName(light)}`));
     return { ok: true, item: light };
   }
 
@@ -826,26 +864,21 @@ export class PlanEditor {
     if (!isValidPositionInMillimetres(distanceAlongWall)) {
       return { ok: false, error: "Positions must be accurately representable integer millimetres." };
     }
-    const light = new WallLight(
-      nextId(
-        "light",
-        wall.lights.map((item) => item.id),
-      ),
-      face,
-      Distance.fromJson(distanceAlongWall),
-    );
+    const light = new WallLight(idWithoutName(this.plan, "light"), face, Distance.fromJson(distanceAlongWall));
     light.wall = wall;
     wall.lights.push(light);
-    this.onChange(change(`Add light: ${light.id}`, `Add ${lightName(light)}`));
+    this.onChange(change("Add light", `Add ${lightName(light)}`));
     return { ok: true, item: light };
   }
 
   deleteLight(light: FixedLight): EditResult {
     if (!this.ownsLight(light)) return { ok: false, error: "This light is no longer in the plan." };
+    const phrase = itemPhrase(light);
+    const name = lightName(light);
     if (light instanceof CeilingLight) {
       if (light.level) light.level.ceilingLights = light.level.ceilingLights.filter((other) => other !== light);
     } else if (light.wall) light.wall.lights = light.wall.lights.filter((other) => other !== light);
-    this.onChange(change(`Delete ${light.id}`, `Delete ${lightName(light)}`));
+    this.onChange(change(`Delete ${phrase}`, `Delete ${name}`));
     return { ok: true };
   }
 
@@ -855,14 +888,8 @@ export class PlanEditor {
    */
   updateLight(light: FixedLight, update: LightUpdate): EditResult<LightUpdateField> {
     if (!this.ownsLight(light)) return { ok: false, error: "This light is no longer in the plan." };
-    if (update.id !== undefined) {
-      const others =
-        light instanceof CeilingLight
-          ? (light.level?.ceilingLights ?? []).filter((other) => other !== light)
-          : (light.wall?.lights ?? []).filter((other) => other !== light);
-      const error = idError(update.id, others, "Another light here already has this ID.");
-      if (error) return { ok: false, field: "id", error };
-    }
+    const idProblem = this.#idUpdateError("light", light, update.id);
+    if (idProblem) return idProblem;
     if (
       update.lumens !== undefined &&
       update.lumens !== null &&
@@ -893,12 +920,8 @@ export class PlanEditor {
       return { ok: false, error: "Positions must be accurately representable integer millimetres." };
     }
 
-    const fields = new Set<string>();
-    let rename: Rename | undefined;
-    if (update.id !== undefined && update.id !== light.id) {
-      rename = { field: "ID", from: light.id, to: update.id };
-      light.id = update.id;
-    }
+    const fields = new Set<string>(this.#setId(light, update.id));
+    const rename = this.#setName(light, update.name);
     if (update.lumens !== undefined && light.explicitLumens !== (update.lumens ?? undefined)) {
       light.explicitLumens = update.lumens ?? undefined;
       fields.add("brightness");
@@ -943,14 +966,16 @@ export class PlanEditor {
       }
     }
     if (rename || fields.size > 0)
-      this.onChange(describeEdit("light", light.id, lightName(light), [...fields], rename));
+      this.onChange(describeEdit("light", itemPhrase(light), lightName(light), [...fields], rename));
     return { ok: true };
   }
 
   deleteFence(fence: Fence): EditResult {
     if (!this.plan.fences.includes(fence)) return { ok: false, error: "This fence is no longer in the plan." };
+    const phrase = itemPhrase(fence);
+    const name = fenceName(fence);
     this.plan.fences = this.plan.fences.filter((candidate) => candidate !== fence);
-    this.onChange(change(`Delete ${fence.id}`, `Delete ${fenceName(fence)}`));
+    this.onChange(change(`Delete ${phrase}`, `Delete ${name}`));
     return { ok: true };
   }
 
@@ -958,6 +983,8 @@ export class PlanEditor {
     fence: Fence,
     update: {
       id?: string;
+      /** Blank or null for none. */
+      name?: string | null;
       width?: number | null;
       height?: number | null;
       start?: JsonPosition;
@@ -970,11 +997,8 @@ export class PlanEditor {
     if (typeof update.colour === "string" && !knownColourIds(this.plan.colours).has(update.colour)) {
       return { ok: false, field: "colour", error: COLOUR_ERROR };
     }
-    if (update.id !== undefined) {
-      const others = this.plan.fences.filter((other) => other !== fence);
-      const error = idError(update.id, others, "Another fence already has this ID.");
-      if (error) return { ok: false, field: "id", error };
-    }
+    const idProblem = this.#idUpdateError("fence", fence, update.id);
+    if (idProblem) return idProblem;
     for (const [field, label, value] of [
       ["width", "Fence width", update.width],
       ["height", "Fence height", update.height],
@@ -988,12 +1012,8 @@ export class PlanEditor {
       const error = lineError(update.start ?? fence.from.toJson(), update.end ?? fence.to.toJson());
       if (error) return { ok: false, error };
     }
-    const fields = new Set<string>();
-    let rename: Rename | undefined;
-    if (update.id !== undefined && update.id !== fence.id) {
-      rename = { field: "ID", from: fence.id, to: update.id };
-      fence.id = update.id;
-    }
+    const fields = new Set<string>(this.#setId(fence, update.id));
+    const rename = this.#setName(fence, update.name);
     if (
       update.width !== undefined &&
       fence.explicitWidth?.metres !== (update.width === null ? undefined : update.width / 1000)
@@ -1021,7 +1041,7 @@ export class PlanEditor {
       fields.add("position");
     }
     if (rename || fields.size > 0)
-      this.onChange(describeEdit("fence", fence.id, fenceName(fence), [...fields], rename));
+      this.onChange(describeEdit("fence", itemPhrase(fence), fenceName(fence), [...fields], rename));
     return { ok: true };
   }
 
@@ -1065,7 +1085,7 @@ export class PlanEditor {
     applyLineChanges(changes);
     const name = move.item instanceof Fence ? fenceName(move.item) : wallName(move.item);
     this.onChange(
-      change(`Move ${move.item.id}`, move.kind === "end" ? `Move the ${move.end} of ${name}` : `Move ${name}`),
+      change(`Move ${itemPhrase(move.item)}`, move.kind === "end" ? `Move the ${move.end} of ${name}` : `Move ${name}`),
     );
     return { ok: true };
   }
@@ -1084,10 +1104,7 @@ export class PlanEditor {
       return { ok: false, error: "These walls are no longer in the plan." };
     }
     const measurement = new Measurement(
-      nextId(
-        "measurement",
-        level.measurements.map((item) => item.id),
-      ),
+      idWithoutName(this.plan, "measurement"),
       { ...span.from },
       { ...span.to },
       values.distance,
@@ -1097,7 +1114,7 @@ export class PlanEditor {
     const result = this.#setMeasurement(level, measurement, values, fit);
     if (!result.ok) return result;
     level.measurements.push(measurement);
-    this.onChange(change(`Add ${measurement.id}`, `Add ${measurementName(measurement)}${result.moved}`));
+    this.onChange(change("Add measurement", `Add ${measurementName(measurement)}${result.moved}`));
     return { ok: true, item: measurement };
   }
 
@@ -1112,7 +1129,7 @@ export class PlanEditor {
     const result = this.#setMeasurement(level, measurement, update, fit);
     if (!result.ok) return result;
     if (result.moved || JSON.stringify(measurement.toJson()) !== before) {
-      this.onChange(change(`Edit ${measurement.id}`, `Edit ${measurementName(measurement)}${result.moved}`));
+      this.onChange(change("Edit measurement", `Edit ${measurementName(measurement)}${result.moved}`));
     }
     return { ok: true };
   }
@@ -1151,7 +1168,7 @@ export class PlanEditor {
         const error = lineChangesError(result.changes, level.rooms);
         if (error) return { ok: false, error };
         applyLineChanges(result.changes);
-        moved = `, moving ${listNames(result.moving.map((wall) => wall.id))}`;
+        moved = `, moving ${listNames(result.moving.map((wall) => itemPhrase(wall)))}`;
       }
     }
     measurement.distance = distance;
@@ -1170,7 +1187,7 @@ export class PlanEditor {
     const name = measurementName(measurement);
     level.measurements = level.measurements.filter((candidate) => candidate !== measurement);
     measurement.level = undefined;
-    this.onChange(change(`Delete ${measurement.id}`, `Delete ${name}`));
+    this.onChange(change("Delete measurement", `Delete ${name}`));
     return { ok: true };
   }
 
@@ -1184,8 +1201,15 @@ export class PlanEditor {
     if (!level) return { ok: false, error: "This wall is no longer in the plan." };
 
     const name = wallName(wall);
+    const phrase = itemPhrase(wall);
     const removedRooms: string[] = [];
     const removedMeasurements = this.measurementsTo(wall);
+    const measurements =
+      removedMeasurements.length === 0
+        ? ""
+        : removedMeasurements.length === 1
+          ? ", and a measurement to it"
+          : `, and ${removedMeasurements.length} measurements to it`;
     level.measurements = level.measurements.filter((measurement) => !removedMeasurements.includes(measurement));
     level.walls = level.walls.filter((candidate) => candidate !== wall);
     wall.level = undefined;
@@ -1206,35 +1230,38 @@ export class PlanEditor {
     }
     const rooms =
       removedRooms.length === 0 ? "" : `, and room${removedRooms.length === 1 ? "" : "s"} ${removedRooms.join(", ")}`;
-    const measurements =
-      removedMeasurements.length === 0 ? "" : `, and ${listNames(removedMeasurements.map((item) => item.id))}`;
     const roofs =
       removedRoofs.length === 0 ? "" : `, and roof${removedRoofs.length === 1 ? "" : "s"} ${removedRoofs.join(", ")}`;
     this.onChange(
       change(
-        `Delete ${listNames([wall.id, ...removedRooms, ...removedRoofs])}`,
+        `Delete ${listNames([phrase, ...removedRooms, ...removedRoofs])}`,
         `Delete ${name}${rooms}${roofs}${measurements}`,
       ),
     );
     return { ok: true };
   }
 
-  /**
-   * Adds a room bounded by the given walls of a level, in order, as from `enclosedSpaces`. It is named "Room" and the
-   * first number that no room on the level has.
-   */
-  addRoom(level: Level, walls: readonly Wall[]): AddResult<Room> {
+  /** Why a new room or roof can't have a name or id, or undefined if it can. */
+  #identityError(type: "room" | "roof", { name, id }: NewIdentity) {
+    const problem = nameError(name);
+    if (problem) return { ok: false, field: "name", error: problem } as const;
+    const error = id === undefined ? undefined : this.newIdError(type, id);
+    return error === undefined ? undefined : ({ ok: false, field: "id", error } as const);
+  }
+
+  /** Adds a room bounded by the given walls of a level, in order, as from `enclosedSpaces`. */
+  addRoom(level: Level, walls: readonly Wall[], identity: NewIdentity): AddNamedResult<Room> {
     if (!this.levels.includes(level)) return { ok: false, error: "This level is no longer in the plan." };
     if (walls.some((wall) => !level.walls.includes(wall))) return { ok: false, error: "These walls have changed." };
-    const room = new Room(
-      nextId(
-        "Room ",
-        level.rooms.map((item) => item.name),
-      ),
-      [...walls],
-    );
+    const problem = this.#identityError("room", identity);
+    if (problem) return problem;
+    const { name, id = this.idForName("room", name) } = identity;
+    const room = new Room(name, [...walls], undefined, id);
     if (roomPolygon(room).length < 3) return { ok: false, error: "These walls don't enclose a room." };
     room.level = level;
+    const polygon = roomPolygon(room);
+    const overlapped = level.rooms.find((other) => polygonsOverlap(polygon, roomPolygon(other)));
+    if (overlapped) return { ok: false, error: `This room would overlap ${overlapped.name}.` };
     level.rooms.push(room);
     this.onChange(change(`Add ${room.name}`, `Add ${roomName(room)}`));
     return { ok: true, item: room };
@@ -1267,21 +1294,17 @@ export class PlanEditor {
 
   /**
    * Adds a roof over the given walls of a level, in order round its outline, every edge sloped, as from the Roof tool.
-   * It is named "Roof" and the first number that no roof of the building has.
    */
-  addRoof(level: Level, walls: readonly Wall[]): AddResult<Roof> {
+  addRoof(level: Level, walls: readonly Wall[], identity: NewIdentity): AddNamedResult<Roof> {
     const building = level.building;
     if (!building || !this.levels.includes(level)) return { ok: false, error: "This level is no longer in the plan." };
     if (walls.some((wall) => !level.walls.includes(wall))) return { ok: false, error: "These walls have changed." };
+    const problem = this.#identityError("roof", identity);
+    if (problem) return problem;
+    const { name, id = this.idForName("roof", name) } = identity;
     const roof = new Roof(
-      nextId(
-        "roof",
-        building.roofs.map((item) => item.id),
-      ),
-      nextId(
-        "Roof ",
-        building.roofs.map((item) => item.name),
-      ),
+      id,
+      name,
       level,
       walls.map((wall) => new RoofEdge(wall)),
     );
@@ -1334,18 +1357,16 @@ export class PlanEditor {
     roof: Roof,
     update: RoofUpdate,
     edge?: RoofEdge,
-  ): EditResult<"name" | "pitch" | "overhang" | "eavesHeight"> {
+  ): EditResult<"id" | "name" | "pitch" | "overhang" | "eavesHeight"> {
     const building = this.plan.buildings.find((candidate) => candidate.roofs.includes(roof));
     if (!building) return { ok: false, error: "This roof is no longer in the plan." };
     if (edge && !roof.edges.includes(edge)) return { ok: false, error: "This edge is no longer in the roof." };
     if (update.name !== undefined && update.name !== roof.name) {
-      const error = nameError(
-        update.name,
-        building.roofs.filter((other) => other !== roof),
-        "Another roof of this building already has this name.",
-      );
+      const error = nameError(update.name);
       if (error) return { ok: false, field: "name", error };
     }
+    const idProblem = this.#idUpdateError("roof", roof, update.id);
+    if (idProblem) return idProblem;
     if (update.pitch !== undefined && update.pitch !== null && !(update.pitch > 0 && update.pitch < 90)) {
       return { ok: false, field: "pitch", error: "Enter a pitch of more than 0° and less than 90°." };
     }
@@ -1385,14 +1406,14 @@ export class PlanEditor {
     if (update.soffitHeight !== undefined && highestSoffit !== undefined && update.soffitHeight > highestSoffit) {
       return { ok: false, error: `Enter a soffit height of ${highestSoffit}mm or less, to fit below the trusses.` };
     }
-    const fields: string[] = [];
+    const fields = this.#setId(roof, update.id);
     let rename: Rename | undefined;
     if (update.name !== undefined && update.name !== roof.name) {
-      rename = { field: "name", from: roof.name, to: update.name };
+      rename = { from: roof.name, to: update.name };
       roof.name = update.name;
     }
     const holder = edge ?? roof;
-    const label = edge ? `edge on ${edge.wall.id} ` : "";
+    const label = edge ? `edge on ${itemPhrase(edge.wall)} ` : "";
     if (edge && update.type !== undefined && update.type !== edge.type) {
       edge.type = update.type;
       fields.push(`${label}type`);
@@ -1516,9 +1537,9 @@ export class PlanEditor {
     if (!openings.includes(retainedOpening)) return { ok: false, error: "Select the opening to keep." };
     const merged = this.mergedOpeningBounds(openings);
     if (!merged) return { ok: false, error: "These openings cannot be merged." };
-    const others = openings.filter((opening) => opening !== retainedOpening).map((opening) => opening.id);
+    const others = openings.filter((opening) => opening !== retainedOpening).map((opening) => itemPhrase(opening));
     const description = change(
-      `Merge ${listNames(openings.map((opening) => opening.id))}`,
+      `Merge ${listNames(openings.map((opening) => itemPhrase(opening)))}`,
       `Merge opening${others.length === 1 ? "" : "s"} ${others.join(", ")} into ${openingName(retainedOpening)}`,
     );
     const ordered = [...openings].sort((a, b) => a.distanceAlongWall.metres - b.distanceAlongWall.metres);
@@ -1544,9 +1565,10 @@ export class PlanEditor {
     if (!wall) return { ok: false, error: "This opening is no longer in the plan." };
 
     const name = openingName(opening);
+    const phrase = itemPhrase(opening);
     wall.openings = wall.openings.filter((candidate) => candidate !== opening);
     opening.wall = undefined;
-    this.onChange(change(`Delete ${opening.id}`, `Delete ${name}`));
+    this.onChange(change(`Delete ${phrase}`, `Delete ${name}`));
     return { ok: true };
   }
 
@@ -1567,11 +1589,8 @@ export class PlanEditor {
     const level = this.levels.find((candidate) => candidate.walls.includes(wall));
     if (!level) return { ok: false, error: "This wall is no longer in the plan." };
 
-    if (update.id !== undefined) {
-      const others = level.walls.filter((other) => other !== wall);
-      const error = idError(update.id, others, "Another wall on this level already has this ID.");
-      if (error) return { ok: false, field: "id", error };
-    }
+    const idProblem = this.#idUpdateError("wall", wall, update.id);
+    if (idProblem) return idProblem;
     if (update.width !== undefined && update.width !== null) {
       const error = positiveDistanceError(update.width, "Framing width");
       if (error) return { ok: false, field: "width", error };
@@ -1595,13 +1614,9 @@ export class PlanEditor {
       const error = lineError(update.start ?? wall.from.toJson(), update.end ?? wall.to.toJson());
       if (error) return { ok: false, error };
     }
-    const fields = new Set<string>();
-    let rename: Rename | undefined;
     // Rooms refer to the wall itself, and take its new id when saved
-    if (update.id !== undefined && update.id !== wall.id) {
-      rename = { field: "ID", from: wall.id, to: update.id, suffix: onLevel(level) };
-      wall.id = update.id;
-    }
+    const fields = new Set<string>(this.#setId(wall, update.id));
+    const rename = this.#setName(wall, update.name, onLevel(level));
     if (
       update.width !== undefined &&
       wall.explicitWidth?.metres !== (update.width === null ? undefined : update.width / 1000)
@@ -1672,14 +1687,19 @@ export class PlanEditor {
       fields.add(flag);
     }
 
-    if (rename || fields.size > 0) this.onChange(describeEdit("wall", wall.id, wallName(wall), [...fields], rename));
+    if (rename || fields.size > 0)
+      this.onChange(describeEdit("wall", itemPhrase(wall), wallName(wall), [...fields], rename));
     return { ok: true };
   }
 
-  updateRoom(room: Room, update: RoomUpdate): EditResult {
+  updateRoom(room: Room, update: RoomUpdate): EditResult<"id" | "name"> {
     if (!this.levels.some((level) => level.rooms.includes(room))) {
       return { ok: false, error: "This room is no longer in the plan." };
     }
+    const nameProblem = update.name === undefined ? undefined : nameError(update.name);
+    if (nameProblem) return { ok: false, field: "name", error: nameProblem };
+    const idProblem = this.#idUpdateError("room", room, update.id);
+    if (idProblem) return idProblem;
     const label = update.label;
     if (label?.position && !label.position.every(isValidPositionInMillimetres)) {
       return { ok: false, error: "Label position must be accurately representable integer millimetres." };
@@ -1694,10 +1714,10 @@ export class PlanEditor {
     if (label?.rotation !== undefined && label.rotation !== null && !Number.isFinite(label.rotation)) {
       return { ok: false, error: "Label rotation must be finite." };
     }
-    const fields: string[] = [];
+    const fields = this.#setId(room, update.id);
     let rename: Rename | undefined;
     if (update.name !== undefined && update.name !== room.name) {
-      rename = { field: "name", from: room.name, to: update.name, suffix: onLevel(room.level) };
+      rename = { from: room.name, to: update.name, suffix: onLevel(room.level) };
       room.name = update.name;
     }
     // Turning the flag off removes it, as false is the default
@@ -1775,11 +1795,8 @@ export class PlanEditor {
       }
     }
 
-    if (update.id !== undefined) {
-      const others = opening.wall?.openings.filter((other) => other !== opening) ?? [];
-      const error = idError(update.id, others, "Another opening on this wall already has this ID.");
-      if (error) return { ok: false, field: "id", error };
-    }
+    const idProblem = this.#idUpdateError("opening", opening, update.id);
+    if (idProblem) return idProblem;
     if (update.shape !== undefined && update.shape !== "rectangle" && update.shape !== "halfCircleArch") {
       return { ok: false, field: "shape", error: "Select a valid opening shape." };
     }
@@ -1827,12 +1844,8 @@ export class PlanEditor {
       }
     }
 
-    const fields: string[] = [];
-    let rename: Rename | undefined;
-    if (update.id !== undefined && update.id !== opening.id) {
-      rename = { field: "ID", from: opening.id, to: update.id, suffix: onLevel(opening.wall?.level) };
-      opening.id = update.id;
-    }
+    const fields = this.#setId(opening, update.id);
+    const rename = this.#setName(opening, update.name, onLevel(opening.wall?.level));
     if (update.shape !== undefined) {
       const shape = update.shape === "rectangle" ? undefined : update.shape;
       if (shape !== opening.shape) {
@@ -1881,7 +1894,7 @@ export class PlanEditor {
       }
     }
     if (rename || fields.length > 0)
-      this.onChange(describeEdit("opening", opening.id, openingName(opening), fields, rename));
+      this.onChange(describeEdit("opening", itemPhrase(opening), openingName(opening), fields, rename));
     return { ok: true };
   }
 

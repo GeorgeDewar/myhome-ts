@@ -15,10 +15,10 @@ pnpm render:serve
 Then capture views:
 
 ```bash
-pnpm render --plan plan.json --out shots 'view=3d&3d=20.05,4.42,21.31,54.18,-9.63&name=garage' 'view=2d&level=House:0&name=plan'
+pnpm render --plan plan.json --out shots 'view=3d&3d=20.05,4.42,21.31,54.18,-9.63&name=garage' 'view=2d&level=floor-0&name=plan'
 ```
 
-- **Views** are written like the part of the app's address after `#`, so a link copied from the app works as it is (its `plan=github:` is ignored; the plan comes from `--plan`). `3d=x,y,z,yaw,pitch` places the 3D camera (degrees, as in the address), `2d=x,y,scale` the 2D plan's middle and pixels per metre (fitted to the plan if not given), and `level=Building:number` the 2D plan's level. Also: `name=` (the file name), `layers=-roofs,+joists` (by their ids in `src/gui/layerVisibility.ts`, changing the app's defaults), `light=simple` (realistic by default), `time=09:30` or an ISO date and time (2026-12-12 at 14:00 NZDT by default, as in the visual tests), `lights=on`, `stops=-2` for a fixed exposure (otherwise it adapts to the view, as in the app, and the image is taken once it settles), and `size=800x500`.
+- **Views** are written like the part of the app's address after `#`, so a link copied from the app works as it is (its `plan=github:` is ignored; the plan comes from `--plan`). `3d=x,y,z,yaw,pitch` places the 3D camera (degrees, as in the address), `2d=x,y,scale` the 2D plan's middle and pixels per metre (fitted to the plan if not given), and `level=` the ID of the 2D plan's level. Also: `name=` (the file name), `layers=-roofs,+joists` (by their ids in `src/gui/layerVisibility.ts`, changing the app's defaults), `light=simple` (realistic by default), `time=09:30` or an ISO date and time (2026-12-12 at 14:00 NZDT by default, as in the visual tests), `lights=on`, `stops=-2` for a fixed exposure (otherwise it adapts to the view, as in the app, and the image is taken once it settles), and `size=800x500`.
 - **Options:** `--plan <file>` (the test plan by default), `--out <folder>` (`.renders` by default, which git ignores), `--size <width>x<height>` (640x400 by default, as in the visual tests), `--sheet <file>` to put the images side by side in one image too, with `--columns <n>` (2 by default), `--status`, and `--stop` to close the render page.
 - A change to the code reloads the page, through Vite's dev server, so the next render shows it, after working out the light again.
 

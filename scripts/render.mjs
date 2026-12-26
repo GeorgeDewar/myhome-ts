@@ -3,7 +3,7 @@
 //
 // Each view is written like the part of the app's address after `#`, so a link copied from the app works as it is:
 //   view=3d&3d=20.05,4.42,21.31,54.18,-9.63     the 3D camera, as in the address: x, y, z, yaw and pitch in degrees
-//   view=2d&2d=16.1,14.57,112.9&level=House:0   the 2D plan's middle in metres, its pixels per metre, and the level
+//   view=2d&2d=16.1,14.57,112.9&level=floor-0   the 2D plan's middle in metres, its pixels per metre, and the level
 // and these can be added:
 //   name=lounge          the image's file name, without .png
 //   layers=-roofs,+joists  layers to hide or show, by their ids in src/gui/layerVisibility.ts
@@ -104,10 +104,7 @@ const parse = (text, index) => {
   };
   if (!["simple", "realistic"].includes(view.lighting.mode)) throw new Error(`light is simple or realistic`);
   const level = params.get("level");
-  if (level) {
-    const colon = level.lastIndexOf(":");
-    view.level = { building: level.slice(0, colon), level: Number(level.slice(colon + 1)) };
-  }
+  if (level) view.level = level;
   if (camera) {
     const [x, y, z, yaw, pitch] = numbers(camera, 5, "3d");
     view.camera = { x, y, z, yaw: radians(yaw), pitch: radians(pitch) };

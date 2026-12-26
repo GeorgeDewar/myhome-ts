@@ -14,10 +14,6 @@ export type MeasuredFace = { wall: Wall; face: WallFace; surface: MeasuredSurfac
 /** What a measurement is between, and where: millimetres along the `from` wall, or midway along where they face. */
 export type MeasuredSpan = { from: MeasuredFace; to: MeasuredFace; distanceAlongWall?: number };
 
-/** "wall1 to wall2", or for a wall's thickness, "thickness of wall1". */
-export const spanName = ({ from, to }: MeasuredSpan) =>
-  from.wall === to.wall ? `thickness of ${from.wall.id}` : `${from.wall.id} to ${to.wall.id}`;
-
 const faceToJson = ({ wall, face, surface }: MeasuredFace): JsonMeasuredFace => ({
   wall: wall.id,
   face,

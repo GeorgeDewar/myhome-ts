@@ -178,8 +178,32 @@ export class AppDriver {
   /** Sets text fields of the open property window by their labels, leaving those already right alone. */
   async fill(fields: Record<string, string>, scope: Locator = this.properties) {
     for (const [label, value] of Object.entries(fields)) {
+      if (label === "ID") await this.#showAdvanced(scope);
       const input = scope.getByLabel(label, { exact: true });
       if ((await input.inputValue()) !== value) await input.fill(value);
+    }
+  }
+
+  /** Unfolds the Advanced part of a window, which has the ID. */
+  async #showAdvanced(scope: Locator) {
+    const advanced = scope.locator("details.advanced");
+    if (!(await advanced.evaluate((element) => (element as HTMLDetailsElement).open))) {
+      await advanced.locator("summary").click();
+    }
+  }
+
+  /** Names the room or roof being added, in the dialog that asks, with its ID if that isn't the one made from the name. */
+  async nameNew({ name, id }: { name: string; id: string }) {
+    const dialog = this.page.getByRole("dialog", { name: /^Add (room|roof)$/ });
+    await dialog.getByLabel("Name", { exact: true }).fill(name);
+    const field = dialog.getByLabel("ID", { exact: true });
+    if ((await field.inputValue()) !== id) {
+      await dialog.getByRole("button", { name: /Auto · Edit/ }).click();
+      await field.fill(id);
+    }
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    if (await dialog.isVisible()) {
+      throw new Error(`The name was refused: ${(await dialog.getByRole("alert").allInnerTexts()).join("; ")}`);
     }
   }
 
@@ -425,16 +449,9 @@ export class AppDriver {
     return this.page.locator("dialog.opening-editor");
   }
 
-  /** Opens an opening in the opening editor by double-clicking it under its wall in the hierarchy. */
-  async editOpening(place: { building: string; level: string }, wall: string, opening: string) {
-    const wallRow = await this.treeRow(place, "Walls", wall);
-    const wallGroup = wallRow.locator("xpath=..");
-    if (!(await wallGroup.evaluate((element) => (element as HTMLDetailsElement).open))) await wallRow.click();
-    await wallGroup
-      .locator("summary")
-      .filter({ hasText: new RegExp(`^${escape(opening)}$`) })
-      .first()
-      .dblclick();
+  /** Opens the opening just added, which is selected, in the opening editor. */
+  async editNewOpening() {
+    await this.page.keyboard.press("Enter");
     await this.openingEditor.waitFor();
   }
 
@@ -453,6 +470,7 @@ export class AppDriver {
     }
     for (const [section, entries] of bySection) {
       await this.showSection(section, editor);
+      if (entries.some(([field]) => field === "openingId" || field === "itemId")) await this.#showAdvanced(editor);
       // What each field shows, read in one call rather than field by field
       const shown = await editor.evaluate(
         (element, ids) =>

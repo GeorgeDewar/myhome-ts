@@ -7,7 +7,7 @@ import type { SelectionState } from "../gui/selection";
 import { Plan } from "../model/Plan";
 import { PlanEditor } from "../model/PlanEditor";
 import type { JsonWall } from "../model/json/Document";
-import { PlanView2D, type PlanTool } from "./PlanView2D";
+import { PlanView2D, type PlanTool, type RoofPick } from "./PlanView2D";
 import type { MeasurePick, MeasureStart } from "./measurementLines";
 
 afterEach(() => {
@@ -23,7 +23,7 @@ const mount = async (
   {
     onPlaceCamera = () => {},
     onContextMenu = () => false,
-    onPlaceRoom = () => false,
+    onRoofPickChange = () => {},
     onMeasurePick = () => {},
     measurePans,
     measureStart,
@@ -31,7 +31,7 @@ const mount = async (
   }: {
     onPlaceCamera?: (...args: unknown[]) => void;
     onContextMenu?: (...args: unknown[]) => boolean;
-    onPlaceRoom?: (...args: unknown[]) => boolean;
+    onRoofPickChange?: (pick: RoofPick | undefined) => void;
     onMeasurePick?: (pick: MeasurePick) => void;
     measureStart?: MeasureStart;
     measurePans?: boolean;
@@ -83,6 +83,7 @@ const mount = async (
   document.body.appendChild(host);
   const root = createRoot(host);
   const Harness = () => {
+    const [roofPick, setRoofPick] = useState<RoofPick>();
     const [selection, setSelection] = useState<SelectionState>({ targets: [], activeIndex: -1 });
     return createElement(
       PlanContext.Provider,
@@ -119,7 +120,11 @@ const mount = async (
         tool,
         onDrawLine: () => false,
         onPlaceOpening,
-        onPlaceRoom,
+        roofPick,
+        onRoofPickChange: (pick) => {
+          onRoofPickChange(pick);
+          setRoofPick(pick);
+        },
         onMeasurePick,
         measureStart,
         measurePans,
@@ -413,21 +418,20 @@ describe("plan pointer gestures", () => {
     await act(() => root.unmount());
   });
 
-  it("places a room in the space clicked with the room tool, and only inside one", async () => {
-    const onPlaceRoom = vi.fn(() => true);
-    const { onSelectionChange, pointer, root } = await mount("room", undefined, { onPlaceRoom, enclosed: true });
-    await act(() => {
-      pointer("pointerdown", 200, 200);
-      pointer("pointerup", 200, 200);
-    });
-    expect(onPlaceRoom).toHaveBeenCalledOnce();
-    const [space] = onPlaceRoom.mock.calls[0] as unknown as [{ walls: { id: string }[] }];
-    expect(space.walls.map(({ id }) => id).sort()).toEqual(["east", "north", "wall", "west"]);
-    await act(() => {
-      pointer("pointerdown", 2, 2);
-      pointer("pointerup", 2, 2);
-    });
-    expect(onPlaceRoom).toHaveBeenCalledOnce();
+  it("picks and leaves out areas with the room tool, one at a time", async () => {
+    const onRoofPickChange = vi.fn();
+    const { onSelectionChange, pointer, root } = await mount("room", undefined, { onRoofPickChange, enclosed: true });
+    const click = (x: number, y: number) =>
+      act(() => {
+        pointer("pointerdown", x, y);
+        pointer("pointerup", x, y);
+      });
+    await click(200, 200);
+    expect(onRoofPickChange).toHaveBeenLastCalledWith({ level: expect.anything(), ids: [expect.any(String)] });
+    await click(2, 2);
+    expect(onRoofPickChange).toHaveBeenCalledOnce();
+    await click(200, 200);
+    expect(onRoofPickChange).toHaveBeenLastCalledWith(undefined);
     expect(onSelectionChange).not.toHaveBeenCalled();
     await act(() => root.unmount());
   });

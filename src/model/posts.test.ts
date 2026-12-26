@@ -14,9 +14,11 @@ const document = (post: object = {}, defaults: JsonPlan["defaults"] = {}): JsonP
   defaults,
   buildings: [
     {
+      id: "house",
       name: "House",
       levels: [
         {
+          id: "ground",
           number: 0,
           name: "Ground",
           walls: [
@@ -26,7 +28,12 @@ const document = (post: object = {}, defaults: JsonPlan["defaults"] = {}): JsonP
               start: [0, 0],
               end: [4000, 0],
               openings: [
-                { id: "opening", width: 1000, distanceAlongWall: 2000, contents: [{ type: "Post", ...post }] },
+                {
+                  id: "opening",
+                  width: 1000,
+                  distanceAlongWall: 2000,
+                  contents: [{ id: "post", type: "Post", ...post }],
+                },
               ],
             },
           ],
@@ -56,7 +63,7 @@ describe("posts", () => {
     const { opening, post, plan } = setup({ depth: 60, setback: 5, colour: "white" }, defaults);
     expect([opening.postDepth(post), opening.postSetback(post), opening.postColour(post)]).toEqual([60, 5, "white"]);
     const [saved] = plan.toJson().buildings?.[0].levels[0].walls?.[0].openings ?? [];
-    expect(saved?.contents?.[0]).toEqual({ type: "Post", colour: "white", depth: 60, setback: 5 });
+    expect(saved?.contents?.[0]).toMatchObject({ type: "Post", colour: "white", depth: 60, setback: 5 });
   });
 
   it("are ignored with a warning when loading a depth that isn't positive", () => {

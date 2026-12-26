@@ -1,5 +1,4 @@
 import type { CameraPose } from "../graphics3d/camera";
-import type { LevelPath } from "./targetPaths";
 
 /** Where the 2D plan is looking: the plan point at the middle of the view, in metres, and pixels per metre. */
 export type PlanView2DPosition = { x: number; y: number; scale: number };
@@ -15,7 +14,8 @@ export type ViewLocation = {
    */
   plan?: string;
   view?: "2d" | "3d";
-  level?: LevelPath;
+  /** The level's ID, or in older links, its building's name and its number, as in "House:0" (`findLevel`). */
+  level?: string;
   camera?: CameraPose;
   plan2D?: PlanView2DPosition;
 };
@@ -42,14 +42,8 @@ export function parseViewLocation(hash: string): ViewLocation {
   if (plan && PLAN_ADDRESS.test(plan)) location.plan = plan;
   const view = params.get("view");
   if (view === "2d" || view === "3d") location.view = view;
-  // Building names may contain colons, so the level number is after the last
   const level = params.get("level");
-  const colon = level?.lastIndexOf(":") ?? -1;
-  if (level && colon > 0) {
-    const number = Number(level.slice(colon + 1));
-    if (level.slice(colon + 1) !== "" && Number.isInteger(number))
-      location.level = { building: level.slice(0, colon), level: number };
-  }
+  if (level) location.level = level;
   const camera = numbers(params.get("3d"), 5);
   if (camera) {
     const [x, y, z, yaw, pitch] = camera;
@@ -69,7 +63,7 @@ export function formatViewLocation(location: ViewLocation): string {
   const parts: [string, string][] = [];
   if (location.plan) parts.push(["plan", location.plan]);
   if (location.view) parts.push(["view", location.view]);
-  if (location.level) parts.push(["level", `${location.level.building}:${location.level.level}`]);
+  if (location.level) parts.push(["level", location.level]);
   const { camera, plan2D } = location;
   if (camera)
     parts.push([

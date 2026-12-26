@@ -67,6 +67,8 @@ import { usePhoneLayout } from "./usePhoneLayout";
 import { useSections } from "./useSections";
 import { WindowFooter, WindowHeader } from "./WindowFrame";
 import { placeWindow, type ScreenArea } from "./windowPlacement";
+import { Advanced } from "./Advanced";
+import { itemName, levelItemNames, nameWithoutOwn } from "../model/itemNames";
 import "./PropertyWindow.css";
 
 type PropertyWindowProps = {
@@ -154,18 +156,27 @@ const TextField = ({
   errors,
   onChange,
   autoFocus,
-}: FieldsProps & { field: "id" | "name"; label: string; autoFocus?: boolean }) => (
+  placeholder,
+}: FieldsProps & { field: "id" | "name"; label: string; autoFocus?: boolean; placeholder?: string }) => (
   <Field field={field} label={label} error={errors[field]} wide>
     <input
       id={`${ID_PREFIX}-${field}`}
       value={values[field] ?? ""}
       spellCheck={false}
       autoFocus={autoFocus}
+      placeholder={placeholder}
       aria-invalid={!!errors[field]}
       aria-describedby={errors[field] ? `${ID_PREFIX}-${field}-error` : undefined}
       onChange={(event) => onChange({ [field]: event.target.value })}
     />
   </Field>
+);
+
+/** The item's id, folded away below its other details. */
+const AdvancedId = (fields: FieldsProps) => (
+  <Advanced failed={!!fields.errors.id}>
+    <TextField field="id" label="ID" {...fields} />
+  </Advanced>
 );
 
 type NumberFieldName = DistanceFieldName | "fontSize" | "rotation" | "pitch" | "overhang" | "eavesHeight";
@@ -393,7 +404,13 @@ const WallFields = ({
     <>
       <div className="setting-column">
         <FieldGroup title="Wall">
-          <TextField field="id" label="ID" autoFocus={autoFocus} {...fields} />
+          <TextField
+            field="name"
+            label="Name"
+            autoFocus={autoFocus}
+            placeholder={nameWithoutOwn(target.item)}
+            {...fields}
+          />
           <Field field="wallType" label="Type" wide>
             <select
               id={`${ID_PREFIX}-wallType`}
@@ -412,6 +429,7 @@ const WallFields = ({
             />
             <CheckField label="Attic" checked={values.attic ?? false} onChange={(attic) => onChange({ attic })} />
           </div>
+          <AdvancedId {...fields} />
         </FieldGroup>
         <EndsFields {...fields} />
       </div>
@@ -474,8 +492,15 @@ const FenceFields = ({
     <>
       <div className="setting-column">
         <FieldGroup title="Fence">
-          <TextField field="id" label="ID" autoFocus={autoFocus} {...fields} />
+          <TextField
+            field="name"
+            label="Name"
+            autoFocus={autoFocus}
+            placeholder={nameWithoutOwn(target.item)}
+            {...fields}
+          />
           <NumberField field="height" label="Height" placeholder="None" {...fields} />
+          <AdvancedId {...fields} />
         </FieldGroup>
         <EndsFields {...fields} />
       </div>
@@ -514,7 +539,7 @@ const LightFields = ({ light, plan, onOpenDefaults, autoFocus, ...fields }: OwnF
   return (
     <>
       <FieldGroup title="Light">
-        <TextField field="id" label="ID" {...fields} />
+        <TextField field="name" label="Name" placeholder={nameWithoutOwn(light)} {...fields} />
         {light instanceof CeilingLight ? (
           <>
             <Field field="mount" label="Mounting" wide>
@@ -544,7 +569,7 @@ const LightFields = ({ light, plan, onOpenDefaults, autoFocus, ...fields }: OwnF
         ) : (
           <>
             <Field field="wall" label="Wall" wide>
-              <input id={`${ID_PREFIX}-wall`} value={light.wall?.id ?? ""} readOnly />
+              <input id={`${ID_PREFIX}-wall`} value={light.wall ? itemName(light.wall) : ""} readOnly />
             </Field>
             <Field field="face" label="Face" wide>
               <select
@@ -566,6 +591,7 @@ const LightFields = ({ light, plan, onOpenDefaults, autoFocus, ...fields }: OwnF
             />
           </>
         )}
+        <AdvancedId {...fields} />
       </FieldGroup>
       <InheritedFields
         title="Output"
@@ -654,6 +680,7 @@ const blankEaves = (roof: Roof) => {
 
 /** A roof's shape: its pitch, overhang and eaves height, and each edge's. */
 const RoofShapeFields = ({ roof, edited, ...fields }: FieldsProps & { roof: Roof; edited: Roof }) => {
+  const names = levelItemNames(roof.level);
   const { values, onChange } = fields;
   const inherited = roofDefaults(roof);
   const placedSoffit = roof.placedSoffitProblem;
@@ -711,15 +738,16 @@ const RoofShapeFields = ({ roof, edited, ...fields }: FieldsProps & { roof: Roof
           <tbody>
             {roof.edges.map((edge, index) => {
               const value = edges[index];
+              const wall = names.get(edge.wall) ?? edge.wall.id;
               if (!value) return null;
               return (
                 <tr key={index}>
-                  <td className="property-roof-edge-wall" title={edge.wall.id}>
-                    {edge.wall.id}
+                  <td className="property-roof-edge-wall" title={wall}>
+                    {wall}
                   </td>
                   <td>
                     <select
-                      aria-label={`Edge on ${edge.wall.id}`}
+                      aria-label={`Edge on ${wall}`}
                       value={value.type}
                       onChange={(event) => setEdge(index, { type: event.target.value as RoofEdgeType })}
                     >
@@ -731,7 +759,7 @@ const RoofShapeFields = ({ roof, edited, ...fields }: FieldsProps & { roof: Roof
                     <input
                       type="number"
                       step="any"
-                      aria-label={`Pitch of the edge on ${edge.wall.id}`}
+                      aria-label={`Pitch of the edge on ${wall}`}
                       value={value.pitch}
                       disabled={value.type === "gable"}
                       placeholder={value.type === "gable" ? "" : roofPitch}
@@ -742,7 +770,7 @@ const RoofShapeFields = ({ roof, edited, ...fields }: FieldsProps & { roof: Roof
                     <input
                       type="number"
                       step="1"
-                      aria-label={`Overhang of the edge on ${edge.wall.id}`}
+                      aria-label={`Overhang of the edge on ${wall}`}
                       value={value.overhang}
                       placeholder={roofOverhang || String(value.type === "gable" ? inherited.gable : inherited.eaves)}
                       onChange={(event) => setEdge(index, { overhang: event.target.value })}
@@ -839,14 +867,14 @@ const describe = (target: PropertyTarget): { title: string; kind: string; place:
     case "roof":
       return { title: target.item.name, kind: "Roof", place: placeOf(target.item.level) };
     case "wall":
-      return { title: target.item.id, kind: "Wall", place: placeOf(target.item.level) };
+      return { title: itemName(target.item), kind: "Wall", place: placeOf(target.item.level) };
     case "fence":
-      return { title: target.item.id, kind: "Fence", place: "" };
+      return { title: itemName(target.item), kind: "Fence", place: "" };
     case "light": {
       const light = target.item;
       return light instanceof CeilingLight
-        ? { title: light.id, kind: "Ceiling light", place: placeOf(light.level) }
-        : { title: light.id, kind: "Wall light", place: placeOf(light.wall?.level) };
+        ? { title: itemName(light), kind: "Ceiling light", place: placeOf(light.level) }
+        : { title: itemName(light), kind: "Wall light", place: placeOf(light.wall?.level) };
     }
   }
 };
@@ -1045,6 +1073,7 @@ export const PropertyWindow = ({
       <FieldGroup>
         <TextField field="name" label="Name" autoFocus={autoFocus} {...fields} />
         <NumberField field="heightAboveGround" label="Height above ground" placeholder="0" {...fields} />
+        <AdvancedId {...fields} />
       </FieldGroup>
     );
   } else if (target.kind === "level") {
@@ -1063,6 +1092,7 @@ export const PropertyWindow = ({
             Defaults for this level…
           </button>
         )}
+        <AdvancedId {...fields} />
       </FieldGroup>
     );
   } else if (target.kind === "room") {
@@ -1093,6 +1123,7 @@ export const PropertyWindow = ({
               Change outline…
             </button>
           )}
+          <AdvancedId {...fields} />
         </FieldGroup>
         {checkJoists && <FloatingJoistsWarning room={target.item} />}
       </>
@@ -1118,6 +1149,7 @@ export const PropertyWindow = ({
             Change outline…
           </button>
         )}
+        <AdvancedId {...fields} />
       </FieldGroup>
     );
     sections.push(

@@ -264,8 +264,8 @@ export class Roof {
   ) {}
 
   static fromJson(json: JsonRoof, levels: readonly Level[]): Roof {
-    const level = levels.find((candidate) => candidate.number === json.level);
-    if (!level) throw new Error(`Roof '${json.name}' references unknown level ${json.level}`);
+    const level = levels.find((candidate) => candidate.id === json.level);
+    if (!level) throw new Error(`Roof '${json.name}' references unknown level '${json.level}'`);
     const walls = new Map(level.walls.map((wall) => [wall.id, wall]));
     return new Roof(
       json.id,
@@ -283,7 +283,7 @@ export class Roof {
     return {
       id: this.id,
       name: this.name,
-      level: this.level.number,
+      level: this.level.id,
       ...(this.explicitPitch === undefined ? {} : { pitch: this.explicitPitch }),
       ...(this.explicitOverhang === undefined ? {} : { overhang: this.explicitOverhang.toJson() }),
       ...(this.eavesHeight === undefined ? {} : { eavesHeight: this.eavesHeight.toJson() }),

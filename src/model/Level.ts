@@ -1,4 +1,5 @@
 import type { Building } from "./Building";
+import { generatedId } from "./idText";
 import { Distance } from "./geom/Distance";
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import { resolveDefault } from "./defaults";
@@ -33,6 +34,7 @@ export class Level {
     public number: number,
     public name: string,
     public totalHeight?: Distance,
+    public id: string = generatedId("level"),
   ) {
     this.walls = [];
     this.rooms = [];
@@ -43,6 +45,7 @@ export class Level {
       json.number,
       json.name,
       json.totalHeight === undefined ? undefined : Distance.fromJson(json.totalHeight),
+      json.id,
     );
     if (json.defaults) level.defaults = structuredClone(json.defaults);
     level.walls = (json.walls ?? []).map(Wall.fromJson);
@@ -61,6 +64,7 @@ export class Level {
 
   toJson(): JsonLevel {
     return {
+      id: this.id,
       number: this.number,
       name: this.name,
       ...(this.defaults === undefined ? {} : { defaults: structuredClone(this.defaults) }),

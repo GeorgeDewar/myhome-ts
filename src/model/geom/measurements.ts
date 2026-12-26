@@ -1,9 +1,12 @@
 import type { JsonPosition } from "../json/Document";
+import { itemPhrase } from "../itemNames";
 import type { Level } from "../Level";
 import type { MeasuredFace, MeasuredSpan, Measurement } from "../Measurement";
 import type { Wall, WallFace } from "../Wall";
 import type { LineChange } from "./lineMove";
 import { frame } from "./wallLinings";
+
+const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 type Point = { x: number; y: number };
 
@@ -236,7 +239,7 @@ export const fitToMeasurement = (
     }
     if (!changed) continue;
     if (dot(minus(toPoint(ends.end), toPoint(ends.start)), along) <= 0) {
-      return { ok: false, error: `${wall.id} is too short for the walls to move that far.` };
+      return { ok: false, error: `${capitalise(itemPhrase(wall))} is too short for the walls to move that far.` };
     }
     after.set(wall, ends);
   }
@@ -247,7 +250,7 @@ export const fitToMeasurement = (
       for (const end of ["start", "end"] as const) {
         if (!touches(ends[end], other, otherEnds)) continue;
         if (!touches((after.get(wall) ?? ends)[end], other, after.get(other) ?? otherEnds)) {
-          return { ok: false, error: `That would pull ${wall.id} away from ${other.id}.` };
+          return { ok: false, error: `That would pull ${itemPhrase(wall)} away from ${itemPhrase(other)}.` };
         }
       }
     }

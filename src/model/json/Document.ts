@@ -245,6 +245,7 @@ export type JsonLightProperties = { lumens?: number; colourTemperature?: number 
 export type CeilingLightMount = "recessed" | "surface" | "pendant";
 export type JsonCeilingLight = JsonLightProperties & {
   id: string;
+  name?: string;
   position: JsonPosition;
   mount?: CeilingLightMount;
   /** Millimetres from the ceiling to where a pendant's light comes from. */
@@ -252,6 +253,7 @@ export type JsonCeilingLight = JsonLightProperties & {
 };
 export type JsonWallLight = JsonLightProperties & {
   id: string;
+  name?: string;
   face: "A" | "B";
   distanceAlongWall: number;
   /** Millimetres from the level's structural floor surface to the light's centre. */
@@ -262,6 +264,7 @@ export type JsonOpeningFace = { trim?: JsonTrimProperties };
 
 export type JsonFence = {
   id: string;
+  name?: string;
   start: JsonPosition;
   end: JsonPosition;
   width?: number;
@@ -270,6 +273,7 @@ export type JsonFence = {
 };
 
 export type JsonBuilding = {
+  id: string;
   name: string;
   defaults?: JsonDefaults;
   /** Millimetres from the ground to the lowest level's structural floor surface. */
@@ -283,8 +287,8 @@ export type JsonRoofEdge = { ref: string; type?: RoofEdgeType; pitch?: number; o
 export type JsonRoof = {
   id: string;
   name: string;
-  /** The number of the level whose walls it sits on. */
-  level: number;
+  /** The id of the level whose walls it sits on. */
+  level: JsonLevel["id"];
   pitch?: number;
   overhang?: number;
   /** Millimetres above the level's floor, of the plane at the eaves line. */
@@ -315,6 +319,7 @@ export type JsonMeasurement = {
 };
 
 export type JsonLevel = {
+  id: string;
   number: number;
   name: string;
   defaults?: JsonDefaults;
@@ -327,6 +332,7 @@ export type JsonLevel = {
 
 export type JsonWall = {
   id: string;
+  name?: string;
   start: JsonPosition;
   end: JsonPosition;
   type: WallType;
@@ -345,6 +351,7 @@ export type JsonWall = {
 
 export type JsonOpening = {
   id: string;
+  name?: string;
   shape?: "rectangle" | "halfCircleArch";
   width: number;
   height?: number;
@@ -358,15 +365,17 @@ export type JsonOpening = {
 
 /** A part of a glazed wall's frame: split into rows or columns, filled with an item, or else plain glass. */
 export type JsonFramePart = { size?: number; rows?: JsonFramePart[]; columns?: JsonFramePart[]; item?: JsonFrameItem };
-type WithoutGeometry<T> = Omit<T, keyof JsonItemGeometry>;
-/** A window or door filling a part of a glazed wall's frame, without a position or size. */
-export type JsonFrameItem =
-  WithoutGeometry<JsonWindow> | WithoutGeometry<JsonSlidingDoor> | WithoutGeometry<JsonStandardDoor>;
+type WithoutPlace<T> = Omit<T, "id" | keyof JsonItemGeometry>;
+/** A window or door filling a part of a glazed wall's frame, without an id, position or size. */
+export type JsonFrameItem = WithoutPlace<JsonWindow> | WithoutPlace<JsonSlidingDoor> | WithoutPlace<JsonStandardDoor>;
 
 export type JsonItemGeometry = { x?: number; y?: number; width?: number; height?: number };
 export type JsonOpeningItem = JsonStandardDoor | JsonSlidingDoor | JsonWindow | JsonPost;
 
-export type JsonStandardDoor = JsonItemGeometry & {
+/** What the items in an opening share. */
+type JsonItem = JsonItemGeometry & { id: string };
+
+export type JsonStandardDoor = JsonItem & {
   type: "StandardDoor";
   openAngle?: number;
   hingeSide: "left" | "right";
@@ -396,21 +405,22 @@ export type JsonGlazingBars = {
   exterior?: JsonBevel;
 };
 export type JsonLites = { columns?: number; rows?: number };
-export type JsonWindow = JsonItemGeometry & {
+export type JsonWindow = JsonItem & {
   type: "Window";
   windowType: WindowType;
   lites?: JsonLites;
 } & JsonWindowProperties;
 export type JsonPostProperties = { colour?: JsonColourRef; depth?: number; setback?: number };
-export type JsonPost = JsonItemGeometry & { type: "Post" } & JsonPostProperties;
+export type JsonPost = JsonItem & { type: "Post" } & JsonPostProperties;
 
-export type JsonSlidingDoor = JsonItemGeometry & { type: "SlidingDoor" } & JsonDoorProperties;
+export type JsonSlidingDoor = JsonItem & { type: "SlidingDoor" } & JsonDoorProperties;
 
 export type JsonWallRef = { ref: JsonWall["id"] };
 
 export type JsonRoomLabel = { text?: string; position?: JsonPosition; rotation?: number; fontSize?: number };
 
 export type JsonRoom = {
+  id: string;
   name: string;
   outdoor?: boolean;
   attic?: boolean;

@@ -11,9 +11,11 @@ const setup = () => {
   const plan = Plan.fromJson({
     buildings: [
       {
+        id: "house",
         name: "House",
         levels: [
           {
+            id: "ground",
             number: 0,
             name: "Ground",
             walls: [
@@ -34,9 +36,9 @@ const setup = () => {
               { id: "b2", start: [2000, 1000], end: [3000, 1000] },
             ],
             rooms: [
-              { name: "First", walls: [{ ref: "t0" }, { ref: "v1" }, { ref: "b0" }, { ref: "v0" }] },
-              { name: "Second", walls: [{ ref: "t1" }, { ref: "v2" }, { ref: "b1" }, { ref: "v1" }] },
-              { name: "Third", walls: [{ ref: "t2" }, { ref: "v3" }, { ref: "b2" }, { ref: "v2" }] },
+              { id: "first", name: "First", walls: [{ ref: "t0" }, { ref: "v1" }, { ref: "b0" }, { ref: "v0" }] },
+              { id: "second", name: "Second", walls: [{ ref: "t1" }, { ref: "v2" }, { ref: "b1" }, { ref: "v1" }] },
+              { id: "third", name: "Third", walls: [{ ref: "t2" }, { ref: "v3" }, { ref: "b2" }, { ref: "v2" }] },
             ],
           },
         ],
@@ -58,7 +60,7 @@ const unmergedFamilyPlan = () => {
       width: 900,
       height: 2100,
       distanceFromFloor: 0,
-      contents: [{ type: "StandardDoor", hingeSide: "left", swingDirection: "out" }],
+      contents: [{ id: "item-1", type: "StandardDoor", hingeSide: "left", swingDirection: "out" }],
     },
     {
       id: "door17",
@@ -66,7 +68,7 @@ const unmergedFamilyPlan = () => {
       width: 842,
       height: 2100,
       distanceFromFloor: 0,
-      contents: [{ type: "StandardDoor", hingeSide: "right", swingDirection: "out" }],
+      contents: [{ id: "item-2", type: "StandardDoor", hingeSide: "right", swingDirection: "out" }],
     },
     {
       id: "window22",
@@ -74,7 +76,7 @@ const unmergedFamilyPlan = () => {
       width: 450,
       height: 2000,
       distanceFromFloor: 0,
-      contents: [{ type: "Window", windowType: "awning" }],
+      contents: [{ id: "item-3", type: "Window", windowType: "awning" }],
     },
     {
       id: "window23",
@@ -82,7 +84,7 @@ const unmergedFamilyPlan = () => {
       width: 450,
       height: 2000,
       distanceFromFloor: 0,
-      contents: [{ type: "Window", windowType: "awning" }],
+      contents: [{ id: "item-4", type: "Window", windowType: "awning" }],
     },
   ];
   const originals = json.map((item) => Opening.fromJson(item));
@@ -150,9 +152,11 @@ describe("merging rooms", () => {
       const plan = Plan.fromJson({
         buildings: [
           {
+            id: "house",
             name: "House",
             levels: [
               {
+                id: "ground",
                 number: 0,
                 name: "Ground",
                 walls: [
@@ -232,9 +236,11 @@ describe("merging rooms", () => {
     const plan = Plan.fromJson({
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -247,8 +253,13 @@ describe("merging rooms", () => {
                 { id: "extension-bottom", start: [3000, 2000], end: [2000, 2000] },
               ],
               rooms: [
-                { name: "Main", walls: [{ ref: "top" }, { ref: "shared" }, { ref: "bottom" }, { ref: "left" }] },
                 {
+                  id: "main",
+                  name: "Main",
+                  walls: [{ ref: "top" }, { ref: "shared" }, { ref: "bottom" }, { ref: "left" }],
+                },
+                {
+                  id: "extension",
                   name: "Extension",
                   walls: [
                     { ref: "extension-top" },
@@ -284,9 +295,11 @@ describe("merging rooms", () => {
     const plan = Plan.fromJson({
       buildings: [
         {
+          id: "house",
           name: "House",
           levels: [
             {
+              id: "ground",
               number: 0,
               name: "Ground",
               walls: [
@@ -303,8 +316,16 @@ describe("merging rooms", () => {
                 { id: "bottom2", start: [900, 1300], end: [1900, 1600] },
               ],
               rooms: [
-                { name: "First", walls: [{ ref: "top1" }, { ref: "shared" }, { ref: "bottom1" }, { ref: "left" }] },
-                { name: "Second", walls: [{ ref: "top2" }, { ref: "right" }, { ref: "bottom2" }, { ref: "shared" }] },
+                {
+                  id: "first",
+                  name: "First",
+                  walls: [{ ref: "top1" }, { ref: "shared" }, { ref: "bottom1" }, { ref: "left" }],
+                },
+                {
+                  id: "second",
+                  name: "Second",
+                  walls: [{ ref: "top2" }, { ref: "right" }, { ref: "bottom2" }, { ref: "shared" }],
+                },
               ],
             },
           ],
@@ -339,7 +360,7 @@ describe("merging rooms", () => {
       }
     }
     const plan = Plan.fromJson({
-      buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", walls, rooms }] }],
+      buildings: [{ id: "house", name: "House", levels: [{ id: "ground", number: 0, name: "Ground", walls, rooms }] }],
     });
     const level = plan.buildings[0].levels[0];
     const editor = new PlanEditor(plan, () => {});

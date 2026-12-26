@@ -268,9 +268,9 @@ describe("property drafts", () => {
   it("renames walls, trimming spaces, and reports a duplicate id under its field", () => {
     const { plan, wall, editor } = setup();
     const draft = createPropertyDraft({ kind: "wall", item: wall });
-    draft.values = { ...draft.values, id: " North wall " };
+    draft.values = { ...draft.values, id: " north-wall " };
     expect(applyPropertyDraft(draft, editor)).toEqual({});
-    expect(plan.toJson().buildings?.[0].levels[0].rooms?.[0].walls).toEqual([{ ref: "North wall" }]);
+    expect(plan.toJson().buildings?.[0].levels[0].rooms?.[0].walls).toEqual([{ ref: "north-wall" }]);
     const fence = Plan.fromJson({
       fences: [
         { id: "a", start: [0, 0], end: [1000, 0] },

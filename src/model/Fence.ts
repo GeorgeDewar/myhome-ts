@@ -3,6 +3,7 @@ import { resolveDefault, type DefaultsScopes } from "./defaults";
 import { Distance } from "./geom/Distance";
 import { Line2D } from "./geom/Line2D";
 import { Point2D } from "./geom/Point2D";
+import type { Plan } from "./Plan";
 import type { JsonFence } from "./json/Document";
 
 /** A fence's colour when neither it nor the plan's defaults set one. */
@@ -12,6 +13,9 @@ export const BUILT_IN_FENCE_COLOUR = BROWN;
 export const DEFAULT_FENCE_WIDTH_MM = 50;
 
 export class Fence {
+  public name?: string;
+  public plan?: Plan;
+
   constructor(
     public id: string,
     public from: Point2D,
@@ -36,7 +40,7 @@ export class Fence {
     if (json.start === undefined || json.end === undefined) {
       throw new Error(`Fence '${json.id}' requires start and end positions`);
     }
-    return new Fence(
+    const fence = new Fence(
       json.id,
       Point2D.fromJson(json.start),
       Point2D.fromJson(json.end),
@@ -44,11 +48,14 @@ export class Fence {
       json.height === undefined ? undefined : Distance.fromJson(json.height),
       json.colour,
     );
+    fence.name = json.name;
+    return fence;
   }
 
   toJson(): JsonFence {
     return {
       id: this.id,
+      ...(this.name === undefined ? {} : { name: this.name }),
       start: this.from.toJson(),
       end: this.to.toJson(),
       ...(this.explicitWidth ? { width: this.explicitWidth.toJson() } : {}),

@@ -13,9 +13,11 @@ const setup = () => {
   const plan = Plan.fromJson({
     buildings: [
       {
+        id: "house",
         name: "House",
         levels: [
           {
+            id: "ground",
             number: 0,
             name: "Ground",
             walls: [
@@ -185,8 +187,8 @@ describe("opening arrangements", () => {
     const { plan } = setup();
     const json = plan.toJson();
     json.buildings![0].levels[0].walls![0].openings![0].contents = [
-      { type: "Post", x: 100, width: 1901 },
-      { type: "Window", windowType: "awning", x: 0, width: 1000 },
+      { id: "post-1", type: "Post", x: 100, width: 1901 },
+      { id: "window-1", type: "Window", windowType: "awning", x: 0, width: 1000 },
     ];
     const loaded = Plan.fromJson(json);
     expect(loaded.loadWarnings).toHaveLength(1);
