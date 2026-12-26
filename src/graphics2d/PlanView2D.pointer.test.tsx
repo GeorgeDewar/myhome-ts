@@ -8,6 +8,7 @@ import { Plan } from "../model/Plan";
 import { PlanEditor } from "../model/PlanEditor";
 import type { JsonWall } from "../model/json/Document";
 import { PlanView2D, type PlanTool } from "./PlanView2D";
+import type { MeasurePick, MeasureStart } from "./measurementLines";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -23,11 +24,17 @@ const mount = async (
     onPlaceCamera = () => {},
     onContextMenu = () => false,
     onPlaceRoom = () => false,
+    onMeasurePick = () => {},
+    measurePans,
+    measureStart,
     enclosed = false,
   }: {
     onPlaceCamera?: (...args: unknown[]) => void;
     onContextMenu?: (...args: unknown[]) => boolean;
     onPlaceRoom?: (...args: unknown[]) => boolean;
+    onMeasurePick?: (pick: MeasurePick) => void;
+    measureStart?: MeasureStart;
+    measurePans?: boolean;
     /** Adds walls that close the first one into a 4m by 3m box */
     enclosed?: boolean;
   } = {},
@@ -90,6 +97,7 @@ const mount = async (
           wallLinings: true,
           wallCladding: true,
           roomLabels: true,
+          measurements: true,
           lights: true,
           doors: true,
           compass: true,
@@ -112,6 +120,9 @@ const mount = async (
         onDrawLine: () => false,
         onPlaceOpening,
         onPlaceRoom,
+        onMeasurePick,
+        measureStart,
+        measurePans,
         editPlan: new PlanEditor(plan, () => {}),
         version: 0,
         onPlaceCamera,
@@ -132,6 +143,67 @@ const mount = async (
 };
 
 describe("plan pointer gestures", () => {
+  it("moves around the plan with the measure tool when dragging is set to, and still measures a tap", async () => {
+    const onMeasurePick = vi.fn();
+    const { touch, onStatusChange, root } = await mount("measure", undefined, {
+      onMeasurePick,
+      enclosed: true,
+      measurePans: true,
+    });
+    const { offset, scale } = onStatusChange.mock.lastCall![0];
+    await act(() => {
+      touch("pointerdown", 200, 200, 1);
+      touch("pointermove", 260, 230, 1);
+      touch("pointerup", 260, 230, 1);
+    });
+    const moved = onStatusChange.mock.lastCall![0].offset;
+    expect((offset.x - moved.x) * scale).toBeCloseTo(60);
+    expect((offset.y - moved.y) * scale).toBeCloseTo(30);
+    expect(onMeasurePick).not.toHaveBeenCalled();
+    const [x, y] = [(0.8 - moved.x) * scale, (1.5 - moved.y) * scale];
+    await act(() => {
+      touch("pointerdown", x, y, 1);
+      touch("pointerup", x, y, 1);
+    });
+    expect(onMeasurePick).toHaveBeenCalledOnce();
+    await act(() => root.unmount());
+  });
+
+  it("measures across a room, or picks the faces of walls, with the measure tool", async () => {
+    const picks: MeasurePick[] = [];
+    const onMeasurePick = (pick: MeasurePick) => picks.push(pick);
+    const { pointer, touch, onStatusChange, root } = await mount("measure", undefined, {
+      onMeasurePick,
+      enclosed: true,
+    });
+    const { offset, scale } = onStatusChange.mock.lastCall![0];
+    const click = async (x: number, y: number) => {
+      const at = [(x - offset.x) * scale, (y - offset.y) * scale] as const;
+      await act(() => {
+        pointer("pointerdown", ...at);
+        pointer("pointerup", ...at);
+      });
+    };
+    await click(0.5, 1.5);
+    await click(4, 1);
+    expect(picks).toMatchObject([
+      { kind: "span", span: { from: { wall: { id: "west" } }, to: { wall: { id: "east" } }, distanceAlongWall: 1500 } },
+      { kind: "start", start: { face: { wall: { id: "east" } }, distanceAlongWall: 1000 } },
+    ]);
+    // Swiping up beside the west wall measures up the room, not across from that wall
+    const at = (x: number, y: number) => [(x - offset.x) * scale, (y - offset.y) * scale] as const;
+    await act(() => {
+      touch("pointerdown", ...at(0.2, 2), 1);
+      touch("pointermove", ...at(0.2, 1), 1);
+      touch("pointerup", ...at(0.2, 1), 1);
+    });
+    expect(picks[2]).toMatchObject({
+      kind: "span",
+      span: { from: { wall: { id: "north" } }, to: { wall: { id: "wall" } } },
+    });
+    await act(() => root.unmount());
+  });
+
   it("selects on clicks but preserves selection when panning over a wall", async () => {
     const { wall, onSelectionChange, pointer, root } = await mount();
 

@@ -8,6 +8,15 @@ Planned and possible work, with the decisions already made about it. See as-buil
 
 Proposed (2026-12-22). Rooms and roofs now edit their own settings in their properties windows (see Item settings and defaults in as-built.md), but plan files still store them as `defaults`, which nothing inherits from. Move them up into the room or roof: a room's `interiorWall`, `exteriorWall`, `ceiling`, `floor`, `interiorTrim`, `light` and `defaultLighting`, and a roof's `colour`, `roofing`, `fascia`, `soffit` and `gutter` (now under `defaults.roof`), with an upgrade that moves them and a format version bump. Resolution is unchanged: the models keep them in the shape of a scope of defaults. Needs the user's approval of the `schema.json` change.
 
+## Measurements
+
+Agreed; see measurements.md. Stage 1, recording measurements and placing walls to fit them, is built. Next, in order:
+
+- **Progress:** what is confirmed and what isn't, a percentage for each level, the next measurement to take, defaults marked as measured, and lining up levels.
+- **Checking:** putting a wall back where a measurement says, and loops that don't add up.
+- **Openings and heights.**
+- **Dragging a wall that a virtual wall nearly carries on** leaves the virtual wall behind, which can stop a roof being drawn. Measurements already move them together (`tiedWalls`).
+
 ## Schedules
 
 Proposed; see schedules.md. Tables of rooms, doors, windows and later other items, shown in a Schedules view beside the 2D and 3D views and exported as Excel workbooks or CSV files.
@@ -24,7 +33,7 @@ Built; see ui-build-test.md.
 
 - **Faster:** it takes about 2 minutes (see Speed in ui-build-test.md). Placing all of a level's openings with the tool before editing them would save choosing the tool each time.
 - **Run it in CI.**
-- **Fewer typed ends:** about half of the wall ends still have to be typed. Typing a length while drawing would help, but waits for the user's idea for measurements (2026-12-23), which has to settle whether lengths run between wall faces or along centre lines.
+- **Fewer typed ends:** about half of the wall ends still have to be typed. Typing a length while drawing would help, but is waiting on measurements (see measurements.md), which run between wall faces.
 
 ## Mobile
 

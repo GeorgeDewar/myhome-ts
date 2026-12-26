@@ -172,8 +172,27 @@ export const lineChangesError = (changes: readonly LineChange[], rooms: readonly
   return undefined;
 };
 
+/**
+ * Where the measurements taken from a wall are along it after a change. Like openings, they keep their distance from the
+ * end that isn't moving.
+ */
+const movedMeasurements = (change: LineChange) => {
+  const { item } = change;
+  if (!isWall(item)) return [];
+  const before = { start: millimetres(item.from), end: millimetres(item.to) };
+  if (same(before.start, change.start) || !same(before.end, change.end)) return [];
+  const lengthened = length(change.start, change.end) - length(before.start, before.end);
+  return (item.level?.measurements ?? []).flatMap((measurement) => {
+    const along = measurement.distanceAlongWall;
+    return measurement.from.wall !== item || along === undefined
+      ? []
+      : [{ measurement, before: along, distanceAlongWall: Math.max(0, Math.round(along + lengthened)) }];
+  });
+};
+
 /** Applies the changes to the model, without notifying anything, and returns a function that undoes them. */
 export const applyLineChanges = (changes: readonly LineChange[]) => {
+  const measurements = changes.flatMap(movedMeasurements);
   const previous = changes.map((change) => ({
     item: change.item,
     from: change.item.from,
@@ -187,7 +206,9 @@ export const applyLineChanges = (changes: readonly LineChange[]) => {
       opening.distanceAlongWall = Distance.fromJson(distanceAlongWall);
     }
   }
+  for (const { measurement, distanceAlongWall } of measurements) measurement.distanceAlongWall = distanceAlongWall;
   return () => {
+    for (const { measurement, before } of measurements) measurement.distanceAlongWall = before;
     for (const { item, from, to, openings } of previous) {
       item.from = from;
       item.to = to;

@@ -9,7 +9,7 @@ import type { Wall } from "../model/Wall";
 import { selectionTargetForOpeningItem, type SelectionState, type SelectionTarget } from "./selection";
 
 // Paths find a plan's objects again in a replacement plan, such as the result of an undo. They use IDs
-// where objects have them: building names, level numbers, and wall, fence, opening and light IDs. Rooms and
+// where objects have them: building names, level numbers, and wall, fence, opening, light and measurement IDs. Rooms and
 // an opening's items have no IDs, so they go by their position in their level or opening.
 
 export type LevelPath = { building: string; level: number };
@@ -23,7 +23,7 @@ export type TargetPath =
   | { kind: "wall"; wall: WallPath }
   | { kind: "fence"; id: string }
   | { kind: "roof"; building: string; id: string }
-  | { kind: "ceilingLight"; level: LevelPath; id: string }
+  | { kind: "ceilingLight" | "measurement"; level: LevelPath; id: string }
   | { kind: "wallLight"; wall: WallPath; id: string }
   | { kind: "opening"; opening: OpeningPath }
   | { kind: "door" | "slidingDoor" | "window" | "post"; opening: OpeningPath; index: number };
@@ -76,6 +76,10 @@ export function targetPath(target: SelectionTarget): TargetPath | undefined {
     case "roof": {
       const building = target.item.building;
       return building && { kind: "roof", building: building.name, id: target.item.id };
+    }
+    case "measurement": {
+      const level = levelPath(target.item.level);
+      return level && { kind: "measurement", level, id: target.item.id };
     }
     case "opening": {
       const opening = openingPath(target.item);
@@ -146,6 +150,10 @@ export function findTarget(plan: Plan, path: TargetPath): SelectionTarget | unde
     case "opening": {
       const item = findOpening(plan, path.opening);
       return item && { kind: "opening", item };
+    }
+    case "measurement": {
+      const item = findLevel(plan, path.level)?.measurements.find((measurement) => measurement.id === path.id);
+      return item && { kind: "measurement", item };
     }
     case "ceilingLight": {
       const item = findLevel(plan, path.level)?.ceilingLights.find((light) => light.id === path.id);

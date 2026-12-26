@@ -1,0 +1,31 @@
+.number-keypad {
+  display: grid;
+  gap: 4px;
+  padding: 6px 4px 6px 8px;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.number-keypad button {
+  display: grid;
+  height: 38px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink);
+  background: white;
+  font: inherit;
+  font-size: 19px;
+  font-weight: 500;
+  /* Quick taps are all typing, not zooming */
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.number-keypad button:active {
+  background: var(--accent-wash);
+}
+
+.number-keypad button:disabled {
+  opacity: 0.35;
+}

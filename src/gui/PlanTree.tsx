@@ -9,6 +9,7 @@ import {
 } from "./selection";
 import { PressTracker } from "./touchGestures";
 import { WallLight, type FixedLight } from "../model/Light";
+import { spanName } from "../model/Measurement";
 
 /** A level's lights: those on its ceilings, then those on its walls. */
 const lightsOf = (level: Level): FixedLight[] => [
@@ -223,6 +224,25 @@ export const PlanTree = ({
                       onContextMenu={(event) => contextMenu(event, { kind: "light", item: light })}
                     >
                       <span>{light instanceof WallLight ? `${light.id} on ${light.wall?.id}` : light.id}</span>
+                    </div>
+                  ))}
+                </details>
+              )}
+              {level.measurements.length > 0 && (
+                <details className="tree-group tree-category">
+                  <summary className="tree-row">
+                    <span>Measurements</span>
+                    <span className="tree-count">{level.measurements.length}</span>
+                  </summary>
+                  {level.measurements.map((measurement) => (
+                    <div
+                      className={`${rowClassName({ kind: "measurement", item: measurement })} tree-room`}
+                      key={measurement.id}
+                      onClick={() => select({ kind: "measurement", item: measurement })}
+                      onDoubleClick={() => edit({ kind: "measurement", item: measurement })}
+                      onContextMenu={(event) => contextMenu(event, { kind: "measurement", item: measurement })}
+                    >
+                      <span>{`${measurement.distance} mm, ${spanName(measurement)}`}</span>
                     </div>
                   ))}
                 </details>

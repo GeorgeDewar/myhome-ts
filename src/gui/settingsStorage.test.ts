@@ -49,6 +49,7 @@ describe("local settings", () => {
       ghostLevel: { level: "below" as const, opacity: 0.5 },
       integrityChecks: { unsupportedJoists: true },
       snapLines: false,
+      measurementMethod: "laser" as const,
     };
     saveSettings(settings);
     expect(loadSettings()).toEqual(settings);
@@ -89,6 +90,7 @@ describe("local settings", () => {
       ghostLevel: defaultGhostLevel,
       integrityChecks: defaultIntegrityChecks,
       snapLines: true,
+      measurementMethod: "tape",
     });
   });
 
@@ -125,6 +127,7 @@ describe("local settings", () => {
       ghostLevel: defaultGhostLevel,
       integrityChecks: defaultIntegrityChecks,
       snapLines: true,
+      measurementMethod: "tape",
     });
     expect(console.error).toHaveBeenCalled();
   });
@@ -150,6 +153,7 @@ describe("local settings", () => {
       ghostLevel: defaultGhostLevel,
       integrityChecks: defaultIntegrityChecks,
       snapLines: true,
+      measurementMethod: "tape",
     });
     saveSettings(settings);
     expect(console.error).toHaveBeenCalledTimes(2);

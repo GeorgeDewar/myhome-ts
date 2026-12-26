@@ -1,3 +1,4 @@
+import { spanEnds } from "../model/geom/measurements";
 import { roofFraming } from "../model/geom/roofFraming";
 import { roofGeometry } from "../model/geom/roofGeometry";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -115,6 +116,17 @@ import {
   placedLight,
   type LightPlacement,
 } from "./lightSymbols";
+import {
+  drawMeasurements,
+  drawMeasurePreview,
+  drawMeasureStart,
+  measurementAtPoint,
+  measurePickAlong,
+  measurePickAt,
+  type MeasurePick,
+  type MeasurePreview,
+  type MeasureStart,
+} from "./measurementLines";
 import "./PlanView2D.css";
 
 type Point = { x: number; y: number };
@@ -127,7 +139,7 @@ type Viewport = { offsetX: number; offsetY: number; scale: number };
 export type RoofPick = { level: Level; ids: readonly string[]; roof?: Roof; room?: Room };
 
 /** The tools; `outline` picks areas for a room's outline, from its properties window, and isn't in the Add menu. */
-export type PlanTool = "wall" | "fence" | "opening" | "room" | "roof" | "light" | "outline";
+export type PlanTool = "wall" | "fence" | "opening" | "room" | "roof" | "light" | "measure" | "outline";
 /** `position` is where the view is looking, once it has been fitted to the plan or placed. */
 export type PlanView2DStatus = { cursor: Point; offset: Point; scale: number; position?: PlanView2DPosition };
 export type MapAlignment = {
@@ -187,6 +199,10 @@ export const PlanView2D = ({
   onPlaceOpening,
   onPlaceRoom,
   onPlaceLight = () => false,
+  measureStart,
+  measurePreview,
+  measurePans = false,
+  onMeasurePick = () => {},
   roofPick,
   onRoofPickChange = () => {},
   editPlan,
@@ -227,6 +243,14 @@ export const PlanView2D = ({
   onPlaceRoom: (space: EnclosedSpace) => boolean;
   /** Called with where the light tool would put a light, when clicked. */
   onPlaceLight?: (placement: LightPlacement) => boolean;
+  /** The first of the two faces picked with the Measure tool. */
+  measureStart?: MeasureStart;
+  /** The measurement being entered, and the walls that would move to fit it. */
+  measurePreview?: MeasurePreview;
+  /** Whether dragging with the Measure tool moves around the plan, as it does with no tool, rather than measuring. */
+  measurePans?: boolean;
+  /** Called with what is clicked with the Measure tool. */
+  onMeasurePick?: (pick: MeasurePick) => void;
   /** With the roof tool, the areas picked for a roof, or to change an existing roof's outline to. */
   roofPick?: RoofPick;
   onRoofPickChange?: (pick: RoofPick | undefined) => void;
@@ -259,6 +283,9 @@ export const PlanView2D = ({
   const lastLineHandleRef = useRef<{ item: LineItem; handle: LineHandle }>(undefined);
   const alignmentRef = useRef(alignment);
   const cameraRef = useRef(camera);
+  // Kept in refs as they change with each key typed in the measurement's panel
+  const measureStartRef = useRef(measureStart);
+  const measurePreviewRef = useRef(measurePreview);
   // Kept in a ref so that a new callback doesn't interrupt a drag in progress
   const onPlaceCameraRef = useRef(onPlaceCamera);
   const renderRef = useRef<() => void>(() => undefined);
@@ -271,11 +298,13 @@ export const PlanView2D = ({
     alignmentRef.current = alignment;
     cameraRef.current = camera;
     onPlaceCameraRef.current = onPlaceCamera;
-  }, [alignment, camera, onPlaceCamera]);
+    measureStartRef.current = measureStart;
+    measurePreviewRef.current = measurePreview;
+  }, [alignment, camera, onPlaceCamera, measureStart, measurePreview]);
 
   useEffect(() => {
     renderRef.current();
-  }, [alignment, camera]);
+  }, [alignment, camera, measureStart, measurePreview]);
 
   useEffect(() => () => pressRef.current?.cancel(), []);
 
@@ -341,6 +370,13 @@ export const PlanView2D = ({
           walls,
         )
       : [];
+    // Always shown while measuring, so that nothing is measured twice
+    const measurements =
+      layerVisibility.measurements || tool === "measure"
+        ? plan.buildings.flatMap((building) =>
+            building.levels.filter((candidate) => candidate.number === level).flatMap((item) => item.measurements),
+          )
+        : [];
     // Roofs on this level or below it, as they are over it or seen from it
     const roofs = layerVisibility.roofs
       ? plan.buildings.flatMap((building) =>
@@ -505,12 +541,28 @@ export const PlanView2D = ({
     let lineFree = false;
     let openingHover: WallPosition | undefined;
     let roomHover: EnclosedSpace | undefined;
+    let measureHover: MeasurePick | undefined;
     let roofHover: WallArea | undefined;
     const touches = (touchesRef.current ??= new TouchTracker());
     const press = (pressRef.current ??= new PressTracker());
     const isTouch = (event: MouseEvent) => "pointerType" in event && event.pointerType === "touch";
     let lastPressTouch = false;
     const hoverTolerance = () => (lastPressTouch ? 16 : 6) / viewport.scale;
+    // A finger is given less room around the first wall, or in a small room there would be nowhere to tap but the walls
+    const measurePick = (point: Point) => {
+      const start = measureStartRef.current;
+      return measurePickAt(walls, point, start ? hoverTolerance() : 6 / viewport.scale, start);
+    };
+    /** What a swipe or drag up to the given event measures, once it has moved too far to be a tap. */
+    const measureSwipe = (event: MouseEvent) => {
+      if (!dragStart || Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) <= dragSlop(event)) return;
+      const bounds = canvas.getBoundingClientRect();
+      const start = {
+        x: (dragStart.x - bounds.left - viewport.offsetX) / viewport.scale,
+        y: (dragStart.y - bounds.top - viewport.offsetY) / viewport.scale,
+      };
+      return measurePickAlong(walls, start, worldPoint(event));
+    };
     const handleRadius = (event: MouseEvent) => (isTouch(event) ? TOUCH_HIT_RADIUS : undefined);
     // Extra pixels around a room label's handles
     const labelExtra = (event: MouseEvent) => (isTouch(event) ? 12 : 0);
@@ -802,6 +854,21 @@ export const PlanView2D = ({
           context.strokeStyle = isActive ? "#d64545" : "#2680c2";
           context.lineWidth = (isActive ? 3 : 1.5) / viewport.scale;
           drawLightSelection(context, target.item, viewport.scale);
+        }
+      }
+      const entered = measurePreviewRef.current;
+      if (measurements.length > 0) {
+        const selected = new Set<unknown>(selectedTargets(selection).map((target) => target.item));
+        const shown = measurements.filter((measurement) => measurement !== entered?.replaces);
+        drawMeasurements(context, shown, selected, viewport.scale);
+      }
+      if (entered) drawMeasurePreview(context, entered, viewport.scale);
+      if (tool === "measure" && !entered) {
+        const from = measureStartRef.current;
+        if (from) drawMeasureStart(context, from, viewport.scale);
+        if (measureHover?.kind === "start") drawMeasureStart(context, measureHover.start, viewport.scale);
+        if (measureHover?.kind === "span") {
+          drawMeasurePreview(context, { span: measureHover.span, moving: [] }, viewport.scale);
         }
       }
       if (tool === "opening" && openingHover) drawOpeningPreview(context, openingHover, viewport.scale);
@@ -1231,7 +1298,7 @@ export const PlanView2D = ({
         reportStatus();
         return;
       }
-      if (tool) {
+      if (tool && !(tool === "measure" && measurePans && dragOrigin)) {
         if (drawingLine) {
           lineCursor = cursor;
           lineFree = event.ctrlKey;
@@ -1239,6 +1306,10 @@ export const PlanView2D = ({
         if (tool === "opening") openingHover = wallPositionAtPoint(walls, cursor, hoverTolerance());
         if (tool === "light") lightHover = lightPlacementAt(walls, rooms, cursor, hoverTolerance());
         if (tool === "room") roomHover = spaceAt(cursor);
+        if (tool === "measure") {
+          if (dragStart) measureHover = measureSwipe(event);
+          else if (!isTouch(event)) measureHover = measurePick(cursor);
+        }
         if (picking) roofHover = roofAreaAt(cursor)?.area;
         render();
         reportStatus();
@@ -1257,6 +1328,7 @@ export const PlanView2D = ({
         return;
       }
       hasPanned = true;
+      measureHover = undefined;
       viewport.offsetX += event.clientX - dragOrigin.x;
       viewport.offsetY += event.clientY - dragOrigin.y;
       dragOrigin = { x: event.clientX, y: event.clientY };
@@ -1408,6 +1480,15 @@ export const PlanView2D = ({
       if (dragOrigin && dragStart) {
         const moved =
           hasPanned || Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) > dragSlop(event);
+        if (moved && tool === "measure" && !measurePans) {
+          const pick = measureSwipe(event);
+          measureHover = undefined;
+          if (pick) onMeasurePick(pick);
+          dragOrigin = undefined;
+          dragStart = undefined;
+          render();
+          return;
+        }
         if (!moved) {
           const bounds = canvas.getBoundingClientRect();
           const point = {
@@ -1445,6 +1526,15 @@ export const PlanView2D = ({
             render();
             return;
           }
+          if (tool === "measure") {
+            const pick = measurePick(point);
+            measureHover = undefined;
+            if (pick) onMeasurePick(pick);
+            dragOrigin = undefined;
+            dragStart = undefined;
+            render();
+            return;
+          }
           if (picking) {
             pickRoofArea(point);
             dragOrigin = undefined;
@@ -1466,6 +1556,7 @@ export const PlanView2D = ({
             viewport.scale,
             roofs,
             lights,
+            measurementAtPoint(measurements, point, viewport.scale, isTouch(event) ? 8 : 0),
           );
           const targets = next.targets;
           selectedLabelRef.current = undefined;
@@ -1624,6 +1715,7 @@ export const PlanView2D = ({
         return;
       }
       cameraDrag = undefined;
+      measureHover = undefined;
       if (alignmentRef.current && mapDragReference) alignmentRef.current.onReferenceChange(mapDragReference);
       dragOrigin = undefined;
       dragStart = undefined;
@@ -1635,9 +1727,10 @@ export const PlanView2D = ({
       render();
     };
     const pointerLeave = () => {
-      if (!openingHover && !lightHover && !lineCursor) return;
+      if (!openingHover && !lightHover && !lineCursor && !measureHover) return;
       openingHover = undefined;
       lightHover = undefined;
+      measureHover = undefined;
       lineCursor = undefined;
       render();
     };
@@ -1661,6 +1754,7 @@ export const PlanView2D = ({
         viewport.scale,
         roofs,
         lights,
+        measurementAtPoint(measurements, point, viewport.scale, isTouch(event) ? 8 : 0),
       );
       const top = hits.targets[hits.activeIndex];
       const otherLabelHasPriority = top?.kind === "roomLabel" && top.item !== priorActive?.item;
@@ -1692,8 +1786,10 @@ export const PlanView2D = ({
       }
       const roofHits = { geometries: roofs, tolerance: 6 / viewport.scale };
       const light = lightAtPoint(lights, point, viewport.scale, touch ? 12 : 0);
+      const measurement = measurementAtPoint(measurements, point, viewport.scale, touch ? 8 : 0);
       const hits: SelectionTarget[] = [
         ...(light ? [{ kind: "light" as const, item: light }] : []),
+        ...(measurement ? [{ kind: "measurement" as const, item: measurement }] : []),
         ...(touch ? targetsAtPoint(touchPoint(point), walls, rooms, fences, roofHits) : []),
         ...targetsAtPoint(point, walls, rooms, fences, roofHits),
       ];
@@ -1721,7 +1817,8 @@ export const PlanView2D = ({
     // Lifting the finger after a long press or double tap mustn't click whatever is now under it. This event follows
     // the pointer event, and the handlers may have been set up again in between.
     const touchEnd = (event: TouchEvent) => {
-      if (press.consumed || press.handled) event.preventDefault();
+      // With the measure tool, it would take the focus back from the distance about to be typed
+      if (press.consumed || press.handled || tool === "measure") event.preventDefault();
     };
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
@@ -1784,6 +1881,8 @@ export const PlanView2D = ({
     onPlaceOpening,
     onPlaceRoom,
     onPlaceLight,
+    onMeasurePick,
+    measurePans,
     roofPick,
     onRoofPickChange,
     onEdit,
@@ -1805,23 +1904,26 @@ export const PlanView2D = ({
     fitRef.current();
   }, [fitRequest]);
 
-  // Pans the selected item into the part of the view that isn't covered
+  // Pans the selected item, or what is being measured, into the part of the view that isn't covered
   const activeItem = selection.targets[selection.activeIndex];
+  const measuredSpan = measurePreview?.span;
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !activeItem || coveredFrom === undefined) return;
+    if (!canvas || !(activeItem || measuredSpan) || coveredFrom === undefined) return;
     const bounds = canvas.getBoundingClientRect();
     const height = coveredFrom - bounds.top;
-    const points = targetPoints(activeItem);
+    const ends = measuredSpan && spanEnds(measuredSpan);
+    const points = ends ? [ends.start, ends.end] : targetPoints(activeItem);
     if (points.length === 0 || height <= 0 || height >= bounds.height) return;
     const viewport = viewportRef.current;
     const ys = points.map((point) => point.y * viewport.scale + viewport.offsetY);
     const top = Math.min(...ys);
     const bottom = Math.max(...ys);
-    if (top >= 0 && bottom <= height) return;
+    // What is being measured has its distance written on it, which mustn't be half covered
+    if (top >= 0 && bottom <= height - (ends ? 16 : 0)) return;
     viewport.offsetY += height / 2 - (top + bottom) / 2;
     renderRef.current();
-  }, [activeItem, coveredFrom]);
+  }, [activeItem, measuredSpan, coveredFrom]);
 
   return (
     <div className="plan-view-host">

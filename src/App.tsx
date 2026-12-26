@@ -122,6 +122,11 @@ import { Room } from "./model/Room";
 import { roomPolygon } from "./model/geom/roomPolygon";
 import type { Opening } from "./model/Opening";
 import type { Wall } from "./model/Wall";
+import type { Measurement } from "./model/Measurement";
+import type { MeasuredSpan } from "./model/Measurement";
+import type { MeasurementMethod } from "./model/json/Document";
+import type { MeasurePick, MeasurePreview, MeasureStart } from "./graphics2d/measurementLines";
+import { MeasurementPanel } from "./gui/MeasurementPanel";
 import { CeilingLight } from "./model/Light";
 import type { LightPlacement } from "./graphics2d/lightSymbols";
 
@@ -152,6 +157,8 @@ const targetLevel = (target: SelectionTarget | undefined, number: number): Level
       return target.item.wall?.level;
     case "light":
       return target.item instanceof CeilingLight ? target.item.level : target.item.wall?.level;
+    case "measurement":
+      return target.item.level;
     default:
       return target.opening.wall?.level;
   }
@@ -240,6 +247,8 @@ function Workspace({
   const editAnother = (target: EditableTarget) => {
     if (target.item !== editingTarget?.item && leavePropertiesRef.current && !leavePropertiesRef.current())
       return false;
+    // A measurement is changed beside the 2D plan, which shows what would move
+    if (target.kind === "measurement") setActiveViewId("plan-2d");
     setEditingTarget(target);
     return true;
   };
@@ -276,6 +285,12 @@ function Workspace({
     [tool, currentLevel],
   );
   const [roofPick, setRoofPick] = useState<RoofPick>();
+  // With the Measure tool, the first of two faces picked, and then the span whose distance is being entered
+  const [measuring, setMeasuring] = useState<{ start?: MeasureStart; span?: MeasuredSpan }>();
+  // On a phone, whether a finger moves around the plan with the Measure tool, rather than measuring
+  const [measurePans, setMeasurePans] = useState(false);
+  const [measurePreview, setMeasurePreview] = useState<MeasurePreview>();
+  const [measurementMethod, setMeasurementMethod] = useState<MeasurementMethod>(storedSettings.measurementMethod);
   const [toolMessage, setToolMessage] = useState<string>();
   const [panelLayout, setPanelLayout] = useState(loadPanelLayout);
   useEffect(() => {
@@ -299,8 +314,18 @@ function Workspace({
       ghostLevel,
       integrityChecks,
       snapLines,
+      measurementMethod,
     });
-  }, [baseMapSettings.key, baseMapSettings.enabled, layers, gridSpacing, ghostLevel, integrityChecks, snapLines]);
+  }, [
+    baseMapSettings.key,
+    baseMapSettings.enabled,
+    layers,
+    gridSpacing,
+    ghostLevel,
+    integrityChecks,
+    snapLines,
+    measurementMethod,
+  ]);
   const [mapDraft, setMapDraft] = useState<JsonGeoreference>();
   const [mapPivot, setMapPivot] = useState<Point>({ x: 0, y: 0 });
   const [choosingMapPivot, setChoosingMapPivot] = useState(false);
@@ -380,6 +405,7 @@ function Workspace({
     setContextMenu(undefined);
     setTool(undefined);
     setRoofPick(undefined);
+    setMeasuring(undefined);
     setToolMessage(undefined);
     setDefaultsRequest((current) => {
       const owner = current && retargetOwner(plan, current.owner);
@@ -511,10 +537,32 @@ function Workspace({
       setTool(next);
       setDrawing(undefined);
       setRoofPick(undefined);
+      setMeasuring(undefined);
+      setMeasurePans(false);
       setToolMessage(undefined);
     },
     [setTool, setToolMessage],
   );
+
+  const pickMeasured = useCallback(
+    (pick: MeasurePick) => {
+      if (pick.kind === "refused") {
+        failTool(pick.reason);
+        return;
+      }
+      setToolMessage(undefined);
+      setEditingTarget((current) => (current?.kind === "measurement" ? undefined : current));
+      setMeasuring(pick.kind === "span" ? { span: pick.span } : { start: pick.start });
+    },
+    [failTool],
+  );
+  const saveMeasurement = (saved: Measurement, method: MeasurementMethod | undefined) => {
+    if (method) setMeasurementMethod(method);
+    // The tool stays, ready for the next
+    setMeasuring(undefined);
+    setEditingTarget((current) => (current?.kind === "measurement" ? undefined : current));
+    setSelection({ targets: [{ kind: "measurement", item: saved }], activeIndex: 0 });
+  };
 
   const changeRoofPick = useCallback(
     (pick: RoofPick | undefined) => {
@@ -599,6 +647,16 @@ function Workspace({
   const deleteTarget = useCallback(
     (target: SelectionTarget) => {
       if (!canDelete(target)) return;
+      const lost = target.kind === "wall" ? editPlan.measurementsTo(target.item).length : 0;
+      if (
+        lost > 0 &&
+        !window.confirm(
+          `Delete ${(target.item as Wall).id}? ${lost === 1 ? "A measurement" : `${lost} measurements`} taken to it will be deleted too.`,
+        )
+      ) {
+        setContextMenu(undefined);
+        return;
+      }
       const result =
         target.kind === "wall"
           ? editPlan.deleteWall(target.item)
@@ -614,7 +672,9 @@ function Workspace({
                     ? editPlan.deleteOpening(target.item)
                     : target.kind === "light"
                       ? editPlan.deleteLight(target.item)
-                      : editPlan.deleteOpeningItem(target.item);
+                      : target.kind === "measurement"
+                        ? editPlan.deleteMeasurement(target.item)
+                        : editPlan.deleteOpeningItem(target.item);
       setContextMenu(undefined);
       if (!result.ok) {
         window.alert(result.error);
@@ -694,6 +754,7 @@ function Workspace({
         event.preventDefault();
         // The first press only stops the line being drawn, so that another can start elsewhere
         if (lineStart) setDrawing(undefined);
+        else if (measuring) setMeasuring(undefined);
         else chooseTool();
         return;
       }
@@ -789,6 +850,7 @@ function Workspace({
     onRedo,
     tool,
     lineStart,
+    measuring,
     mapDraft,
     selection.activeIndex,
     selection.targets.length,
@@ -886,25 +948,47 @@ function Workspace({
       ? `Add opening — ${click} the wall where its centre should go${finish}`
       : tool === "light"
         ? `Add light — ${click} inside a room for a ceiling light, or beside a wall for a wall light${finish}`
-        : tool === "room"
-          ? `Add room — ${click} a shaded space enclosed by walls${finish}`
-          : tool === "roof" || tool === "outline"
-            ? !roofPick
-              ? `Add roof — ${click} inside walls to pick their outline${finish}`
-              : roofPickOutline
-                ? `${roofPick.room ? `Change ${roofPick.room.name}` : roofPick.roof ? `Change ${roofPick.roof.name}` : "Add roof"} — ${click} areas to leave out or put back${finish}`
-                : roofPick.ids.length === 0
-                  ? `${click[0].toUpperCase()}${click.slice(1)} an area to pick it`
-                  : "The areas picked must join up, without holes"
-            : tool
-              ? lineStart
-                ? `Add ${tool} — ${click} the end point${phone ? "" : `${drawing?.after ? " · Enter to edit the last" : ""} · Esc to start elsewhere`}`
-                : `Add ${tool} — ${click} the start point${finish}`
-              : phone && mapDraft && activeView.kind === "2d"
-                ? choosingMapPivot
-                  ? "Tap the point to rotate the map about"
-                  : "Drag the map to align it — open the panels to apply"
-                : undefined;
+        : tool === "measure"
+          ? measuring?.span
+            ? undefined
+            : measuring?.start
+              ? `Measure — ${click} the face to measure to${phone ? "" : " · Esc to start elsewhere"}`
+              : phone
+                ? measurePans
+                  ? "Drag to move around the plan"
+                  : "Swipe from wall to wall, or tap two walls"
+                : `Measure — drag across a room in the direction to measure, or click in it or on two walls${finish}`
+          : tool === "room"
+            ? `Add room — ${click} a shaded space enclosed by walls${finish}`
+            : tool === "roof" || tool === "outline"
+              ? !roofPick
+                ? `Add roof — ${click} inside walls to pick their outline${finish}`
+                : roofPickOutline
+                  ? `${roofPick.room ? `Change ${roofPick.room.name}` : roofPick.roof ? `Change ${roofPick.roof.name}` : "Add roof"} — ${click} areas to leave out or put back${finish}`
+                  : roofPick.ids.length === 0
+                    ? `${click[0].toUpperCase()}${click.slice(1)} an area to pick it`
+                    : "The areas picked must join up, without holes"
+              : tool
+                ? lineStart
+                  ? `Add ${tool} — ${click} the end point${phone ? "" : `${drawing?.after ? " · Enter to edit the last" : ""} · Esc to start elsewhere`}`
+                  : `Add ${tool} — ${click} the start point${finish}`
+                : phone && mapDraft && activeView.kind === "2d"
+                  ? choosingMapPivot
+                    ? "Tap the point to rotate the map about"
+                    : "Drag the map to align it — open the panels to apply"
+                  : undefined;
+
+  // The measurement being entered or changed, in the 2D plan
+  const editedMeasurement = editingTarget?.kind === "measurement" ? editingTarget.item : undefined;
+  const measuredWalls = measuring?.span ?? editedMeasurement;
+  const measured = measuredWalls?.from.wall.level && {
+    level: measuredWalls.from.wall.level,
+    span: measuredWalls,
+    measurement: measuring?.span ? undefined : editedMeasurement,
+    key: measuring?.span
+      ? [measuring.span.from, measuring.span.to].map(({ wall, face }) => `${wall.id}${face}`).join("-")
+      : editedMeasurement?.id,
+  };
 
   const menuTarget = contextMenu?.target;
   const editableMenuTarget = menuTarget && canEdit(menuTarget) ? menuTarget : undefined;
@@ -946,6 +1030,7 @@ function Workspace({
             room: toolsUnavailable,
             roof: toolsUnavailable,
             light: toolsUnavailable,
+            measure: toolsUnavailable,
           }}
           onToolChange={chooseTool}
           layout={panelLayout}
@@ -1129,6 +1214,10 @@ function Workspace({
                 onPlaceOpening={placeOpening}
                 onPlaceRoom={placeRoom}
                 onPlaceLight={placeLight}
+                measureStart={measuring?.start}
+                measurePans={phone && measurePans}
+                measurePreview={measurePreview}
+                onMeasurePick={pickMeasured}
                 roofPick={roofPick}
                 onRoofPickChange={changeRoofPick}
                 editPlan={editPlan}
@@ -1159,6 +1248,30 @@ function Workspace({
                     : undefined
                 }
               />
+              {measured && (
+                <MeasurementPanel
+                  // Each span and measurement starts afresh
+                  key={`${measured.key}-${replacements}`}
+                  level={measured.level}
+                  span={measured.span}
+                  measurement={measured.measurement}
+                  editPlan={editPlan}
+                  lastMethod={measurementMethod}
+                  phone={phone}
+                  onSave={saveMeasurement}
+                  onDelete={
+                    measured.measurement
+                      ? () => deleteTarget({ kind: "measurement", item: measured.measurement! })
+                      : undefined
+                  }
+                  onClose={() => {
+                    if (measured.measurement) setEditingTarget(undefined);
+                    else setMeasuring(undefined);
+                  }}
+                  onPreview={setMeasurePreview}
+                  onSheetTop={setSheetTop}
+                />
+              )}
               {toolHint && (
                 <div className={`tool-hint${roofPick ? " has-actions" : ""}`} role="status">
                   {toolMessage ?? toolHint}
@@ -1176,6 +1289,16 @@ function Workspace({
                     >
                       Snap
                     </button>
+                  )}
+                  {phone && tool === "measure" && (
+                    <span className="tool-hint-choice" role="group" aria-label="What dragging does">
+                      <button type="button" aria-pressed={measurePans} onClick={() => setMeasurePans(true)}>
+                        Pan
+                      </button>
+                      <button type="button" aria-pressed={!measurePans} onClick={() => setMeasurePans(false)}>
+                        Measure
+                      </button>
+                    </span>
                   )}
                   {phone && lineStart && (
                     <button type="button" title="Start elsewhere" onClick={() => setDrawing(undefined)}>
@@ -1358,7 +1481,8 @@ function Workspace({
             onOpenDefaults={openDefaults}
           />
         ) : (
-          editingTarget && (
+          editingTarget &&
+          editingTarget.kind !== "measurement" && (
             <PropertyWindow
               key={`properties-${replacements}`}
               target={editingTarget}

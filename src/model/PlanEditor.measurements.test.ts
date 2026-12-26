@@ -1,0 +1,371 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  faceTowards,
+  fitChoices,
+  measurementHolds,
+  planDistance,
+  spanAcross,
+  spanAlongSwipe,
+  spanInPlan,
+  tiedWalls,
+} from "./geom/measurements";
+import { roofGeometry } from "./geom/roofGeometry";
+import { roomPolygon } from "./geom/roomPolygon";
+import type { JsonLevel, JsonPlan } from "./json/Document";
+import { validatePlanJson } from "./json/validatePlan";
+import type { MeasuredSpan } from "./Measurement";
+import { Plan } from "./Plan";
+import { PlanEditor } from "./PlanEditor";
+import testPlan from "../testData/McKeefry.json";
+
+const wall = (id: string, start: [number, number], end: [number, number], more = {}) => ({
+  id,
+  type: "timberFramed" as const,
+  start,
+  end,
+  ...more,
+});
+const room = (name: string, ...walls: string[]) => ({ name, walls: walls.map((ref) => ({ ref })) });
+
+// Three rooms side by side, 4m, 3m and 2m wide between centre lines. The first partition meets the outside walls
+// partway along them, and the second stands between the ends of two walls.
+const walls = [
+  wall("north1", [0, 0], [7000, 0], { openings: [{ id: "window", width: 800, distanceAlongWall: 5500 }] }),
+  wall("north2", [7000, 0], [9000, 0]),
+  wall("east", [9000, 0], [9000, 3000]),
+  wall("south", [9000, 3000], [0, 3000]),
+  wall("west", [0, 3000], [0, 0]),
+  wall("partition1", [4000, 0], [4000, 3000]),
+  wall("partition2", [7000, 0], [7000, 3000]),
+];
+const setup = (extra: Partial<JsonLevel> = {}) => {
+  const json: JsonPlan = {
+    defaults: {
+      wall: { timberFramed: { width: 90 } },
+      interiorWall: { lining: { type: "plasterboard", plasterboard: { thickness: 10 } } },
+    },
+    buildings: [
+      {
+        name: "House",
+        levels: [
+          {
+            number: 0,
+            name: "Ground",
+            walls,
+            rooms: [
+              room("Lounge", "north1", "partition1", "south", "west"),
+              room("Hall", "north1", "partition2", "south", "partition1"),
+              room("Study", "north2", "east", "south", "partition2"),
+            ],
+            ...extra,
+          },
+        ],
+      },
+    ],
+  };
+  const plan = Plan.fromJson(json);
+  const notify = vi.fn();
+  const editor = new PlanEditor(plan, notify);
+  const level = plan.buildings[0].levels[0];
+  const find = (id: string) => level.walls.find((candidate) => candidate.id === id)!;
+  const ends = (id: string) => [find(id).from.toJson(), find(id).to.toJson()];
+  const across = (x: number, y = 1.5) => spanAcross(level.walls, { x, y })!;
+  return { plan, editor, notify, level, find, ends, across };
+};
+
+describe("measuring", () => {
+  it("measures straight across a room from the nearest wall, between finished surfaces", () => {
+    const { across } = setup();
+    const lounge = across(0.5);
+    expect([lounge.from.wall.id, lounge.to.wall.id]).toEqual(["west", "partition1"]);
+    expect(planDistance(lounge)).toBe(4000 - 110);
+    expect(planDistance({ ...lounge, from: { ...lounge.from, surface: "core" } })).toBe(4000 - 100);
+    const depth = across(2, 0.2);
+    expect([depth.from.wall.id, depth.to.wall.id]).toEqual(["north1", "south"]);
+    expect(planDistance(depth)).toBe(3000 - 110);
+  });
+
+  it("looks through virtual walls", () => {
+    const { across, find } = setup();
+    find("partition1").virtual = true;
+    expect(across(0.5).to.wall.id).toBe("partition2");
+  });
+
+  it("measures the way a swipe goes, however close it is to a wall beside it", () => {
+    const { level } = setup();
+    const swipe = (start: [number, number], end: [number, number]) => {
+      const span = spanAlongSwipe(level.walls, { x: start[0], y: start[1] }, { x: end[0], y: end[1] });
+      return span && [span.from.wall.id, span.to.wall.id, span.distanceAlongWall];
+    };
+    // Just inside the north wall, and drifting towards it
+    expect(swipe([1, 0.3], [2, 0.06])).toEqual(["west", "partition1", 2820]);
+    expect(swipe([2, 0.06], [1, 0.3])).toEqual(["partition1", "west", 180]);
+    expect(swipe([0.1, 1], [0.15, 1.5])).toEqual(["north1", "south", 125]);
+    // From one wall to the other, a little beyond both
+    expect(swipe([-0.1, 1.5], [4.2, 1.5])).toEqual(["west", "partition1", 1500]);
+    // Nothing to measure to outside
+    expect(swipe([-3, 1.5], [-2, 1.5])).toBeUndefined();
+  });
+
+  it("measures the outside of a building, and a wall's thickness", () => {
+    const { find } = setup();
+    const [west, east] = [find("west"), find("east")];
+    const outside: MeasuredSpan = {
+      from: { wall: west, face: faceTowards(west, { x: -1, y: 1 }), surface: "finished" },
+      to: { wall: east, face: faceTowards(east, { x: 10, y: 1 }), surface: "finished" },
+    };
+    expect(planDistance(outside)).toBe(9090);
+    const partition = find("partition1");
+    expect(
+      planDistance({
+        from: { wall: partition, face: "A", surface: "finished" },
+        to: { wall: partition, face: "B", surface: "finished" },
+      }),
+    ).toBe(110);
+  });
+
+  it("can't measure between walls at an angle", () => {
+    const { find } = setup();
+    expect(
+      spanInPlan({
+        from: { wall: find("west"), face: "A", surface: "finished" },
+        to: { wall: find("north1"), face: "A", surface: "finished" },
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("fitting walls to a measurement", () => {
+  it("moves a wall that meets others partway along, as one change", () => {
+    const { editor, level, notify, ends, across, find } = setup();
+    const result = editor.addMeasurement(level, across(0.5), { distance: 3915, method: "laser" }, "to");
+    expect(result.ok && measurementHolds(result.item)).toBe(true);
+    expect(ends("partition1")).toEqual([
+      [4025, 0],
+      [4025, 3000],
+    ]);
+    expect(ends("north1")).toEqual([
+      [0, 0],
+      [7000, 0],
+    ]);
+    expect(find("north1").openings[0].distanceAlongWall.toJson()).toBe(5500);
+    expect(notify).toHaveBeenCalledOnce();
+    expect(notify.mock.calls[0][0].detail).toBe("Add measurement measurement1 on Ground, moving partition1");
+  });
+
+  it("moves the other end instead, keeping openings where they are", () => {
+    const { editor, level, ends, across, find } = setup();
+    editor.addMeasurement(level, across(0.5), { distance: 3990 }, "from");
+    expect(ends("west")).toEqual([
+      [-100, 3000],
+      [-100, 0],
+    ]);
+    expect(ends("north1")[0]).toEqual([-100, 0]);
+    expect(ends("south")[1]).toEqual([-100, 3000]);
+    expect(find("north1").openings[0].distanceAlongWall.toJson()).toBe(5600);
+  });
+
+  it("moves the walls tied to an end with it, and offers the smaller group first", () => {
+    const { editor, level, ends, across } = setup();
+    editor.addMeasurement(level, across(6.5), { distance: 2890 });
+    const lounge = across(0.5);
+    expect(tiedWalls(level)(lounge.to.wall)).toMatchObject({ lines: 2 });
+    expect(fitChoices(level, lounge)).toEqual(["from", "to"]);
+    editor.addMeasurement(level, lounge, { distance: 3900 }, "to");
+    expect(ends("partition1")[0]).toEqual([4010, 0]);
+    expect(ends("partition2")[0]).toEqual([7010, 0]);
+    expect(ends("north1")[1]).toEqual([7010, 0]);
+    expect(ends("north2")).toEqual([
+      [7010, 0],
+      [9000, 0],
+    ]);
+    expect(level.measurements.every(measurementHolds)).toBe(true);
+  });
+
+  it("only records a measurement between walls that others already tie together", () => {
+    const { editor, level, ends, across } = setup();
+    editor.addMeasurement(level, across(0.5), { distance: 3890 });
+    const again = across(0.6);
+    expect(fitChoices(level, again)).toEqual([]);
+    expect(editor.addMeasurement(level, again, { distance: 3950 }, "to").ok).toBe(false);
+    const result = editor.addMeasurement(level, again, { distance: 3950 });
+    expect(result.ok && measurementHolds(result.item)).toBe(false);
+    expect(ends("partition1")[0]).toEqual([4000, 0]);
+  });
+
+  it("fits again when a measurement is corrected, though it ties the walls itself", () => {
+    const { editor, level, ends, across } = setup();
+    const result = editor.addMeasurement(level, across(0.5), { distance: 3890 });
+    if (!result.ok) throw new Error(result.error);
+    expect(editor.updateMeasurement(result.item, { distance: 3870 }, "to").ok).toBe(true);
+    expect(ends("partition1")[0]).toEqual([3980, 0]);
+    // A finished measurement of a wall while it is open is to its framing
+    editor.updateMeasurement(result.item, { surfaces: { from: "core", to: "core" } });
+    expect(planDistance(result.item)).toBe(3890);
+  });
+
+  it("changes a wall's width to match its thickness", () => {
+    const { editor, level, find } = setup();
+    const partition = find("partition1");
+    const span: MeasuredSpan = {
+      from: { wall: partition, face: "A", surface: "finished" },
+      to: { wall: partition, face: "B", surface: "finished" },
+    };
+    expect(fitChoices(level, span)).toEqual(["width"]);
+    expect(editor.addMeasurement(level, span, { distance: 20 }, "width").ok).toBe(false);
+    editor.addMeasurement(level, span, { distance: 120 }, "width");
+    expect(partition.width.toJson()).toBe(100);
+  });
+
+  it("changes nothing when the walls can't move that far", () => {
+    const { editor, level, notify, ends, across } = setup();
+    // Beyond the end of the wall it meets, and then too narrow for the window to fit
+    expect(editor.addMeasurement(level, across(0.5), { distance: 7500 }, "to").ok).toBe(false);
+    expect(editor.addMeasurement(level, across(8.8), { distance: 6500 }, "to").ok).toBe(false);
+    expect(ends("partition1")[0]).toEqual([4000, 0]);
+    expect(ends("north1")[1]).toEqual([7000, 0]);
+    expect(level.measurements).toEqual([]);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("refuses to pull a wall off the end of one it meets partway along", () => {
+    const { editor, level, notify, across } = setup({
+      walls: [...walls.slice(0, 6), wall("stub", [4000, 1500], [9000, 1500])],
+      rooms: [],
+    });
+    const span = across(6, 1.4);
+    expect(span.from.wall.id).toBe("stub");
+    const down = editor.addMeasurement(level, span, { distance: 4000 }, "from");
+    expect(down).toMatchObject({ ok: false, error: "That would pull stub away from east." });
+    expect(level.measurements).toEqual([]);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("checks what is entered", () => {
+    const { editor, level, across } = setup();
+    expect(editor.addMeasurement(level, across(0.5), { distance: 12.5 })).toMatchObject({ field: "distance" });
+    expect(editor.addMeasurement(level, across(0.5), { distance: 10, tolerance: -1 })).toMatchObject({
+      field: "tolerance",
+    });
+  });
+});
+
+describe("keeping measurements", () => {
+  const measurements = [
+    {
+      id: "measurement1",
+      from: { wall: "west", face: "A" as const },
+      to: { wall: "partition1", face: "A" as const, surface: "core" as const },
+      distance: 3900,
+      method: "laser" as const,
+      tolerance: 3,
+      distanceAlongWall: 1200,
+      date: "2026-12-26",
+      note: "Above the skirting",
+    },
+  ];
+
+  it("saves them as they were, with walls' new ids", () => {
+    const { editor, level, find } = setup({ measurements });
+    expect(level.toJson().measurements).toEqual(measurements);
+    editor.updateWall(find("west"), { id: "front" });
+    expect(level.toJson().measurements![0].from.wall).toBe("front");
+  });
+
+  it("has a tolerance for its method", () => {
+    const { level } = setup({
+      measurements: [undefined, "tape" as const, "laser" as const].map((method, index) => ({
+        ...measurements[0],
+        id: `m${index}`,
+        method,
+        tolerance: undefined,
+      })),
+    });
+    expect(level.measurements.map((item) => item.tolerance)).toEqual([5, 5, 2]);
+  });
+
+  it("breaks one when a wall is moved beyond its tolerance", () => {
+    const { editor, level, find } = setup({ measurements: [{ ...measurements[0], tolerance: undefined }] });
+    const [measurement] = level.measurements;
+    const move = (x: number) =>
+      editor.moveLine({ kind: "translate", item: find("partition1"), delta: [x, 0], perpendicular: true });
+    expect(planDistance(measurement)).toBe(3900);
+    move(2);
+    expect(measurementHolds(measurement)).toBe(true);
+    move(1);
+    expect(measurementHolds(measurement)).toBe(false);
+  });
+
+  it("deletes those to a wall with it", () => {
+    const { editor, level, find, notify } = setup({ measurements });
+    editor.deleteWall(find("partition1"));
+    expect(level.measurements).toEqual([]);
+    expect(notify.mock.calls[0][0].detail).toContain("and measurement1");
+  });
+
+  it("ignores ones in a plan file that don't make sense, with a warning", () => {
+    const level = {
+      number: 0,
+      name: "Ground",
+      walls: [wall("west", [0, 0], [0, 3000]), wall("east", [4000, 0], [4000, 3000])],
+      measurements: [
+        { id: "good", from: { wall: "west", face: "A" }, to: { wall: "east", face: "B" }, distance: 3900 },
+        { id: "good", from: { wall: "west", face: "A" }, to: { wall: "east", face: "B" }, distance: 3900 },
+        { id: "gone", from: { wall: "west", face: "A" }, to: { wall: "north", face: "B" }, distance: 3900 },
+        { id: "itself", from: { wall: "west", face: "A" }, to: { wall: "west", face: "A" }, distance: 90 },
+        { id: "zero", from: { wall: "west", face: "A" }, to: { wall: "east", face: "B" }, distance: 0 },
+      ],
+    };
+    const { document, warnings } = validatePlanJson({ buildings: [{ name: "House", levels: [level] }] });
+    expect(document.buildings![0].levels![0].measurements!.map(({ id }) => id)).toEqual(["good"]);
+    expect(warnings).toHaveLength(4);
+  });
+});
+
+describe("fitting the test plan", () => {
+  it(
+    "fits any room to a slightly different measurement without pulling walls apart or losing a roof",
+    { timeout: 30_000 },
+    () => {
+      const load = () => Plan.fromJson(testPlan as unknown as JsonPlan);
+      const names = load().buildings.flatMap((building, b) =>
+        building.levels.flatMap((level, l) => level.rooms.map((_, r) => [b, l, r] as const)),
+      );
+      let fitted = 0;
+      const refused: string[] = [];
+      for (const [b, l, r] of names) {
+        for (const [horizontal, side] of [
+          [true, "to"],
+          [true, "from"],
+          [false, "to"],
+          [false, "from"],
+        ] as const) {
+          const plan = load();
+          const level = plan.buildings[b].levels[l];
+          const target = level.rooms[r];
+          const xs = roomPolygon(target).map(({ x }) => x);
+          const ys = roomPolygon(target).map(({ y }) => y);
+          const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+          const point = horizontal ? { x: left + 0.1, y: (top + bottom) / 2 } : { x: (left + right) / 2, y: top + 0.1 };
+          const span = spanAcross(level.walls, point);
+          const plain = span && planDistance(span);
+          if (!plain) continue;
+          const corners = level.rooms.map((item) => roomPolygon(item).length);
+          const noRoof = level.building!.roofs.filter((roof) => !roofGeometry(roof)).map(({ name }) => name);
+          const distance = Math.round(plain) + 20;
+          const result = new PlanEditor(plan, () => undefined).addMeasurement(level, span, { distance }, side);
+          if (!result.ok) {
+            refused.push(`${target.name}, ${side}: ${result.error}`);
+            continue;
+          }
+          fitted++;
+          expect(Math.abs(planDistance(result.item)! - distance), target.name).toBeLessThanOrEqual(1);
+          expect(level.rooms.map((item) => roomPolygon(item).length)).toEqual(corners);
+          expect(level.building!.roofs.filter((roof) => !roofGeometry(roof)).map(({ name }) => name)).toEqual(noRoof);
+        }
+      }
+      expect(refused).toEqual([]);
+      expect(fitted).toBeGreaterThan(80);
+    },
+  );
+});

@@ -11,6 +11,7 @@ import type {
   JsonDefaults,
   JsonFence,
   JsonGeoreference,
+  JsonMeasurement,
   JsonLevel,
   JsonOpening,
   JsonOpeningItem,
@@ -36,10 +37,11 @@ type BuildingShell = Omit<JsonBuilding, "levels" | "roofs" | "defaults"> & {
   roofs?: unknown[];
   defaults?: unknown;
 };
-type LevelShell = Omit<JsonLevel, "walls" | "rooms" | "defaults" | "ceilingLights"> & {
+type LevelShell = Omit<JsonLevel, "walls" | "rooms" | "defaults" | "ceilingLights" | "measurements"> & {
   walls?: unknown[];
   rooms?: unknown[];
   ceilingLights?: unknown[];
+  measurements?: unknown[];
   defaults?: unknown;
 };
 type WallShell = Omit<JsonWall, "openings" | "lights"> & { openings?: unknown[]; lights?: unknown[] };
@@ -85,9 +87,12 @@ const validateRoof = ajv.compile<JsonRoof>({
   $defs: schema.$defs,
 });
 const validateRoofDefaults = ajv.compile<JsonRoofDefaults>({ ...schema.$defs.roofDefaults, $defs: schema.$defs });
-const validateLevel = ajv.compile<LevelShell>(shallowSchema(levelSchema, ["walls", "rooms", "ceilingLights"]));
+const validateLevel = ajv.compile<LevelShell>(
+  shallowSchema(levelSchema, ["walls", "rooms", "ceilingLights", "measurements"]),
+);
 const validateWall = ajv.compile<WallShell>(shallowSchema(wallSchema, ["openings", "lights"]));
 const validateCeilingLight = ajv.compile<JsonCeilingLight>({ ...schema.$defs.ceilingLight, $defs: schema.$defs });
+const validateMeasurement = ajv.compile<JsonMeasurement>({ ...schema.$defs.measurement, $defs: schema.$defs });
 const validateWallLight = ajv.compile<JsonWallLight>({ ...schema.$defs.wallLight, $defs: schema.$defs });
 const validateRoom = ajv.compile<RoomShell>(shallowSchema(roomSchema, []));
 const validateOpening = ajv.compile<OpeningShell>(shallowSchema(openingSchema, ["contents"]));
@@ -475,6 +480,24 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
         if (duplicate(ceilingLightIds, lightValue.id, "light id", lightPath, warnings)) return;
         ceilingLights.push(lightValue);
       });
+      const measurements: JsonMeasurement[] = [];
+      const measurementIds = new Set<string>();
+      (levelValue.measurements ?? []).forEach((measurementValue, measurementIndex) => {
+        const measurementPath = `${levelPath}.measurements[${measurementIndex}]`;
+        if (!isValid(validateMeasurement, measurementValue, measurementPath, warnings)) return;
+        const { from, to } = measurementValue;
+        const missing = [from, to].find(({ wall }) => !wallIds.has(wall));
+        if (missing) {
+          warnings.push(`${measurementPath}: references unknown wall '${missing.wall}'; ignored.`);
+          return;
+        }
+        if (from.wall === to.wall && from.face === to.face) {
+          warnings.push(`${measurementPath}: measures from a face to itself; ignored.`);
+          return;
+        }
+        if (duplicate(measurementIds, measurementValue.id, "measurement id", measurementPath, warnings)) return;
+        measurements.push(measurementValue);
+      });
       levels.push(
         withDefaults(
           {
@@ -482,6 +505,7 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
             walls,
             rooms,
             ceilingLights: levelValue.ceilingLights === undefined ? undefined : ceilingLights,
+            measurements: levelValue.measurements === undefined ? undefined : measurements,
           },
           validDefaults(validateDefaults, levelValue.defaults, `${levelPath}.defaults`, colourIds, warnings),
         ),

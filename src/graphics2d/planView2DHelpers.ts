@@ -1,4 +1,6 @@
 import { planCellOpenings } from "../model/geom/glazedWalls";
+import { spanEnds } from "../model/geom/measurements";
+import type { Measurement } from "../model/Measurement";
 import type { FixedLight } from "../model/Light";
 import { lightAtPoint, lightPoint } from "./lightSymbols";
 import type { EnclosedSpace, WallArea } from "../model/geom/enclosedSpaces";
@@ -579,6 +581,10 @@ export const targetPoints = (target: SelectionTarget): Point[] => {
       const at = lightPoint(target.item);
       return at ? [at] : [];
     }
+    case "measurement": {
+      const { start, end } = spanEnds(target.item);
+      return [start, end];
+    }
     default: {
       const opening = target.kind === "opening" ? target.item : target.opening;
       return opening.wall ? openingPolygon(opening.wall, opening) : [];
@@ -646,6 +652,7 @@ export const selectionAtPoint = (
   scale: number,
   roofs: readonly RoofGeometry[] = [],
   lights: readonly FixedLight[] = [],
+  measurement?: Measurement,
 ): SelectionState => {
   const hits = targetsAtPoint(point, walls, rooms, fences, { geometries: roofs, tolerance: 6 / scale });
   const light = lightAtPoint(lights, point, scale);
@@ -664,6 +671,7 @@ export const selectionAtPoint = (
   const targets: SelectionTarget[] = [
     ...insideLabels,
     ...hits,
+    ...(measurement ? [{ kind: "measurement" as const, item: measurement }] : []),
     ...outsideLabels,
     ...(light ? [{ kind: "light" as const, item: light }] : []),
   ];
@@ -709,6 +717,8 @@ export const isVisibleTarget = (
   if (target.kind === "wall") return walls.includes(target.item);
   if (target.kind === "roof") return roofs.includes(target.item);
   if (target.kind === "light") return lights.includes(target.item);
+  // Drawn, with its own selection, by `measurementLines.ts`
+  if (target.kind === "measurement") return false;
   if ((target.kind === "door" || target.kind === "slidingDoor") && !showDoors) return false;
   const wall = target.kind === "opening" ? target.item.wall : target.opening.wall;
   return wall !== undefined && walls.includes(wall);
@@ -747,7 +757,7 @@ export const drawSelection = (
       return;
     }
     // Lights are drawn over everything else, with their own selection (`lightSymbols.ts`)
-    if (target.kind === "light") return;
+    if (target.kind === "light" || target.kind === "measurement") return;
     if (target.kind === "roof") {
       // Worked out already for drawing, as this is drawn on every frame while panning
       const geometry = roofs.find((candidate) => candidate.roof === target.item) ?? roofGeometry(target.item);

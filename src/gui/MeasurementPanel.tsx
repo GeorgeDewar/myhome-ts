@@ -1,0 +1,375 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { MeasurePreview } from "../graphics2d/measurementLines";
+import {
+  fitChoices,
+  fitToMeasurement,
+  planDistance,
+  withinTolerance,
+  type FitChoice,
+  type MeasurementFit,
+} from "../model/geom/measurements";
+import type { JsonPosition, MeasuredSurface, MeasurementMethod } from "../model/json/Document";
+import type { Level } from "../model/Level";
+import { defaultTolerance, spanName, type MeasuredSpan, type Measurement } from "../model/Measurement";
+import type { MeasurementField, PlanEditor } from "../model/PlanEditor";
+import { NumberKeypad } from "./NumberKeypad";
+import { WindowHeader } from "./WindowFrame";
+import "./MeasurementPanel.css";
+
+const methods: readonly [MeasurementMethod, string][] = [
+  ["tape", "Tape"],
+  ["laser", "Laser"],
+];
+
+/** The room a span is across, when both of its ends are in the same one. */
+const spanRoom = ({ from, to }: MeasuredSpan) => {
+  const room = from.wall.roomAgainst(from.face);
+  return room && room === to.wall.roomAgainst(to.face) ? room.name : undefined;
+};
+
+/** "25 mm right", for walls that move along the plan's axes. */
+const describeMove = ([x, y]: JsonPosition) => {
+  if (x !== 0 && y !== 0) return `${Math.round(Math.hypot(x, y))} mm`;
+  return x === 0 ? `${Math.abs(y)} mm ${y > 0 ? "down" : "up"}` : `${Math.abs(x)} mm ${x > 0 ? "right" : "left"}`;
+};
+
+const describeFit = (choice: FitChoice, span: MeasuredSpan, fit: MeasurementFit) => {
+  if (!fit.ok) return choice === "width" ? "Change the wall's width" : `Move ${span[choice].wall.id}`;
+  if (fit.kind === "width") return `Change the wall's framing to ${fit.width} mm`;
+  const others = fit.moving.length - 1;
+  const name = `${span[choice === "from" ? "from" : "to"].wall.id}${others > 0 ? ` and ${others} more` : ""}`;
+  return `Move ${name} ${describeMove(fit.delta)}`;
+};
+
+const today = () => {
+  const now = new Date();
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+};
+
+const numberFrom = (text: string) => (text.trim() === "" ? NaN : Number(text));
+
+type Choice = FitChoice | "leave";
+
+/**
+ * Enters what was measured across a span, or changes a measurement taken before, and chooses what moves to fit it. It is
+ * beside the plan rather than over it, as the walls that would move are shown there.
+ */
+export const MeasurementPanel = ({
+  level,
+  span,
+  measurement,
+  editPlan,
+  lastMethod,
+  phone,
+  onSave,
+  onDelete,
+  onClose,
+  onPreview,
+  onSheetTop,
+}: {
+  level: Level;
+  span: MeasuredSpan;
+  /** The measurement being changed, or none for a new one. */
+  measurement?: Measurement;
+  editPlan: PlanEditor;
+  /** The method a new measurement starts with. */
+  lastMethod: MeasurementMethod;
+  phone: boolean;
+  onSave: (saved: Measurement, method: MeasurementMethod | undefined) => void;
+  onDelete?: () => void;
+  onClose: () => void;
+  onPreview: (preview: MeasurePreview | undefined) => void;
+  /** On a phone, where this covers the bottom of the plan, told where its top is. */
+  onSheetTop: (top: number | undefined) => void;
+}) => {
+  const [distance, setDistance] = useState(() =>
+    String(measurement?.distance ?? Math.max(1, Math.round(planDistance(span) ?? 1))),
+  );
+  const [method, setMethod] = useState(measurement ? measurement.method : lastMethod);
+  const [tolerance, setTolerance] = useState(String(measurement?.explicitTolerance ?? ""));
+  const [surfaces, setSurfaces] = useState({ from: span.from.surface, to: span.to.surface });
+  const [note, setNote] = useState(measurement?.note ?? "");
+  const [chosen, setChosen] = useState<Choice>();
+  // Set by saving a distance that looked half typed, to choose what moves for it after all
+  const [finished, setFinished] = useState(false);
+  const [error, setError] = useState<{ field?: MeasurementField; text: string }>();
+  const formRef = useRef<HTMLFormElement>(null);
+  const distanceRef = useRef<HTMLInputElement>(null);
+  const toleranceRef = useRef<HTMLInputElement>(null);
+  // On a phone, the field the number keys type in, or none while its keyboard is open for the note
+  const [keypadField, setKeypadField] = useState<"distance" | "tolerance" | undefined>("distance");
+
+  const measured = numberFrom(distance);
+  const valid = Number.isInteger(measured) && measured > 0;
+  const allowed = tolerance.trim() === "" ? defaultTolerance(method) : numberFrom(tolerance);
+  const drawn = useMemo(
+    () => ({
+      from: { ...span.from, surface: surfaces.from },
+      to: { ...span.to, surface: surfaces.to },
+      distanceAlongWall: span.distanceAlongWall,
+    }),
+    [span, surfaces],
+  );
+  const plan = planDistance(drawn);
+  const difference = valid && plan !== undefined ? Math.round((measured - plan) * 10) / 10 : 0;
+  // The first digits of a distance would have walls moving by metres, so nothing is offered until it is about as long as
+  // the plan's
+  const typing = !finished && valid && plan !== undefined && measured < plan / 2;
+  const holds = valid && withinTolerance(plan, measured, allowed);
+  const choices = useMemo(() => fitChoices(level, drawn, measurement), [level, drawn, measurement]);
+  const fits = useMemo(
+    () => choices.map((choice) => ({ choice, fit: fitToMeasurement(level, drawn, measured, choice, measurement) })),
+    [choices, level, drawn, measured, measurement],
+  );
+  // Within its tolerance, the plan is as good as the measurement, so the walls stay unless asked to move
+  const possible = fits.filter(({ fit }) => fit.ok);
+  const choice: Choice =
+    difference === 0 || !valid || typing
+      ? "leave"
+      : chosen === "leave" || possible.some((item) => item.choice === chosen)
+        ? chosen!
+        : holds || possible.length === 0
+          ? "leave"
+          : possible[0].choice;
+
+  const fit = fits.find((item) => item.choice === choice)?.fit;
+  useEffect(() => {
+    onPreview({
+      span: drawn,
+      distance: valid ? measured : undefined,
+      moving: choice !== "leave" && fit?.ok ? (fit.kind === "move" ? fit.moving : [fit.wall]) : [],
+      replaces: measurement,
+    });
+  }, [onPreview, drawn, valid, measured, choice, fit, measurement]);
+  useEffect(() => () => onPreview(undefined), [onPreview]);
+
+  useEffect(() => {
+    // Typing replaces the plan's distance, and Enter confirms it as it is
+    distanceRef.current?.focus();
+    distanceRef.current?.select();
+  }, []);
+
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    if (!phone || !form) return;
+    const report = () => {
+      const { top, width } = form.getBoundingClientRect();
+      onSheetTop(width >= window.innerWidth ? top : undefined);
+    };
+    const observer = new ResizeObserver(report);
+    observer.observe(form);
+    // The keyboard moves the sheet
+    const viewport = window.visualViewport;
+    const reportMoved = () => requestAnimationFrame(report);
+    viewport?.addEventListener("resize", reportMoved);
+    return () => {
+      viewport?.removeEventListener("resize", reportMoved);
+      observer.disconnect();
+      onSheetTop(undefined);
+    };
+  }, [phone, onSheetTop]);
+
+  const save = () => {
+    if (typing) {
+      setFinished(true);
+      return;
+    }
+    const values = {
+      distance: measured,
+      method: method ?? null,
+      tolerance: tolerance.trim() === "" ? null : numberFrom(tolerance),
+      note,
+      surfaces,
+      // A distance measured again is dated again
+      ...(measurement?.distance === measured ? {} : { date: today() }),
+    };
+    const fitted = choice === "leave" ? undefined : choice;
+    if (!measurement) {
+      const result = editPlan.addMeasurement(level, span, values, fitted);
+      if (result.ok) onSave(result.item, method);
+      else setError({ field: "field" in result ? result.field : undefined, text: result.error });
+      return;
+    }
+    const result = editPlan.updateMeasurement(measurement, values, fitted);
+    if (result.ok) onSave(measurement, method);
+    else setError({ field: result.field, text: result.error });
+  };
+
+  const room = spanRoom(span);
+  const surface = surfaces.from === surfaces.to ? surfaces.from : "";
+  return (
+    <form
+      ref={formRef}
+      className="measurement-panel"
+      aria-label={measurement ? `Measurement ${measurement.id}` : "New measurement"}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        save();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }}
+    >
+      <WindowHeader
+        title={room ?? "Measurement"}
+        context={spanName(span)}
+        closeLabel="Close measurement"
+        onClose={onClose}
+      />
+      <div className="measurement-body">
+        <div className="measurement-fields settings-fields">
+          <div className="measurement-row">
+            <label htmlFor="measurement-distance">
+              Measured <span className="setting-unit">mm</span>
+            </label>
+            <input
+              ref={distanceRef}
+              id="measurement-distance"
+              type={phone ? "text" : "number"}
+              inputMode={phone ? "none" : "numeric"}
+              autoComplete="off"
+              onFocus={() => setKeypadField("distance")}
+              value={distance}
+              aria-invalid={error?.field === "distance"}
+              onChange={(event) => {
+                setDistance(event.target.value);
+                setFinished(false);
+                setError(undefined);
+              }}
+            />
+            <span className={`measurement-plan${valid && !typing && !holds ? " is-out" : ""}`} role="status">
+              {plan === undefined ? "Not parallel" : `Plan ${Math.round(plan * 10) / 10}`}
+              {difference !== 0 && !typing && ` (${difference > 0 ? "+" : "−"}${Math.abs(difference)})`}
+            </span>
+          </div>
+          <div className="measurement-row">
+            <span id="measurement-method">With</span>
+            <div className="measurement-methods" role="group" aria-labelledby="measurement-method">
+              {methods.map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={method === value} onClick={() => setMethod(value)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <label className="measurement-tolerance">
+              ±
+              <input
+                ref={toleranceRef}
+                type={phone ? "text" : "number"}
+                inputMode={phone ? "none" : "decimal"}
+                autoComplete="off"
+                onFocus={() => setKeypadField("tolerance")}
+                aria-label="Tolerance in millimetres"
+                value={tolerance}
+                placeholder={String(defaultTolerance(method))}
+                aria-invalid={error?.field === "tolerance"}
+                onChange={(event) => {
+                  setTolerance(event.target.value);
+                  setError(undefined);
+                }}
+              />
+              <span className="setting-unit">mm</span>
+            </label>
+          </div>
+          <div className="measurement-row">
+            <label htmlFor="measurement-surface">Between</label>
+            <select
+              id="measurement-surface"
+              className="measurement-wide"
+              value={surface}
+              onChange={(event) => {
+                const value = event.target.value as MeasuredSurface;
+                setSurfaces({ from: value, to: value });
+              }}
+            >
+              {surface === "" && <option value="">A finished surface and framing</option>}
+              <option value="finished">Finished surfaces</option>
+              <option value="core">Bare framing</option>
+            </select>
+          </div>
+          {measurement && (
+            <div className="measurement-row">
+              <label htmlFor="measurement-note">Note</label>
+              <input
+                id="measurement-note"
+                className="measurement-wide"
+                type="text"
+                value={note}
+                onFocus={() => setKeypadField(undefined)}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </div>
+          )}
+          {difference !== 0 && !typing && plan !== undefined && (
+            <fieldset className="measurement-fit">
+              <legend>To fit the plan to it</legend>
+              {fits.map(({ choice: value, fit: result }) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="measurement-fit"
+                    checked={choice === value}
+                    disabled={!result.ok}
+                    onChange={() => setChosen(value)}
+                  />
+                  <span>
+                    {describeFit(value, span, result)}
+                    {!result.ok && <span className="measurement-reason">{result.error}</span>}
+                  </span>
+                </label>
+              ))}
+              <label>
+                <input
+                  type="radio"
+                  name="measurement-fit"
+                  checked={choice === "leave"}
+                  onChange={() => setChosen("leave")}
+                />
+                <span>
+                  Leave the plan as it is
+                  {choices.length === 0 && (
+                    <span className="measurement-reason">
+                      Other measurements already tie these walls together, so this one checks them.
+                    </span>
+                  )}
+                </span>
+              </label>
+            </fieldset>
+          )}
+          {error && (
+            <p className="setting-error" role="alert">
+              {error.text}
+            </p>
+          )}
+        </div>
+        <div className={`measurement-end${phone && keypadField ? " has-keypad" : ""}`}>
+          {phone && keypadField && (
+            <NumberKeypad
+              field={keypadField === "distance" ? distanceRef : toleranceRef}
+              decimal={keypadField === "tolerance" && !tolerance.includes(".")}
+            />
+          )}
+          <footer className="window-footer measurement-footer">
+            {onDelete && (
+              <button type="button" className="button" onClick={onDelete}>
+                Delete
+              </button>
+            )}
+            <span />
+            <button type="button" className="button" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="button is-primary">
+              Save
+            </button>
+          </footer>
+        </div>
+      </div>
+    </form>
+  );
+};

@@ -13,6 +13,7 @@ import {
   type FloorStructure,
 } from "./levelStructure";
 import { CeilingLight } from "./Light";
+import { Measurement } from "./Measurement";
 import { liningOuterRectangle } from "./geom/openingLining";
 import { faceSpansAlong } from "./geom/roofFinishes";
 import { faceHeight, roofGeometry } from "./geom/roofGeometry";
@@ -24,6 +25,7 @@ export class Level {
   public walls: Wall[];
   public rooms: Room[];
   public ceilingLights: CeilingLight[] = [];
+  public measurements: Measurement[] = [];
   public building?: Building;
   public defaults?: JsonDefaults;
 
@@ -52,6 +54,8 @@ export class Level {
     });
     level.ceilingLights = (json.ceilingLights ?? []).map(CeilingLight.fromJson);
     level.ceilingLights.forEach((light) => (light.level = level));
+    level.measurements = (json.measurements ?? []).map((item) => Measurement.fromJson(item, wallsById));
+    level.measurements.forEach((measurement) => (measurement.level = level));
     return level;
   }
 
@@ -64,6 +68,7 @@ export class Level {
       ...(this.walls.length > 0 ? { walls: this.walls.map((wall) => wall.toJson()) } : {}),
       ...(this.rooms.length > 0 ? { rooms: this.rooms.map((room) => room.toJson()) } : {}),
       ...(this.ceilingLights.length > 0 ? { ceilingLights: this.ceilingLights.map((light) => light.toJson()) } : {}),
+      ...(this.measurements.length > 0 ? { measurements: this.measurements.map((item) => item.toJson()) } : {}),
     };
   }
 

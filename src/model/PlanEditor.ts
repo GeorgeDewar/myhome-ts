@@ -20,7 +20,7 @@ import {
 } from "./geom/lineMove";
 import { Fence } from "./Fence";
 import { CeilingLight, COLOUR_TEMPERATURE_RANGE, WallLight, type FixedLight } from "./Light";
-import type { CeilingLightMount, GlazedMaterial, JsonFramePart, WallType } from "./json/Document";
+import type { CeilingLightMount, GlazedMaterial, JsonFramePart, MeasurementMethod, WallType } from "./json/Document";
 import { FramePart } from "./glazedFrame";
 import type {
   DoorGlazingType,
@@ -58,6 +58,8 @@ import {
   type OpeningItem,
   type SashField,
 } from "./Opening";
+import { fitToMeasurement, type FitChoice } from "./geom/measurements";
+import { Measurement, type MeasuredSpan } from "./Measurement";
 import { placeOpeningOnWall } from "./geom/openingPlacement";
 import {
   defaultItemRectangle,
@@ -90,6 +92,7 @@ import {
   roomName,
   wallName,
   lightName,
+  measurementName,
   type Rename,
 } from "./changeDescriptions";
 
@@ -206,6 +209,19 @@ type WindowUpdate = {
   sashColour?: string | null;
   glazingBarColour?: string | null;
 };
+/** What was measured, as entered; null clears a value. */
+export type MeasurementUpdate = {
+  /** Whole millimetres. */
+  distance?: number;
+  method?: MeasurementMethod | null;
+  /** Millimetres either way, or null for the method's. */
+  tolerance?: number | null;
+  /** Year-month-day. */
+  date?: string | null;
+  note?: string | null;
+  surfaces?: { from: MeasuredSpan["from"]["surface"]; to: MeasuredSpan["to"]["surface"] };
+};
+export type MeasurementField = "distance" | "tolerance";
 export type LightUpdate = {
   id?: string;
   lumens?: number | null;
@@ -441,7 +457,8 @@ export class PlanEditor {
     );
   }
 
-  contains(item: Building | Level | Room | Wall | Opening | OpeningItem | Fence | Roof | FixedLight) {
+  contains(item: Building | Level | Room | Wall | Opening | OpeningItem | Fence | Roof | FixedLight | Measurement) {
+    if (item instanceof Measurement) return this.levels.some((level) => level.measurements.includes(item));
     if (item instanceof CeilingLight || item instanceof WallLight) return this.ownsLight(item);
     if (item instanceof Level) return this.levels.includes(item);
     if (this.plan.fences.some((fence) => fence === item)) return true;
@@ -1053,12 +1070,123 @@ export class PlanEditor {
     return { ok: true };
   }
 
+  /**
+   * Records a measurement on a level and, with `fit`, moves the walls at that end of it, or changes the wall's width, so
+   * that the plan matches it exactly. Both are one change.
+   */
+  addMeasurement(
+    level: Level,
+    span: MeasuredSpan,
+    values: MeasurementUpdate & { distance: number },
+    fit?: FitChoice,
+  ): AddResult<Measurement> | { ok: false; error: string; field: MeasurementField } {
+    if (!this.levels.includes(level) || ![span.from, span.to].every(({ wall }) => level.walls.includes(wall))) {
+      return { ok: false, error: "These walls are no longer in the plan." };
+    }
+    const measurement = new Measurement(
+      nextId(
+        "measurement",
+        level.measurements.map((item) => item.id),
+      ),
+      { ...span.from },
+      { ...span.to },
+      values.distance,
+    );
+    measurement.distanceAlongWall = span.distanceAlongWall;
+    measurement.level = level;
+    const result = this.#setMeasurement(level, measurement, values, fit);
+    if (!result.ok) return result;
+    level.measurements.push(measurement);
+    this.onChange(change(`Add ${measurement.id}`, `Add ${measurementName(measurement)}${result.moved}`));
+    return { ok: true, item: measurement };
+  }
+
+  updateMeasurement(
+    measurement: Measurement,
+    update: MeasurementUpdate,
+    fit?: FitChoice,
+  ): EditResult<MeasurementField> {
+    const level = this.levels.find((candidate) => candidate.measurements.includes(measurement));
+    if (!level) return { ok: false, error: "This measurement is no longer in the plan." };
+    const before = JSON.stringify(measurement.toJson());
+    const result = this.#setMeasurement(level, measurement, update, fit);
+    if (!result.ok) return result;
+    if (result.moved || JSON.stringify(measurement.toJson()) !== before) {
+      this.onChange(change(`Edit ${measurement.id}`, `Edit ${measurementName(measurement)}${result.moved}`));
+    }
+    return { ok: true };
+  }
+
+  /** Sets a measurement's values and fits the plan to it, or changes nothing if either can't be done. */
+  #setMeasurement(
+    level: Level,
+    measurement: Measurement,
+    update: MeasurementUpdate,
+    fit: FitChoice | undefined,
+  ):
+    { ok: true; moved: string } | { ok: false; error: string; field: MeasurementField } | { ok: false; error: string } {
+    const { distance = measurement.distance, tolerance } = update;
+    if (!isValidPositionInMillimetres(distance) || distance <= 0) {
+      return { ok: false, field: "distance", error: "Enter a whole number of millimetres above zero." };
+    }
+    if (tolerance !== undefined && tolerance !== null && !(Number.isFinite(tolerance) && tolerance >= 0)) {
+      return { ok: false, field: "tolerance", error: "Enter zero or a positive number of millimetres." };
+    }
+    const surfaces = update.surfaces ?? { from: measurement.from.surface, to: measurement.to.surface };
+    let moved = "";
+    if (fit) {
+      const span = {
+        from: { ...measurement.from, surface: surfaces.from },
+        to: { ...measurement.to, surface: surfaces.to },
+        distanceAlongWall: measurement.distanceAlongWall,
+      };
+      const result = fitToMeasurement(level, span, distance, fit, measurement);
+      if (!result.ok) return result;
+      if (result.kind === "width") {
+        if (result.width !== result.wall.width.toJson()) {
+          result.wall.explicitWidth = Distance.fromJson(result.width);
+          moved = `, changing the width of ${wallName(result.wall)}`;
+        }
+      } else if (result.changes.length > 0) {
+        const error = lineChangesError(result.changes, level.rooms);
+        if (error) return { ok: false, error };
+        applyLineChanges(result.changes);
+        moved = `, moving ${listNames(result.moving.map((wall) => wall.id))}`;
+      }
+    }
+    measurement.distance = distance;
+    measurement.from.surface = surfaces.from;
+    measurement.to.surface = surfaces.to;
+    if (update.method !== undefined) measurement.method = update.method ?? undefined;
+    if (tolerance !== undefined) measurement.explicitTolerance = tolerance ?? undefined;
+    if (update.date !== undefined) measurement.date = update.date ?? undefined;
+    if (update.note !== undefined) measurement.note = update.note?.trim() || undefined;
+    return { ok: true, moved };
+  }
+
+  deleteMeasurement(measurement: Measurement): EditResult {
+    const level = this.levels.find((candidate) => candidate.measurements.includes(measurement));
+    if (!level) return { ok: false, error: "This measurement is no longer in the plan." };
+    const name = measurementName(measurement);
+    level.measurements = level.measurements.filter((candidate) => candidate !== measurement);
+    measurement.level = undefined;
+    this.onChange(change(`Delete ${measurement.id}`, `Delete ${name}`));
+    return { ok: true };
+  }
+
+  /** The measurements taken to a wall, which are deleted with it. */
+  measurementsTo(wall: Wall): Measurement[] {
+    return (wall.level?.measurements ?? []).filter(({ from, to }) => from.wall === wall || to.wall === wall);
+  }
+
   deleteWall(wall: Wall): EditResult {
     const level = this.levels.find((candidate) => candidate.walls.includes(wall));
     if (!level) return { ok: false, error: "This wall is no longer in the plan." };
 
     const name = wallName(wall);
     const removedRooms: string[] = [];
+    const removedMeasurements = this.measurementsTo(wall);
+    level.measurements = level.measurements.filter((measurement) => !removedMeasurements.includes(measurement));
     level.walls = level.walls.filter((candidate) => candidate !== wall);
     wall.level = undefined;
     level.rooms = level.rooms.filter((room) => {
@@ -1078,10 +1206,15 @@ export class PlanEditor {
     }
     const rooms =
       removedRooms.length === 0 ? "" : `, and room${removedRooms.length === 1 ? "" : "s"} ${removedRooms.join(", ")}`;
+    const measurements =
+      removedMeasurements.length === 0 ? "" : `, and ${listNames(removedMeasurements.map((item) => item.id))}`;
     const roofs =
       removedRoofs.length === 0 ? "" : `, and roof${removedRoofs.length === 1 ? "" : "s"} ${removedRoofs.join(", ")}`;
     this.onChange(
-      change(`Delete ${listNames([wall.id, ...removedRooms, ...removedRoofs])}`, `Delete ${name}${rooms}${roofs}`),
+      change(
+        `Delete ${listNames([wall.id, ...removedRooms, ...removedRoofs])}`,
+        `Delete ${name}${rooms}${roofs}${measurements}`,
+      ),
     );
     return { ok: true };
   }

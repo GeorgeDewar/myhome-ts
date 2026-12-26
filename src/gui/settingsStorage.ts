@@ -1,4 +1,5 @@
 import { gridSpacings, type GridSpacing } from "../graphics2d/planView2DHelpers";
+import type { MeasurementMethod } from "../model/json/Document";
 import {
   defaultGhostLevel,
   defaultIntegrityChecks,
@@ -43,6 +44,8 @@ export type StoredSettings = {
   integrityChecks: IntegrityChecks;
   /** Whether walls and fences being drawn snap, which is turned off only on a phone, where Ctrl can't be held. */
   snapLines: boolean;
+  /** What the last measurement entered was taken with. */
+  measurementMethod: MeasurementMethod;
 };
 
 const isGhostLevel = (value: unknown): value is GhostLevel => {
@@ -60,6 +63,8 @@ const isIntegrityChecks = (value: unknown): value is IntegrityChecks =>
   typeof value === "object" &&
   value !== null &&
   typeof (value as Record<string, unknown>).unsupportedJoists === "boolean";
+
+const isMethod = (value: unknown): value is MeasurementMethod => value === "tape" || value === "laser";
 
 const isGridSpacing = (value: unknown): value is GridSpacing => gridSpacings.includes(value as GridSpacing);
 
@@ -110,6 +115,7 @@ export const loadSettings = (): StoredSettings => {
     ghostLevel: defaultGhostLevel,
     integrityChecks: defaultIntegrityChecks,
     snapLines: true,
+    measurementMethod: "tape",
   };
   try {
     const stored = window.localStorage.getItem(storageKey);
@@ -140,7 +146,9 @@ export const loadSettings = (): StoredSettings => {
       // Nor integrity checks
       (settings.integrityChecks !== undefined && !isIntegrityChecks(settings.integrityChecks)) ||
       // Nor snapping
-      (settings.snapLines !== undefined && typeof settings.snapLines !== "boolean")
+      (settings.snapLines !== undefined && typeof settings.snapLines !== "boolean") ||
+      // Nor a measurement method
+      (settings.measurementMethod !== undefined && !isMethod(settings.measurementMethod))
     ) {
       console.error("Some saved settings have an invalid format.");
     }
@@ -154,6 +162,7 @@ export const loadSettings = (): StoredSettings => {
         ? settings.integrityChecks
         : defaults.integrityChecks,
       snapLines: typeof settings.snapLines === "boolean" ? settings.snapLines : defaults.snapLines,
+      measurementMethod: isMethod(settings.measurementMethod) ? settings.measurementMethod : defaults.measurementMethod,
     };
   } catch (error) {
     console.error("Could not load saved settings.", error);

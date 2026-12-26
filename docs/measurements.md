@@ -1,0 +1,126 @@
+# Measurements
+
+The approach, the order of the stages and the schema for stage 1 were agreed on 2026-12-26. Stage 1 is built; see as-built.md (Measurements) for how it works.
+
+## What it's for
+
+- **Knowing what is confirmed:** much of a plan's geometry starts out drawn by hand, traced from a floor plan, or imported from a program whose own figures may not have been confirmed.
+- **Entering what a tape measures:** the distance between two finished surfaces, where walls are stored by the centre lines of their framing.
+- **Noticing when a change contradicts a measurement.**
+- **Knowing what is left to measure,** so the user can get to 100% without keeping track themselves. This matters most.
+
+## The idea
+
+A measurement is a fact about the house, stored separately from the walls: "west wall's face to east wall's face, 4,215 mm". Walls keep their positions as now, and the plan is compared with its measurements:
+
+- **Holds:** the plan agrees, to within the measurement's tolerance (see Method and tolerance).
+- **Broken:** something has moved, and the plan no longer agrees.
+
+Whether a wall is confirmed is worked out, never stored. A wall that no measurement reaches is unconfirmed, so nothing that is drawn, traced or imported needs a flag.
+
+## Working out what is left
+
+The walls that share a line are one unknown: where that line is, across the plan or up it. Each measurement links two lines. Lines linked directly or through others are a group, fixed relative to each other.
+
+- **A level is complete when all its lines in each direction are in one group,** so it needs one fewer measurement than it has lines, in each direction.
+- **The test plan** has 15 lines one way and 14 the other on Floor 0, so it needs 27 measurements, and 15 and 13 on Floor 1. With two to line the floors up, that is 55 for the House, before openings and heights. Lines of virtual walls are counted.
+- **The next measurement to suggest** is one that joins two groups and can be taken within a room, starting with the one that joins the most lines.
+- **A measurement within a group is a cross-check.** When a loop of measurements is out by more than its tolerances added together, they can't all be right, so the difference and the measurements in it are shown. It is never spread among them.
+
+A room's measurement reaches only the faces of its walls, so linking across a wall needs the wall's thickness. This is the thickness of its core and what covers it, which usually comes from the defaults.
+
+## Method and tolerance
+
+A measurement records how it was taken, with a tape measure or a laser, and its tolerance: how far the true distance could be from the figure, either way.
+
+- **Laser:** ±2 mm (the user's choice).
+- **Tape measure:** ±5 mm, for measuring across a room between finished walls with a retractable tape. The tape's own markings are good to a millimetre or two over that distance. The rest is in using it: reading it where it bends into the corner or adding the length of its case, sag, play in the hook, and not holding it quite level and square. A short distance, such as a doorway's width, can be measured more closely, and its tolerance set to suit.
+- **Not recorded:** the tape's tolerance, as for a figure confirmed from memory or old notes.
+
+Either can be changed on a measurement. The Measure tool starts with the method last used.
+
+- **Placing walls** uses the exact figure. Where the plan is already within the tolerance, the walls can be left where they are, and that is what is offered first.
+- **At least 1 mm is always allowed,** as wall positions are whole millimetres.
+
+## Sizes that come from defaults
+
+Many sizes are the same all over a house, such as wall thickness, lining thickness and the height of doorways, and measuring every one isn't worth it for everyone. So a default can itself be marked as measured, and a size is in one of three states:
+
+- **Measured:** by a measurement of that item.
+- **From a measured default:** the item doesn't set its own value, and the default it inherits is marked as measured.
+- **Unconfirmed:** anything else, including an item with its own value that hasn't been measured, as it is known to differ from the default.
+
+Rules:
+
+- **A measured default is enough unless the user says otherwise.** For each kind of size, the user can choose to measure each one instead. Progress always gives the two apart, such as "12 measured, 16 from a measured default", so 100% doesn't hide what was assumed.
+- **Changing a default's value removes its mark,** until it is confirmed again.
+- **Measuring an item that turns out to differ** sets that item's own value and leaves the default alone.
+- **It never applies to positions,** which have no defaults.
+
+An opening without a height is 2.1 m now, a constant in the code (`DEFAULT_OPENING_HEIGHT_METRES`). It has to become a default before a measurement can back it, probably with doorways and windows apart. That belongs to stage 4.
+
+## Using it
+
+1. Choose Measure, then swipe or drag across a room in the direction to measure, click inside it to measure from the nearest wall, or click two faces. The plan's distance between the finished surfaces is shown.
+2. Type what the tape or laser says, or confirm the figure shown. The method and tolerance are beside it, already filled in.
+3. A ghost shows what will move. The walls of a group move together, and the group with the most lines stays still unless the user picks the other side.
+
+It has to work well on a phone, as that is what is at hand when measuring.
+
+The swipe was added after the user tried it on a phone (2026-12-26). Many measurements are taken close to a wall, where a tap measured from that wall instead of along it, and the direction of a swipe leaves no doubt.
+
+## Decisions
+
+- **Dragging a confirmed wall warns but isn't blocked,** so alterations can be tried out. Confirmed walls are held still only while a new measurement is applied. The project brief's "lock confirmed measurements" is met this way.
+- **Changing the thickness of a lining or cladding** marks the finished measurements it breaks and offers to refit the walls, but doesn't move them itself.
+- **Existing plans start unconfirmed.** Figures already measured are confirmed as they stand, without being typed again.
+
+## Schema for stage 1
+
+An optional `measurements` array on a level, beside `walls`, as wall IDs are unique only within a level. It is an addition, so `formatVersion` stays as it is.
+
+```json
+"measurements": [
+  {
+    "id": "measurement1",
+    "from": { "wall": "wall12", "face": "A" },
+    "to": { "wall": "wall15", "face": "B" },
+    "distance": 4215,
+    "method": "laser",
+    "tolerance": 3,
+    "distanceAlongWall": 1200
+  }
+]
+```
+
+- **`id`** (required): unique within the level.
+- **`from`, `to`** (required): a wall's ID and which `face` of it, `A` or `B`. An optional `surface` is `finished` (the default: the outside of the lining or cladding) or `core` (the framing, for a wall measured while it is open). Both faces of one wall measure its thickness.
+- **`distance`** (required): what was measured, a whole number of millimetres above zero.
+- **`method`** (optional): `tape` or `laser`.
+- **`tolerance`** (optional): millimetres either way, zero or more. Missing means the method's: 2 for a laser, otherwise 5.
+- **`distanceAlongWall`** (optional): where it was taken, in millimetres from the start of the `from` wall. It places the dimension on the plan, and says where to measure between walls that aren't quite parallel.
+- **`date` and `note`** (optional): when it was taken, and anything worth remembering, such as "above the skirting".
+
+Marks on defaults come with stage 2, and measurements between levels and of openings with stages 2 and 4, each with its schema approved first.
+
+## Stages
+
+1. **Record and place (built):** the Measure tool, moving walls to fit, measurements on the 2D plan, and editing and deleting them.
+2. **Progress:** walls coloured by whether they are confirmed, a percentage for each level, the next measurement to take, defaults marked as measured, and lining up one level with another.
+3. **Checking:** broken measurements, with putting the wall back or removing the measurement, and loops that don't add up.
+4. **Openings and heights:** positions, widths, heights and sills of openings, and ceiling heights. The House has 56 openings, so this could be more measuring than its walls, which is where measured defaults help most. Until then, 100% means wall positions only.
+
+Later: walls at an angle (one on Floor 1), and diagonals to check that rooms are square.
+
+## Found in stage 1
+
+- **Moving a group** has its own code (`fitToMeasurement`), as `planLineMove` moves one line and carries only walls whose ends are at exactly the same position.
+- **Virtual walls nearly in line:** the test plan's verandah carries on the line of the house's north wall, but 5 mm off it. Moving only the house's wall put a step in the lower roof's outline, and the roof couldn't be drawn. So a virtual wall goes with a wall it carries on to within 10 mm. Dragging a wall doesn't do this yet, so it can still lose the roof.
+- **Other levels stay where they are,** so moving an outside wall can leave the wall above it out of line, until levels can be lined up in stage 2.
+- **Reversing or merging walls** isn't in the app. When it is, measurements have to keep the right faces.
+
+## Questions
+
+- **Weatherboards slope,** so where is an outside measurement taken to? Decided: the outermost point of the boards.
+- **Do virtual walls count towards progress?** They often mark an edge that can't be touched with a tape.
+- **How a level's walls line up with the level below:** measured at a stairwell or an outside wall, or accepted as in line.

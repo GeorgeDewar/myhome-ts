@@ -298,6 +298,22 @@ export type JsonRoofDefaults = {
   roof?: Pick<JsonRoofProperties, "colour" | "roofing" | "fascia" | "soffit" | "gutter" | "framing">;
 };
 
+export type MeasurementMethod = "tape" | "laser";
+/** What a measurement was taken to: a face's finished surface, or the wall's core. */
+export type MeasuredSurface = "finished" | "core";
+export type JsonMeasuredFace = { wall: string; face: "A" | "B"; surface?: MeasuredSurface };
+export type JsonMeasurement = {
+  id: string;
+  from: JsonMeasuredFace;
+  to: JsonMeasuredFace;
+  distance: number;
+  method?: MeasurementMethod;
+  tolerance?: number;
+  distanceAlongWall?: number;
+  date?: string;
+  note?: string;
+};
+
 export type JsonLevel = {
   number: number;
   name: string;
@@ -306,6 +322,7 @@ export type JsonLevel = {
   walls?: JsonWall[];
   rooms?: JsonRoom[];
   ceilingLights?: JsonCeilingLight[];
+  measurements?: JsonMeasurement[];
 };
 
 export type JsonWall = {

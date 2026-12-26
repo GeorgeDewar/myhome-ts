@@ -226,6 +226,7 @@ describe("drawFences", () => {
       wallLinings: true,
       wallCladding: true,
       roomLabels: true,
+      measurements: true,
       lights: true,
       doors: true,
       compass: true,

@@ -1,0 +1,220 @@
+/* In the corner of the 2D plan, so that the walls it would move can be seen */
+.measurement-panel {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  top: 12px;
+  right: 12px;
+  width: min(330px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 12px 28px rgb(16 42 67 / 24%);
+  font-size: var(--text-body);
+}
+
+.measurement-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* Only the fields scroll, so that the keys and buttons are always in reach */
+.measurement-fields {
+  overflow: hidden auto;
+  min-height: 0;
+  flex: 1;
+  align-content: start;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.measurement-row {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  grid-template-columns: 84px 92px minmax(0, 1fr);
+}
+
+.measurement-row .measurement-wide {
+  grid-column: 2 / -1;
+}
+
+.measurement-row input,
+.measurement-row select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.measurement-plan {
+  color: var(--muted);
+  font-size: var(--text-note);
+}
+
+.measurement-plan.is-out {
+  color: var(--error);
+}
+
+.measurement-methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.measurement-methods button {
+  min-height: 28px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  color: var(--ink);
+  background: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.measurement-methods button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.measurement-methods button:last-child {
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+}
+
+.measurement-methods button[aria-pressed="true"] {
+  color: var(--accent-dark);
+  background: var(--accent-wash);
+  font-weight: 600;
+}
+
+.measurement-tolerance {
+  display: grid;
+  align-items: center;
+  gap: 5px;
+  grid-template-columns: auto 52px auto;
+  justify-content: start;
+}
+
+.measurement-fit {
+  display: grid;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.measurement-fit legend {
+  float: left;
+  padding: 0;
+  color: var(--label);
+  font-weight: 600;
+}
+
+.measurement-fit label {
+  display: grid;
+  align-items: start;
+  gap: 6px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.measurement-panel .measurement-fit input[type="radio"] {
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 2px 0 0;
+}
+
+.measurement-reason {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-note);
+}
+
+.measurement-fields .setting-error {
+  margin: 0;
+}
+
+.measurement-footer > span {
+  flex: 1;
+}
+
+/* A sheet at the bottom of a phone, above its keyboard, leaving the plan showing over it */
+.is-phone .measurement-panel {
+  position: fixed;
+  z-index: 10;
+  top: auto;
+  right: 0;
+  bottom: var(--visual-bottom, 0);
+  left: 0;
+  width: 100%;
+  max-height: calc(var(--visual-height, 100dvh) * 0.75);
+  border-width: 1px 0 0;
+  border-radius: 12px 12px 0 0;
+  overscroll-behavior: contain;
+}
+
+.is-phone .measurement-methods button {
+  min-height: 38px;
+}
+
+/* Numbers are text there, for typing with the panel's own keys */
+.is-phone :is(#measurement-distance, .measurement-tolerance input) {
+  text-align: right;
+}
+
+/* The buttons are a column beside the number keys, with the most room for Save */
+.measurement-end {
+  flex: none;
+}
+
+.measurement-end.has-keypad {
+  display: grid;
+  border-top: 1px solid var(--line);
+  background: var(--wash);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+}
+
+.has-keypad .measurement-footer {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px 8px 6px 0;
+  border-top: 0;
+}
+
+.has-keypad .measurement-footer > span {
+  display: none;
+}
+
+.has-keypad .measurement-footer .button {
+  min-height: 38px;
+  padding-inline: 4px;
+}
+
+.has-keypad .measurement-footer .is-primary {
+  flex: 1;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Wide but short, so the number keys go beside the fields */
+  .is-phone .measurement-panel {
+    max-height: calc(var(--visual-height, 100dvh) * 0.85);
+  }
+
+  .is-phone .measurement-body {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+  }
+
+  .is-phone .measurement-end.has-keypad {
+    border-top: 0;
+  }
+}

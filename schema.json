@@ -107,7 +107,8 @@
                 },
                 "walls": { "type": "array", "items": { "$ref": "#/$defs/wall" } },
                 "rooms": { "type": "array", "items": { "$ref": "#/$defs/room" } },
-                "ceilingLights": { "type": "array", "items": { "$ref": "#/$defs/ceilingLight" } }
+                "ceilingLights": { "type": "array", "items": { "$ref": "#/$defs/ceilingLight" } },
+                "measurements": { "type": "array", "items": { "$ref": "#/$defs/measurement" } }
               }
             }
           },
@@ -960,6 +961,53 @@
           "description": "For a pendant, the distance in millimetres from the ceiling to where its light comes from",
           "default": 500
         }
+      }
+    },
+    "measuredFace": {
+      "type": "object",
+      "description": "A face of a wall that a measurement was taken to",
+      "required": ["wall", "face"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "wall": { "type": "string", "description": "ID of a wall on the measurement's level" },
+        "face": { "enum": ["A", "B"], "description": "Which face of the wall" },
+        "surface": {
+          "enum": ["finished", "core"],
+          "description": "The surface measured to: the finished surface of the face, outside its lining or cladding (the outermost point of weatherboards), or the wall's core, such as its framing while it is open",
+          "default": "finished"
+        }
+      }
+    },
+    "measurement": {
+      "type": "object",
+      "description": "A distance measured in the house, straight across between two parallel wall faces on the same level. Walls keep their own positions, which are compared with it. The two faces of one wall measure its thickness.",
+      "required": ["id", "from", "to", "distance"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "id": { "type": "string", "description": "Unique within the level" },
+        "from": { "$ref": "#/$defs/measuredFace" },
+        "to": { "$ref": "#/$defs/measuredFace" },
+        "distance": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "description": "The distance measured, in millimetres"
+        },
+        "method": { "enum": ["tape", "laser"], "description": "What it was measured with, when known" },
+        "tolerance": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How far the true distance could be from the one measured, either way, in millimetres. Missing means 2 for a laser, or otherwise 5."
+        },
+        "distanceAlongWall": {
+          "type": "integer",
+          "description": "Where it was taken, in millimetres along the from wall from its start. Missing means midway along where the walls face each other."
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "The date it was taken, as year-month-day"
+        },
+        "note": { "type": "string" }
       }
     },
     "wallLight": {

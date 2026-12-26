@@ -18,6 +18,7 @@ import {
   Palette,
   Pencil,
   Redo2,
+  Ruler,
   RotateCcw,
   SlidersHorizontal,
   SquareDashedMousePointer,
@@ -247,6 +248,7 @@ export const MenuBar = ({
       {toolItem("room", "Room", "click inside walls", SquareDashedMousePointer)}
       {toolItem("roof", "Roof", "click an outline of walls", Tent)}
       {toolItem("light", "Light", "click in a room or by a wall", Lightbulb)}
+      {toolItem("measure", "Measurement", "drag across a room", Ruler)}
       <Menubar.Separator className="menu-separator" />
       <Item onSelect={onAddBuilding} icon={House}>
         Building…
