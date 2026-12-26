@@ -4,6 +4,7 @@ import type { Opening } from "../Opening";
 import type { Room } from "../Room";
 import type { Wall } from "../Wall";
 import { Distance } from "./Distance";
+import { resizeOpening } from "./openingFit";
 import { Point2D } from "./Point2D";
 import { roomPolygon } from "./roomPolygon";
 
@@ -29,8 +30,8 @@ export type LineChange = {
   item: LineItem;
   start: JsonPosition;
   end: JsonPosition;
-  /** New distances along the wall for its openings, in millimetres, keeping them clear of the end that moves. */
-  openings: { opening: Opening; distanceAlongWall: number }[];
+  /** New distances along the wall for its openings, in millimetres, keeping them clear of the end that moves, and new widths. */
+  openings: { opening: Opening; distanceAlongWall: number; width?: number }[];
 };
 
 type Point = { x: number; y: number };
@@ -150,9 +151,10 @@ export const lineChangesError = (changes: readonly LineChange[], rooms: readonly
     for (const opening of wall.openings) {
       const width = opening.width.toJson();
       const before = opening.distanceAlongWall.toJson();
-      const after = change.openings.find((candidate) => candidate.opening === opening)?.distanceAlongWall ?? before;
+      const changed = change.openings.find((candidate) => candidate.opening === opening);
+      const after = changed?.distanceAlongWall ?? before;
       // Openings that already overhang their wall are left alone
-      if (fitsWall(oldLength, before, width) && !fitsWall(newLength, after, width)) {
+      if (fitsWall(oldLength, before, width) && !fitsWall(newLength, after, changed?.width ?? width)) {
         return "An opening would no longer fit on its wall.";
       }
     }
@@ -199,15 +201,18 @@ export const applyLineChanges = (changes: readonly LineChange[]) => {
     to: change.item.to,
     openings: change.openings.map(({ opening }) => ({ opening, distanceAlongWall: opening.distanceAlongWall })),
   }));
+  const resized: (() => void)[] = [];
   for (const change of changes) {
     change.item.from = Point2D.fromJson(change.start);
     change.item.to = Point2D.fromJson(change.end);
-    for (const { opening, distanceAlongWall } of change.openings) {
+    for (const { opening, distanceAlongWall, width } of change.openings) {
+      if (width !== undefined) resized.push(resizeOpening(opening, width));
       opening.distanceAlongWall = Distance.fromJson(distanceAlongWall);
     }
   }
   for (const { measurement, distanceAlongWall } of measurements) measurement.distanceAlongWall = distanceAlongWall;
   return () => {
+    for (const restore of resized) restore();
     for (const { measurement, before } of measurements) measurement.distanceAlongWall = before;
     for (const { item, from, to, openings } of previous) {
       item.from = from;

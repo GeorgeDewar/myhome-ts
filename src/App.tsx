@@ -129,6 +129,9 @@ import type { Measurement } from "./model/Measurement";
 import type { MeasuredSpan } from "./model/Measurement";
 import type { MeasurementMethod } from "./model/json/Document";
 import type { MeasurePick, MeasurePreview, MeasureStart } from "./graphics2d/measurementLines";
+import { MeasurementProgressCard } from "./gui/MeasurementProgressCard";
+import { measurementProgress } from "./model/geom/measurementProgress";
+import type { StartCorner } from "./model/geom/measurements";
 import { MeasurementPanel } from "./gui/MeasurementPanel";
 import { CeilingLight } from "./model/Light";
 import type { LightPlacement } from "./graphics2d/lightSymbols";
@@ -294,6 +297,20 @@ function Workspace({
   const [measuring, setMeasuring] = useState<{ start?: MeasureStart; span?: MeasuredSpan }>();
   // On a phone, whether a finger moves around the plan with the Measure tool, rather than measuring
   const [measurePans, setMeasurePans] = useState(false);
+  // Whether the corner to measure from is being chosen, and the suggestions of what to measure next that were put off
+  const [choosingCorner, setChoosingCorner] = useState(false);
+  const [skippedSpans, setSkippedSpans] = useState<readonly string[]>([]);
+  const measureProgress = useMemo(
+    () => (tool === "measure" && currentLevel ? measurementProgress(currentLevel, skippedSpans) : undefined),
+    // The version changes with every edit, as the plan's objects change in place
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [tool, currentLevel, skippedSpans, planVersion],
+  );
+  // Attic walls are measured to as well, so they show while measuring even when their layer is off
+  const measuredLayers = useMemo(
+    () => (tool === "measure" ? { ...shown2D, atticWalls: shown2D.atticWalls || shown2D.normalWalls } : shown2D),
+    [tool, shown2D],
+  );
   const [measurePreview, setMeasurePreview] = useState<MeasurePreview>();
   const [measurementMethod, setMeasurementMethod] = useState<MeasurementMethod>(storedSettings.measurementMethod);
   const [toolMessage, setToolMessage] = useState<string>();
@@ -535,6 +552,7 @@ function Workspace({
       setNaming(false);
       setMeasuring(undefined);
       setMeasurePans(false);
+      setChoosingCorner(false);
       setToolMessage(undefined);
     },
     [setTool, setToolMessage],
@@ -551,6 +569,19 @@ function Workspace({
       setMeasuring(pick.kind === "span" ? { span: pick.span } : { start: pick.start });
     },
     [failTool],
+  );
+  const chooseStartCorner = useCallback(
+    (corner: StartCorner) => {
+      if (!currentLevel) return;
+      const result = editPlan.setMeasurementStart(currentLevel, corner);
+      if (!result.ok) {
+        failTool(result.error);
+        return;
+      }
+      setChoosingCorner(false);
+      setToolMessage(undefined);
+    },
+    [currentLevel, editPlan, failTool],
   );
   const saveMeasurement = (saved: Measurement, method: MeasurementMethod | undefined) => {
     if (method) setMeasurementMethod(method);
@@ -767,6 +798,7 @@ function Workspace({
         // The first press only stops the line being drawn, so that another can start elsewhere
         if (lineStart) setDrawing(undefined);
         else if (measuring) setMeasuring(undefined);
+        else if (choosingCorner) setChoosingCorner(false);
         else chooseTool();
         return;
       }
@@ -863,6 +895,7 @@ function Workspace({
     tool,
     lineStart,
     measuring,
+    choosingCorner,
     mapDraft,
     selection.activeIndex,
     selection.targets.length,
@@ -958,15 +991,17 @@ function Workspace({
       : tool === "light"
         ? `Add light — ${click} inside a room for a ceiling light, or beside a wall for a wall light${finish}`
         : tool === "measure"
-          ? measuring?.span
-            ? undefined
-            : measuring?.start
-              ? `Measure — ${click} the face to measure to${phone ? "" : " · Esc to start elsewhere"}`
-              : phone
-                ? measurePans
-                  ? "Drag to move around the plan"
-                  : "Swipe from wall to wall, or tap two walls"
-                : `Measure — drag across a room in the direction to measure, or click in it or on two walls${finish}`
+          ? choosingCorner
+            ? "Click the corner to measure from · Esc to leave it"
+            : measuring?.span
+              ? undefined
+              : measuring?.start
+                ? `Measure — ${click} the face to measure to${phone ? "" : " · Esc to start elsewhere"}`
+                : phone
+                  ? measurePans
+                    ? "Drag to move around the plan"
+                    : "Swipe from wall to wall, or tap two walls"
+                  : `Measure — drag across a room in the direction to measure, or click in it or on two walls${finish}`
           : tool === "room" || tool === "roof" || tool === "outline"
             ? !roofPick
               ? tool === "room"
@@ -986,6 +1021,17 @@ function Workspace({
                   ? "Tap the point to rotate the map about"
                   : "Drag the map to align it — open the panels to apply"
                 : undefined;
+
+  const measureDragChoice = (
+    <span className="tool-hint-choice" role="group" aria-label="What dragging does">
+      <button type="button" aria-pressed={measurePans} onClick={() => setMeasurePans(true)}>
+        Pan
+      </button>
+      <button type="button" aria-pressed={!measurePans} onClick={() => setMeasurePans(false)}>
+        Swipe
+      </button>
+    </span>
+  );
 
   // The measurement being entered or changed, in the 2D plan
   const editedMeasurement = editingTarget?.kind === "measurement" ? editingTarget.item : undefined;
@@ -1200,7 +1246,7 @@ function Workspace({
               <PlanView2D
                 coveredFrom={sheetTop}
                 level={activeLevel}
-                layerVisibility={shown2D}
+                layerVisibility={measuredLayers}
                 gridSpacing={gridSpacing}
                 ghostLevel={ghostLevel}
                 checkJoists={integrityChecks.unsupportedJoists}
@@ -1226,6 +1272,8 @@ function Workspace({
                 measurePans={phone && measurePans}
                 measurePreview={measurePreview}
                 onMeasurePick={pickMeasured}
+                measureProgress={measureProgress}
+                onChooseStartCorner={choosingCorner ? chooseStartCorner : undefined}
                 roofPick={roofPick}
                 onRoofPickChange={changeRoofPick}
                 editPlan={editPlan}
@@ -1280,7 +1328,45 @@ function Workspace({
                   onSheetTop={setSheetTop}
                 />
               )}
-              {toolHint && (
+              {measureProgress && currentLevel && !measured && (
+                <MeasurementProgressCard
+                  levelName={currentLevel.name}
+                  progress={measureProgress}
+                  // On a phone the card takes the place of the hint
+                  message={
+                    phone ? (toolMessage ?? (measuring?.start ? "Tap the face to measure to" : undefined)) : undefined
+                  }
+                  choosing={choosingCorner}
+                  onMeasure={() => {
+                    if (measureProgress.next) pickMeasured({ kind: "span", span: measureProgress.next.span });
+                  }}
+                  onSkip={() => {
+                    const key = measureProgress.next?.key;
+                    if (key) setSkippedSpans((keys) => [...keys.filter((other) => other !== key), key]);
+                  }}
+                  onCancelChoosing={() => setChoosingCorner(false)}
+                >
+                  {phone && measureDragChoice}
+                  <button
+                    type="button"
+                    className="is-quiet"
+                    title="Choose the corner taken as correct, which walls are measured from"
+                    onClick={() => {
+                      setMeasuring(undefined);
+                      setToolMessage(undefined);
+                      setChoosingCorner(true);
+                    }}
+                  >
+                    Start corner
+                  </button>
+                  {phone && (
+                    <button type="button" onClick={() => chooseTool()}>
+                      Done
+                    </button>
+                  )}
+                </MeasurementProgressCard>
+              )}
+              {toolHint && !(phone && measureProgress) && (
                 <div className={`tool-hint${roofPick ? " has-actions" : ""}`} role="status">
                   {toolMessage ?? toolHint}
                   {roofPick && (
@@ -1298,16 +1384,7 @@ function Workspace({
                       Snap
                     </button>
                   )}
-                  {phone && tool === "measure" && (
-                    <span className="tool-hint-choice" role="group" aria-label="What dragging does">
-                      <button type="button" aria-pressed={measurePans} onClick={() => setMeasurePans(true)}>
-                        Pan
-                      </button>
-                      <button type="button" aria-pressed={!measurePans} onClick={() => setMeasurePans(false)}>
-                        Measure
-                      </button>
-                    </span>
-                  )}
+                  {phone && tool === "measure" && measureDragChoice}
                   {phone && lineStart && (
                     <button type="button" title="Start elsewhere" onClick={() => setDrawing(undefined)}>
                       Stop

@@ -1,4 +1,5 @@
-import { spanEnds } from "../model/geom/measurements";
+import { spanEnds, startCorners, type StartCorner } from "../model/geom/measurements";
+import type { MeasurementProgress } from "../model/geom/measurementProgress";
 import { roofFraming } from "../model/geom/roofFraming";
 import { roofGeometry } from "../model/geom/roofGeometry";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -118,7 +119,11 @@ import {
 import {
   drawMeasurements,
   drawMeasurePreview,
+  cornerAtPoint,
+  drawMeasuredWalls,
   drawMeasureStart,
+  drawStartCorner,
+  drawSuggestedSpan,
   measurementAtPoint,
   measurePickAlong,
   measurePickAt,
@@ -201,6 +206,8 @@ export const PlanView2D = ({
   measurePreview,
   measurePans = false,
   onMeasurePick = () => {},
+  measureProgress,
+  onChooseStartCorner,
   roofPick,
   onRoofPickChange = () => {},
   editPlan,
@@ -248,6 +255,10 @@ export const PlanView2D = ({
   measurePans?: boolean;
   /** Called with what is clicked with the Measure tool. */
   onMeasurePick?: (pick: MeasurePick) => void;
+  /** With the Measure tool, which walls of the current level are confirmed, and what to measure next. */
+  measureProgress?: MeasurementProgress;
+  /** While choosing the corner that measuring starts from, called with the one clicked. */
+  onChooseStartCorner?: (corner: StartCorner) => void;
   /** With the roof tool, the areas picked for a roof, or to change an existing roof's outline to. */
   roofPick?: RoofPick;
   onRoofPickChange?: (pick: RoofPick | undefined) => void;
@@ -367,6 +378,7 @@ export const PlanView2D = ({
           walls,
         )
       : [];
+    const choosableCorners = onChooseStartCorner && drawingLevel ? startCorners(drawingLevel) : [];
     // Always shown while measuring, so that nothing is measured twice
     const measurements =
       layerVisibility.measurements || tool === "measure"
@@ -552,11 +564,13 @@ export const PlanView2D = ({
     const hoverTolerance = () => (lastPressTouch ? 16 : 6) / viewport.scale;
     // A finger is given less room around the first wall, or in a small room there would be nowhere to tap but the walls
     const measurePick = (point: Point) => {
+      if (onChooseStartCorner) return undefined;
       const start = measureStartRef.current;
       return measurePickAt(walls, point, start ? hoverTolerance() : 6 / viewport.scale, start);
     };
     /** What a swipe or drag up to the given event measures, once it has moved too far to be a tap. */
     const measureSwipe = (event: MouseEvent) => {
+      if (onChooseStartCorner) return;
       if (!dragStart || Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) <= dragSlop(event)) return;
       const bounds = canvas.getBoundingClientRect();
       const start = {
@@ -858,6 +872,7 @@ export const PlanView2D = ({
         }
       }
       const entered = measurePreviewRef.current;
+      if (measureProgress) drawMeasuredWalls(context, measureProgress, viewport.scale);
       if (measurements.length > 0) {
         const selected = new Set<unknown>(selectedTargets(selection).map((target) => target.item));
         const shown = measurements.filter((measurement) => measurement !== entered?.replaces);
@@ -866,12 +881,16 @@ export const PlanView2D = ({
       if (entered) drawMeasurePreview(context, entered, viewport.scale);
       if (tool === "measure" && !entered) {
         const from = measureStartRef.current;
+        if (measureProgress?.next && !from && !measureHover && !onChooseStartCorner) {
+          drawSuggestedSpan(context, measureProgress.next.span, viewport.scale);
+        }
         if (from) drawMeasureStart(context, from, viewport.scale);
         if (measureHover?.kind === "start") drawMeasureStart(context, measureHover.start, viewport.scale);
         if (measureHover?.kind === "span") {
           drawMeasurePreview(context, { span: measureHover.span, moving: [] }, viewport.scale);
         }
       }
+      if (measureProgress) drawStartCorner(context, measureProgress.corner, choosableCorners, viewport.scale);
       if (tool === "opening" && openingHover) drawOpeningPreview(context, openingHover, viewport.scale);
       let drawnReadout: string[] | undefined;
       if (drawingLine && wallStartRef.current) {
@@ -1527,6 +1546,10 @@ export const PlanView2D = ({
             return;
           }
           if (tool === "measure") {
+            if (onChooseStartCorner) {
+              const corner = cornerAtPoint(choosableCorners, point, (isTouch(event) ? 24 : 12) / viewport.scale);
+              if (corner) onChooseStartCorner(corner);
+            }
             const pick = measurePick(point);
             measureHover = undefined;
             if (pick) onMeasurePick(pick);
@@ -1876,6 +1899,8 @@ export const PlanView2D = ({
     onPlaceLight,
     onMeasurePick,
     measurePans,
+    measureProgress,
+    onChooseStartCorner,
     roofPick,
     onRoofPickChange,
     onEdit,
@@ -1917,6 +1942,27 @@ export const PlanView2D = ({
     viewport.offsetY += height / 2 - (top + bottom) / 2;
     renderRef.current();
   }, [activeItem, measuredSpan, coveredFrom]);
+
+  // Pans to what to measure next when it is out of sight, as after measuring at the other end of the house
+  const suggested = measureProgress?.next;
+  const suggestedKey = suggested?.key;
+  const shownSuggestionRef = useRef<string>(undefined);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || shownSuggestionRef.current === suggestedKey) return;
+    shownSuggestionRef.current = suggestedKey;
+    if (!suggested) return;
+    const { start, end } = spanEnds(suggested.span);
+    const viewport = viewportRef.current;
+    const x = ((start.x + end.x) / 2) * viewport.scale + viewport.offsetX;
+    const y = ((start.y + end.y) / 2) * viewport.scale + viewport.offsetY;
+    // The bottom is under the progress card on a phone
+    const height = canvas.clientHeight - 170;
+    if (x >= 0 && x <= canvas.clientWidth && y >= 0 && y <= height) return;
+    viewport.offsetX += canvas.clientWidth / 2 - x;
+    viewport.offsetY += height / 2 - y;
+    renderRef.current();
+  }, [suggested, suggestedKey]);
 
   return (
     <div className="plan-view-host">

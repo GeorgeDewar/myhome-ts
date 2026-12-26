@@ -7,6 +7,7 @@ import {
   withinTolerance,
   type FitChoice,
   type MeasurementFit,
+  type OpeningAdjustment,
 } from "../model/geom/measurements";
 import type { JsonPosition, MeasuredSurface, MeasurementMethod } from "../model/json/Document";
 import type { Level } from "../model/Level";
@@ -41,6 +42,13 @@ const describeFit = (choice: FitChoice, span: MeasuredSpan, fit: MeasurementFit)
   const others = fit.moving.length - 1;
   const name = `${itemPhrase(span[choice === "from" ? "from" : "to"].wall)}${others > 0 ? ` and ${others} more` : ""}`;
   return `Move ${name} ${describeMove(fit.delta)}`;
+};
+
+const describeAdjustment = ({ opening, delta, narrowed, width }: OpeningAdjustment) => {
+  const moves = delta[0] !== 0 || delta[1] !== 0 ? [`moves ${describeMove(delta)}`] : [];
+  const narrows = narrowed > 0 ? [`narrows by ${narrowed} mm to ${width} mm`] : [];
+  const name = itemPhrase(opening);
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${[...moves, ...narrows].join(" and ")} to fit`;
 };
 
 const today = () => {
@@ -132,9 +140,10 @@ export const MeasurementPanel = ({
       ? "leave"
       : chosen === "leave" || possible.some((item) => item.choice === chosen)
         ? chosen!
-        : holds || possible.length === 0
+        : // The other end may be the start corner's, which is taken as correct, so it moves only when chosen
+          holds || !fits[0]?.fit.ok
           ? "leave"
-          : possible[0].choice;
+          : fits[0].choice;
 
   const fit = fits.find((item) => item.choice === choice)?.fit;
   useEffect(() => {
@@ -348,6 +357,13 @@ export const MeasurementPanel = ({
                   <span>
                     {describeFit(value, span, result)}
                     {!result.ok && <span className="measurement-reason">{result.error}</span>}
+                    {result.ok &&
+                      result.kind === "move" &&
+                      result.adjusted.map((adjustment) => (
+                        <span key={adjustment.opening.id} className="measurement-reason is-notable">
+                          {describeAdjustment(adjustment)}
+                        </span>
+                      ))}
                   </span>
                 </label>
               ))}

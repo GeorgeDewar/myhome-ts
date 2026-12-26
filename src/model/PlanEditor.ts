@@ -60,7 +60,7 @@ import {
   type OpeningItem,
   type SashField,
 } from "./Opening";
-import { fitToMeasurement, type FitChoice } from "./geom/measurements";
+import { fitToMeasurement, startCorner, type FitChoice, type StartCorner } from "./geom/measurements";
 import { Measurement, type MeasuredSpan } from "./Measurement";
 import { placeOpeningOnWall } from "./geom/openingPlacement";
 import {
@@ -1111,9 +1111,12 @@ export class PlanEditor {
     );
     measurement.distanceAlongWall = span.distanceAlongWall;
     measurement.level = level;
+    const start = startCorner(level);
     const result = this.#setMeasurement(level, measurement, values, fit);
     if (!result.ok) return result;
     level.measurements.push(measurement);
+    // Saved so that adding or moving walls doesn't change which corner is the top left
+    level.measurementStart = start?.walls;
     this.onChange(change("Add measurement", `Add ${measurementName(measurement)}${result.moved}`));
     return { ok: true, item: measurement };
   }
@@ -1165,10 +1168,10 @@ export class PlanEditor {
           moved = `, changing the width of ${wallName(result.wall)}`;
         }
       } else if (result.changes.length > 0) {
-        const error = lineChangesError(result.changes, level.rooms);
-        if (error) return { ok: false, error };
+        // Named before they move, as an opening's name can depend on where it is
+        const moving = [...result.moving, ...result.adjusted.map(({ opening }) => opening)];
+        moved = `, moving ${listNames(moving.map((item) => itemPhrase(item)))}`;
         applyLineChanges(result.changes);
-        moved = `, moving ${listNames(result.moving.map((wall) => itemPhrase(wall)))}`;
       }
     }
     measurement.distance = distance;
@@ -1188,6 +1191,17 @@ export class PlanEditor {
     level.measurements = level.measurements.filter((candidate) => candidate !== measurement);
     measurement.level = undefined;
     this.onChange(change("Delete measurement", `Delete ${name}`));
+    return { ok: true };
+  }
+
+  /** Sets the corner that measuring a level starts from. */
+  setMeasurementStart(level: Level, { walls }: StartCorner): EditResult {
+    if (!this.levels.includes(level) || !walls.every((wall) => level.walls.includes(wall))) {
+      return { ok: false, error: "These walls are no longer in the plan." };
+    }
+    if (level.measurementStart?.every((wall, index) => wall === walls[index])) return { ok: true };
+    level.measurementStart = [...walls];
+    this.onChange(change("Change start corner", `Measure ${level.name} from ${listNames(walls.map(itemPhrase))}`));
     return { ok: true };
   }
 
@@ -1212,6 +1226,7 @@ export class PlanEditor {
           : `, and ${removedMeasurements.length} measurements to it`;
     level.measurements = level.measurements.filter((measurement) => !removedMeasurements.includes(measurement));
     level.walls = level.walls.filter((candidate) => candidate !== wall);
+    if (level.measurementStart?.includes(wall)) level.measurementStart = undefined;
     wall.level = undefined;
     level.rooms = level.rooms.filter((room) => {
       if (!room.walls.includes(wall)) return true;

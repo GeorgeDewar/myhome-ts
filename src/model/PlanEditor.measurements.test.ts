@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   faceTowards,
   fitChoices,
+  fitToMeasurement,
   measurementHolds,
   planDistance,
   spanAcross,
@@ -13,6 +14,7 @@ import { roofGeometry } from "./geom/roofGeometry";
 import { roomPolygon } from "./geom/roomPolygon";
 import type { JsonLevel, JsonPlan } from "./json/Document";
 import { validatePlanJson } from "./json/validatePlan";
+import type { Level } from "./Level";
 import type { MeasuredSpan } from "./Measurement";
 import { Plan } from "./Plan";
 import { PlanEditor } from "./PlanEditor";
@@ -173,12 +175,12 @@ describe("fitting walls to a measurement", () => {
     expect(find("north1").openings[0].distanceAlongWall.toJson()).toBe(5600);
   });
 
-  it("moves the walls tied to an end with it, and offers the smaller group first", () => {
+  it("moves the walls tied to an end with it, and offers those not tied to the start corner first", () => {
     const { editor, level, ends, across } = setup();
     editor.addMeasurement(level, across(6.5), { distance: 2890 });
     const lounge = across(0.5);
     expect(tiedWalls(level)(lounge.to.wall)).toMatchObject({ lines: 2 });
-    expect(fitChoices(level, lounge)).toEqual(["from", "to"]);
+    expect(fitChoices(level, lounge)).toEqual(["to", "from"]);
     editor.addMeasurement(level, lounge, { distance: 3900 }, "to");
     expect(ends("partition1")[0]).toEqual([4010, 0]);
     expect(ends("partition2")[0]).toEqual([7010, 0]);
@@ -188,6 +190,46 @@ describe("fitting walls to a measurement", () => {
       [9000, 0],
     ]);
     expect(level.measurements.every(measurementHolds)).toBe(true);
+  });
+
+  describe("with an opening in the way", () => {
+    const window = (level: Level) => {
+      const [opening] = level.walls.find(({ id }) => id === "north1")!.openings;
+      return [opening.distanceAlongWall.toJson(), opening.width.toJson()];
+    };
+
+    it("moves the opening just clear of a wall that would run into it", () => {
+      const { editor, level, across } = setup();
+      const lounge = across(0.5);
+      const fit = fitToMeasurement(level, lounge, 5000, "to");
+      expect(fit).toMatchObject({ ok: true, adjusted: [{ delta: [55, 0], narrowed: 0, width: 800 }] });
+      expect(window(level)).toEqual([5500, 800]);
+      editor.addMeasurement(level, lounge, { distance: 5000 }, "to");
+      expect(window(level)).toEqual([5555, 800]);
+    });
+
+    it("moves it away from the end of its wall", () => {
+      const { editor, level, across } = setup();
+      editor.addMeasurement(level, across(7.5), { distance: 3100 }, "from");
+      expect(window(level)).toEqual([5345, 800]);
+    });
+
+    it("narrows it only by what there isn't room for", () => {
+      const { editor, level, across } = setup();
+      editor.addMeasurement(level, across(0.5), { distance: 6090 }, "to");
+      expect(window(level)).toEqual([6600, 710]);
+    });
+
+    it("refuses to make it less than half as wide", () => {
+      const { level, across } = setup();
+      expect(fitToMeasurement(level, across(0.5), 6490, "to")).toMatchObject({ ok: false });
+    });
+  });
+
+  it("offers the smaller group first when neither is tied to the start corner", () => {
+    const { editor, level, across } = setup();
+    editor.addMeasurement(level, across(8), { distance: 1890 });
+    expect(fitChoices(level, across(5.2))).toEqual(["from", "to"]);
   });
 
   it("only records a measurement between walls that others already tie together", () => {

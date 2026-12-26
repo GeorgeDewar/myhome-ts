@@ -12,6 +12,7 @@ import type {
   JsonFence,
   JsonGeoreference,
   JsonMeasurement,
+  JsonMeasurementStart,
   JsonLevel,
   JsonOpening,
   JsonOpeningItem,
@@ -37,11 +38,15 @@ type BuildingShell = Omit<JsonBuilding, "levels" | "roofs" | "defaults"> & {
   roofs?: unknown[];
   defaults?: unknown;
 };
-type LevelShell = Omit<JsonLevel, "walls" | "rooms" | "defaults" | "ceilingLights" | "measurements"> & {
+type LevelShell = Omit<
+  JsonLevel,
+  "walls" | "rooms" | "defaults" | "ceilingLights" | "measurements" | "measurementStart"
+> & {
   walls?: unknown[];
   rooms?: unknown[];
   ceilingLights?: unknown[];
   measurements?: unknown[];
+  measurementStart?: unknown;
   defaults?: unknown;
 };
 type WallShell = Omit<JsonWall, "openings" | "lights"> & { openings?: unknown[]; lights?: unknown[] };
@@ -88,11 +93,20 @@ const validateRoof = ajv.compile<JsonRoof>({
 });
 const validateRoofDefaults = ajv.compile<JsonRoofDefaults>({ ...schema.$defs.roofDefaults, $defs: schema.$defs });
 const validateLevel = ajv.compile<LevelShell>(
-  shallowSchema(levelSchema, ["walls", "rooms", "ceilingLights", "measurements"]),
+  shallowSchema({ ...levelSchema, properties: { ...levelSchema.properties, measurementStart: {} } }, [
+    "walls",
+    "rooms",
+    "ceilingLights",
+    "measurements",
+  ]),
 );
 const validateWall = ajv.compile<WallShell>(shallowSchema(wallSchema, ["openings", "lights"]));
 const validateCeilingLight = ajv.compile<JsonCeilingLight>({ ...schema.$defs.ceilingLight, $defs: schema.$defs });
 const validateMeasurement = ajv.compile<JsonMeasurement>({ ...schema.$defs.measurement, $defs: schema.$defs });
+const validateMeasurementStart = ajv.compile<JsonMeasurementStart>({
+  ...schema.$defs.measurementStart,
+  $defs: schema.$defs,
+});
 const validateWallLight = ajv.compile<JsonWallLight>({ ...schema.$defs.wallLight, $defs: schema.$defs });
 const validateRoom = ajv.compile<RoomShell>(shallowSchema(roomSchema, []));
 const validateOpening = ajv.compile<OpeningShell>(shallowSchema(openingSchema, ["contents"]));
@@ -507,6 +521,14 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
         if (duplicate(measurementIds, measurementValue.id, "measurement id", measurementPath, warnings)) return;
         measurements.push(measurementValue);
       });
+      let measurementStart: JsonMeasurementStart | undefined;
+      const { measurementStart: startValue } = levelValue;
+      const startPath = `${levelPath}.measurementStart`;
+      if (startValue !== undefined && isValid(validateMeasurementStart, startValue, startPath, warnings)) {
+        const missing = startValue.walls.find((id) => !isOnLevel(id));
+        if (missing === undefined) measurementStart = startValue;
+        else warnings.push(`${startPath}: references unknown wall '${missing}'; ignored.`);
+      }
       levels.push(
         withDefaults(
           {
@@ -515,6 +537,7 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
             rooms,
             ceilingLights: levelValue.ceilingLights === undefined ? undefined : ceilingLights,
             measurements: levelValue.measurements === undefined ? undefined : measurements,
+            measurementStart,
           },
           validDefaults(validateDefaults, levelValue.defaults, `${levelPath}.defaults`, colourIds, warnings),
         ),

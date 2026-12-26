@@ -117,7 +117,8 @@
                 "walls": { "type": "array", "items": { "$ref": "#/$defs/wall" } },
                 "rooms": { "type": "array", "items": { "$ref": "#/$defs/room" } },
                 "ceilingLights": { "type": "array", "items": { "$ref": "#/$defs/ceilingLight" } },
-                "measurements": { "type": "array", "items": { "$ref": "#/$defs/measurement" } }
+                "measurements": { "type": "array", "items": { "$ref": "#/$defs/measurement" } },
+                "measurementStart": { "$ref": "#/$defs/measurementStart" }
               }
             }
           },
@@ -985,6 +986,22 @@
           "exclusiveMinimum": 0,
           "description": "For a pendant, the distance in millimetres from the ceiling to where its light comes from",
           "default": 500
+        }
+      }
+    },
+    "measurementStart": {
+      "type": "object",
+      "description": "The corner that measuring a level starts from, which is taken as correct. Missing means the top left corner in plan.",
+      "required": ["walls"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "walls": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "description": "IDs of the two walls on the level that meet at the corner"
         }
       }
     },

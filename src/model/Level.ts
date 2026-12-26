@@ -27,6 +27,8 @@ export class Level {
   public rooms: Room[];
   public ceilingLights: CeilingLight[] = [];
   public measurements: Measurement[] = [];
+  /** The walls that meet at the corner measuring starts from, once it is saved (`startCorner`). */
+  public measurementStart?: [Wall, Wall];
   public building?: Building;
   public defaults?: JsonDefaults;
 
@@ -59,6 +61,8 @@ export class Level {
     level.ceilingLights.forEach((light) => (light.level = level));
     level.measurements = (json.measurements ?? []).map((item) => Measurement.fromJson(item, wallsById));
     level.measurements.forEach((measurement) => (measurement.level = level));
+    const [first, second] = (json.measurementStart?.walls ?? []).map((id) => wallsById.get(id));
+    if (first && second) level.measurementStart = [first, second];
     return level;
   }
 
@@ -73,6 +77,9 @@ export class Level {
       ...(this.rooms.length > 0 ? { rooms: this.rooms.map((room) => room.toJson()) } : {}),
       ...(this.ceilingLights.length > 0 ? { ceilingLights: this.ceilingLights.map((light) => light.toJson()) } : {}),
       ...(this.measurements.length > 0 ? { measurements: this.measurements.map((item) => item.toJson()) } : {}),
+      ...(this.measurementStart === undefined
+        ? {}
+        : { measurementStart: { walls: [this.measurementStart[0].id, this.measurementStart[1].id] } }),
     };
   }
 

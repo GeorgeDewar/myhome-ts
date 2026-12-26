@@ -1,0 +1,74 @@
+/* In the bottom corner of the 2D plan, clear of the hint above it, or along the bottom on a phone */
+.measurement-progress {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 5;
+  width: min(330px, calc(100% - 24px));
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #ffffff;
+  background: var(--ink-strong);
+  font-size: var(--text-body);
+}
+.is-phone .measurement-progress {
+  left: 12px;
+  width: auto;
+  border-radius: 12px;
+}
+.measurement-progress-count {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-note);
+}
+.measurement-progress-bar {
+  height: 4px;
+  margin: 6px 0 8px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #ffffff40;
+}
+.measurement-progress-bar > div {
+  height: 100%;
+  background: #3fc1b0;
+}
+.measurement-progress-next,
+.measurement-progress-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.measurement-progress-next > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.measurement-progress-next > div > span {
+  font-size: var(--text-note);
+}
+.measurement-progress-tools {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.measurement-progress button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink-strong);
+  background: #ffffff;
+  font: inherit;
+  font-weight: 600;
+}
+.is-phone .measurement-progress button {
+  min-height: 38px;
+}
+.measurement-progress button.is-quiet,
+.measurement-progress button[aria-pressed="false"] {
+  color: #ffffff;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px #ffffff99;
+}

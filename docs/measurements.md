@@ -1,6 +1,6 @@
 # Measurements
 
-The approach, the order of the stages and the schema for stage 1 were agreed on 2026-12-26. Stage 1 is built; see as-built.md (Measurements) for how it works.
+The approach, the order of the stages and the schema for stage 1 were agreed on 2026-12-26. Stage 1 and the first part of stage 2 are built; see as-built.md (Measurements) for how it works.
 
 ## What it's for
 
@@ -23,11 +23,32 @@ Whether a wall is confirmed is worked out, never stored. A wall that no measurem
 The walls that share a line are one unknown: where that line is, across the plan or up it. Each measurement links two lines. Lines linked directly or through others are a group, fixed relative to each other.
 
 - **A level is complete when all its lines in each direction are in one group,** so it needs one fewer measurement than it has lines, in each direction.
-- **The test plan** has 15 lines one way and 14 the other on Floor 0, so it needs 27 measurements, and 15 and 13 on Floor 1. With two to line the floors up, that is 55 for the House, before openings and heights. Lines of virtual walls are counted.
-- **The next measurement to suggest** is one that joins two groups and can be taken within a room, starting with the one that joins the most lines.
+- **The test plan** has 15 lines one way and 14 the other on Floor 0, so it needs 27 measurements, and 15 and 13 on Floor 1. With two to line the floors up, that is 55 for the House, before openings and heights. That includes lines of virtual walls, which progress leaves out.
+- **The next measurement to suggest** can be taken within a room, and goes out from the start corner (see Starting from a corner).
 - **A measurement within a group is a cross-check.** When a loop of measurements is out by more than its tolerances added together, they can't all be right, so the difference and the measurements in it are shown. It is never spread among them.
 
 A room's measurement reaches only the faces of its walls, so linking across a wall needs the wall's thickness. This is the thickness of its core and what covers it, which usually comes from the defaults.
+
+## Starting from a corner
+
+The user decided on 2026-12-26 that measuring starts at a corner taken as correct, by default the top left one in the 2D plan, and that walls move away from it by default. The user approved the rest of this section the same day, and it is built.
+
+- **The top left corner** is where two solid walls meet, one across the plan and one up it, with the smallest x and y added together. The corner of the box around the level won't do, as there may be no wall there: the test plan's conservatory sticks out above the house.
+- **A wall is confirmed when measurements link it to the start corner.** Measurements taken elsewhere count once something links them to it.
+- **The end linked to the corner stays still,** and the other end moves, with what is tied to it. The user can still choose the other. When neither end is linked, the group with the most lines stays, as in stage 1.
+- **The next measurement** goes from a confirmed wall to an unconfirmed one, by the fewest steps from the corner, so that errors add up least, and in the room last measured where there is a choice.
+- **The start corner is saved with the level** once something is measured, so that it doesn't jump when walls are added, and can be changed.
+- **Virtual walls aren't counted,** unless solid ones carry on their line.
+- **A measurement that the plan disagrees with confirms nothing,** and its walls aren't suggested again until the plan or the measurement is put right.
+- **Each level has its own start corner.**
+
+Tried on the test plan (2026-12-26): every line of solid walls can be reached from the corner by measuring within rooms, except the angled wall on Floor 1. It takes 26 measurements on Floor 0, 22 on Floor 1 and 2 in the Shed. The longest chain is 7 measurements, on Floor 0.
+
+Schema, optional, on a level:
+
+```json
+"measurementStart": { "walls": ["dsSouthExtWall", "dsWestExtWall1"] }
+```
 
 ## Method and tolerance
 
@@ -63,7 +84,7 @@ An opening without a height is 2.1 m now, a constant in the code (`DEFAULT_OPENI
 
 1. Choose Measure, then swipe or drag across a room in the direction to measure, click inside it to measure from the nearest wall, or click two faces. The plan's distance between the finished surfaces is shown.
 2. Type what the tape or laser says, or confirm the figure shown. The method and tolerance are beside it, already filled in.
-3. A ghost shows what will move. The walls of a group move together, and the group with the most lines stays still unless the user picks the other side.
+3. A ghost shows what will move. The walls of a group move together, and the side tied to the start corner stays still unless the user picks the other.
 
 It has to work well on a phone, as that is what is at hand when measuring.
 
@@ -75,9 +96,11 @@ The swipe was added after the user tried it on a phone (2026-12-26). Many measur
 - **Changing the thickness of a lining or cladding** marks the finished measurements it breaks and offers to refit the walls, but doesn't move them itself.
 - **Existing plans start unconfirmed.** Figures already measured are confirmed as they stand, without being typed again.
 
+- **A measurement that leaves an opening without room** offers to move the opening by as much as it takes, and to narrow it only if that isn't enough (decided and built 2026-12-27).
+
 ## Schema for stage 1
 
-An optional `measurements` array on a level, beside `walls`, as wall IDs are unique only within a level. It is an addition, so `formatVersion` stays as it is.
+An optional `measurements` array on a level, beside the `walls` they are between. It is an addition, so `formatVersion` stays as it is.
 
 ```json
 "measurements": [
@@ -93,7 +116,7 @@ An optional `measurements` array on a level, beside `walls`, as wall IDs are uni
 ]
 ```
 
-- **`id`** (required): unique within the level.
+- **`id`** (required): unique among the plan's measurements.
 - **`from`, `to`** (required): a wall's ID and which `face` of it, `A` or `B`. An optional `surface` is `finished` (the default: the outside of the lining or cladding) or `core` (the framing, for a wall measured while it is open). Both faces of one wall measure its thickness.
 - **`distance`** (required): what was measured, a whole number of millimetres above zero.
 - **`method`** (optional): `tape` or `laser`.
@@ -106,9 +129,11 @@ Marks on defaults come with stage 2, and measurements between levels and of open
 ## Stages
 
 1. **Record and place (built):** the Measure tool, moving walls to fit, measurements on the 2D plan, and editing and deleting them.
-2. **Progress:** walls coloured by whether they are confirmed, a percentage for each level, the next measurement to take, defaults marked as measured, and lining up one level with another.
+2. **Progress:**
+   - **From the start corner (built):** walls coloured by whether they are confirmed, a percentage for each level, and the next measurement to take.
+   - **Next:** defaults marked as measured, and lining up one level with another.
 3. **Checking:** broken measurements, with putting the wall back or removing the measurement, and loops that don't add up.
-4. **Openings and heights:** positions, widths, heights and sills of openings, and ceiling heights. The House has 56 openings, so this could be more measuring than its walls, which is where measured defaults help most. Until then, 100% means wall positions only.
+4. **Openings and heights:** positions, widths, heights and sills of openings, and ceiling heights. The House has 56 openings, so this could be more measuring than its walls, which is where measured defaults help most. Until then, 100% means wall positions only. When moving walls to fit a measurement would move or narrow an opening beyond the tolerance of its own measured position or size, a further warning has to say so (asked for on 2026-12-27). Until openings can be measured, there is nothing to compare with.
 
 Later: walls at an angle (one on Floor 1), and diagonals to check that rooms are square.
 
@@ -122,5 +147,5 @@ Later: walls at an angle (one on Floor 1), and diagonals to check that rooms are
 ## Questions
 
 - **Weatherboards slope,** so where is an outside measurement taken to? Decided: the outermost point of the boards.
-- **Do virtual walls count towards progress?** They often mark an edge that can't be touched with a tape.
+- **Do virtual walls count towards progress?** Decided: no, as they often mark an edge that can't be touched with a tape.
 - **How a level's walls line up with the level below:** measured at a stairwell or an outside wall, or accepted as in line.

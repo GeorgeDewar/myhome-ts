@@ -3,7 +3,9 @@ import { itemPhrase } from "../itemNames";
 import type { Level } from "../Level";
 import type { MeasuredFace, MeasuredSpan, Measurement } from "../Measurement";
 import type { Wall, WallFace } from "../Wall";
-import type { LineChange } from "./lineMove";
+import type { Opening } from "../Opening";
+import { lineChangesError, type LineChange } from "./lineMove";
+import { fitOpenings, type Obstacle } from "./openingFit";
 import { frame } from "./wallLinings";
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -20,7 +22,7 @@ const VIRTUAL_IN_LINE = 0.01;
 /** Walls are placed in whole millimetres, so a measurement can always be out by this much, in millimetres. */
 const ROUNDING_MM = 1;
 
-const lineOf = (wall: Wall) => {
+export const lineOf = (wall: Wall) => {
   const { length, direction: along } = frame(wall);
   return {
     origin: { x: wall.from.x.metres, y: wall.from.y.metres },
@@ -31,8 +33,8 @@ const lineOf = (wall: Wall) => {
   };
 };
 
-const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
-const minus = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
+export const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
+export const minus = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 const sine = (a: Point, b: Point) => Math.abs(a.x * b.y - a.y * b.x);
 
@@ -124,6 +126,18 @@ const isInLine = (a: Wall, b: Wall) => {
  * those that measurements link, directly or through others. `lines` counts the lines of walls in a group.
  */
 export const tiedWalls = (level: Level, except?: Measurement) => {
+  const { line, group } = linkedWalls(level, (measurement) => measurement !== except);
+  return (wall: Wall) => {
+    const walls = level.walls.filter((candidate) => group(candidate) === group(wall));
+    return { walls, lines: new Set(walls.map(line)).size };
+  };
+};
+
+/**
+ * Which line each wall is on, as one of the walls on it, and which group of lines linked by the measurements that count,
+ * as one of the walls in it.
+ */
+export const linkedWalls = (level: Level, counts: (measurement: Measurement) => boolean) => {
   const parent = new Map(level.walls.map((wall) => [wall, wall]));
   const root = (wall: Wall): Wall => {
     let found = wall;
@@ -136,16 +150,53 @@ export const tiedWalls = (level: Level, except?: Measurement) => {
   level.walls.forEach((wall, index) => {
     for (const other of level.walls.slice(index + 1)) if (isInLine(wall, other)) join(wall, other);
   });
-  const lineRoots = new Map(level.walls.map((wall) => [wall, root(wall)]));
+  const lines = new Map(level.walls.map((wall) => [wall, root(wall)]));
   for (const measurement of level.measurements) {
     const { from, to } = measurement;
-    if (measurement !== except && canMeasureBetween(from.wall, to.wall)) join(from.wall, to.wall);
+    if (canMeasureBetween(from.wall, to.wall) && counts(measurement)) join(from.wall, to.wall);
   }
-  return (wall: Wall) => {
-    const walls = level.walls.filter((candidate) => root(candidate) === root(wall));
-    return { walls, lines: new Set(walls.map((candidate) => lineRoots.get(candidate))).size };
+  return { line: (wall: Wall) => lines.get(wall)!, group: root };
+};
+
+/** A corner that measuring can start from: two walls that meet, about square to each other. */
+export type StartCorner = { walls: [Wall, Wall]; point: Point };
+
+// How far from square the walls at a corner can be
+const SQUARE_COSINE = PARALLEL_SINE;
+
+const cornerOf = (a: Wall, b: Wall): StartCorner | undefined => {
+  const [first, second] = [lineOf(a), lineOf(b)];
+  if (Math.abs(dot(first.along, second.along)) > SQUARE_COSINE) return undefined;
+  const along = dot(minus(second.origin, first.origin), second.normal) / dot(first.along, second.normal);
+  return {
+    walls: [a, b],
+    point: { x: first.origin.x + first.along.x * along, y: first.origin.y + first.along.y * along },
   };
 };
+
+/** The corners of a level that measuring can start from, the top left in plan first. Attic and virtual walls have none. */
+export const startCorners = (level: Level): StartCorner[] => {
+  const walls = level.walls.filter((wall) => !wall.virtual && !wall.attic);
+  const corners: StartCorner[] = [];
+  const endsAt = (wall: Wall, { x, y }: Point, within: number) =>
+    [wall.from, wall.to].some((end) => Math.hypot(end.x.metres - x, end.y.metres - y) <= within);
+  walls.forEach((a, index) => {
+    for (const b of walls.slice(index + 1)) {
+      const corner = cornerOf(a, b);
+      if (!corner) continue;
+      const within = Math.max(TOUCHING, a.width.metres / 2 + IN_LINE, b.width.metres / 2 + IN_LINE);
+      if (![a, b].every((wall) => endsAt(wall, corner.point, within))) continue;
+      const same = ({ point }: StartCorner) =>
+        Math.hypot(point.x - corner.point.x, point.y - corner.point.y) <= TOUCHING;
+      if (!corners.some(same)) corners.push(corner);
+    }
+  });
+  return corners.sort((a, b) => a.point.x + a.point.y - b.point.x - b.point.y);
+};
+
+/** The corner that measuring a level starts from, which is taken as correct: the one saved, or the top left in plan. */
+export const startCorner = (level: Level): StartCorner | undefined =>
+  (level.measurementStart && cornerOf(...level.measurementStart)) ?? startCorners(level)[0];
 
 /** What can move to make the plan fit a measurement: the walls at one end of it, or a wall's own width. */
 export type FitChoice = "from" | "to" | "width";
@@ -158,13 +209,32 @@ export const fitChoices = (level: Level, span: MeasuredSpan, except?: Measuremen
   const from = tied(span.from.wall);
   const to = tied(span.to.wall);
   if (from.walls.includes(span.to.wall)) return [];
-  // The group with the most lines stays where it is
+  // Walls tied to the start corner stay where they are, or otherwise the group with the most lines
+  const start = startCorner(level)?.walls ?? [];
+  const [fromFixed, toFixed] = [from, to].map(({ walls }) => start.some((wall) => walls.includes(wall)));
+  if (fromFixed !== toFixed) return fromFixed ? ["to", "from"] : ["from", "to"];
   return from.lines < to.lines ? ["from", "to"] : ["to", "from"];
+};
+
+/** An opening that has to move along its wall, or be narrowed too, to stay clear of walls that move. */
+export type OpeningAdjustment = {
+  opening: Opening;
+  /** How far its middle moves in plan, in millimetres. */
+  delta: JsonPosition;
+  narrowed: number;
+  width: number;
 };
 
 export type MeasurementFit =
   /** Moves walls, `delta` being how far those at the end chosen move, in millimetres. */
-  | { ok: true; kind: "move"; moving: Wall[]; delta: JsonPosition; changes: LineChange[] }
+  | {
+      ok: true;
+      kind: "move";
+      moving: Wall[];
+      delta: JsonPosition;
+      changes: LineChange[];
+      adjusted: OpeningAdjustment[];
+    }
   | { ok: true; kind: "width"; wall: Wall; width: number }
   | { ok: false; error: string };
 
@@ -183,7 +253,8 @@ const distanceToLine = (point: Point, { start, end }: Ends) => {
 /**
  * Works out what to change for the plan to match a measured distance exactly. The walls at the chosen end move straight
  * across, with all those tied to them. Walls that meet them from the side are lengthened or shortened along their own
- * lines, wherever along the moving walls they meet them, and openings keep their distance from the end that stays.
+ * lines, wherever along the moving walls they meet them. Openings keep their distance from the end that stays, unless a
+ * wall would run into them, when they move just clear of it and are narrowed if there isn't room.
  */
 export const fitToMeasurement = (
   level: Level,
@@ -209,7 +280,7 @@ export const fitToMeasurement = (
   const wanted = Math.sign(found.across || 1) * (distance / 1000);
   const shift = (wanted - found.across) * (choice === "to" ? 1 : -1);
   const delta = position({ x: found.normal.x * shift, y: found.normal.y * shift });
-  if (same(delta, [0, 0])) return { ok: true, kind: "move", moving, delta, changes: [] };
+  if (same(delta, [0, 0])) return { ok: true, kind: "move", moving, delta, changes: [], adjusted: [] };
 
   const before = new Map<Wall, Ends>(
     level.walls.map((wall) => [wall, { start: wall.from.toJson(), end: wall.to.toJson() }]),
@@ -255,22 +326,63 @@ export const fitToMeasurement = (
       }
     }
   }
-  const changes = [...after].map(([wall, ends]): LineChange => {
+  const adjusted: OpeningAdjustment[] = [];
+  const changes: LineChange[] = [];
+  for (const wall of level.walls) {
     const old = before.get(wall)!;
-    const lengthOf = ({ start, end }: Ends) => Math.hypot(end[0] - start[0], end[1] - start[1]);
-    const lengthened = lengthOf(ends) - lengthOf(old);
-    const fromEnd = !same(old.start, ends.start) && same(old.end, ends.end);
-    return {
-      item: wall,
-      ...ends,
-      openings: wall.openings.flatMap((opening) => {
-        const before = opening.distanceAlongWall.toJson();
-        const distanceAlongWall = fromEnd ? Math.round(before + lengthened) : before;
-        return distanceAlongWall === before ? [] : [{ opening, distanceAlongWall }];
-      }),
-    };
-  });
-  return { ok: true, kind: "move", moving, delta, changes };
+    const ends = after.get(wall) ?? old;
+    const { along, origin, length } = lineOf(wall);
+    const alongOf = (end: JsonPosition) => dot(minus(toPoint(end), origin), along) * 1000;
+    const startShift = alongOf(ends.start);
+    const endShift = alongOf(ends.end) - length * 1000;
+    // Openings go with the wall when both of its ends move, and otherwise keep their distance from the end that stays
+    const carried = !same(old.start, ends.start) && !same(old.end, ends.end) ? startShift : 0;
+    let fits: ReturnType<typeof fitOpenings> = [];
+    if (!moving.includes(wall) && wall.openings.length > 0) {
+      const obstacles: Obstacle[] = [
+        { before: 0, after: startShift - carried, half: 0 },
+        { before: length * 1000, after: length * 1000 + endShift - carried, half: 0 },
+      ];
+      for (const other of level.walls) {
+        if (other === wall || other.virtual || !crosses(wall, other)) continue;
+        const otherEnds = before.get(other)!;
+        const meets =
+          [old.start, old.end].some((end) => touches(end, other, otherEnds)) ||
+          [otherEnds.start, otherEnds.end].some((end) => touches(end, wall, old));
+        if (!meets) continue;
+        const line = lineOf(other);
+        const slope = dot(along, line.normal);
+        const at = (dot(minus(line.origin, origin), line.normal) / slope) * 1000;
+        const shift = moving.includes(other) ? (dot(toPoint(delta), line.normal) / slope) * 1000 : 0;
+        obstacles.push({ before: at, after: at + shift - carried, half: millimetres(other.width.metres) / 2 });
+      }
+      fits = fitOpenings(wall.openings, obstacles);
+    }
+    if (!fits) {
+      return { ok: false, error: `An opening in ${itemPhrase(wall)} would have to be less than half as wide to fit.` };
+    }
+    const openings = wall.openings.flatMap((opening) => {
+      const distance = opening.distanceAlongWall.toJson();
+      const fit = fits.find((candidate) => candidate.opening === opening);
+      const distanceAlongWall = Math.round(distance + (fit?.shift ?? 0) + carried - startShift);
+      const width = opening.width.toJson();
+      const narrowed = fit ? millimetres((width - fit.width) / 1000) : 0;
+      if (fit) {
+        const moved = (fit.shift + carried) / 1000;
+        adjusted.push({
+          opening,
+          delta: position({ x: along.x * moved, y: along.y * moved }),
+          narrowed,
+          width: fit.width,
+        });
+      }
+      if (moving.includes(wall) || (distanceAlongWall === distance && narrowed === 0)) return [];
+      return [{ opening, distanceAlongWall, ...(narrowed === 0 ? {} : { width: fit!.width }) }];
+    });
+    if (after.has(wall) || openings.length > 0) changes.push({ item: wall, ...ends, openings });
+  }
+  const error = lineChangesError(changes, level.rooms);
+  return error === undefined ? { ok: true, kind: "move", moving, delta, changes, adjusted } : { ok: false, error };
 };
 
 /** Where a ray from a point first crosses a wall's line, as a distance in metres, or undefined if it misses. */

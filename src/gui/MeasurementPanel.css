@@ -137,6 +137,11 @@
   font-size: var(--text-note);
 }
 
+/* What else changes, beyond what was asked for */
+.measurement-reason.is-notable {
+  color: #8d5a0b;
+}
+
 .measurement-fields .setting-error {
   margin: 0;
 }

@@ -7,7 +7,9 @@ import {
   spanAcross,
   spanAlongSwipe,
   spanEnds,
+  type StartCorner,
 } from "../model/geom/measurements";
+import type { MeasurementProgress } from "../model/geom/measurementProgress";
 import type { MeasuredFace, MeasuredSpan, Measurement } from "../model/Measurement";
 import type { Wall } from "../model/Wall";
 import { wallPositionAtPoint } from "./planView2DHelpers";
@@ -19,6 +21,9 @@ type Point = { x: number; y: number };
 const HOLDS_COLOUR = "#0f6f68";
 const BROKEN_COLOUR = "#d64545";
 const PREVIEW_COLOUR = "#2680c2";
+// Walls whose place is confirmed by measurements, and those still to be
+const CONFIRMED_COLOUR = "#0f8f84";
+const REMAINING_COLOUR = "#e39a3b";
 const TICK_PIXELS = 5;
 const HIT_PIXELS = 6;
 
@@ -103,7 +108,7 @@ const drawDimension = (
   context.font = `${bold ? "600 " : ""}12px "IBM Plex Sans", sans-serif`;
   const width = context.measureText(text).width;
   // Too short a line shows its distance only when it is selected or being entered
-  if (bold || width + 16 < pixels) {
+  if (text && (bold || width + 16 < pixels)) {
     // Read from the bottom or the right, never upside down
     if (angle >= Math.PI / 2 - 1e-6 || angle < -Math.PI / 2 - 1e-6) context.rotate(Math.PI);
     context.textAlign = "center";
@@ -139,6 +144,103 @@ export const drawMeasurements = (
       drawDimension(context, spanEnds(measurement), measurementText(measurement, holds), scale, { colour, bold });
     }
   }
+};
+
+/** Colours walls by whether measurements fix them to the start corner, leaving gaps at their openings. */
+export const drawMeasuredWalls = (
+  context: CanvasRenderingContext2D,
+  { confirmed, remaining }: MeasurementProgress,
+  scale: number,
+) => {
+  context.save();
+  context.globalAlpha = 0.85;
+  for (const [walls, colour] of [
+    [remaining, REMAINING_COLOUR],
+    [confirmed, CONFIRMED_COLOUR],
+  ] as const) {
+    context.strokeStyle = colour;
+    for (const wall of walls) {
+      const [from, to] = [toPoint(wall.from), toPoint(wall.to)];
+      const length = Math.hypot(to.x - from.x, to.y - from.y);
+      const at = (distance: number) => ({
+        x: from.x + ((to.x - from.x) * distance) / length,
+        y: from.y + ((to.y - from.y) * distance) / length,
+      });
+      // Thin walls still show when zoomed out
+      context.lineWidth = Math.max(wall.width.metres, 4 / scale);
+      context.beginPath();
+      let solidFrom = 0;
+      const gaps = wall.openings
+        .map(({ distanceAlongWall, width }) => [
+          distanceAlongWall.metres - width.metres / 2,
+          distanceAlongWall.metres + width.metres / 2,
+        ])
+        .sort((a, b) => a[0] - b[0]);
+      for (const [start, end] of [...gaps, [length, length]]) {
+        if (start > solidFrom) {
+          const [a, b] = [at(solidFrom), at(start)];
+          context.moveTo(a.x, a.y);
+          context.lineTo(b.x, b.y);
+        }
+        solidFrom = Math.max(solidFrom, end);
+      }
+      context.stroke();
+    }
+  }
+  context.restore();
+};
+
+/** Marks the corner that measuring starts from, and those it could start from instead while choosing. */
+export const drawStartCorner = (
+  context: CanvasRenderingContext2D,
+  { point }: StartCorner,
+  others: readonly StartCorner[],
+  scale: number,
+) => {
+  const dot = ({ x, y }: Point, radius: number) => {
+    context.beginPath();
+    context.arc(x, y, radius / scale, 0, Math.PI * 2);
+  };
+  context.save();
+  context.strokeStyle = HOLDS_COLOUR;
+  context.fillStyle = "#ffffff";
+  context.lineWidth = 2 / scale;
+  for (const other of others) {
+    dot(other.point, 6);
+    context.fill();
+    context.stroke();
+  }
+  context.lineWidth = 3 / scale;
+  dot(point, 8);
+  context.fill();
+  context.stroke();
+  context.fillStyle = HOLDS_COLOUR;
+  dot(point, 3);
+  context.fill();
+  // In screen pixels, as text is drawn badly at a fraction of a unit high
+  context.translate(point.x, point.y);
+  context.scale(1 / scale, 1 / scale);
+  context.font = '600 12px "IBM Plex Sans", sans-serif';
+  context.textAlign = "center";
+  context.textBaseline = "bottom";
+  context.lineWidth = 3;
+  context.strokeStyle = "#ffffff";
+  context.strokeText("Start", 0, -12);
+  context.fillText("Start", 0, -12);
+  context.restore();
+};
+
+/** Draws where to measure next. */
+export const drawSuggestedSpan = (context: CanvasRenderingContext2D, span: MeasuredSpan, scale: number) =>
+  drawDimension(context, spanEnds(span), "", scale, { colour: PREVIEW_COLOUR, bold: true, dashed: true });
+
+/** The corner nearest a point, within some distance of it. */
+export const cornerAtPoint = (corners: readonly StartCorner[], point: Point, within: number) => {
+  const distance = (corner: StartCorner) => Math.hypot(corner.point.x - point.x, corner.point.y - point.y);
+  return corners
+    .filter((corner) => distance(corner) <= within)
+    .sort((a, b) => distance(a) - distance(b))
+    .at(0);
 };
 
 /** Tints the walls that would move, and draws what is being measured with its distance. */

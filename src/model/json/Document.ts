@@ -318,6 +318,9 @@ export type JsonMeasurement = {
   note?: string;
 };
 
+/** The corner that measuring a level starts from, by the two walls that meet there. */
+export type JsonMeasurementStart = { walls: [string, string] };
+
 export type JsonLevel = {
   id: string;
   number: number;
@@ -328,6 +331,7 @@ export type JsonLevel = {
   rooms?: JsonRoom[];
   ceilingLights?: JsonCeilingLight[];
   measurements?: JsonMeasurement[];
+  measurementStart?: JsonMeasurementStart;
 };
 
 export type JsonWall = {
