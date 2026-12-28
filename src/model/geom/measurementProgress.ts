@@ -2,6 +2,7 @@ import type { Level } from "../Level";
 import type { MeasuredSpan } from "../Measurement";
 import type { Room } from "../Room";
 import type { Wall } from "../Wall";
+import { suggestCheck, type SuggestedCheck } from "./checkSuggestions";
 import { areasWithoutRooms, wallAreas } from "./enclosedSpaces";
 import {
   alongWall,
@@ -20,7 +21,7 @@ import { pointInPolygon, roomPolygon } from "./roomPolygon";
 type Point = { x: number; y: number };
 
 /** A measurement to take next. `key` stays the same while its walls and room do, for skipping it. */
-export type SuggestedSpan = { key: string; span: MeasuredSpan; room?: Room };
+export type SuggestedSpan = { key: string; span: MeasuredSpan; room?: Room; check?: SuggestedCheck["check"] };
 
 export type MeasurementProgress = {
   corner: StartCorner;
@@ -174,7 +175,8 @@ export const measurementProgress = (level: Level, skipped: readonly string[] = [
   const left = counted.filter(([key]) => !steps.has(key));
 
   const suggest = (): SuggestedSpan | undefined => {
-    if (left.length === 0) return undefined;
+    // Once every line is placed, what checks them best
+    if (left.length === 0) return suggestCheck(level, skipped);
     const toPlace = new Set(left.map(([key]) => key));
     const measured = new Set(
       level.measurements.flatMap(({ from, to }) => {

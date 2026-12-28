@@ -198,17 +198,20 @@ export const startCorners = (level: Level): StartCorner[] => {
 export const startCorner = (level: Level): StartCorner | undefined =>
   (level.measurementStart && cornerOf(...level.measurementStart)) ?? startCorners(level)[0];
 
-/** What can move to make the plan fit a measurement: the walls at one end of it, or a wall's own width. */
-export type FitChoice = "from" | "to" | "width";
+/**
+ * What can move to make the plan fit a measurement: the walls at one end of it, a wall's own width, or for one that checks
+ * others, all the walls they place, sharing out the difference (`crossChecks.ts`).
+ */
+export type FitChoice = "from" | "to" | "width" | "spread";
 
-/** What a span's distance can be changed by; none when other measurements already tie its walls together. */
+/** What a span's distance can be changed by, the default first. */
 export const fitChoices = (level: Level, span: MeasuredSpan, except?: Measurement): FitChoice[] => {
   if (span.from.wall === span.to.wall) return ["width"];
   if (!canMeasureBetween(span.from.wall, span.to.wall)) return [];
   const tied = tiedWalls(level, except);
   const from = tied(span.from.wall);
   const to = tied(span.to.wall);
-  if (from.walls.includes(span.to.wall)) return [];
+  if (from.walls.includes(span.to.wall)) return ["spread"];
   // Walls tied to the start corner stay where they are, or otherwise the group with the most lines
   const start = startCorner(level)?.walls ?? [];
   const [fromFixed, toFixed] = [from, to].map(({ walls }) => start.some((wall) => walls.includes(wall)));
@@ -236,6 +239,17 @@ export type MeasurementFit =
       adjusted: OpeningAdjustment[];
     }
   | { ok: true; kind: "width"; wall: Wall; width: number }
+  /** Shares a difference among measurements, none of which the plan ends up further from than `most` millimetres. */
+  | {
+      ok: true;
+      kind: "spread";
+      moving: Wall[];
+      measurements: number;
+      most: number;
+      furthest: number;
+      changes: LineChange[];
+      adjusted: OpeningAdjustment[];
+    }
   | { ok: false; error: string };
 
 const position = (point: Point): JsonPosition => [Math.round(point.x * 1000) + 0, Math.round(point.y * 1000) + 0];
@@ -252,15 +266,13 @@ const distanceToLine = (point: Point, { start, end }: Ends) => {
 
 /**
  * Works out what to change for the plan to match a measured distance exactly. The walls at the chosen end move straight
- * across, with all those tied to them. Walls that meet them from the side are lengthened or shortened along their own
- * lines, wherever along the moving walls they meet them. Openings keep their distance from the end that stays, unless a
- * wall would run into them, when they move just clear of it and are narrowed if there isn't room.
+ * across, with all those tied to them.
  */
 export const fitToMeasurement = (
   level: Level,
   span: MeasuredSpan,
   distance: number,
-  choice: FitChoice,
+  choice: Exclude<FitChoice, "spread">,
   except?: Measurement,
 ): MeasurementFit => {
   const found = spanInPlan(span);
@@ -281,13 +293,26 @@ export const fitToMeasurement = (
   const shift = (wanted - found.across) * (choice === "to" ? 1 : -1);
   const delta = position({ x: found.normal.x * shift, y: found.normal.y * shift });
   if (same(delta, [0, 0])) return { ok: true, kind: "move", moving, delta, changes: [], adjusted: [] };
+  const result = moveWalls(level, new Map(moving.map((wall) => [wall, delta])));
+  return result.ok ? { ...result, kind: "move", moving, delta } : result;
+};
 
+/**
+ * Works out what else changes when walls move straight across. Walls that meet them from the side are lengthened or
+ * shortened along their own lines, wherever along the moving walls they meet them. Openings keep their distance from the
+ * end that stays, unless a wall would run into them, when they move just clear of it and are narrowed if there isn't room.
+ */
+export const moveWalls = (
+  level: Level,
+  shifts: ReadonlyMap<Wall, JsonPosition>,
+): { ok: true; changes: LineChange[]; adjusted: OpeningAdjustment[] } | { ok: false; error: string } => {
+  const moving = [...shifts.keys()];
   const before = new Map<Wall, Ends>(
     level.walls.map((wall) => [wall, { start: wall.from.toJson(), end: wall.to.toJson() }]),
   );
   const after = new Map<Wall, Ends>();
-  const moved = ([x, y]: JsonPosition): JsonPosition => [x + delta[0], y + delta[1]];
-  for (const wall of moving) {
+  for (const [wall, delta] of shifts) {
+    const moved = ([x, y]: JsonPosition): JsonPosition => [x + delta[0], y + delta[1]];
     const { start, end } = before.get(wall)!;
     after.set(wall, { start: moved(start), end: moved(end) });
   }
@@ -295,15 +320,16 @@ export const fitToMeasurement = (
     distanceToLine(toPoint(point), ends) <= Math.max(TOUCHING, wall.width.metres / 2 + IN_LINE);
   const crosses = (a: Wall, b: Wall) => !canMeasureBetween(a, b);
   for (const wall of level.walls) {
-    if (after.has(wall)) continue;
-    const ends = { ...before.get(wall)! };
+    // A wall that moves can meet others that move the other way, so it is lengthened or shortened too
+    const [old, own] = [before.get(wall)!, toPoint(shifts.get(wall) ?? [0, 0])];
+    const ends = { ...(after.get(wall) ?? old) };
     const { along } = lineOf(wall);
     let changed = false;
     for (const end of ["start", "end"] as const) {
-      const met = moving.find((other) => crosses(wall, other) && touches(ends[end], other, before.get(other)!));
+      const met = moving.find((other) => crosses(wall, other) && touches(old[end], other, before.get(other)!));
       if (!met) continue;
       const normal = lineOf(met).normal;
-      const slide = dot(toPoint(delta), normal) / dot(along, normal);
+      const slide = dot(minus(toPoint(shifts.get(met)!), own), normal) / dot(along, normal);
       const point = toPoint(ends[end]);
       ends[end] = position({ x: point.x + along.x * slide, y: point.y + along.y * slide });
       changed = true;
@@ -333,12 +359,15 @@ export const fitToMeasurement = (
     const ends = after.get(wall) ?? old;
     const { along, origin, length } = lineOf(wall);
     const alongOf = (end: JsonPosition) => dot(minus(toPoint(end), origin), along) * 1000;
-    const startShift = alongOf(ends.start);
-    const endShift = alongOf(ends.end) - length * 1000;
+    // Less is only from rounding a move straight across
+    const [startShift, endShift] = [alongOf(ends.start), alongOf(ends.end) - length * 1000].map((shift) =>
+      Math.abs(shift) < 0.5 ? 0 : shift,
+    );
     // Openings go with the wall when both of its ends move, and otherwise keep their distance from the end that stays
-    const carried = !same(old.start, ends.start) && !same(old.end, ends.end) ? startShift : 0;
+    const carried = startShift !== 0 && endShift !== 0 ? startShift : 0;
     let fits: ReturnType<typeof fitOpenings> = [];
-    if (!moving.includes(wall) && wall.openings.length > 0) {
+    if (wall.openings.length > 0) {
+      const own = toPoint(shifts.get(wall) ?? [0, 0]);
       const obstacles: Obstacle[] = [
         { before: 0, after: startShift - carried, half: 0 },
         { before: length * 1000, after: length * 1000 + endShift - carried, half: 0 },
@@ -353,7 +382,7 @@ export const fitToMeasurement = (
         const line = lineOf(other);
         const slope = dot(along, line.normal);
         const at = (dot(minus(line.origin, origin), line.normal) / slope) * 1000;
-        const shift = moving.includes(other) ? (dot(toPoint(delta), line.normal) / slope) * 1000 : 0;
+        const shift = (dot(minus(toPoint(shifts.get(other) ?? [0, 0]), own), line.normal) / slope) * 1000;
         obstacles.push({ before: at, after: at + shift - carried, half: millimetres(other.width.metres) / 2 });
       }
       fits = fitOpenings(wall.openings, obstacles);
@@ -376,13 +405,13 @@ export const fitToMeasurement = (
           width: fit.width,
         });
       }
-      if (moving.includes(wall) || (distanceAlongWall === distance && narrowed === 0)) return [];
+      if (distanceAlongWall === distance && narrowed === 0) return [];
       return [{ opening, distanceAlongWall, ...(narrowed === 0 ? {} : { width: fit!.width }) }];
     });
     if (after.has(wall) || openings.length > 0) changes.push({ item: wall, ...ends, openings });
   }
   const error = lineChangesError(changes, level.rooms);
-  return error === undefined ? { ok: true, kind: "move", moving, delta, changes, adjusted } : { ok: false, error };
+  return error === undefined ? { ok: true, changes, adjusted } : { ok: false, error };
 };
 
 /** Where a ray from a point first crosses a wall's line, as a distance in metres, or undefined if it misses. */
@@ -444,17 +473,29 @@ export const spanAcross = (walls: readonly Wall[], point: Point): MeasuredSpan |
 // A wall is swiped towards when it faces within this of the way the swipe goes
 const SWIPE_COSINE = Math.cos(Math.PI / 4);
 
+/** The opening at a point beside a wall that can be measured through: one without a window that starts at the floor. */
+export const doorwayAt = (wall: Wall, point: Point) => {
+  const along = alongWall(wall, point) / 1000;
+  return wall.openings.find(
+    (opening) =>
+      Math.abs(opening.distanceAlongWall.metres - along) < opening.width.metres / 2 &&
+      (opening.distanceFromFloor?.metres ?? 0) < 0.3 &&
+      !opening.contents.some((item) => item.type === "Window" || item.type === "Post"),
+  );
+};
+
 /**
- * What to measure along a swipe: straight across, through the middle of it, between the walls it goes from and to. Only
- * walls that face along the swipe count, so one close beside it is never taken by mistake, and starting or ending a
- * little beyond the walls does no harm.
+ * What to measure along a swipe: from the wall nearest its start to the wall nearest its end, whatever is between them, so
+ * that it can go from room to room, and going a little beyond the walls does no harm. One that crosses no wall, or stays
+ * beside one, measures between the walls either side of its middle.
  */
 export const spanAlongSwipe = (walls: readonly Wall[], start: Point, end: Point): MeasuredSpan | undefined => {
   const length = Math.hypot(end.x - start.x, end.y - start.y);
   if (length === 0) return undefined;
   const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
-  const towards = { x: (end.x - start.x) / length, y: (end.y - start.y) / length };
-  const nearest = (direction: Point, level?: Wall["level"]) => {
+  const onwards = { x: (end.x - start.x) / length, y: (end.y - start.y) / length };
+  const back = { x: -onwards.x, y: -onwards.y };
+  const nearest = (point: Point, direction: Point, level?: Wall["level"]) => {
     let best: { wall: Wall; distance: number } | undefined;
     for (const wall of walls) {
       if (wall.virtual || (level && wall.level !== level)) continue;
@@ -462,17 +503,32 @@ export const spanAlongSwipe = (walls: readonly Wall[], start: Point, end: Point)
       const facing = dot(normal, direction);
       if (Math.abs(facing) < SWIPE_COSINE) continue;
       // Straight at the wall, rather than along the swipe, which is never quite square to it
-      const distance = rayTo(middle, facing > 0 ? normal : { x: -normal.x, y: -normal.y }, wall);
+      const distance = rayTo(point, facing > 0 ? normal : { x: -normal.x, y: -normal.y }, wall);
       if (distance !== undefined && (!best || distance < best.distance)) best = { wall, distance };
     }
-    return best?.wall;
+    return best;
   };
-  const from = nearest({ x: -towards.x, y: -towards.y });
-  const to = from && nearest(towards, from.level);
-  if (!from || !to || !canMeasureBetween(from, to)) return undefined;
-  return {
-    from: { wall: from, face: faceTowards(from, middle), surface: "finished" },
-    to: { wall: to, face: faceTowards(to, middle), surface: "finished" },
-    distanceAlongWall: alongWall(from, middle),
+  const between = (from: Wall | undefined, to: Wall | undefined, at: Point, seenFrom: [Point, Point]) => {
+    if (!from || !to || from === to || from.level !== to.level || !canMeasureBetween(from, to)) return undefined;
+    const span: MeasuredSpan = {
+      from: { wall: from, face: faceTowards(from, seenFrom[0]), surface: "finished" },
+      to: { wall: to, face: faceTowards(to, seenFrom[1]), surface: "finished" },
+      distanceAlongWall: alongWall(from, at),
+    };
+    return span;
   };
+  /** The wall nearest an end of the swipe: the last one it crossed, or the next one beyond. */
+  const nearestEnd = (point: Point, outwards: Point, inwards: Point) => {
+    const beyond = nearest(point, outwards);
+    const inside = nearest(point, inwards);
+    const crossed = inside && inside.distance < length ? inside : undefined;
+    return { crossed, wall: (crossed && (!beyond || crossed.distance < beyond.distance) ? crossed : beyond)?.wall };
+  };
+  const first = nearestEnd(start, back, onwards);
+  const last = nearestEnd(end, onwards, back);
+  // Their faces look towards each other
+  const across = (first.crossed || last.crossed) && between(first.wall, last.wall, start, [end, start]);
+  if (across) return across;
+  const from = nearest(middle, back)?.wall;
+  return between(from, from && nearest(middle, onwards, from.level)?.wall, middle, [middle, middle]);
 };

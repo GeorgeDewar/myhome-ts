@@ -1,0 +1,72 @@
+.is-phone .accuracy-panel {
+  max-height: 60%;
+}
+
+.accuracy-panel section + section {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.accuracy-panel h3 {
+  margin: 0 0 4px;
+  color: var(--label);
+  font-size: var(--text-note);
+  font-weight: 600;
+}
+
+.accuracy-panel p {
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: var(--text-note);
+}
+
+.accuracy-panel dl {
+  margin: 0;
+}
+
+.accuracy-panel dl:not(:has(> div)),
+.accuracy-panel dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.accuracy-panel dt small {
+  display: block;
+  color: var(--muted);
+}
+
+.accuracy-panel dd {
+  flex: none;
+  margin: 0;
+  font-weight: 600;
+}
+
+.accuracy-panel dd.is-notable {
+  color: #8d5a0b;
+}
+
+.accuracy-panel ul {
+  margin: 0;
+  padding: 0 0 0 16px;
+  font-size: var(--text-note);
+}
+
+.accuracy-panel .link-button {
+  padding: 0;
+  border: 0;
+  color: var(--accent-dark);
+  background: none;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.accuracy-panel summary {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: var(--text-note);
+  cursor: pointer;
+}

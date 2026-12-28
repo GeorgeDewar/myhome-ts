@@ -25,7 +25,7 @@ The walls that share a line are one unknown: where that line is, across the plan
 - **A level is complete when all its lines in each direction are in one group,** so it needs one fewer measurement than it has lines, in each direction.
 - **The test plan** has 15 lines one way and 14 the other on Floor 0, so it needs 27 measurements, and 15 and 13 on Floor 1. With two to line the floors up, that is 55 for the House, before openings and heights. That includes lines of virtual walls, which progress leaves out.
 - **The next measurement to suggest** can be taken within a room, and goes out from the start corner (see Starting from a corner).
-- **A measurement within a group is a cross-check.** When a loop of measurements is out by more than its tolerances added together, they can't all be right, so the difference and the measurements in it are shown. It is never spread among them.
+- **A measurement within a group is a cross-check.** When a loop of measurements is out by more than its tolerances added together, they can't all be right, so the difference and the measurements in it are shown. The difference can be shared among them (see Cross-checks and accuracy).
 
 A room's measurement reaches only the faces of its walls, so linking across a wall needs the wall's thickness. This is the thickness of its core and what covers it, which usually comes from the defaults.
 
@@ -49,6 +49,22 @@ Schema, optional, on a level:
 ```json
 "measurementStart": { "walls": ["dsSouthExtWall", "dsWestExtWall1"] }
 ```
+
+## Cross-checks and accuracy
+
+Agreed and built on 2026-12-27, after the user measured all of downstairs. It takes in the loops of stage 3.
+
+- **Sharing a difference:** a measurement between walls that others already place offers to share the difference over all those that check each other. Each takes a share in proportion to the square of its tolerance, so equal ones share evenly (weighted least squares). Only walls move, in whole millimetres. The figures measured stay as entered, and the start corner stays still. This is the default even when the check is within its tolerance, as it makes every wall it checks more accurate.
+- **Mistakes aren't shared:** when any measurement would end up out by more than its tolerance, the plan is left alone and the most doubtful one is named, to be measured again. With a single loop, there is no telling which it is.
+- **Fitting all the walls (2026-12-29):** the report can move every measured wall to fit all the measurements at once, from the start corner. It was asked for after the user's checks showed framing to be 94 mm rather than 90, which put 26 of 31 measurements out. Unlike sharing one check's difference, it isn't refused when one would still be out, as the rest would have to be fitted by hand, one by one. One that the others clearly show to be a mistake (three times its tolerance, allowing for how well it is checked) is left out, so that it doesn't warp the rest, and is named. In a single loop there is no telling which is wrong, so they share it. A mistake in a measurement that nothing checks can't be found. Fitting works from the figures and not from where walls are, so correcting a figure and fitting again puts walls back where they would have been. An opening can end up elsewhere along its wall, as it keeps its distance from whichever end stays still; Undo puts everything back.
+- **Wall thickness:** walls of one kind share a thickness, so checks through several of them that are all out the same way point to the thickness. The report says when it looks wrong, from two checks or more. It doesn't change it.
+- **Accuracy report:** how closely the measurements agree, the likely error of the least certain wall each way, whether wall thickness has been tested, and the most useful check to take next. It opens from the View menu, which the user found enough, without a button on the Measurement tool's card.
+- **Suggesting checks:** once every line on a level is placed, the card suggests the check that reduces errors most, including through doorways and along outside steps, until none would reduce them by 3%. Lines of sight keep 100 mm clear of door jambs and side walls.
+- **Swiping across walls:** a swipe measures from the wall nearest its start to the one nearest its end, whatever is between. It first had to go through doorways only, but on a phone a doorway is too small to hit.
+
+**Uneven walls** are left for later. The first idea was one setting for the whole plan, but unevenness may vary wall by wall, and the user is thinking about how to handle it. Until then the report says that it isn't allowed for.
+
+Tried on the user's plan (2026-12-27), taking wall thicknesses as good to ±3 mm: the 27 measurements downstairs have one loop, which is out by 3 mm. The least certain wall is likely within ±5 mm across the plan, but ±13 mm up it, as six measurements in a row lead there, one of them ±10 mm. Measuring the 970 mm step in the outside west wall would bring that to about ±7 mm. With walls uneven by ±5 mm at each measurement, the last two are ±19 and ±12 mm.
 
 ## Method and tolerance
 

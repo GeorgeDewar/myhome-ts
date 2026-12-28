@@ -53,6 +53,15 @@
   justify-content: space-between;
   margin-top: 8px;
 }
+.measurement-progress-tools:empty {
+  display: none;
+}
+/* What dragging does, between the buttons */
+.measurement-progress-tools > span:not([role]) {
+  flex: 1;
+  font-size: var(--text-note);
+  line-height: 1.25;
+}
 .measurement-progress button {
   min-height: 32px;
   padding: 0 12px;

@@ -60,8 +60,9 @@ import {
   type OpeningItem,
   type SashField,
 } from "./Opening";
-import { fitToMeasurement, startCorner, type FitChoice, type StartCorner } from "./geom/measurements";
-import { Measurement, type MeasuredSpan } from "./Measurement";
+import { fitMeasurement, fitWalls } from "./geom/crossChecks";
+import { startCorner, type FitChoice, type StartCorner } from "./geom/measurements";
+import { defaultTolerance, Measurement, type MeasuredSpan } from "./Measurement";
 import { placeOpeningOnWall } from "./geom/openingPlacement";
 import {
   defaultItemRectangle,
@@ -1160,7 +1161,9 @@ export class PlanEditor {
         to: { ...measurement.to, surface: surfaces.to },
         distanceAlongWall: measurement.distanceAlongWall,
       };
-      const result = fitToMeasurement(level, span, distance, fit, measurement);
+      const method = update.method === undefined ? measurement.method : (update.method ?? undefined);
+      const allowed = (tolerance === undefined ? measurement.explicitTolerance : tolerance) ?? defaultTolerance(method);
+      const result = fitMeasurement(level, span, { distance, tolerance: allowed }, fit, measurement);
       if (!result.ok) return result;
       if (result.kind === "width") {
         if (result.width !== result.wall.width.toJson()) {
@@ -1191,6 +1194,16 @@ export class PlanEditor {
     level.measurements = level.measurements.filter((candidate) => candidate !== measurement);
     measurement.level = undefined;
     this.onChange(change("Delete measurement", `Delete ${name}`));
+    return { ok: true };
+  }
+
+  /** Moves all of a level's walls that are measured to fit its measurements as well as they can (`fitWalls`). */
+  fitWalls(level: Level): EditResult {
+    const result = fitWalls(level);
+    if (!result.ok) return result;
+    if (result.changes.length === 0) return { ok: true };
+    applyLineChanges(result.changes);
+    this.onChange(change("Fit walls to measurements", `Fit the walls of ${level.name} to its measurements`));
     return { ok: true };
   }
 

@@ -59,7 +59,8 @@ const ids = (items: readonly { id: string }[]) => items.map(({ id }) => id).sort
 const measureAll = (level: Level, editor: PlanEditor) => {
   for (let count = 0; ; count++) {
     const next = measurementProgress(level)?.next;
-    if (!next) return count;
+    // Checks are suggested once every line is placed
+    if (!next || next.check) return count;
     const result = editor.addMeasurement(level, next.span, { distance: Math.round(planDistance(next.span)!) });
     if (!result.ok) throw new Error(result.error);
   }
@@ -109,7 +110,7 @@ describe("measuring progress", () => {
     expect(ids(before.confirmed)).toEqual(["north", "west"]);
     expect(measureAll(level, editor)).toBe(3);
     const after = measurementProgress(level)!;
-    expect(after).toMatchObject({ total: 3, done: 3, remaining: [], next: undefined });
+    expect(after).toMatchObject({ total: 3, done: 3, remaining: [] });
   });
 
   it("counts a measurement away from the corner only once it is linked to it", () => {

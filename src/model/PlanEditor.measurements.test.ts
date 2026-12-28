@@ -236,7 +236,7 @@ describe("fitting walls to a measurement", () => {
     const { editor, level, ends, across } = setup();
     editor.addMeasurement(level, across(0.5), { distance: 3890 });
     const again = across(0.6);
-    expect(fitChoices(level, again)).toEqual([]);
+    expect(fitChoices(level, again)).toEqual(["spread"]);
     expect(editor.addMeasurement(level, again, { distance: 3950 }, "to").ok).toBe(false);
     const result = editor.addMeasurement(level, again, { distance: 3950 });
     expect(result.ok && measurementHolds(result.item)).toBe(false);

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { MeasurementProgress } from "../model/geom/measurementProgress";
+import { describeCheck } from "./describeCheck";
 import "./MeasurementProgressCard.css";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -64,19 +65,23 @@ export function MeasurementProgressCard({
           <strong>
             {choosing
               ? "Choose the start corner"
-              : next
-                ? `Next: ${next.room?.name ?? "area without a room"}`
-                : done === total
-                  ? "All measured"
-                  : "Nothing to suggest"}
+              : next?.check
+                ? "Next check"
+                : next
+                  ? `Next: ${next.room?.name ?? "area without a room"}`
+                  : done === total
+                    ? "All measured"
+                    : "Nothing to suggest"}
           </strong>
           <span>
             {message ??
               (choosing
                 ? "It is taken as correct, and walls move from it"
-                : next
-                  ? "Along the dashed line"
-                  : remainder(progress))}
+                : next?.check
+                  ? `${describeCheck(next)}, where the dashed line is`
+                  : next
+                    ? "Along the dashed line"
+                    : remainder(progress))}
           </span>
         </div>
         {choosing ? (

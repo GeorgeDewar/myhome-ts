@@ -75,23 +75,42 @@ const fitDownwards = (openings: Placed[], obstacles: readonly Obstacle[]): Openi
 };
 
 /**
- * Moves a wall's openings just enough to stay clear of obstacles that all move the same way along it, pushing others
- * along where they would overlap, and narrowing them only where there isn't room. Gives the openings that change, or
- * undefined when one would have to be less than half as wide.
+ * Moves a wall's openings just enough to stay clear of obstacles that move along it, pushing others along where they would
+ * overlap, and narrowing them only where there isn't room. Gives the openings that change, or undefined when one would
+ * have to be less than half as wide.
  */
 export const fitOpenings = (openings: readonly Opening[], obstacles: readonly Obstacle[]): OpeningFit[] | undefined => {
-  const moving = obstacles.find(({ before, after }) => Math.abs(after - before) > 1e-3);
-  if (!moving || openings.length === 0) return [];
-  // Obstacles moving towards the end of the wall are the same thing back to front
-  const side = moving.after < moving.before ? 1 : -1;
-  const fits = fitDownwards(
-    openings.map((opening) => {
-      const [centre, width] = [opening.distanceAlongWall.toJson() * side, opening.width.toJson()];
-      return { opening, centre, width, least: width * LEAST_WIDTH, high: centre + width / 2, low: centre - width / 2 };
-    }),
-    obstacles.map(({ before, after, half }) => ({ before: before * side, after: after * side, half })),
+  const placed = new Map(
+    openings.map((opening) => [opening, { centre: opening.distanceAlongWall.toJson(), width: opening.width.toJson() }]),
   );
-  return fits?.map((fit) => ({ ...fit, shift: fit.shift * side }));
+  // Those moving towards the start of the wall first. Those moving towards its end are the same thing back to front.
+  for (const side of [1, -1]) {
+    const isMoving = ({ before, after }: Obstacle) => (before - after) * side > 1e-3;
+    if (!obstacles.some(isMoving)) continue;
+    const fits = fitDownwards(
+      [...placed].map(([opening, { centre: at, width }]) => {
+        const centre = at * side;
+        const least = opening.width.toJson() * LEAST_WIDTH;
+        return { opening, centre, width, least, high: centre + width / 2, low: centre - width / 2 };
+      }),
+      obstacles.map((obstacle) => {
+        const { before, after, half } = obstacle;
+        // Those that move the other way have moved already in the second pass, and haven't yet in the first
+        const still = side === 1 ? before : after;
+        return isMoving(obstacle)
+          ? { before: before * side, after: after * side, half }
+          : { before: still * side, after: still * side, half };
+      }),
+    );
+    if (!fits) return undefined;
+    for (const { opening, shift, width } of fits) {
+      placed.set(opening, { centre: placed.get(opening)!.centre + shift * side, width });
+    }
+  }
+  return [...placed].flatMap(([opening, { centre, width }]) => {
+    const shift = centre - opening.distanceAlongWall.toJson();
+    return shift === 0 && width === opening.width.toJson() ? [] : [{ opening, shift, width }];
+  });
 };
 
 /**

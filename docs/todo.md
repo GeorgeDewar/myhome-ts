@@ -13,7 +13,8 @@ Proposed (2026-12-22). Rooms and roofs now edit their own settings in their prop
 Agreed; see measurements.md. Stage 1, recording measurements and placing walls to fit them, is built. Next, in order:
 
 - **Progress:** what is confirmed and what isn't, a percentage for each level, the next measurement to take, defaults marked as measured, and lining up levels.
-- **Checking:** putting a wall back where a measurement says, and loops that don't add up.
+- **Uneven walls:** how to allow for walls that wander along their length, which may vary wall by wall. The user is thinking about it. Cross-checks and the accuracy report are built without it.
+- **Checking:** putting a wall back where a measurement says.
 - **Openings and heights.**
 - **Dragging a wall that a virtual wall nearly carries on** leaves the virtual wall behind, which can stop a roof being drawn. Measurements already move them together (`tiedWalls`).
 

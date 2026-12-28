@@ -2,13 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MeasurePreview } from "../graphics2d/measurementLines";
 import {
   fitChoices,
-  fitToMeasurement,
   planDistance,
   withinTolerance,
   type FitChoice,
   type MeasurementFit,
   type OpeningAdjustment,
 } from "../model/geom/measurements";
+import { fitMeasurement } from "../model/geom/crossChecks";
 import type { JsonPosition, MeasuredSurface, MeasurementMethod } from "../model/json/Document";
 import type { Level } from "../model/Level";
 import { itemPhrase, spanName } from "../model/itemNames";
@@ -37,11 +37,18 @@ const describeMove = ([x, y]: JsonPosition) => {
 };
 
 const describeFit = (choice: FitChoice, span: MeasuredSpan, fit: MeasurementFit) => {
+  if (choice === "spread" || (fit.ok && fit.kind === "spread")) return "Share the difference";
   if (!fit.ok) return choice === "width" ? "Change the wall's width" : `Move ${itemPhrase(span[choice].wall)}`;
   if (fit.kind === "width") return `Change the wall's framing to ${fit.width} mm`;
   const others = fit.moving.length - 1;
   const name = `${itemPhrase(span[choice === "from" ? "from" : "to"].wall)}${others > 0 ? ` and ${others} more` : ""}`;
   return `Move ${name} ${describeMove(fit.delta)}`;
+};
+
+/** What sharing out a difference does, or that it is too small to move anything. */
+const describeSpread = ({ measurements, most, furthest }: Extract<MeasurementFit, { kind: "spread" }>) => {
+  const each = `Shared by ${measurements} measurements, each now within ${Math.round(most * 10) / 10} mm of the plan.`;
+  return furthest === 0 ? `${each} No walls need to move.` : `${each} Walls move by up to ${furthest} mm.`;
 };
 
 const describeAdjustment = ({ opening, delta, narrowed, width }: OpeningAdjustment) => {
@@ -130,8 +137,12 @@ export const MeasurementPanel = ({
   const holds = valid && withinTolerance(plan, measured, allowed);
   const choices = useMemo(() => fitChoices(level, drawn, measurement), [level, drawn, measurement]);
   const fits = useMemo(
-    () => choices.map((choice) => ({ choice, fit: fitToMeasurement(level, drawn, measured, choice, measurement) })),
-    [choices, level, drawn, measured, measurement],
+    () =>
+      choices.map((choice) => ({
+        choice,
+        fit: fitMeasurement(level, drawn, { distance: measured, tolerance: allowed }, choice, measurement),
+      })),
+    [choices, level, drawn, measured, allowed, measurement],
   );
   // Within its tolerance, the plan is as good as the measurement, so the walls stay unless asked to move
   const possible = fits.filter(({ fit }) => fit.ok);
@@ -141,7 +152,8 @@ export const MeasurementPanel = ({
       : chosen === "leave" || possible.some((item) => item.choice === chosen)
         ? chosen!
         : // The other end may be the start corner's, which is taken as correct, so it moves only when chosen
-          holds || !fits[0]?.fit.ok
+          // A check is shared out even within its tolerance, as that makes every wall it checks more accurate
+          (holds && fits[0]?.choice !== "spread") || !fits[0]?.fit.ok
           ? "leave"
           : fits[0].choice;
 
@@ -150,7 +162,7 @@ export const MeasurementPanel = ({
     onPreview({
       span: drawn,
       distance: valid ? measured : undefined,
-      moving: choice !== "leave" && fit?.ok ? (fit.kind === "move" ? fit.moving : [fit.wall]) : [],
+      moving: choice !== "leave" && fit?.ok ? (fit.kind === "width" ? [fit.wall] : fit.moving) : [],
       replaces: measurement,
     });
   }, [onPreview, drawn, valid, measured, choice, fit, measurement]);
@@ -344,7 +356,7 @@ export const MeasurementPanel = ({
           )}
           {difference !== 0 && !typing && plan !== undefined && (
             <fieldset className="measurement-fit">
-              <legend>To fit the plan to it</legend>
+              <legend>{choices[0] === "spread" ? "This checks other measurements" : "To fit the plan to it"}</legend>
               {fits.map(({ choice: value, fit: result }) => (
                 <label key={value}>
                   <input
@@ -357,8 +369,11 @@ export const MeasurementPanel = ({
                   <span>
                     {describeFit(value, span, result)}
                     {!result.ok && <span className="measurement-reason">{result.error}</span>}
+                    {result.ok && result.kind === "spread" && (
+                      <span className="measurement-reason">{describeSpread(result)}</span>
+                    )}
                     {result.ok &&
-                      result.kind === "move" &&
+                      result.kind !== "width" &&
                       result.adjusted.map((adjustment) => (
                         <span key={adjustment.opening.id} className="measurement-reason is-notable">
                           {describeAdjustment(adjustment)}
@@ -374,14 +389,7 @@ export const MeasurementPanel = ({
                   checked={choice === "leave"}
                   onChange={() => setChosen("leave")}
                 />
-                <span>
-                  Leave the plan as it is
-                  {choices.length === 0 && (
-                    <span className="measurement-reason">
-                      Other measurements already tie these walls together, so this one checks them.
-                    </span>
-                  )}
-                </span>
+                <span>Leave the plan as it is</span>
               </label>
             </fieldset>
           )}

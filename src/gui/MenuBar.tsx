@@ -71,6 +71,8 @@ export type MenuBarProps = {
   integrityChecks: IntegrityChecks;
   onIntegrityChecksChange: (checks: IntegrityChecks) => void;
   /** Puts the view shown back to how it starts: the 2D plan fitted to the view, or the 3D camera above a corner. */
+  /** Opens the report on how accurate measurements make the current level; left out when it can't. */
+  onShowAccuracy?: () => void;
   onResetView: () => void;
   /** On a phone, the bar is compact: one menu, a button for the panels, a drop-down for the floor and a view switch. */
   phone?: {
@@ -178,6 +180,7 @@ export const MenuBar = ({
   integrityChecks,
   onIntegrityChecksChange,
   onResetView,
+  onShowAccuracy,
   phone,
   sync,
 }: MenuBarProps) => {
@@ -263,6 +266,11 @@ export const MenuBar = ({
       Reset view
     </Item>
   );
+  const accuracyItem = (
+    <Item onSelect={onShowAccuracy} icon={Ruler}>
+      Measurement accuracy
+    </Item>
+  );
   const gridItems = (
     <>
       <Menubar.Label className="menu-label">2D grid</Menubar.Label>
@@ -321,7 +329,13 @@ export const MenuBar = ({
                 <Menubar.Separator className="menu-separator" />
                 {section("Add", addItems)}
                 <Menubar.Separator className="menu-separator" />
-                {section("View", resetViewItem)}
+                {section(
+                  "View",
+                  <>
+                    {resetViewItem}
+                    {accuracyItem}
+                  </>,
+                )}
                 {gridItems}
                 {checkItems}
               </Menubar.Content>
@@ -384,6 +398,7 @@ export const MenuBar = ({
         <Menu label="View">
           <Menubar.Label className="menu-label">Plan view</Menubar.Label>
           {resetViewItem}
+          {accuracyItem}
           <Menubar.Separator className="menu-separator" />
           <Menubar.Label className="menu-label">Side panels</Menubar.Label>
           {panelIds.map((id) => (
