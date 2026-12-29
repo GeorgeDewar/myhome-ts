@@ -40,7 +40,6 @@ import {
   BUILT_IN_ROOF_PITCH_DEGREES,
   Roof,
 } from "../model/Roof";
-import { ActiveSettingContext, useActiveSetting } from "./activeSetting";
 import type { FieldView } from "./openingDraft";
 import {
   applyPropertyDraft,
@@ -916,7 +915,6 @@ export const PropertyWindow = ({
     element?.focus();
     element?.scrollIntoView?.({ block: "nearest" });
   }, [initialField, target.item]);
-  const activeSetting = useActiveSetting();
 
   const [editor, setEditor] = useState<{ draft: PropertyDraft; errors: PropertyErrors }>(() => ({
     draft: createPropertyDraft(target),
@@ -1248,32 +1246,26 @@ export const PropertyWindow = ({
         }}
       >
         <FieldIdPrefix value={ID_PREFIX}>
-          <ActiveSettingContext value={activeSetting.active}>
-            {phone ? (
-              <div className="property-window-main">
-                {details}
-                <SectionAccordion
-                  sections={sections.filter(({ id }) => id !== "details")}
-                  open={open}
-                  onToggle={toggle}
-                />
-                {glazed && <WallFrame target={target} {...fields} />}
-              </div>
-            ) : (
-              <div className="property-window-main">
-                {section && <SectionNav label="Sections" sections={sections} active={section.id} onSelect={show} />}
-                <SectionPane
-                  name={section?.name ?? "Details"}
-                  columns={section ? !!section.columns : true}
-                  setHost={activeSetting.setHost}
-                >
-                  {section?.content ?? details}
-                </SectionPane>
-                {/* Beside the other fields */}
-                {glazed && <WallFrame target={target} {...fields} />}
-              </div>
-            )}
-          </ActiveSettingContext>
+          {phone ? (
+            <div className="property-window-main">
+              {details}
+              <SectionAccordion
+                sections={sections.filter(({ id }) => id !== "details")}
+                open={open}
+                onToggle={toggle}
+              />
+              {glazed && <WallFrame target={target} {...fields} />}
+            </div>
+          ) : (
+            <div className="property-window-main">
+              {section && <SectionNav label="Sections" sections={sections} active={section.id} onSelect={show} />}
+              <SectionPane name={section?.name ?? "Details"} columns={section ? !!section.columns : true}>
+                {section?.content ?? details}
+              </SectionPane>
+              {/* Beside the other fields */}
+              {glazed && <WallFrame target={target} {...fields} />}
+            </div>
+          )}
         </FieldIdPrefix>
         {formError && (
           <p className="setting-error property-form-error" role="alert">

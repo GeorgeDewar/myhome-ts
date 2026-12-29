@@ -42,7 +42,3 @@
 .opening-editor-switch .setting-description {
   font-weight: 400;
 }
-
-.opening-editor .setting-row > .setting-description {
-  grid-column: 1 / -1;
-}

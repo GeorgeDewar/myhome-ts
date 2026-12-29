@@ -59,18 +59,15 @@ export const SectionNav = ({
   </nav>
 );
 
-/** The section shown, with the setting in use described below it, which stays in view as the section scrolls. */
+/** The section shown. */
 export const SectionPane = ({
   name,
   columns = true,
-  setHost,
   children,
 }: {
   name: string;
   /** Whether its groups go in two columns. */
   columns?: boolean;
-  /** Told of the element for the description, from `useActiveSetting`. */
-  setHost: (element: HTMLElement | null) => void;
   children: ReactNode;
 }) => (
   <section className="settings-pane" aria-label={name}>
@@ -78,7 +75,6 @@ export const SectionPane = ({
     <div key={name} className="settings-pane-content">
       <div className={`settings-columns${columns ? "" : " is-single"}`}>{children}</div>
     </div>
-    <div ref={setHost} className="settings-description" />
   </section>
 );
 

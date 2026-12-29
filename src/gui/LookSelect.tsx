@@ -38,6 +38,7 @@ export const LookSelect = ({
   materialType,
   view,
   error,
+  described = false,
   colours = [],
   materials = [],
   setField,
@@ -47,6 +48,8 @@ export const LookSelect = ({
   materialType: MaterialType;
   view: FieldView;
   error?: string;
+  /** Whether it has a `SettingDescription`. */
+  described?: boolean;
   colours?: readonly JsonColour[];
   materials?: readonly JsonMaterial[];
   setField: (field: string, value: string) => void;
@@ -147,7 +150,9 @@ export const LookSelect = ({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={
+          [error && `${id}-error`, described && `${id}-description`].filter(Boolean).join(" ") || undefined
+        }
         onFocus={() => focus(field)}
         onBlur={blur}
       >

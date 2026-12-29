@@ -132,32 +132,6 @@
   max-width: 370px;
 }
 
-/* A line and a half high even when empty, so that nothing moves as settings are pointed at */
-.settings-description {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-content: center;
-  gap: 0 8px;
-  min-height: 34px;
-  max-height: 88px;
-  overflow: auto;
-  padding: 6px 18px;
-  border-top: 1px solid #e9eff5;
-  color: var(--muted);
-  font-size: var(--text-note);
-}
-
-.settings-description strong {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-/* Items without sections have nothing to describe here */
-.property-window:not(.has-sections) .settings-description:empty {
-  display: none;
-}
-
 /* On a phone, sections open in place */
 .settings-section {
   border: 1px solid var(--line);

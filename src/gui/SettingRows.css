@@ -27,7 +27,7 @@
   text-transform: none;
 }
 
-:is(.setting-group-source, .setting-status, .settings-description, .setting-note) .link-button {
+:is(.setting-group-source, .setting-status, .setting-note) .link-button {
   color: var(--own);
 }
 
@@ -74,6 +74,8 @@
 
 .setting-description {
   display: block;
+  grid-column: 1 / -1;
+  padding: 2px 0;
   color: var(--muted);
   font-size: var(--text-small);
 }

@@ -22,12 +22,12 @@
 /* A room's and a roof's keep their height as their sections change */
 .property-window.has-sections {
   width: min(860px, calc(100vw - 24px));
-  height: 490px;
+  height: 560px;
 }
 
 /* A roof has more in each section */
 .property-window.has-sections.is-tall {
-  height: 620px;
+  height: 660px;
 }
 
 /* Wide enough for most choices with "(inherited)" after them */

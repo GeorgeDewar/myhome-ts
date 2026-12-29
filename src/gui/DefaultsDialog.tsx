@@ -159,7 +159,7 @@ export const DefaultsDialog = ({
   const [page, setPage] = useState<DefaultsPage>(requestedField ? defaultsPage(requestedField) : "general");
   const { active, open, show, toggle } = useSections(requestedField?.section ?? "walls", ["walls", "doors", "sash"]);
   const [onlySet, setOnlySet] = useState(false);
-  const { active: activeSetting, highlighted, setHost } = useActiveSetting(request.field);
+  const { active: activeSetting, highlighted } = useActiveSetting(request.field);
   const highlight = highlighted ? [highlighted] : [];
   const [previewChoice, setPreviewChoice] = useState<Window>();
   const [shownNote, setShownNote] = useState<string>();
@@ -432,7 +432,7 @@ export const DefaultsDialog = ({
               <SectionNav label="Sections" sections={sections} active={section?.id} onSelect={show}>
                 {options}
               </SectionNav>
-              <SectionPane name={section?.name ?? "Settings"} columns={section?.columns ?? false} setHost={setHost}>
+              <SectionPane name={section?.name ?? "Settings"} columns={section?.columns ?? false}>
                 {formError}
                 {section?.content ?? nothingSet}
               </SectionPane>

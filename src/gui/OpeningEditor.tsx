@@ -43,6 +43,7 @@ import {
   FieldError,
   FieldGroup,
   NumberInput,
+  SettingDescription,
   SettingGroups,
   SettingTable,
   type OpenDefaults,
@@ -92,7 +93,7 @@ export const OpeningEditor = ({
   const [onlySet, setOnlySet] = useState(false);
   // The section shown stays as other items are selected, where they have it too
   const { active, open, show, toggle } = useSections("details", ["sash", "leaf", "doorGlazing", "post"]);
-  const { active: activeSetting, highlighted, setHost } = useActiveSetting();
+  const { active: activeSetting, highlighted } = useActiveSetting();
   // A setting can also be shown by parts of the diagrams that belong to others
   const highlight = highlighted ? [highlighted, ...(settingById.get(highlighted)?.highlights?.(opening) ?? [])] : [];
 
@@ -264,21 +265,20 @@ export const OpeningEditor = ({
     ] as const
   ).map(([field, label]) => (
     <div key={field} className="setting-row">
-      <label htmlFor={fieldId(field)}>
-        {label}
-        {field === "liteColumns" && (
-          <span className="setting-description">
-            Panes the glass is divided into by glazing bars; one of each is a single pane.
-          </span>
-        )}
-      </label>
+      <label htmlFor={fieldId(field)}>{label}</label>
       <NumberInput
         field={field}
         view={{ ...fieldView(opening, selection, draft, field), ownCount: 0 }}
         error={errors[field]}
         setField={setField}
         step="1"
+        described={field === "liteColumns"}
       />
+      {field === "liteColumns" && (
+        <SettingDescription field={field}>
+          Panes the glass is divided into by glazing bars; one of each is a single pane.
+        </SettingDescription>
+      )}
       {errors[field] && (
         <div className="setting-status">
           <FieldError field={field} error={errors[field]} />
@@ -305,18 +305,19 @@ export const OpeningEditor = ({
         <label htmlFor={fieldId(field)}>
           {label}
           <span className="setting-unit"> mm</span>
-          <span className="setting-description">
-            {field === "midRailHeight"
-              ? "From the bottom of the door to the underside of a rail across the glass; blank for no rail."
-              : "The top rail's width when blank."}
-          </span>
         </label>
         <NumberInput
           field={field}
           view={{ ...view, ownCount: 0, placeholder: view.mixed ? "mixed" : blank }}
           error={errors[field]}
           setField={setField}
+          described
         />
+        <SettingDescription field={field}>
+          {field === "midRailHeight"
+            ? "From the bottom of the door to the underside of a rail across the glass; blank for no rail."
+            : "The top rail's width when blank."}
+        </SettingDescription>
         {errors[field] && (
           <div className="setting-status">
             <FieldError field={field} error={errors[field]} />
@@ -587,7 +588,7 @@ export const OpeningEditor = ({
             >
               {onlySetSwitch}
             </SectionNav>
-            <SectionPane name={section.name} setHost={setHost}>
+            <SectionPane name={section.name}>
               {formError}
               {section.content}
             </SectionPane>
@@ -789,11 +790,7 @@ const Essentials = ({
             </option>
           ))}
         </select>
-        {description && (
-          <span className="setting-description" id={`${fieldId(field)}-description`}>
-            {description}
-          </span>
-        )}
+        {description && <SettingDescription field={field}>{description}</SettingDescription>}
         {failure(field)}
       </div>
     );

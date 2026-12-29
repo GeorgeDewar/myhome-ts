@@ -1,6 +1,5 @@
 import { RotateCcw } from "lucide-react";
 import { Fragment, useContext, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { colourChoiceName } from "../model/builtInColours";
 import type { DefaultsOwner } from "../model/defaults";
 import type { JsonColour, JsonMaterial, MaterialType } from "../model/json/Document";
@@ -19,7 +18,7 @@ export type OpenDefaults = (owner: DefaultsOwner, field?: string) => void;
 export type SettingSpec = {
   id: string;
   label: string;
-  /** What it is called away from its group, such as in a table's cell or where it is described. */
+  /** What it is called away from its group, such as in a table's cell. */
   fullLabel?: string;
   description?: string;
   kind?: "length" | "angle" | "count" | "colour" | "choice" | "lumens" | "kelvin";
@@ -84,6 +83,13 @@ export const FieldError = ({ field, error }: { field: string; error?: string }) 
   ) : null;
 };
 
+const descriptionId = (field: string, prefix: string) => `${fieldId(field, prefix)}-description`;
+
+/** The ids of what is shown below a field about it. */
+const describedBy = (field: string, prefix: string, error?: string, described = false) =>
+  [error && `${fieldId(field, prefix)}-error`, described && descriptionId(field, prefix)].filter(Boolean).join(" ") ||
+  undefined;
+
 const isColourOrChoice = (kind: SettingSpec["kind"]) => kind === "colour" || kind === "choice";
 
 const unitOf = (kind: SettingSpec["kind"]) =>
@@ -105,6 +111,7 @@ export const NumberInput = ({
   setField,
   step = "any",
   label,
+  described,
 }: {
   field: string;
   view: FieldView;
@@ -113,8 +120,11 @@ export const NumberInput = ({
   step?: string;
   /** Its name, where it has no label of its own. */
   label?: string;
+  /** Whether it has a `SettingDescription`. */
+  described?: boolean;
 }) => {
-  const id = fieldId(field, useContext(FieldIdPrefix));
+  const prefix = useContext(FieldIdPrefix);
+  const id = fieldId(field, prefix);
   const { focus, blur } = useContext(ActiveSettingContext);
   return (
     <input
@@ -126,7 +136,7 @@ export const NumberInput = ({
       value={view.value}
       placeholder={view.placeholder}
       aria-invalid={!!error}
-      aria-describedby={error ? `${id}-error` : undefined}
+      aria-describedby={describedBy(field, prefix, error, described)}
       onChange={(event) => setField(field, event.target.value)}
       onFocus={() => focus(field)}
       onBlur={blur}
@@ -150,7 +160,8 @@ const OptionSelect = ({
   setField: (field: string, value: string) => void;
   label?: string;
 }) => {
-  const id = fieldId(setting.id, useContext(FieldIdPrefix));
+  const prefix = useContext(FieldIdPrefix);
+  const id = fieldId(setting.id, prefix);
   const { focus, blur } = useContext(ActiveSettingContext);
   const isColour = setting.kind === "colour";
   const options = isColour
@@ -177,7 +188,7 @@ const OptionSelect = ({
         className={`${view.ownCount > 0 ? "is-own" : ""}${value === "" ? " is-inherited" : ""}`}
         value={value}
         aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={describedBy(setting.id, prefix, error, !!setting.description)}
         onChange={(event) => setField(setting.id, event.target.value)}
         onFocus={() => focus(setting.id)}
         onBlur={blur}
@@ -219,6 +230,7 @@ export const SettingInput = ({
       materialType={setting.materialType}
       view={view}
       error={error}
+      described={!!setting.description}
       colours={colours}
       materials={materials}
       setField={setField}
@@ -226,42 +238,32 @@ export const SettingInput = ({
   ) : isColourOrChoice(setting.kind) ? (
     <OptionSelect setting={setting} view={view} error={error} colours={colours} setField={setField} label={label} />
   ) : (
-    <NumberInput field={setting.id} view={view} error={error} setField={setField} label={label} />
+    <NumberInput
+      field={setting.id}
+      view={view}
+      error={error}
+      setField={setField}
+      label={label}
+      described={!!setting.description}
+    />
   );
 
-/** Describes the setting in use at the bottom of its window: what it is, and what it would be if it weren't set. */
-export const SettingDescription = ({
-  setting,
-  view,
-  setField,
-  onOpenDefaults,
-}: { setting: SettingSpec; view: FieldView } & Pick<SettingListProps, "setField" | "onOpenDefaults">) => {
-  const { described, host } = useContext(ActiveSettingContext);
-  if (described !== setting.id || !host) return null;
-  return createPortal(
-    <>
-      <strong>{setting.fullLabel ?? setting.label}</strong>
-      {setting.description && <span>{setting.description}</span>}
-      {view.ownCount > 0 ? (
-        <span>
-          <span className="setting-own">Set here</span>, in place of {view.inherited || "none"}.{" "}
-          <button type="button" className="link-button" onClick={() => setField(setting.id, "")}>
-            Reset
-          </button>
-        </span>
-      ) : (
-        view.source && (
-          <SourceText
-            source={view.source}
-            field={setting.defaultsField ?? setting.id}
-            onOpenDefaults={onOpenDefaults}
-          />
-        )
-      )}
-    </>,
-    host,
-  );
-};
+/** What a setting is, below its field, which names it with `aria-describedby`. */
+export const SettingDescription = ({ field, children }: { field: string; children: ReactNode }) => (
+  <span className="setting-description" id={descriptionId(field, useContext(FieldIdPrefix))}>
+    {children}
+  </span>
+);
+
+/** What a table's cell has no room to say, as a tooltip: what is replaced, or where the value is from. */
+const cellTitle = (view: FieldView) =>
+  view.mixed
+    ? undefined
+    : view.ownCount > 0
+      ? `Set here, in place of ${view.inherited || "none"}. Clear it to go back.`
+      : view.source?.kind === "defaults"
+        ? `From ${view.source.name}`
+        : undefined;
 
 /** What sources of inherited values have to share to be given once, in their group's heading. */
 const sourceKey = (source: SettingSource | undefined) =>
@@ -284,7 +286,7 @@ const commonSource = (settings: readonly SettingSpec[], views: Map<string, Field
   );
 };
 
-/** One setting: its name, its field, and below them only what the group's heading doesn't already say. */
+/** One setting: its name, its field, and below them what it is, and only what the group's heading doesn't already say. */
 export const SettingRow = ({
   setting,
   view,
@@ -312,7 +314,7 @@ export const SettingRow = ({
   const own = view.ownCount > 0;
   const inherited = view.inherited || "none";
   const reset = () => setField(setting.id, "");
-  // A phone has no description at the bottom, and no pointer to see a tooltip with
+  // A phone has no pointer to see the reset button's tooltip with
   const resetText = (label: string) => (
     <button type="button" className="link-button" onClick={reset}>
       {label} {inherited}
@@ -352,7 +354,6 @@ export const SettingRow = ({
       <label htmlFor={fieldId(setting.id, prefix)}>
         {setting.label}
         {unit && <span className="setting-unit"> {unit}</span>}
-        {phone && setting.description && <span className="setting-description">{setting.description}</span>}
       </label>
       {own && !phone && (
         <button
@@ -373,9 +374,9 @@ export const SettingRow = ({
         materials={materials}
         setField={setField}
       />
+      {setting.description && <SettingDescription field={setting.id}>{setting.description}</SettingDescription>}
       {status && <div className="setting-status">{status}</div>}
       {note && <div className="setting-note">{note}</div>}
-      <SettingDescription setting={setting} view={view} setField={setField} onOpenDefaults={onOpenDefaults} />
     </div>
   );
 };
@@ -539,6 +540,7 @@ export const SettingTable = ({
                     return (
                       <td
                         key={index}
+                        title={view && cellTitle(view)}
                         onPointerEnter={(event) => setting && event.pointerType === "mouse" && hover(setting.id)}
                         onPointerLeave={(event) => event.pointerType === "mouse" && hover(undefined)}
                       >
@@ -552,7 +554,6 @@ export const SettingTable = ({
                               setField={rows.setField}
                               label={setting.fullLabel ?? `${side} ${setting.label.toLowerCase()}`}
                             />
-                            <SettingDescription setting={setting} view={view} {...rows} />
                           </>
                         )}
                       </td>
