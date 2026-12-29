@@ -17,6 +17,8 @@ const PARALLEL_SINE = Math.sin((2 * Math.PI) / 180);
 // How near its line another wall is to be in line with it, and how near an end is to be touching, in metres
 const IN_LINE = 0.001;
 const TOUCHING = 0.01;
+// How far past the end of a wall's surface a measurement to it can be taken, in metres, as one beside a corner is
+const PAST_END = 0.5;
 // The same for a virtual wall, as far as a roof takes walls as being in line
 const VIRTUAL_IN_LINE = 0.01;
 /** Walls are placed in whole millimetres, so a measurement can always be out by this much, in millimetres. */
@@ -50,6 +52,40 @@ const surfaceOffset = ({ wall, face, surface }: MeasuredFace, along: number, len
   return face === "A" ? offset : -offset;
 };
 
+/**
+ * How far along its line a wall's surface goes, in metres. Where it meets others at an end, it carries on past its line as
+ * far as their finished surfaces, on the outside of the corner.
+ */
+const reachAlong = (wall: Wall): [number, number] => {
+  const line = lineOf(wall);
+  const beyond = (along: number, outwards: 1 | -1) => {
+    const end = { x: line.origin.x + line.along.x * along, y: line.origin.y + line.along.y * along };
+    const past = (wall.level?.walls ?? []).flatMap((other) => {
+      if (other === wall || other.virtual) return [];
+      const met = lineOf(other);
+      const from = minus(end, met.origin);
+      const at = dot(from, met.along);
+      const facing = dot(met.normal, line.along) * outwards;
+      if (at < -TOUCHING || at > met.length + TOUCHING || Math.abs(dot(from, met.normal)) > TOUCHING) return [];
+      // One nearly in line with it doesn't make a corner
+      if (Math.abs(facing) < Math.SQRT1_2) return [];
+      const surface = surfaceOffset({ wall: other, face: facing > 0 ? "A" : "B", surface: "finished" }, at, met.length);
+      return [Math.abs(surface / facing)];
+    });
+    return Math.max(0, ...past);
+  };
+  return [-beyond(0, -1), line.length + beyond(line.length, 1)];
+};
+
+/** A distance along a wall, in metres, kept to where it can be measured: not far past the ends of its surface. */
+const withinReach = (wall: Wall, along: number) => {
+  const { length } = lineOf(wall);
+  // Finding what the wall meets is only needed beyond its ends
+  if (along >= 0 && along <= length) return along;
+  const [start, end] = reachAlong(wall);
+  return clamp(along, start - PAST_END, end + PAST_END);
+};
+
 /** Where a span is measured from along its `from` wall, in metres, when it doesn't say. */
 const middleAlong = (from: Wall, to: Wall) => {
   const line = lineOf(from);
@@ -67,7 +103,9 @@ export const spanInPlan = ({ from, to, distanceAlongWall }: MeasuredSpan) => {
   if (!canMeasureBetween(from.wall, to.wall)) return undefined;
   const line = lineOf(from.wall);
   const along =
-    distanceAlongWall === undefined ? middleAlong(from.wall, to.wall) : clamp(distanceAlongWall / 1000, 0, line.length);
+    distanceAlongWall === undefined
+      ? middleAlong(from.wall, to.wall)
+      : withinReach(from.wall, distanceAlongWall / 1000);
   const near = surfaceOffset(from, along, line.length);
   const start = {
     x: line.origin.x + line.along.x * along + line.normal.x * near,
@@ -82,17 +120,41 @@ export const spanInPlan = ({ from, to, distanceAlongWall }: MeasuredSpan) => {
 
 /**
  * Where a span is along its `from` wall, in whole millimetres, once moved along it by a distance in metres. It stays
- * beside both walls, where they overlap. Undefined between walls that aren't parallel, which it isn't drawn along.
+ * where both walls are, or not far past the end of either. Undefined between walls that aren't parallel, which it isn't
+ * drawn along.
  */
 export const spanMovedAlong = (span: MeasuredSpan, by: number) => {
   const found = spanInPlan(span);
   if (!found) return undefined;
   const line = lineOf(span.from.wall);
-  const [low, high] = [span.to.wall.from, span.to.wall.to]
-    .map((end) => clamp(dot(minus({ x: end.x.metres, y: end.y.metres }, line.origin), line.along), 0, line.length))
+  const [start, end] = reachAlong(span.from.wall);
+  const other = lineOf(span.to.wall);
+  const [low, high] = reachAlong(span.to.wall)
+    .map((along) => dot(minus(other.origin, line.origin), line.along) + along * dot(other.along, line.along))
     .sort((a, b) => a - b);
   const at = dot(minus(found.start, line.origin), line.along) + by;
-  return Math.round((low === high ? clamp(at, 0, line.length) : clamp(at, low, high)) * 1000);
+  const overlap = [Math.max(start, low), Math.min(end, high)];
+  const [from, to] = overlap[0] < overlap[1] ? overlap : [start, end];
+  // Adding zero keeps it from being negative zero
+  return Math.round(clamp(at, from - PAST_END, to + PAST_END) * 1000) + 0;
+};
+
+/** Lines from the ends of the surfaces a span is measured to, along them, to where it is measured past either. */
+export const linesToSurfaces = (span: MeasuredSpan): { start: Point; end: Point }[] => {
+  const found = spanInPlan(span);
+  if (!found) return [];
+  return [
+    { wall: span.from.wall, point: found.start },
+    { wall: span.to.wall, point: found.end },
+  ].flatMap(({ wall, point }) => {
+    const line = lineOf(wall);
+    const at = dot(minus(point, line.origin), line.along);
+    if (at >= 0 && at <= line.length) return [];
+    const past = at - clamp(at, ...reachAlong(wall));
+    // Places are whole millimetres, which can be just past a surface
+    if (Math.abs(past) < 0.001) return [];
+    return [{ start: { x: point.x - line.along.x * past, y: point.y - line.along.y * past }, end: point }];
+  });
 };
 
 /** The ends of a span as drawn: between walls no longer parallel, which have no distance, from middle to middle. */

@@ -2,6 +2,7 @@ import {
   alongWall,
   canMeasureBetween,
   faceTowards,
+  linesToSurfaces,
   measurementHolds,
   planDistance,
   spanAcross,
@@ -128,6 +129,29 @@ const drawDimension = (
   context.restore();
 };
 
+/** Draws a measured span, with dashed lines back to the surfaces that it is measured past the ends of. */
+const drawSpan = (
+  context: CanvasRenderingContext2D,
+  span: MeasuredSpan,
+  text: string,
+  scale: number,
+  style: { colour: string; bold?: boolean; dashed?: boolean },
+) => {
+  context.save();
+  context.strokeStyle = style.colour;
+  context.lineWidth = 1.25 / scale;
+  // Short enough to see beside the ends of the measurement
+  context.setLineDash([2.5 / scale, 2 / scale]);
+  context.beginPath();
+  for (const { start, end } of linesToSurfaces(span)) {
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+  }
+  context.stroke();
+  context.restore();
+  drawDimension(context, spanEnds(span), text, scale, style);
+};
+
 /** What a measurement says on the plan: its distance, and how much more or less that is than the plan's, if it is. */
 const measurementText = (measurement: Measurement) => {
   const plan = planDistance(measurement);
@@ -148,7 +172,7 @@ export const drawMeasurements = (
     for (const measurement of measurements) {
       if (selected.has(measurement) !== bold) continue;
       const colour = measurementHolds(measurement) ? HOLDS_COLOUR : BROKEN_COLOUR;
-      drawDimension(context, spanEnds(measurement), measurementText(measurement), scale, { colour, bold });
+      drawSpan(context, measurement, measurementText(measurement), scale, { colour, bold });
     }
   }
 };
@@ -325,7 +349,7 @@ export const drawMeasurePreview = (
   }
   context.restore();
   const text = distance ?? Math.round(planDistance(span) ?? 0);
-  drawDimension(context, spanEnds(span), String(text), scale, { colour: PREVIEW_COLOUR, bold: true, dashed: true });
+  drawSpan(context, span, String(text), scale, { colour: PREVIEW_COLOUR, bold: true, dashed: true });
 };
 
 /** Marks the face that a measurement starts from. */

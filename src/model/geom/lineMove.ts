@@ -209,7 +209,13 @@ const movedMeasurements = (change: LineChange) => {
     const along = measurement.distanceAlongWall;
     return measurement.from.wall !== item || along === undefined
       ? []
-      : [{ measurement, before: along, distanceAlongWall: Math.max(0, Math.round(along + lengthened)) }];
+      : [
+          {
+            measurement,
+            before: along,
+            distanceAlongWall: Math.max(Math.min(0, along), Math.round(along + lengthened)),
+          },
+        ];
   });
 };
 

@@ -1192,7 +1192,7 @@ export class PlanEditor {
   /** Moves where a measurement was taken along its walls, which leaves the walls where they are. */
   moveMeasurement(measurement: Measurement, distanceAlongWall: number): EditResult {
     if (!this.contains(measurement)) return { ok: false, error: "This measurement is no longer in the plan." };
-    if (!isValidPositionInMillimetres(distanceAlongWall) || distanceAlongWall < 0) {
+    if (!isValidPositionInMillimetres(distanceAlongWall)) {
       return { ok: false, error: "Measurements are placed in whole millimetres along a wall." };
     }
     if (measurement.distanceAlongWall === distanceAlongWall) return { ok: true };

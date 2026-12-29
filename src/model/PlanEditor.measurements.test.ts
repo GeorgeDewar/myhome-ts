@@ -3,6 +3,7 @@ import {
   faceTowards,
   fitChoices,
   fitToMeasurement,
+  linesToSurfaces,
   measurementHolds,
   planDistance,
   spanAcross,
@@ -143,11 +144,12 @@ describe("measuring", () => {
     if (!saved.ok) throw new Error(saved.error);
     const { item } = saved;
     expect(spanMovedAlong(item, 0.5)).toBe(2500);
-    expect([spanMovedAlong(item, -5), spanMovedAlong(item, 9)]).toEqual([0, 7000]);
+    // 500 mm past the outsides of the walls it meets: the west wall's framing, and the second partition's lining
+    expect([spanMovedAlong(item, -5), spanMovedAlong(item, 9)]).toEqual([-545, 7555]);
     const between = { ...across(0.5), distanceAlongWall: 1000 };
     find("partition1").from = Point2D.fromJson([4000, 500]);
-    // The west wall is drawn upwards from 3m down, so the partition's end is 2.5m along it
-    expect(spanMovedAlong(between, 3)).toBe(2500);
+    // The west wall is drawn upwards from 3m down, so this is 500 mm past the partition's end, 2.5m along it
+    expect(spanMovedAlong(between, 3)).toBe(3000);
 
     notify.mockClear();
     const before = ends("north1");
@@ -155,6 +157,17 @@ describe("measuring", () => {
     expect([item.distanceAlongWall, item.distance]).toEqual([2500, 2900]);
     expect(ends("north1")).toEqual(before);
     expect(notify).toHaveBeenCalledOnce();
+
+    // Beside the corner, it is still on both walls' surfaces, and further out it has lines back to them
+    expect(editor.moveMeasurement(item, -45).ok).toBe(true);
+    expect(spanInPlan(item)!.start.x).toBeCloseTo(-0.045);
+    expect(linesToSurfaces(item)).toEqual([]);
+    expect(editor.moveMeasurement(item, -300).ok).toBe(true);
+    const lines = linesToSurfaces(item);
+    expect(lines.map(({ start, end }) => [start.x, end.x].map((x) => Math.round(x * 1000)))).toEqual([
+      [-45, -300],
+      [-45, -300],
+    ]);
   });
 
   it("can't measure between walls at an angle", () => {
