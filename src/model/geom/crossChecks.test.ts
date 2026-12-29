@@ -215,7 +215,7 @@ describe("accuracy", () => {
     const plan = setup();
     const { ground, editor } = plan;
     measureRooms(plan);
-    expect(measurementAccuracy(ground)!.thicknesses).toEqual([{ exterior: false, thickness: 100 }]);
+    expect(measurementAccuracy(ground)!.thicknesses).toEqual([{ exterior: false, thickness: 100, framing: 100 }]);
     // Each check goes through a wall 4mm thicker than the plan's
     editor.addMeasurement(ground, faces(ground, "west", "second"), { distance: 5904, tolerance: 2 });
     editor.addMeasurement(ground, faces(ground, "first", "east"), { distance: 5904, tolerance: 2 });

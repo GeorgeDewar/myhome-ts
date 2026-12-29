@@ -241,6 +241,8 @@ export type ThicknessCheck = {
   exterior: boolean;
   /** In the plan, finished on both sides, in millimetres. */
   thickness: number;
+  /** How much of that is the wall itself, without what covers it, or undefined when they differ. */
+  framing?: number;
   /** How much thicker than that the measurements say, and how far out that could be; undefined when nothing tests it. */
   found?: { difference: number; tolerance: number; checks: number };
 };
@@ -260,7 +262,7 @@ const checkThicknesses = (level: Level, directions: readonly Direction[]): Thick
     const start = line(direction.wall);
     return { direction, network: solveLinks<Wall>(start, linksOf(level, direction, line)) };
   });
-  const kinds = new Map<string, ReturnType<typeof kindOf>>();
+  const kinds = new Map<string, ReturnType<typeof kindOf> & { framings: Set<number> }>();
   // Only walls measured on both sides have their thickness in the plan's sums
   for (const { direction, network } of solved) {
     const sides = new Map<Wall, Set<number>>();
@@ -271,12 +273,14 @@ const checkThicknesses = (level: Level, directions: readonly Direction[]): Thick
         sides.set(wall, (sides.get(wall) ?? new Set()).add(sideOf(face, direction.towards)));
         if (sides.get(wall)!.size > 1) {
           const kind = kindOf(face.wall);
-          kinds.set(kind.key, kind);
+          const framings = kinds.get(kind.key)?.framings ?? new Set();
+          kinds.set(kind.key, { ...kind, framings: framings.add(face.wall.width.toJson()) });
         }
       }
     }
   }
-  return [...kinds.values()].map(({ exterior, thickness, key }) => {
+  return [...kinds.values()].map(({ exterior, thickness, key, framings }) => {
+    const kind = { exterior, thickness, framing: framings.size === 1 ? [...framings][0] : undefined };
     let information = 0;
     let evidence = 0;
     let checks = 0;
@@ -307,9 +311,9 @@ const checkThicknesses = (level: Level, directions: readonly Direction[]): Thick
         used.reduce((sum, link, index) => sum + (Math.abs(after[index]) > 1e-6 ? network.checked(link) : 0), 0),
       );
     }
-    if (information === 0) return { exterior, thickness };
+    if (information === 0) return kind;
     const found = { difference: evidence / information, tolerance: 1 / Math.sqrt(information), checks };
-    return { exterior, thickness, found };
+    return { ...kind, found };
   });
 };
 

@@ -14,16 +14,17 @@ import "./AccuracyPanel.css";
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
-const thicknessResult = ({ found }: ThicknessCheck) => {
+const tenths = (value: number) => (Math.round(value * 10) / 10).toFixed(1);
+
+/** The best estimate of a wall thickness, and whether the plan's looks wrong. */
+const thicknessResult = ({ found, thickness, framing }: ThicknessCheck) => {
   if (!found) return { text: "Not tested yet", notable: true };
-  const difference = Math.round(found.difference);
-  // One check that disagrees could as well be a mistake in what was measured
-  const doubted = found.checks > 1 && Math.abs(difference) >= 2 && Math.abs(found.difference) > found.tolerance;
-  if (doubted)
-    return { text: `Looks ${Math.abs(difference)} mm ${difference > 0 ? "thicker" : "thinner"}`, notable: true };
+  const { difference, tolerance, checks } = found;
   return {
-    text: `Right within ±${Math.max(1, Math.round(Math.abs(found.difference) + found.tolerance))} mm`,
-    notable: false,
+    text: `${tenths(thickness + difference)} ±${tenths(Math.max(0.1, tolerance))} mm`,
+    framing: framing === undefined ? undefined : tenths(framing + difference),
+    // One check that disagrees could as well be a mistake in what was measured
+    notable: checks > 1 && Math.abs(difference) > tolerance,
   };
 };
 
@@ -98,6 +99,7 @@ export const AccuracyPanel = ({
     );
   }
   const { measurements, checks, disagreement } = accuracy;
+  const thicknesses = accuracy.thicknesses.map((check) => ({ check, ...thicknessResult(check) }));
   const broken = level.measurements.filter((measurement) => !measurementHolds(measurement));
   const next = progress.next?.check && progress.next;
   return (
@@ -172,22 +174,32 @@ export const AccuracyPanel = ({
             Uneven walls aren't allowed for.
           </p>
         </section>
-        {accuracy.thicknesses.length > 0 && (
+        {thicknesses.length > 0 && (
           <section>
             <h3>Wall thickness</h3>
             <dl>
-              {accuracy.thicknesses.map((check) => {
-                const { text, notable } = thicknessResult(check);
-                return (
-                  <div key={`${check.exterior} ${check.thickness}`}>
-                    <dt>
-                      {check.exterior ? "Exterior" : "Interior"} walls, {check.thickness} mm
-                    </dt>
-                    <dd className={notable ? "is-notable" : undefined}>{text}</dd>
-                  </div>
-                );
-              })}
+              {thicknesses.map(({ check, text, framing, notable }) => (
+                <div key={`${check.exterior} ${check.thickness}`}>
+                  <dt>
+                    {check.exterior ? "Exterior" : "Interior"} walls
+                    <small>In the plan: {check.thickness} mm</small>
+                    {framing !== undefined && (
+                      <small>
+                        Framing: {check.framing} mm, best estimate {framing}
+                      </small>
+                    )}
+                  </dt>
+                  <dd className={notable ? "is-notable" : undefined}>{text}</dd>
+                </div>
+              ))}
             </dl>
+            {thicknesses.some(({ check }) => check.found) && (
+              <p>
+                {thicknesses.some(({ check, notable }) => check.found && notable)
+                  ? "The best estimate from all the measurements differs from the plan. If you change the thickness, fit the walls again."
+                  : "The best estimate from all the measurements. The plan is within what they can tell apart."}
+              </p>
+            )}
           </section>
         )}
         {next && (
