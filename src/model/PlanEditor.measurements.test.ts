@@ -180,7 +180,8 @@ describe("fitting walls to a measurement", () => {
     const angled = [
       wall("north", [0, 0], [6000, 0]),
       wall("west", [0, 4000], [0, 0]),
-      wall("across", [6000, 2000], [3000, 2000]),
+      // Its door is as near the corner as it can be
+      wall("across", [6000, 2000], [3000, 2000], { openings: [{ id: "near", width: 800, distanceAlongWall: 2540 }] }),
       wall("down", [3000, 2000], [3000, 4000]),
       wall("angled", [2000, 0], [3000, 2000], { openings: [{ id: "door", width: 800, distanceAlongWall: 1000 }] }),
     ];
@@ -195,6 +196,8 @@ describe("fitting walls to a measurement", () => {
       [3000, 2100],
     ]);
     expect(find("angled").openings[0].distanceAlongWall.toJson()).toBe(1000);
+    const [near] = find("across").openings;
+    expect([near.distanceAlongWall.toJson(), near.width.toJson()]).toEqual([2540, 800]);
   });
 
   it("moves the walls tied to an end with it, and offers those not tied to the start corner first", () => {

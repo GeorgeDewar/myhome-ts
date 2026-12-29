@@ -110,6 +110,7 @@ The swipe was added after the user tried it on a phone (2026-12-26). Many measur
 
 - **Dragging a confirmed wall warns but isn't blocked,** so alterations can be tried out. Confirmed walls are held still only while a new measurement is applied. The project brief's "lock confirmed measurements" is met this way.
 - **Changing the thickness of a lining or cladding** marks the finished measurements it breaks and offers to refit the walls, but doesn't move them itself.
+- **Dragging a wall snaps to its measurements** that the plan doesn't agree with, only while the Measurements layer is on (asked for on 2026-12-29). A drag moves only that wall and what is joined to it, whichever end of the measurement it is, and fits one measurement at a time. Choosing a wall to move in the measurement's panel also carries the walls measured from it, and Fit walls to measurements shares out differences and keeps the start corner, so those are better once walls have several measurements.
 - **Existing plans start unconfirmed.** Figures already measured are confirmed as they stand, without being typed again.
 
 - **A measurement that leaves an opening without room** offers to move the opening by as much as it takes, and to narrow it only if that isn't enough (decided and built 2026-12-27).

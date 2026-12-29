@@ -1,5 +1,6 @@
 import type { JsonPosition } from "../model/json/Document";
 import type { LineEnd, LineItem, LineMove } from "../model/geom/lineMove";
+import { measuredPositions, type MeasuredPosition } from "../model/geom/measurements";
 import { toPoint } from "./renderPolygons";
 
 type Point = { x: number; y: number };
@@ -162,14 +163,23 @@ export const drawLineStart = (context: CanvasRenderingContext2D, start: Point, s
 
 export type SnapGuide = { kind: "point"; at: Point } | { kind: "line"; from: Point; to: Point };
 
-/** What a drag can snap to: the ends and centrelines of the other walls and fences that are shown. */
-export type SnapTargets = { points: Point[]; segments: { from: Point; to: Point }[] };
+/**
+ * What a drag can snap to: the ends and centrelines of the other walls and fences that are shown, and for a whole wall,
+ * where it would fit measurements that the plan doesn't agree with.
+ */
+export type SnapTargets = { points: Point[]; segments: { from: Point; to: Point }[]; measured?: MeasuredPosition[] };
 
 /**
  * The ends and centrelines of the given lines, leaving out the line being dragged and the lines joined to the ends
- * that move with it, so that the drag doesn't snap to itself.
+ * that move with it, so that the drag doesn't snap to itself. `measurements` includes where the item's measurements put
+ * it, for when they are shown.
  */
-export const snapTargets = (lines: readonly LineItem[], item: LineItem, handle: LineHandle): SnapTargets => {
+export const snapTargets = (
+  lines: readonly LineItem[],
+  item: LineItem,
+  handle: LineHandle,
+  measurements: boolean,
+): SnapTargets => {
   const moving =
     handle.kind === "endDot" || handle.kind === "endArrow"
       ? [endPoint(item, handle.end)]
@@ -179,6 +189,10 @@ export const snapTargets = (lines: readonly LineItem[], item: LineItem, handle: 
   return {
     points: others.flatMap((line) => [toPoint(line.from), toPoint(line.to)]),
     segments: others.map((line) => ({ from: toPoint(line.from), to: toPoint(line.to) })),
+    measured:
+      measurements && "openings" in item && (handle.kind === "perpendicular" || handle.kind === "body")
+        ? measuredPositions(item)
+        : [],
   };
 };
 
@@ -439,8 +453,28 @@ export const lineDragMove = (
     };
   }
 
+  // A measurement comes before anything else, as it says where the wall is
+  const across = dot(offset, frame.normal);
+  const measured = free
+    ? undefined
+    : nearest(targets.measured ?? [], (candidate) => Math.abs(dot(candidate.offset, frame.normal) - across), tolerance);
+  if (measured) {
+    const s = dot(measured.offset, frame.normal);
+    const along = handle.kind === "body" ? dot(offset, frame.direction) : 0;
+    // Straight across, unless it is clearly being moved along too
+    const slide = Math.abs(along) <= tolerance ? 0 : roundTo(along, STEP_METRES);
+    const delta = toMillimetres(add({ x: frame.normal.x * s, y: frame.normal.y * s }, frame.direction, slide));
+    const moved =
+      handle.kind === "body" ? translationReadout(delta) : `Moved ${formatMillimetres(Math.abs(s * 1000))} mm`;
+    return {
+      move: { kind: "translate", item, delta, ...(handle.kind === "body" ? {} : { perpendicular: true }) },
+      guides: [{ kind: "line", from: measured.from, to: measured.to }],
+      readout: `${moved} · fits measured ${formatMillimetres(measured.distance)}`,
+    };
+  }
+
   if (handle.kind === "perpendicular") {
-    const raw = dot(offset, frame.normal);
+    const raw = across;
     let s = raw;
     const guides: SnapGuide[] = [];
     if (!free) {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Plan } from "../model/Plan";
+import { measurementHolds } from "../model/geom/measurements";
+import { Plan, PLAN_FORMAT_VERSION } from "../model/Plan";
+import { PlanEditor } from "../model/PlanEditor";
 import {
   drawnLineEnd,
   drawnLineReadout,
@@ -39,7 +41,7 @@ const setup = () => {
   const lines = [wall, across, ...plan.fences];
   // 100 pixels per metre, so snapping reaches 100mm
   const drag = (handle: LineHandle, start: { x: number; y: number }, cursor: { x: number; y: number }, free = false) =>
-    lineDragMove(wall, handle, start, cursor, snapTargets(lines, wall, handle), 100, free);
+    lineDragMove(wall, handle, start, cursor, snapTargets(lines, wall, handle, true), 100, free);
   return { wall, drag };
 };
 
@@ -84,6 +86,46 @@ describe("wall and fence handles", () => {
       kind: "translate",
       delta: [2500, 3000],
     });
+  });
+
+  it("snaps a whole wall to where a measurement that the plan doesn't agree with says it is", () => {
+    const walls = [
+      { id: "north", type: "timberFramed", width: 100, start: [0, 0], end: [4000, 0] },
+      { id: "south", type: "timberFramed", width: 100, start: [4000, 3000], end: [0, 3000] },
+    ];
+    // They are 2,900mm apart in the plan
+    const measured = { id: "m", from: { wall: "north", face: "A" }, to: { wall: "south", face: "A" }, distance: 2963 };
+    const plan = Plan.fromJson({
+      formatVersion: PLAN_FORMAT_VERSION,
+      measurements: [measured],
+      buildings: [{ id: "house", name: "House", levels: [{ id: "ground", number: 0, name: "Ground", walls }] }],
+    });
+    const level = plan.buildings[0].levels[0];
+    const [north, south] = level.walls;
+    const drag = (item: typeof north, kind: "perpendicular" | "body", x: number, y: number, free = false) =>
+      lineDragMove(
+        item,
+        { kind },
+        { x: 1, y: 1 },
+        { x: 1 + x, y: 1 + y },
+        snapTargets(level.walls, item, { kind }, true),
+        100,
+        free,
+      );
+    expect(drag(south, "perpendicular", 0, 0.1)).toMatchObject({
+      move: { delta: [0, 63], perpendicular: true },
+      readout: "Moved 63 mm · fits measured 2,963",
+    });
+    // Whichever end is dragged, and straight across unless it is clearly dragged along too
+    expect(drag(north, "body", 0.04, -0.1).move).toMatchObject({ delta: [0, -63] });
+    expect(drag(north, "body", 0.504, -0.1).move).toMatchObject({ delta: [500, -63] });
+    expect(drag(south, "perpendicular", 0, 0.1, true).move).toMatchObject({ delta: [0, 100] });
+    expect(drag(south, "perpendicular", 0, 0.3).move).toMatchObject({ delta: [0, 300] });
+
+    // Once it fits, it no longer holds the wall there
+    expect(new PlanEditor(plan, () => {}).moveLine(drag(south, "body", 0, 0.05).move).ok).toBe(true);
+    expect(measurementHolds(level.measurements[0])).toBe(true);
+    expect(drag(south, "perpendicular", 0, 0.02).move).toMatchObject({ delta: [0, 20] });
   });
 
   it("nudges the handle last dragged in the arrow key's direction", () => {

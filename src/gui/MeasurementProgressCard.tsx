@@ -31,7 +31,7 @@ export function MeasurementProgressCard({
 }: {
   levelName: string;
   progress: MeasurementProgress;
-  /** Shown instead of where to measure, such as why something couldn't be measured. */
+  /** Shown instead of where to measure, for a measurement already begun. */
   message?: string;
   /** Whether the corner to start from is being chosen on the plan. */
   choosing: boolean;

@@ -107,6 +107,29 @@ export const withinTolerance = (plan: number | undefined, measured: number, tole
 export const measurementHolds = (measurement: Measurement) =>
   withinTolerance(planDistance(measurement), measurement.distance, measurement.tolerance);
 
+/** Where a wall would fit a measurement: how far it would move to get there, and where the measurement would then be. */
+export type MeasuredPosition = { offset: Point; from: Point; to: Point; distance: number };
+
+/**
+ * Where a wall would fit each measurement between it and another wall that the plan doesn't agree with, moving straight
+ * across on its own, in metres. Those that already hold are left out, so that dragging a wall that is right isn't sticky.
+ */
+export const measuredPositions = (wall: Wall): MeasuredPosition[] =>
+  (wall.level?.measurements ?? []).flatMap((measurement) => {
+    const { from, to, distance } = measurement;
+    if (from.wall === to.wall || (from.wall !== wall && to.wall !== wall) || measurementHolds(measurement)) return [];
+    const found = spanInPlan(measurement);
+    if (!found) return [];
+    const { start, end, across, normal } = found;
+    const further = Math.sign(across || 1) * (distance / 1000) - across;
+    const by = to.wall === wall ? further : -further;
+    const offset = { x: normal.x * by, y: normal.y * by };
+    const moved = (point: Point) => ({ x: point.x + offset.x, y: point.y + offset.y });
+    return [
+      { offset, distance, ...(to.wall === wall ? { from: start, to: moved(end) } : { from: moved(start), to: end }) },
+    ];
+  });
+
 /**
  * Whether two walls carry on along the same line, touching or overlapping. A virtual wall is only roughly placed, and is
  * never measured to, so it goes with a wall it nearly carries on. It is often part of a roof's outline, which would
@@ -420,11 +443,14 @@ export const moveWalls = (
         const slope = dot(along, line.normal);
         const at = (dot(minus(line.origin, origin), line.normal) / slope) * 1000;
         const turn = turns.find(({ end }) => touches(old[end], other, otherEnds));
-        const shift = turn
-          ? turn.end === "start"
-            ? startShift
-            : endShift
-          : (dot(minus(toPoint(shifts.get(other) ?? [0, 0]), own), line.normal) / slope) * 1000;
+        // One that turns to follow a corner of this wall goes where the corner does, rather than sliding along this one
+        const follows = turned.get(other)?.find(({ end }) => touches(otherEnds[end], wall, old));
+        let shift: number;
+        if (turn) shift = turn.end === "start" ? startShift : endShift;
+        else if (follows) {
+          const corner = minus(toPoint(after.get(other)![follows.end]), toPoint(otherEnds[follows.end]));
+          shift = dot(minus(corner, own), along) * 1000;
+        } else shift = (dot(minus(toPoint(shifts.get(other) ?? [0, 0]), own), line.normal) / slope) * 1000;
         obstacles.push({ before: at, after: at + shift - carried, half: millimetres(other.width.metres) / 2 });
       }
       fits = fitOpenings(wall.openings, obstacles);

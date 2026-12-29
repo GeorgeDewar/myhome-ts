@@ -174,6 +174,8 @@ const targetLevel = (target: SelectionTarget | undefined, number: number): Level
 };
 
 /** Shown while another tab or window is syncing the plan that's open. */
+// How long why a measurement was refused is shown for
+const REFUSAL_MS = 6000;
 const ELSEWHERE_MESSAGE = "This plan is open in another tab or window. Changes here aren't saved.";
 
 type ViewDescriptor = { id: string; kind: "2d" | "3d"; level: number };
@@ -331,6 +333,7 @@ function Workspace({
   const [measurePreview, setMeasurePreview] = useState<MeasurePreview>();
   const [measurementMethod, setMeasurementMethod] = useState<MeasurementMethod>(storedSettings.measurementMethod);
   const [toolMessage, setToolMessage] = useState<string>();
+  const refusalTimer = useRef<number>(undefined);
   const [panelLayout, setPanelLayout] = useState(loadPanelLayout);
   useEffect(() => {
     savePanelLayout(panelLayout);
@@ -579,7 +582,14 @@ function Workspace({
   const pickMeasured = useCallback(
     (pick: MeasurePick) => {
       if (pick.kind === "refused") {
-        failTool(pick.reason);
+        const { reason } = pick;
+        failTool(reason);
+        // Only about that attempt, so it goes by itself rather than staying beside what to measure next
+        window.clearTimeout(refusalTimer.current);
+        refusalTimer.current = window.setTimeout(
+          () => setToolMessage((current) => (current === reason ? undefined : current)),
+          REFUSAL_MS,
+        );
         return;
       }
       setToolMessage(undefined);
@@ -1398,10 +1408,8 @@ function Workspace({
                 <MeasurementProgressCard
                   levelName={currentLevel.name}
                   progress={measureProgress}
-                  // On a phone the card takes the place of the hint
-                  message={
-                    phone ? (toolMessage ?? (measuring?.start ? "Tap the face to measure to" : undefined)) : undefined
-                  }
+                  // On a phone the card takes the place of the hint, but not of what went wrong
+                  message={phone && measuring?.start ? "Tap the face to measure to" : undefined}
                   choosing={choosingCorner}
                   onMeasure={() => {
                     if (measureProgress.next) pickMeasured({ kind: "span", span: measureProgress.next.span });
@@ -1439,6 +1447,11 @@ function Workspace({
                     </button>
                   )}
                 </MeasurementProgressCard>
+              )}
+              {phone && measureProgress && tool === "measure" && toolMessage && (
+                <div className="tool-hint is-above-card" role="status">
+                  {toolMessage}
+                </div>
               )}
               {toolHint && !(phone && measureProgress) && (
                 <div className={`tool-hint${roofPick ? " has-actions" : ""}`} role="status">

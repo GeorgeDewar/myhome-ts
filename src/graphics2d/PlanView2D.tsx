@@ -1174,7 +1174,12 @@ export const PlanView2D = ({
             handle,
             start: point,
             startClient: { x: event.clientX, y: event.clientY },
-            targets: snapTargets([...walls, ...fences, ...ghostWalls], activeLine, handle),
+            targets: snapTargets(
+              [...walls, ...fences, ...ghostWalls],
+              activeLine,
+              handle,
+              layerVisibility.measurements,
+            ),
             moved: false,
             free: event.ctrlKey,
             detach: event.altKey,

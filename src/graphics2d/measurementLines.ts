@@ -73,7 +73,9 @@ export const measurePickAt = (
 /** What the Measure tool picks by swiping or dragging from one point to another. */
 export const measurePickAlong = (walls: Wall[], start: Point, end: Point): MeasurePick => {
   const span = spanAlongSwipe(walls, start, end);
-  return span ? { kind: "span", span } : { kind: "refused", reason: "There aren't walls to measure between that way." };
+  return span
+    ? { kind: "span", span }
+    : { kind: "refused", reason: "Nothing measured, as that didn't go between two parallel walls." };
 };
 
 const drawDimension = (
