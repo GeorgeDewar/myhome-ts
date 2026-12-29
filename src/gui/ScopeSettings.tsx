@@ -76,6 +76,8 @@ const summaryOf = (section: DefaultsSection, views: Map<string, FieldView>) => {
       return lower("fence.colour");
     case "lights":
       return `${value("light.lumens")} lm · ${value("light.colourTemperature")} K · default lighting ${lower("defaultLighting")}`;
+    case "measurements":
+      return `tape ±${value("measurement.tape.tolerance")} · laser ±${value("measurement.laser.tolerance")}`;
   }
 };
 

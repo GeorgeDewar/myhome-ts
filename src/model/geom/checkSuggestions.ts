@@ -196,7 +196,7 @@ export const suggestCheck = (level: Level, skipped: readonly string[] = []): Sug
   const measured = new Set(
     level.measurements.map(({ from, to }) => [line(from.wall).id, line(to.wall).id].sort().join("|")),
   );
-  const tolerance = defaultTolerance(level.measurements.at(-1)?.method);
+  const tolerance = defaultTolerance(level, level.measurements.at(-1)?.method);
   const found = accuracy.directions.flatMap((direction) =>
     [...outsideSteps(level, direction), ...linesOfSight(level, direction)].flatMap((candidate) => {
       const { from, to } = candidate.span;

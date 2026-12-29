@@ -70,11 +70,11 @@ Tried on the user's plan (2026-12-27), taking wall thicknesses as good to ±3 mm
 
 A measurement records how it was taken, with a tape measure or a laser, and its tolerance: how far the true distance could be from the figure, either way.
 
-- **Laser:** ±2 mm (the user's choice).
+- **Laser:** ±3 mm (the user's choice).
 - **Tape measure:** ±5 mm, for measuring across a room between finished walls with a retractable tape. The tape's own markings are good to a millimetre or two over that distance. The rest is in using it: reading it where it bends into the corner or adding the length of its case, sag, play in the hook, and not holding it quite level and square. A short distance, such as a doorway's width, can be measured more closely, and its tolerance set to suit.
 - **Not recorded:** the tape's tolerance, as for a figure confirmed from memory or old notes.
 
-Either can be changed on a measurement. The Measure tool starts with the method last used.
+These are built in. The defaults of the plan, a building or a level can set others for each method (`measurement.tape.tolerance` and `measurement.laser.tolerance`, 2026-12-29), to allow for the user's own equipment and skill, and apply to all measurements that don't set their own. Either can be changed on a measurement. The Measure tool starts with the method last used.
 
 - **Placing walls** uses the exact figure. Where the plan is already within the tolerance, the walls can be left where they are, and that is what is offered first.
 - **At least 1 mm is always allowed,** as wall positions are whole millimetres.
@@ -136,7 +136,7 @@ An optional `measurements` array on a level, beside the `walls` they are between
 - **`from`, `to`** (required): a wall's ID and which `face` of it, `A` or `B`. An optional `surface` is `finished` (the default: the outside of the lining or cladding) or `core` (the framing, for a wall measured while it is open). Both faces of one wall measure its thickness.
 - **`distance`** (required): what was measured, a whole number of millimetres above zero.
 - **`method`** (optional): `tape` or `laser`.
-- **`tolerance`** (optional): millimetres either way, zero or more. Missing means the method's: 2 for a laser, otherwise 5.
+- **`tolerance`** (optional): millimetres either way, zero or more. Missing means the default for its method, or the tape's when no method is recorded.
 - **`distanceAlongWall`** (optional): where it was taken, in millimetres from the start of the `from` wall. It places the dimension on the plan, and says where to measure between walls that aren't quite parallel.
 - **`date` and `note`** (optional): when it was taken, and anything worth remembering, such as "above the skirting".
 

@@ -1162,7 +1162,8 @@ export class PlanEditor {
         distanceAlongWall: measurement.distanceAlongWall,
       };
       const method = update.method === undefined ? measurement.method : (update.method ?? undefined);
-      const allowed = (tolerance === undefined ? measurement.explicitTolerance : tolerance) ?? defaultTolerance(method);
+      const allowed =
+        (tolerance === undefined ? measurement.explicitTolerance : tolerance) ?? defaultTolerance(level, method);
       const result = fitMeasurement(level, span, { distance, tolerance: allowed }, fit, measurement);
       if (!result.ok) return result;
       if (result.kind === "width") {

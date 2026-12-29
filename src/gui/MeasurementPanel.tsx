@@ -120,7 +120,7 @@ export const MeasurementPanel = ({
 
   const measured = numberFrom(distance);
   const valid = Number.isInteger(measured) && measured > 0;
-  const allowed = tolerance.trim() === "" ? defaultTolerance(method) : numberFrom(tolerance);
+  const allowed = tolerance.trim() === "" ? defaultTolerance(level, method) : numberFrom(tolerance);
   const drawn = useMemo(
     () => ({
       from: { ...span.from, surface: surfaces.from },
@@ -295,7 +295,7 @@ export const MeasurementPanel = ({
                 onFocus={() => setKeypadField("tolerance")}
                 aria-label="Tolerance in millimetres"
                 value={tolerance}
-                placeholder={String(defaultTolerance(method))}
+                placeholder={String(defaultTolerance(level, method))}
                 aria-invalid={error?.field === "tolerance"}
                 onChange={(event) => {
                   setTolerance(event.target.value);

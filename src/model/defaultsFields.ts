@@ -24,6 +24,7 @@ import {
   type SettingSource,
 } from "./openingSettings";
 import { BUILT_IN_COLOUR_TEMPERATURE, BUILT_IN_LIGHT_LUMENS, COLOUR_TEMPERATURE_RANGE } from "./Light";
+import { BUILT_IN_TOLERANCE_MM } from "./Measurement";
 import { Room } from "./Room";
 import { Plan } from "./Plan";
 import { BUILT_IN_FENCE_COLOUR } from "./Fence";
@@ -79,6 +80,7 @@ export type DefaultsSection =
   | "doors"
   | "fences"
   | "lights"
+  | "measurements"
   | "sash"
   | "glazingBars"
   | "profiles"
@@ -100,6 +102,7 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
   doors: "Doors",
   fences: "Fences",
   lights: "Lights",
+  measurements: "Measurements",
   sash: "Sash",
   glazingBars: "Glazing bars",
   profiles: "Profiles",
@@ -108,7 +111,19 @@ export const defaultsSectionNames: Record<DefaultsSection, string> = {
 };
 
 export const defaultsPageSections: Record<DefaultsPage, DefaultsSection[]> = {
-  general: ["walls", "cladding", "ceiling", "floor", "trim", "roof", "framing", "doors", "lights", "fences"],
+  general: [
+    "walls",
+    "cladding",
+    "ceiling",
+    "floor",
+    "trim",
+    "roof",
+    "framing",
+    "doors",
+    "lights",
+    "fences",
+    "measurements",
+  ],
   windows: ["sash", "glazingBars", "profiles", "post", "lining"],
 };
 
@@ -1076,6 +1091,16 @@ export const defaultsFields: readonly DefaultsField[] = [
     builtIn: () => ({ name: "On" }),
   }),
   { ...colour("fence", "Fence", false, "fences", BUILT_IN_FENCE_COLOUR), label: "Colour", planOnly: true },
+  field(["measurement", "tape", "tolerance"], "measurements", "Tape tolerance", {
+    minimum: "zero",
+    description: "How far out measurements could be, either way, unless they set their own.",
+    builtIn: () => ({ value: BUILT_IN_TOLERANCE_MM.tape }),
+  }),
+  field(["measurement", "laser", "tolerance"], "measurements", "Laser tolerance", {
+    minimum: "zero",
+    description: "How far out measurements could be, either way, unless they set their own.",
+    builtIn: () => ({ value: BUILT_IN_TOLERANCE_MM.laser }),
+  }),
 ];
 
 export const defaultsFieldById = new Map(defaultsFields.map((candidate) => [candidate.id, candidate]));

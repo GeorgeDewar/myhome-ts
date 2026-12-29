@@ -1038,7 +1038,7 @@
         "tolerance": {
           "type": "number",
           "minimum": 0,
-          "description": "How far the true distance could be from the one measured, either way, in millimetres. Missing means 2 for a laser, or otherwise 5."
+          "description": "How far the true distance could be from the one measured, either way, in millimetres. Missing means the default for its method, which is the tape's when no method is recorded."
         },
         "distanceAlongWall": {
           "type": "integer",
@@ -1316,7 +1316,34 @@
         "window": { "$ref": "#/$defs/windowProperties", "unevaluatedProperties": false },
         "post": { "$ref": "#/$defs/postProperties", "unevaluatedProperties": false },
         "light": { "$ref": "#/$defs/lightProperties", "unevaluatedProperties": false },
-        "defaultLighting": { "$ref": "#/$defs/defaultLighting" }
+        "defaultLighting": { "$ref": "#/$defs/defaultLighting" },
+        "measurement": { "$ref": "#/$defs/measurementDefaults" }
+      }
+    },
+    "measurementDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How far out measurements that don't set their own tolerance could be, which depends on the equipment and who uses it",
+      "properties": {
+        "tape": {
+          "$ref": "#/$defs/measurementMethodDefaults",
+          "description": "Measurements by tape, or with no method recorded. The built-in tolerance is 5."
+        },
+        "laser": {
+          "$ref": "#/$defs/measurementMethodDefaults",
+          "description": "Measurements by laser. The built-in tolerance is 3."
+        }
+      }
+    },
+    "measurementMethodDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tolerance": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How far the true distance could be from the one measured, either way, in millimetres"
+        }
       }
     },
     "defaultLighting": {

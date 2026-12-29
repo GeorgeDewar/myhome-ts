@@ -1,12 +1,18 @@
+import { resolveDefaultPath } from "./defaults";
 import type { JsonMeasuredFace, JsonMeasurement, MeasuredSurface, MeasurementMethod } from "./json/Document";
 import type { Level } from "./Level";
 import type { Wall, WallFace } from "./Wall";
 
-/** How far out a measurement could be, either way, in millimetres, when it doesn't say. */
-export const DEFAULT_TOLERANCE_MM: Record<MeasurementMethod, number> = { tape: 5, laser: 2 };
+/** How far out a measurement could be, either way, in millimetres, when neither it nor any defaults say. */
+export const BUILT_IN_TOLERANCE_MM: Record<MeasurementMethod, number> = { tape: 5, laser: 3 };
 
-/** The tolerance a measurement has when it doesn't set its own; one with no method recorded is taken as by tape. */
-export const defaultTolerance = (method: MeasurementMethod | undefined) => DEFAULT_TOLERANCE_MM[method ?? "tape"];
+/**
+ * The tolerance that measurements on a level have when they don't set their own; one with no method recorded is taken as
+ * by tape.
+ */
+export const defaultTolerance = (level: Level | undefined, method: MeasurementMethod = "tape") =>
+  (resolveDefaultPath(level?.defaultsScopes() ?? [], ["measurement", method, "tolerance"]) as number | undefined) ??
+  BUILT_IN_TOLERANCE_MM[method];
 
 /** A face of a wall that is measured to. */
 export type MeasuredFace = { wall: Wall; face: WallFace; surface: MeasuredSurface };
@@ -27,7 +33,7 @@ const faceToJson = ({ wall, face, surface }: MeasuredFace): JsonMeasuredFace => 
 export class Measurement implements MeasuredSpan {
   public level?: Level;
   public method?: MeasurementMethod;
-  /** How far out it could be, in millimetres, overriding the method's. */
+  /** How far out it could be, in millimetres, overriding the default for its method. */
   public explicitTolerance?: number;
   public distanceAlongWall?: number;
   /** When it was taken, as year-month-day. */
@@ -44,7 +50,7 @@ export class Measurement implements MeasuredSpan {
 
   /** How far out it could be, either way, in millimetres. */
   get tolerance() {
-    return this.explicitTolerance ?? defaultTolerance(this.method);
+    return this.explicitTolerance ?? defaultTolerance(this.level, this.method);
   }
 
   static fromJson(json: JsonMeasurement, walls: ReadonlyMap<string, Wall>): Measurement {

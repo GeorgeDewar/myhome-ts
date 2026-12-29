@@ -331,7 +331,23 @@ describe("keeping measurements", () => {
         tolerance: undefined,
       })),
     });
-    expect(level.measurements.map((item) => item.tolerance)).toEqual([5, 5, 2]);
+    expect(level.measurements.map((item) => item.tolerance)).toEqual([5, 5, 3]);
+  });
+
+  it("takes tolerances from the nearest defaults that set them for its method", () => {
+    const { editor, plan, level, across } = setup();
+    for (const method of ["laser", "tape"] as const) {
+      editor.addMeasurement(level, across(0.5), { distance: 3900, method });
+    }
+    editor.addMeasurement(level, across(0.5), { distance: 3900, method: "laser", tolerance: 8 });
+    const tolerances = () => level.measurements.map((item) => item.tolerance);
+    expect(editor.updateDefaults(plan, { measurement: { laser: { tolerance: 4 }, tape: { tolerance: 6 } } }).ok).toBe(
+      true,
+    );
+    expect(tolerances()).toEqual([4, 6, 8]);
+    editor.updateDefaults(level, { measurement: { laser: { tolerance: 0 }, tape: {} } });
+    expect(tolerances()).toEqual([0, 6, 8]);
+    expect(editor.updateDefaults(level, { measurement: { laser: { tolerance: -1 } } }).ok).toBe(false);
   });
 
   it("breaks one when a wall is moved beyond its tolerance", () => {
@@ -340,7 +356,7 @@ describe("keeping measurements", () => {
     const move = (x: number) =>
       editor.moveLine({ kind: "translate", item: find("partition1"), delta: [x, 0], perpendicular: true });
     expect(planDistance(measurement)).toBe(3900);
-    move(2);
+    move(3);
     expect(measurementHolds(measurement)).toBe(true);
     move(1);
     expect(measurementHolds(measurement)).toBe(false);

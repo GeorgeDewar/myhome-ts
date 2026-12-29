@@ -225,6 +225,7 @@ export type JsonDefaults = {
   light?: JsonLightProperties;
   /** Whether a room with no lights of its own is lit as if it had one. */
   defaultLighting?: boolean;
+  measurement?: JsonMeasurementDefaults;
   /** Only in the plan's defaults, as fences belong to the plan. */
   fence?: JsonColourProperties;
 };
@@ -303,6 +304,8 @@ export type JsonRoofDefaults = {
 };
 
 export type MeasurementMethod = "tape" | "laser";
+/** For each method, how far out measurements could be, either way, in millimetres. */
+export type JsonMeasurementDefaults = { [method in MeasurementMethod]?: { tolerance?: number } };
 /** What a measurement was taken to: a face's finished surface, or the wall's core. */
 export type MeasuredSurface = "finished" | "core";
 export type JsonMeasuredFace = { wall: string; face: "A" | "B"; surface?: MeasuredSurface };
