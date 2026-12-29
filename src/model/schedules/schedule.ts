@@ -30,7 +30,7 @@ export type ScheduleColumn<Row extends ScheduleRow = ScheduleRow> = {
 };
 
 export type Schedule<Row extends ScheduleRow = ScheduleRow> = {
-  id: "rooms" | "doors" | "windows";
+  id: "rooms" | "doors" | "windows" | "walls";
   /** As in the drop-down that chooses one: "Rooms". */
   name: string;
   /** What one and several rows are: "room", "rooms". */

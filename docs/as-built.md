@@ -69,7 +69,7 @@ Positions use integer millimetres in JSON and floating-point metres in memory. T
 
 ### Schedules
 
-View → Schedules opens a window over the 2D or 3D view (`src/gui/ScheduleWindow.tsx`) with a table of the plan's rooms, doors or windows, for the whole plan or one building or level. Selecting a row selects the item in the plan, and the other way round. Tables can be sorted, copied, and exported as Excel workbooks or CSV files (`src/export`). `src/model/schedules` works out the rows and columns, for the window and the exports alike. See schedules.md.
+View → Schedules opens a window over the 2D or 3D view (`src/gui/ScheduleWindow.tsx`) with a table of the plan's rooms, doors, windows or walls, for the whole plan or one building or level. Selecting a row selects the item in the plan, and the other way round. Tables can be sorted, copied, and exported as Excel workbooks or CSV files (`src/export`). `src/model/schedules` works out the rows and columns, for the window and the exports alike. See schedules.md.
 
 ### Measurements
 

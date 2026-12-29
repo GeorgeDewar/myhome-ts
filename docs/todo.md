@@ -23,7 +23,7 @@ Agreed; see measurements.md. Stage 1, recording measurements and placing walls t
 
 ## Schedules
 
-The first phase is built: tables of rooms, doors and windows in a floating window, exported as Excel workbooks or CSV files. See schedules.md for what comes next: choosing columns, grouping identical items, search, more schedules, stored marks and docking the window.
+The first phase is built: tables of rooms, doors, windows and walls in a floating window, exported as Excel workbooks or CSV files. See schedules.md for what comes next: choosing columns, grouping identical items, search, more schedules, stored marks and docking the window.
 
 ## Visual tests
 

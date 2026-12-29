@@ -5,13 +5,14 @@ Proposed 2026-12-21. On 2026-12-29 the user chose a floating window, from mockup
 ## As built
 
 - **View → Schedules** opens a window that floats over the 2D or 3D view (`src/gui/ScheduleWindow.tsx`), which stays usable behind it. It can be moved by its title bar and resized from its corner, and it opens where it was last until the plan is closed. On a phone it is a sheet over the bottom half of the screen.
-- **Two drop-downs** choose the schedule (Rooms, Doors or Windows) and the building or level shown. Clicking a heading sorts by it, then in reverse, then goes back to the plan's order. Totals are at the foot.
+- **Two drop-downs** choose the schedule (Rooms, Doors, Windows or Walls) and the building or level shown. Clicking a heading sorts by it, then in reverse, then goes back to the plan's order. Totals are at the foot.
 - **The rows and the plan select together.** Clicking a row selects its item, and clicking it again deselects it. Selecting an opening in the plan highlights everything in it. The arrow keys move between rows; double-clicking or Enter edits. Ctrl-click selects several rooms.
 - **Glazed walls:** windows and doors in their frames are listed, and select and edit the wall, as they do elsewhere. Panes of plain glass aren't listed, but count in their room's glass. Glass is cut to a sloping head.
 - **Floor areas** are inside the walls' finished faces (`finishedFloors`), and to the middle of a virtual wall. The total is of indoor rooms only. Cladding on a verandah's walls isn't taken off its area.
 - **Ceiling heights** are from the room's own floor, so a garage with a lower floor has a higher ceiling than its setting says. A room open to the roof has none. Sill and head heights are from the room's floor too.
 - **Glass** is what shows, less sashes and glazing bars. A room's is only the glass to outside, in windows, doors and glazed walls.
 - **Door handing** avoids left, right, in and out, whose meaning varies: Hinges gives the side seen from the first place under Between, which is outside for an exterior door, and Opens into names the room the door swings into.
+- **Walls** (added 2026-12-29) are those that are built, so virtual walls and the outlines of attic spaces are left out. Their heights and areas follow the shape the 3D view draws (`wallElevation`): up to a gable's roof, cut down under a low roof, and down to a lowered floor. Lengths are along the wall's middle, to the middles of the walls it meets, as in the plan's data. Areas are of one side, with and without openings (their clear sizes), so they aren't quite cladding or lining quantities. A wall that passes several rooms can be exterior for only part of its length. Lining and cladding say how many sides have them.
 - **Marks** are worked out: numbered through the whole plan by building, level, wall and position, whatever is shown or how it is sorted.
 - **Columns with nothing in them** are left out: Building with one building, Opening when none has a name, and Facing without a map position.
 - **Export** has an Excel workbook of the schedule shown or of all of them, a CSV file, and copying the table. They have the rows and order shown, without the totals, so that rows can be sorted and added up in the spreadsheet. The workbook's last sheet gives the plan's name, the date and what was shown.
@@ -118,7 +119,6 @@ Glass type (single or double glazing, low-E) and frame material are not modelled
 Each one reuses the same table and exports:
 
 - **Openings:** one row per opening, with its contents summarised, for openings with no items yet or posts.
-- **Walls:** length, height, area, framing, lining, cladding, interior or exterior.
 - **Roofs:** roofing area (on the slope), pitch, and lengths of gutter, fascia, ridge and hip.
 - **Colours (a paint schedule):** each colour, where it is used and the areas painted, from `colourUses`.
 - **Fences:** length, height and colour.
@@ -166,12 +166,13 @@ Column choices, order, sorting and grouping for each schedule are kept in local 
    - The model layer and the room, door and window schedules, with default columns
    - The Schedules window: sorting, Building and Level filters, totals, selection kept in step, editing
    - Copying, and CSV and Excel export
+   - The wall schedule, added the same day
 2. **Next:**
    - Choosing columns
    - Grouping identical items
    - Search
    - Saved settings
-   - The openings, walls, roofs, colours and fences schedules
+   - The openings, roofs, colours and fences schedules
    - Stored marks
 3. **Later, each to be designed:**
    - Editing values in the table, through `PlanEditor`, such as renaming rooms or changing many windows' colours at once

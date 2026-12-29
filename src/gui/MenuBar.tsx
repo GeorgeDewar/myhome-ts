@@ -74,7 +74,7 @@ export type MenuBarProps = {
   /** Opens the report on how accurate measurements make the current level; left out when it can't. */
   onShowAccuracy?: () => void;
   onResetView: () => void;
-  /** Opens or closes the window of schedules: tables of the plan's rooms, doors and windows. */
+  /** Opens or closes the window of schedules: tables of the plan's rooms, doors, windows and walls. */
   schedulesOpen: boolean;
   onSchedulesOpenChange: (open: boolean) => void;
   /** On a phone, the bar is compact: one menu, a button for the panels, a drop-down for the floor and a view switch. */
@@ -277,7 +277,7 @@ export const MenuBar = ({
     </Item>
   );
   const schedulesItem = (
-    <CheckItem checked={schedulesOpen} onCheckedChange={onSchedulesOpenChange} hint="rooms, doors, windows">
+    <CheckItem checked={schedulesOpen} onCheckedChange={onSchedulesOpenChange} hint="rooms, doors, windows, walls">
       Schedules
     </CheckItem>
   );

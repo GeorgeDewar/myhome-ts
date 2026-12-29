@@ -6,6 +6,7 @@ import type { Level } from "../model/Level";
 import { Opening } from "../model/Opening";
 import type { Plan } from "../model/Plan";
 import { Room } from "../model/Room";
+import { Wall } from "../model/Wall";
 import { schedules } from "../model/schedules";
 import type { PlacedItem } from "../model/schedules/glazing";
 import {
@@ -33,6 +34,7 @@ const isPlaced = (row: ScheduleRow): row is ScheduleRow & PlacedItem => "inFrame
 /** What a row selects: its item, or for one in a glazed wall's frame, the wall. */
 const rowTarget = (row: ScheduleRow): SelectionTarget | undefined => {
   if (row.item instanceof Room) return { kind: "room", item: row.item };
+  if (row.item instanceof Wall) return { kind: "wall", item: row.item };
   if (!isPlaced(row)) return undefined;
   return row.inFrame ? { kind: "wall", item: row.wall } : selectionTargetForOpeningItem(row.item, row.opening);
 };

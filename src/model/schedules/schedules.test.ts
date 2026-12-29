@@ -3,6 +3,7 @@ import type { JsonPlan } from "../json/Document";
 import { Plan } from "../Plan";
 import { schedules } from ".";
 import { cellText, scheduleTable, sortedRows, type ScheduleId } from "./schedule";
+import type { WallRow } from "./wallSchedule";
 
 const wall = (id: string, start: [number, number], end: [number, number], extra: object = {}) => ({
   id,
@@ -226,4 +227,54 @@ it("sorts by a column's values, with blanks last and equal rows in the plan's or
   expect(ids("height", false)).toEqual(["small", "left", "right"]);
   expect(ids("height", true)).toEqual(["left", "right", "small"]);
   expect(ids("opening", true)).toEqual(["left", "right", "small"]);
+});
+
+describe("the wall schedule", () => {
+  it("lists the walls that are built, with their sizes, finishes and areas less openings", () => {
+    const json = house().toJson();
+    const [ground] = json.buildings![0].levels;
+    ground.walls!.push({ id: "divide", type: "timberFramed", start: [2000, 0], end: [2000, 3000], virtual: true });
+    const rows = shown(Plan.fromJson(json), "walls");
+    // To the top of the framing: the ceiling and its lining
+    const height = Number(rows[0].height) / 1000;
+    expect(height).toBeCloseTo(2.41, 2);
+    expect(rows).toHaveLength(5);
+    expect(rows[1].name).toBe("Outside wall of Lounge 2");
+    expect(rows[4].name).toBe("Wall between Lounge and Garage");
+    expect(rows[2]).toMatchObject({
+      kind: "Timber-framed",
+      exterior: "Yes",
+      facing: "S",
+      length: "7000",
+      width: "100",
+      thickness: "110",
+      lining: "Plasterboard, one side",
+      openings: "2",
+      area: (7 * height).toFixed(2),
+      // 1 m by 1 m, and 2 m by 1.2 m
+      netArea: (7 * height - 3.4).toFixed(2),
+    });
+    expect(rows[4]).toMatchObject({ exterior: "No", facing: "", thickness: "120", lining: "Plasterboard, both sides" });
+  });
+
+  it("follows a gable up to the roof", () => {
+    const json = house().toJson();
+    json.buildings![0].roofs = [
+      {
+        id: "roof",
+        name: "Roof",
+        level: "ground",
+        pitch: 45,
+        edges: [{ ref: "north" }, { ref: "east", type: "gable" }, { ref: "south" }, { ref: "west", type: "gable" }],
+      },
+    ];
+    const plan = Plan.fromJson(json);
+    const [north, west] = table(plan, "walls").rows as WallRow[];
+    expect(plan.buildings[0].roofs).toHaveLength(1);
+    // At 45 degrees over a wall 3 m long, the peak is 1.5 m above the roof's height at the wall's ends
+    const ends = west.area / west.length - 0.75;
+    expect(west.height).toBeCloseTo(ends + 1.5, 6);
+    expect(west.height).toBeGreaterThan(north.height + 1);
+    expect(north.area).toBeCloseTo(north.length * north.height, 6);
+  });
 });
