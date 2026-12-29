@@ -8,6 +8,7 @@ export type JsonPlan = {
   colours?: JsonColour[];
   defaults?: JsonDefaults;
   fences?: JsonFence[];
+  measurements?: JsonMeasurement[];
   buildings?: JsonBuilding[];
 };
 
@@ -316,15 +317,22 @@ export type MeasurementMethod = "tape" | "laser";
 export type JsonMeasurementDefaults = { [method in MeasurementMethod]?: { tolerance?: number } };
 /** What a measurement was taken to: a face's finished surface, or the wall's core. */
 export type MeasuredSurface = "finished" | "core";
-export type JsonMeasuredFace = { wall: string; face: "A" | "B"; surface?: MeasuredSurface };
+/** A face of a wall as a whole or, with `distanceAlong`, the point that far along it from the start of the wall. */
+export type JsonMeasuredFace = { wall: string; face: "A" | "B"; surface?: MeasuredSurface; distanceAlong?: number };
+/** What an end of a measurement was taken to. The app only reads faces of walls so far. */
+export type JsonMeasuredPlace =
+  | JsonMeasuredFace
+  | { wall: string; end: "start" | "end" }
+  | { fence: string; face: "A" | "B"; distanceAlong?: number }
+  | { fence: string; end: "start" | "end" }
+  | { corner: [Omit<JsonMeasuredFace, "distanceAlong">, Omit<JsonMeasuredFace, "distanceAlong">] };
 export type JsonMeasurement = {
   id: string;
-  from: JsonMeasuredFace;
-  to: JsonMeasuredFace;
+  from: JsonMeasuredPlace;
+  to: JsonMeasuredPlace;
   distance: number;
   method?: MeasurementMethod;
   tolerance?: number;
-  distanceAlongWall?: number;
   date?: string;
   note?: string;
 };
@@ -341,7 +349,6 @@ export type JsonLevel = {
   walls?: JsonWall[];
   rooms?: JsonRoom[];
   ceilingLights?: JsonCeilingLight[];
-  measurements?: JsonMeasurement[];
   measurementStart?: JsonMeasurementStart;
 };
 

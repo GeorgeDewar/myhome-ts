@@ -87,6 +87,7 @@ describe("upgrading plan files", () => {
       "Allow colours to refer to the built-in colours (white, grey and pine)",
       "Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
       "Give everything an ID that is unique for its type, and names to items whose IDs were chosen",
+      "Move measurements from levels to the plan, with where they were taken on the face they start from",
     ]);
     const plan = json as typeof input;
     expect(plan.defaults).toEqual({ wall: { timberFramed: { width: 90 } }, interiorWall: { colour: "white" } });
@@ -114,6 +115,7 @@ describe("upgrading plan files", () => {
     expect(steps).toEqual([
       "Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
       "Give everything an ID that is unique for its type, and names to items whose IDs were chosen",
+      "Move measurements from levels to the plan, with where they were taken on the face they start from",
     ]);
     const plan = json as typeof input;
     expect(plan.defaults.door).toEqual({ thickness: 40, colour: "white", exterior: { colour: "green" } });
@@ -158,6 +160,10 @@ describe("upgrading plan files", () => {
     expect(upgradePlanJson(input).json).toEqual(json);
     expect(json).toMatchObject({
       fences: [{ id: "Boundary-north", name: "Boundary north" }],
+      measurements: [
+        { id: "measurement1", from: { wall: "wall1" }, to: { wall: "dsExtWall2" } },
+        { id: "measurement1-2", from: { wall: "wall1-2" }, to: { wall: "dsExtWall2-2" } },
+      ],
       buildings: [
         { id: "house", roofs: [{ id: "roof1", level: "floor-0", edges: [{ ref: "wall1" }] }] },
         {
@@ -179,7 +185,6 @@ describe("upgrading plan files", () => {
                 { id: "dsExtWall2-2", name: "Downstairs exterior wall 2" },
               ],
               rooms: [{ id: "lounge-2", walls: [{ ref: "wall1-2" }] }, { id: "sophies-room-2" }],
-              measurements: [{ id: "measurement1-2", from: { wall: "wall1-2" }, to: { wall: "dsExtWall2-2" } }],
             },
           ],
           roofs: [{ id: "roof1-2", level: "floor-0-2", edges: [{ ref: "wall1-2" }] }],
@@ -188,6 +193,28 @@ describe("upgrading plan files", () => {
     });
     // Those numbered by the app get no name
     expect(JSON.stringify(json)).not.toContain('"name":"Wall 1"');
+  });
+
+  it("6 to 7: moves measurements to the plan, with where they were taken on their first face", () => {
+    const measurement = (id: string, more = {}) => ({
+      id,
+      from: { wall: "a", face: "A" },
+      to: { wall: "b", face: "B" },
+      distance: 3900,
+      ...more,
+    });
+    const { json } = upgradePlanJson({
+      formatVersion: 6,
+      buildings: [
+        { levels: [{ id: "one", measurements: [measurement("m1", { distanceAlongWall: 1200 })] }, { id: "two" }] },
+        { levels: [{ id: "three", measurements: [measurement("m2")] }] },
+      ],
+    });
+    expect(json).toEqual({
+      formatVersion: 7,
+      buildings: [{ levels: [{ id: "one" }, { id: "two" }] }, { levels: [{ id: "three" }] }],
+      measurements: [measurement("m1", { from: { wall: "a", face: "A", distanceAlong: 1200 } }), measurement("m2")],
+    });
   });
 
   it("are applied when a plan is read, which records what was done", () => {
@@ -201,6 +228,7 @@ describe("upgrading plan files", () => {
         "Allow colours to refer to the built-in colours (white, grey and pine)",
         "Make the interior door colour the colour of all doors, with the exterior colour for exterior faces",
         "Give everything an ID that is unique for its type, and names to items whose IDs were chosen",
+        "Move measurements from levels to the plan, with where they were taken on the face they start from",
       ],
       newer: false,
       incomplete: false,

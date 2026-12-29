@@ -509,7 +509,7 @@ export class PlanEditor {
   }
 
   contains(item: Building | Level | Room | Wall | Opening | OpeningItem | Fence | Roof | FixedLight | Measurement) {
-    if (item instanceof Measurement) return this.levels.some((level) => level.measurements.includes(item));
+    if (item instanceof Measurement) return this.plan.measurements.includes(item);
     if (item instanceof CeilingLight || item instanceof WallLight) return this.ownsLight(item);
     if (item instanceof Level) return this.levels.includes(item);
     if (this.plan.fences.some((fence) => fence === item)) return true;
@@ -1111,11 +1111,10 @@ export class PlanEditor {
       values.distance,
     );
     measurement.distanceAlongWall = span.distanceAlongWall;
-    measurement.level = level;
     const start = startCorner(level);
     const result = this.#setMeasurement(level, measurement, values, fit);
     if (!result.ok) return result;
-    level.measurements.push(measurement);
+    this.plan.measurements.push(measurement);
     // Saved so that adding or moving walls doesn't change which corner is the top left
     level.measurementStart = start?.walls;
     this.onChange(change("Add measurement", `Add ${measurementName(measurement)}${result.moved}`));
@@ -1127,8 +1126,10 @@ export class PlanEditor {
     update: MeasurementUpdate,
     fit?: FitChoice,
   ): EditResult<MeasurementField> {
-    const level = this.levels.find((candidate) => candidate.measurements.includes(measurement));
-    if (!level) return { ok: false, error: "This measurement is no longer in the plan." };
+    const { level } = measurement;
+    if (!level || !this.contains(measurement)) {
+      return { ok: false, error: "This measurement is no longer in the plan." };
+    }
     const before = JSON.stringify(measurement.toJson());
     const result = this.#setMeasurement(level, measurement, update, fit);
     if (!result.ok) return result;
@@ -1189,11 +1190,9 @@ export class PlanEditor {
   }
 
   deleteMeasurement(measurement: Measurement): EditResult {
-    const level = this.levels.find((candidate) => candidate.measurements.includes(measurement));
-    if (!level) return { ok: false, error: "This measurement is no longer in the plan." };
+    if (!this.contains(measurement)) return { ok: false, error: "This measurement is no longer in the plan." };
     const name = measurementName(measurement);
-    level.measurements = level.measurements.filter((candidate) => candidate !== measurement);
-    measurement.level = undefined;
+    this.plan.measurements = this.plan.measurements.filter((candidate) => candidate !== measurement);
     this.onChange(change("Delete measurement", `Delete ${name}`));
     return { ok: true };
   }
@@ -1221,7 +1220,7 @@ export class PlanEditor {
 
   /** The measurements taken to a wall, which are deleted with it. */
   measurementsTo(wall: Wall): Measurement[] {
-    return (wall.level?.measurements ?? []).filter(({ from, to }) => from.wall === wall || to.wall === wall);
+    return this.plan.measurements.filter(({ from, to }) => from.wall === wall || to.wall === wall);
   }
 
   deleteWall(wall: Wall): EditResult {
@@ -1238,7 +1237,7 @@ export class PlanEditor {
         : removedMeasurements.length === 1
           ? ", and a measurement to it"
           : `, and ${removedMeasurements.length} measurements to it`;
-    level.measurements = level.measurements.filter((measurement) => !removedMeasurements.includes(measurement));
+    this.plan.measurements = this.plan.measurements.filter((measurement) => !removedMeasurements.includes(measurement));
     level.walls = level.walls.filter((candidate) => candidate !== wall);
     if (level.measurementStart?.includes(wall)) level.measurementStart = undefined;
     wall.level = undefined;

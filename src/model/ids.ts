@@ -12,11 +12,11 @@ export type Identified = { id: string };
 export const itemsOfType = (plan: Plan, type: IdType): Identified[] => {
   if (type === "building") return plan.buildings;
   if (type === "fence") return plan.fences;
+  if (type === "measurement") return plan.measurements;
   if (type === "roof") return plan.buildings.flatMap((building) => building.roofs);
   const levels = plan.buildings.flatMap((building) => building.levels);
   if (type === "level") return levels;
   if (type === "room") return levels.flatMap((level) => level.rooms);
-  if (type === "measurement") return levels.flatMap((level) => level.measurements);
   const walls = levels.flatMap((level) => level.walls);
   if (type === "wall") return walls;
   if (type === "light")

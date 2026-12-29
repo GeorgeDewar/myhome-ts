@@ -1,5 +1,11 @@
 import { resolveDefaultPath } from "./defaults";
-import type { JsonMeasuredFace, JsonMeasurement, MeasuredSurface, MeasurementMethod } from "./json/Document";
+import type {
+  JsonMeasuredFace,
+  JsonMeasuredPlace,
+  JsonMeasurement,
+  MeasuredSurface,
+  MeasurementMethod,
+} from "./json/Document";
 import type { Level } from "./Level";
 import type { Wall, WallFace } from "./Wall";
 
@@ -20,18 +26,18 @@ export type MeasuredFace = { wall: Wall; face: WallFace; surface: MeasuredSurfac
 /** What a measurement is between, and where: millimetres along the `from` wall, or midway along where they face. */
 export type MeasuredSpan = { from: MeasuredFace; to: MeasuredFace; distanceAlongWall?: number };
 
-const faceToJson = ({ wall, face, surface }: MeasuredFace): JsonMeasuredFace => ({
+const faceToJson = ({ wall, face, surface }: MeasuredFace, distanceAlong?: number): JsonMeasuredFace => ({
   wall: wall.id,
   face,
   ...(surface === "finished" ? {} : { surface }),
+  ...(distanceAlong === undefined ? {} : { distanceAlong }),
 });
 
 /**
  * A distance measured in the house between two wall faces. It is a fact that the plan is compared with, so it stays as
- * it is when the walls move (`geom/measurements.ts`).
+ * it is when the walls move (`geom/measurements.ts`). The plan holds them all, whichever walls they are between.
  */
 export class Measurement implements MeasuredSpan {
-  public level?: Level;
   public method?: MeasurementMethod;
   /** How far out it could be, in millimetres, overriding the default for its method. */
   public explicitTolerance?: number;
@@ -48,13 +54,21 @@ export class Measurement implements MeasuredSpan {
     public distance: number,
   ) {}
 
+  /** The level it is in: the one that both its walls are on, while they are in the plan. */
+  get level(): Level | undefined {
+    const { level } = this.from.wall;
+    return level === this.to.wall.level ? level : undefined;
+  }
+
   /** How far out it could be, either way, in millimetres. */
   get tolerance() {
     return this.explicitTolerance ?? defaultTolerance(this.level, this.method);
   }
 
   static fromJson(json: JsonMeasurement, walls: ReadonlyMap<string, Wall>): Measurement {
-    const face = ({ wall: id, face, surface = "finished" }: JsonMeasuredFace): MeasuredFace => {
+    const face = (place: JsonMeasuredPlace): MeasuredFace => {
+      if (!("wall" in place && "face" in place)) throw new Error(`Measurement '${json.id}' isn't between walls`);
+      const { wall: id, face, surface = "finished" } = place;
       const wall = walls.get(id);
       if (!wall) throw new Error(`Measurement '${json.id}' refers to unknown wall '${id}'`);
       return { wall, face, surface };
@@ -62,7 +76,7 @@ export class Measurement implements MeasuredSpan {
     const measurement = new Measurement(json.id, face(json.from), face(json.to), json.distance);
     measurement.method = json.method;
     measurement.explicitTolerance = json.tolerance;
-    measurement.distanceAlongWall = json.distanceAlongWall;
+    if ("distanceAlong" in json.from) measurement.distanceAlongWall = json.from.distanceAlong;
     measurement.date = json.date;
     measurement.note = json.note;
     return measurement;
@@ -71,12 +85,11 @@ export class Measurement implements MeasuredSpan {
   toJson(): JsonMeasurement {
     return {
       id: this.id,
-      from: faceToJson(this.from),
+      from: faceToJson(this.from, this.distanceAlongWall),
       to: faceToJson(this.to),
       distance: this.distance,
       ...(this.method === undefined ? {} : { method: this.method }),
       ...(this.explicitTolerance === undefined ? {} : { tolerance: this.explicitTolerance }),
-      ...(this.distanceAlongWall === undefined ? {} : { distanceAlongWall: this.distanceAlongWall }),
       ...(this.date === undefined ? {} : { date: this.date }),
       ...(this.note === undefined ? {} : { note: this.note }),
     };

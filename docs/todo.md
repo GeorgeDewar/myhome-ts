@@ -13,6 +13,7 @@ Proposed (2026-12-22). Rooms and roofs now edit their own settings in their prop
 Agreed; see measurements.md. Stage 1, recording measurements and placing walls to fit them, is built. Next, in order:
 
 - **Progress:** what is confirmed and what isn't, a percentage for each level, the next measurement to take, defaults marked as measured, and lining up levels.
+- **Measurements outdoors:** record them between buildings, to fences, and at an angle from points and corners. The plan can hold them already; see "Measurements in the plan" in measurements.md for the order to build in.
 - **Height of measurements:** explore recording how far above the floor each measurement was taken, as walls lean and bow.
 - **Several measurements of one distance:** explore allowing measurements between the same walls at different heights and positions, to show how uneven the walls are. In the user's Laundry, one distance varied from 2543 to 2557 mm along the wall, and was larger at lintel height.
 - **Uneven walls:** explore how to store how uneven a wall is, which varies wall by wall. The user has decided that it won't be in the measurement itself. Cross-checks and the accuracy report are built without it.

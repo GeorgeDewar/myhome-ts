@@ -84,6 +84,26 @@ const UPGRADES: readonly Upgrade[] = [
     description: "Give everything an ID that is unique for its type, and names to items whose IDs were chosen",
     apply: giveIdsAndNames,
   },
+  {
+    to: 7,
+    description: "Move measurements from levels to the plan, with where they were taken on the face they start from",
+    apply: (plan) => {
+      const moved: JsonObject[] = [];
+      for (const building of objects(plan.buildings)) {
+        for (const level of objects(building.levels)) {
+          if (!Array.isArray(level.measurements)) continue;
+          for (const { distanceAlongWall, ...measurement } of objects(level.measurements)) {
+            if (distanceAlongWall !== undefined && isObject(measurement.from)) {
+              measurement.from = { ...measurement.from, distanceAlong: distanceAlongWall };
+            }
+            moved.push(measurement);
+          }
+          delete level.measurements;
+        }
+      }
+      if (moved.length > 0) plan.measurements = moved;
+    },
+  },
 ];
 
 /**

@@ -14,7 +14,7 @@ import {
   type FloorStructure,
 } from "./levelStructure";
 import { CeilingLight } from "./Light";
-import { Measurement } from "./Measurement";
+import type { Measurement } from "./Measurement";
 import { liningOuterRectangle } from "./geom/openingLining";
 import { faceSpansAlong } from "./geom/roofFinishes";
 import { faceHeight, roofGeometry } from "./geom/roofGeometry";
@@ -26,7 +26,6 @@ export class Level {
   public walls: Wall[];
   public rooms: Room[];
   public ceilingLights: CeilingLight[] = [];
-  public measurements: Measurement[] = [];
   /** The walls that meet at the corner measuring starts from, once it is saved (`startCorner`). */
   public measurementStart?: [Wall, Wall];
   public building?: Building;
@@ -59,8 +58,6 @@ export class Level {
     });
     level.ceilingLights = (json.ceilingLights ?? []).map(CeilingLight.fromJson);
     level.ceilingLights.forEach((light) => (light.level = level));
-    level.measurements = (json.measurements ?? []).map((item) => Measurement.fromJson(item, wallsById));
-    level.measurements.forEach((measurement) => (measurement.level = level));
     const [first, second] = (json.measurementStart?.walls ?? []).map((id) => wallsById.get(id));
     if (first && second) level.measurementStart = [first, second];
     return level;
@@ -76,11 +73,15 @@ export class Level {
       ...(this.walls.length > 0 ? { walls: this.walls.map((wall) => wall.toJson()) } : {}),
       ...(this.rooms.length > 0 ? { rooms: this.rooms.map((room) => room.toJson()) } : {}),
       ...(this.ceilingLights.length > 0 ? { ceilingLights: this.ceilingLights.map((light) => light.toJson()) } : {}),
-      ...(this.measurements.length > 0 ? { measurements: this.measurements.map((item) => item.toJson()) } : {}),
       ...(this.measurementStart === undefined
         ? {}
         : { measurementStart: { walls: [this.measurementStart[0].id, this.measurementStart[1].id] } }),
     };
+  }
+
+  /** The plan's measurements between walls on this level. */
+  get measurements(): readonly Measurement[] {
+    return (this.building?.plan?.measurements ?? []).filter((measurement) => measurement.level === this);
   }
 
   defaultsScopes(): DefaultsScopes {

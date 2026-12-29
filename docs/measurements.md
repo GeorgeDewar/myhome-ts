@@ -116,6 +116,8 @@ The swipe was added after the user tried it on a phone (2026-12-26). Many measur
 
 ## Schema for stage 1
 
+Measurements have since moved to the plan, with `distanceAlongWall` moved to the `from` face; see "Measurements in the plan".
+
 An optional `measurements` array on a level, beside the `walls` they are between. It is an addition, so `formatVersion` stays as it is.
 
 ```json
@@ -141,6 +143,71 @@ An optional `measurements` array on a level, beside the `walls` they are between
 - **`date` and `note`** (optional): when it was taken, and anything worth remembering, such as "above the skirting".
 
 Marks on defaults come with stage 2, and measurements between levels and of openings with stages 2 and 4, each with its schema approved first.
+
+## Measurements in the plan
+
+The user approved the schema on 2026-12-29. **Built (2026-12-29):** the storage, with format 7. The app still only makes and reads measurements straight between walls on one level. A plan with any other kind opens without it, with a warning, and can't be saved from there, so that nothing is lost. Measurements are in one `measurements` array at the top of the plan, where they were in each level before, beside `fences`, so that they can be between buildings, to fences, between levels, and later to other outdoor structures.
+
+```json
+"measurements": [
+  {
+    "id": "measurement-h7pevp",
+    "from": { "wall": "wall12", "face": "A", "distanceAlong": 1200 },
+    "to": { "wall": "wall15", "face": "B" },
+    "distance": 4215
+  },
+  {
+    "id": "measurement-k2m9xd",
+    "from": { "corner": [{ "wall": "wall12", "face": "A" }, { "wall": "wall20", "face": "A" }] },
+    "to": { "fence": "northFence", "face": "B" },
+    "distance": 6350
+  },
+  {
+    "id": "measurement-q4t7ab",
+    "from": { "corner": [{ "wall": "shed-wall1", "face": "A" }, { "wall": "shed-wall2", "face": "A" }] },
+    "to": { "fence": "northFence", "end": "start" },
+    "distance": 8120
+  }
+]
+```
+
+**Each end** (`from`, `to`) is one of these, told apart by its properties:
+
+| End            | Properties                                 | What it is                                                                         |
+| -------------- | ------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Wall face      | `wall`, `face`, `surface`, `distanceAlong` | The face as a whole, or the point `distanceAlong` it                               |
+| End of a wall  | `wall`, `end`                              | The free end of a wall that stops in open space, as a flat face square to the wall |
+| Fence face     | `fence`, `face`, `distanceAlong`           | The same for a side of a fence, half its width from its line                       |
+| Corner         | `corner`: two wall faces                   | The point where the two faces meet, inside or outside                              |
+| End of a fence | `fence`, `end`                             | The middle of the fence at its `start` or `end`                                    |
+
+`distanceAlong` is in millimetres from the start of the wall or fence. It takes the place of the measurement's `distanceAlongWall`, so that either end can be a point (asked for by the user, to measure at an angle from a point on a wall).
+
+**The ends say how it was measured,** so there is no separate type:
+
+- **Point to point:** straight between them, at any angle. Points are corners, ends of fences and points along faces.
+- **Point to a whole face:** the shortest distance to it, square to the face. To a parallel wall, this is straight across, as most measurements are now.
+- **Whole face to whole face:** straight across, midway along where they face each other. They must be within 2° of parallel, as now.
+
+The end of a wall counts as a whole face. The app offers it only where no other wall meets it, as elsewhere the end is inside the other wall and the corner is what can be touched.
+
+All distances are level, not along sloping ground. An angle in degrees isn't recorded: 1° out is 87 mm at 5 m, so a second distance places a point much better.
+
+**Which defaults** give a measurement its tolerance: those of the nearest scope that holds both ends, so the level's within a level, the building's between its levels, and otherwise the plan's.
+
+**Unchanged:** `measurementStart` stays on each level. Which level a measurement is in is worked out from its walls, so progress and accuracy for a level count the same ones as before.
+
+**Deleting** a wall, fence, level or building deletes the measurements taken to it, after asking, as deleting a wall does now.
+
+**Format 7:** the upgrade moves each level's measurements to the plan in order, keeping their ids, and moves `distanceAlongWall` to the `from` face as `distanceAlong`. Older versions of the app would drop them, so the format version has to go up; they open such a plan but don't save it.
+
+Another structure later only needs another kind of end, which is an addition to the format.
+
+**Not settled:** lining up levels whose walls are flush needs a distance of zero, which isn't allowed. That is left for when lining up levels is designed.
+
+**In the app,** `Plan.measurements` holds them, and `Level.measurements` works out those between the level's own walls.
+
+**Next, in order:** record and show measurements to other buildings and fences, moving nothing; then move buildings and fences to fit; then accuracy, progress and suggestions for the site. The first also needs `planDistance` to go by the ends as above: it is now always square to the `from` wall, which differs by up to 0.06% where walls aren't quite parallel.
 
 ## Stages
 

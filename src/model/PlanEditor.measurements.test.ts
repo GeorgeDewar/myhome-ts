@@ -12,11 +12,11 @@ import {
 } from "./geom/measurements";
 import { roofGeometry } from "./geom/roofGeometry";
 import { roomPolygon } from "./geom/roomPolygon";
-import type { JsonLevel, JsonPlan } from "./json/Document";
+import type { JsonLevel, JsonMeasuredFace, JsonPlan } from "./json/Document";
 import { validatePlanJson } from "./json/validatePlan";
 import type { Level } from "./Level";
 import type { MeasuredSpan } from "./Measurement";
-import { Plan } from "./Plan";
+import { losesDataOnSaving, Plan } from "./Plan";
 import { PlanEditor } from "./PlanEditor";
 import testPlan from "../testData/McKeefry.json";
 
@@ -44,8 +44,9 @@ const walls = [
   wall("partition1", [4000, 0], [4000, 3000]),
   wall("partition2", [7000, 0], [7000, 3000]),
 ];
-const setup = (extra: Partial<JsonLevel> = {}) => {
+const setup = ({ measurements, ...extra }: Partial<JsonLevel> & Pick<JsonPlan, "measurements"> = {}) => {
   const json: JsonPlan = {
+    measurements,
     defaults: {
       wall: { timberFramed: { width: 90 } },
       interiorWall: { lining: { type: "plasterboard", plasterboard: { thickness: 10 } } },
@@ -304,22 +305,21 @@ describe("keeping measurements", () => {
   const measurements = [
     {
       id: "measurement1",
-      from: { wall: "west", face: "A" as const },
+      from: { wall: "west", face: "A" as const, distanceAlong: 1200 },
       to: { wall: "partition1", face: "A" as const, surface: "core" as const },
       distance: 3900,
       method: "laser" as const,
       tolerance: 3,
-      distanceAlongWall: 1200,
       date: "2026-12-26",
       note: "Above the skirting",
     },
   ];
 
   it("saves them as they were, with walls' new ids", () => {
-    const { editor, level, find } = setup({ measurements });
-    expect(level.toJson().measurements).toEqual(measurements);
+    const { editor, plan, find } = setup({ measurements });
+    expect(plan.toJson().measurements).toEqual(measurements);
     editor.updateWall(find("west"), { id: "front" });
-    expect(level.toJson().measurements![0].from.wall).toBe("front");
+    expect(plan.toJson().measurements![0].from).toMatchObject({ wall: "front" });
   });
 
   it("has a tolerance for its method", () => {
@@ -363,10 +363,24 @@ describe("keeping measurements", () => {
   });
 
   it("deletes those to a wall with it", () => {
-    const { editor, level, find, notify } = setup({ measurements });
+    const { editor, plan, find, notify } = setup({ measurements });
     editor.deleteWall(find("partition1"));
-    expect(level.measurements).toEqual([]);
+    expect(plan.measurements).toEqual([]);
     expect(notify.mock.calls[0][0].detail).toContain("and a measurement to it");
+  });
+
+  it("isn't saved over a plan with ones it can't read yet", () => {
+    const face = (wall: string) => ({ wall, face: "B" as const });
+    const diagonal = {
+      id: "diagonal",
+      from: { corner: [face("west"), face("north1")] as [JsonMeasuredFace, JsonMeasuredFace] },
+      to: { wall: "partition1", face: "A" as const, distanceAlong: 900 },
+      distance: 5000,
+    };
+    const { plan } = setup({ measurements: [...measurements, diagonal] });
+    expect(plan.measurements.map(({ id }) => id)).toEqual(["measurement1"]);
+    expect(losesDataOnSaving(plan)).toBe(true);
+    expect(losesDataOnSaving(setup({ measurements }).plan)).toBe(false);
   });
 
   it("ignores ones in a plan file that don't make sense, with a warning", () => {
@@ -375,16 +389,17 @@ describe("keeping measurements", () => {
       number: 0,
       name: "Ground",
       walls: [wall("west", [0, 0], [0, 3000]), wall("east", [4000, 0], [4000, 3000])],
-      measurements: [
-        { id: "good", from: { wall: "west", face: "A" }, to: { wall: "east", face: "B" }, distance: 3900 },
-        { id: "good", from: { wall: "west", face: "A" }, to: { wall: "east", face: "B" }, distance: 3900 },
-        { id: "gone", from: { wall: "west", face: "A" }, to: { wall: "north", face: "B" }, distance: 3900 },
-        { id: "itself", from: { wall: "west", face: "A" }, to: { wall: "west", face: "A" }, distance: 90 },
-        { id: "zero", from: { wall: "west", face: "A" }, to: { wall: "east", face: "B" }, distance: 0 },
-      ],
     };
-    const { document, warnings } = validatePlanJson({ buildings: [{ id: "house", name: "House", levels: [level] }] });
-    expect(document.buildings![0].levels![0].measurements!.map(({ id }) => id)).toEqual(["good"]);
+    const measurements = [
+      { id: "good", from: { wall: "west", face: "A" }, to: { wall: "east", face: "B" }, distance: 3900 },
+      { id: "good", from: { wall: "west", face: "A" }, to: { wall: "east", face: "B" }, distance: 3900 },
+      { id: "gone", from: { wall: "west", face: "A" }, to: { wall: "north", face: "B" }, distance: 3900 },
+      { id: "itself", from: { wall: "west", face: "A" }, to: { wall: "west", face: "A" }, distance: 90 },
+      { id: "zero", from: { wall: "west", face: "A" }, to: { wall: "east", face: "B" }, distance: 0 },
+    ];
+    const buildings = [{ id: "house", name: "House", levels: [level] }];
+    const { document, warnings } = validatePlanJson({ buildings, measurements });
+    expect(document.measurements!.map(({ id }) => id)).toEqual(["good"]);
     expect(warnings).toHaveLength(4);
   });
 });

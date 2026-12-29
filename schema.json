@@ -79,6 +79,7 @@
         }
       }
     },
+    "measurements": { "type": "array", "items": { "$ref": "#/$defs/measurement" } },
     "buildings": {
       "type": "array",
       "items": {
@@ -117,7 +118,6 @@
                 "walls": { "type": "array", "items": { "$ref": "#/$defs/wall" } },
                 "rooms": { "type": "array", "items": { "$ref": "#/$defs/room" } },
                 "ceilingLights": { "type": "array", "items": { "$ref": "#/$defs/ceilingLight" } },
-                "measurements": { "type": "array", "items": { "$ref": "#/$defs/measurement" } },
                 "measurementStart": { "$ref": "#/$defs/measurementStart" }
               }
             }
@@ -1043,28 +1043,90 @@
     },
     "measuredFace": {
       "type": "object",
-      "description": "A face of a wall that a measurement was taken to",
+      "description": "A face of a wall that a measurement was taken to, or a point along it",
       "required": ["wall", "face"],
       "unevaluatedProperties": false,
       "properties": {
-        "wall": { "type": "string", "description": "ID of a wall on the measurement's level" },
+        "wall": { "type": "string", "description": "ID of the wall" },
         "face": { "enum": ["A", "B"], "description": "Which face of the wall" },
         "surface": {
           "enum": ["finished", "core"],
           "description": "The surface measured to: the finished surface of the face, outside its lining or cladding (the outermost point of weatherboards), or the wall's core, such as its framing while it is open",
           "default": "finished"
+        },
+        "distanceAlong": {
+          "type": "integer",
+          "description": "The point along the face that was measured to, in millimetres from the start of the wall. Missing means the face as a whole."
         }
       }
     },
+    "measuredFenceFace": {
+      "type": "object",
+      "description": "A side of a fence that a measurement was taken to, half the fence's width from its line, or a point along it",
+      "required": ["fence", "face"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "fence": { "type": "string", "description": "ID of the fence" },
+        "face": { "enum": ["A", "B"], "description": "Which side of the fence" },
+        "distanceAlong": {
+          "type": "integer",
+          "description": "The point along the side that was measured to, in millimetres from the start of the fence. Missing means the side as a whole."
+        }
+      }
+    },
+    "measuredFenceEnd": {
+      "type": "object",
+      "description": "An end of a fence that a measurement was taken to, midway through the fence's thickness",
+      "required": ["fence", "end"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "fence": { "type": "string", "description": "ID of the fence" },
+        "end": { "enum": ["start", "end"], "description": "Which end of the fence" }
+      }
+    },
+    "measuredCornerFace": {
+      "$ref": "#/$defs/measuredFace",
+      "description": "One of the two faces that meet at a corner",
+      "properties": { "distanceAlong": false }
+    },
+    "measuredCorner": {
+      "type": "object",
+      "description": "A corner that a measurement was taken to: the point where faces of two walls on the same level meet, inside or outside",
+      "required": ["corner"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "corner": { "type": "array", "items": { "$ref": "#/$defs/measuredCornerFace" }, "minItems": 2, "maxItems": 2 }
+      }
+    },
+    "measuredWallEnd": {
+      "type": "object",
+      "description": "The end of a wall that meets no other wall there, as a flat face square to the wall",
+      "required": ["wall", "end"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "wall": { "type": "string", "description": "ID of the wall" },
+        "end": { "enum": ["start", "end"], "description": "Which end of the wall" }
+      }
+    },
+    "measuredPlace": {
+      "description": "What an end of a measurement was taken to",
+      "oneOf": [
+        { "$ref": "#/$defs/measuredFace" },
+        { "$ref": "#/$defs/measuredWallEnd" },
+        { "$ref": "#/$defs/measuredFenceFace" },
+        { "$ref": "#/$defs/measuredFenceEnd" },
+        { "$ref": "#/$defs/measuredCorner" }
+      ]
+    },
     "measurement": {
       "type": "object",
-      "description": "A distance measured in the house, straight across between two parallel wall faces on the same level. Walls keep their own positions, which are compared with it. The two faces of one wall measure its thickness.",
+      "description": "A level distance measured between two places, which can be in different levels or buildings. Between two points (corners, ends of fences or points along faces), it is straight from one to the other, at any angle. From a point to a face as a whole, it is the shortest distance to that face. Between two faces as a whole, which must be parallel, it is straight across, midway along where they face each other. Walls and fences keep their own positions, which are compared with it. The two faces of one wall measure its thickness.",
       "required": ["id", "from", "to", "distance"],
       "unevaluatedProperties": false,
       "properties": {
         "id": { "$ref": "#/$defs/id" },
-        "from": { "$ref": "#/$defs/measuredFace" },
-        "to": { "$ref": "#/$defs/measuredFace" },
+        "from": { "$ref": "#/$defs/measuredPlace" },
+        "to": { "$ref": "#/$defs/measuredPlace" },
         "distance": {
           "type": "integer",
           "exclusiveMinimum": 0,
@@ -1074,11 +1136,7 @@
         "tolerance": {
           "type": "number",
           "minimum": 0,
-          "description": "How far the true distance could be from the one measured, either way, in millimetres. Missing means the default for its method, which is the tape's when no method is recorded."
-        },
-        "distanceAlongWall": {
-          "type": "integer",
-          "description": "Where it was taken, in millimetres along the from wall from its start. Missing means midway along where the walls face each other."
+          "description": "How far the true distance could be from the one measured, either way, in millimetres. Missing means the default for its method, which is the tape's when no method is recorded, from the nearest defaults that apply to both ends."
         },
         "date": {
           "type": "string",

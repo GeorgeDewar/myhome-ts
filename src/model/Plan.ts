@@ -3,6 +3,7 @@ import { Fence } from "./Fence";
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import type { JsonColour, JsonDefaults, JsonGeoreference, JsonPlan } from "./json/Document";
 import { PLAN_FORMAT_VERSION, upgradePlanJson } from "./json/upgrades";
+import { Measurement } from "./Measurement";
 import { validatePlanJson } from "./json/validatePlan";
 
 export { PLAN_FORMAT_VERSION };
@@ -52,6 +53,7 @@ const samePlanJson = (a: unknown, b: unknown) => {
 export class Plan {
   public buildings: Building[];
   public fences: Fence[];
+  public measurements: Measurement[] = [];
   public colours: JsonColour[];
   public defaults?: JsonDefaults;
   public georeference?: JsonGeoreference;
@@ -84,6 +86,9 @@ export class Plan {
     }
     plan.buildings = (document.buildings ?? []).map(Building.fromJson);
     plan.fences = (document.fences ?? []).map(Fence.fromJson);
+    const walls = plan.buildings.flatMap((building) => building.levels.flatMap((level) => level.walls));
+    const wallsById = new Map(walls.map((wall) => [wall.id, wall]));
+    plan.measurements = (document.measurements ?? []).map((item) => Measurement.fromJson(item, wallsById));
     plan.colours = (document.colours ?? []).map((colour) => ({ ...colour }));
     if (document.defaults) plan.defaults = structuredClone(document.defaults);
     plan.buildings.forEach((building) => (building.plan = plan));
@@ -130,6 +135,7 @@ export class Plan {
       ...(this.colours.length > 0 ? { colours: this.colours.map((colour) => ({ ...colour })) } : {}),
       ...(this.defaults === undefined ? {} : { defaults: structuredClone(this.defaults) }),
       ...(this.fences.length > 0 ? { fences: this.fences.map((fence) => fence.toJson()) } : {}),
+      ...(this.measurements.length > 0 ? { measurements: this.measurements.map((item) => item.toJson()) } : {}),
       ...(this.buildings.length > 0 ? { buildings: this.buildings.map((building) => building.toJson()) } : {}),
     };
   }

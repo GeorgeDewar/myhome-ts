@@ -75,10 +75,7 @@ export function findTarget(plan: Plan, { kind, id }: TargetPath): SelectionTarge
       return item && { kind, item };
     }
     case "measurement": {
-      const item = withId(
-        levels.flatMap((level) => level.measurements),
-        id,
-      );
+      const item = withId(plan.measurements, id);
       return item && { kind, item };
     }
     case "light": {

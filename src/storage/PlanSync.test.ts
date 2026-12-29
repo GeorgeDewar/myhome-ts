@@ -366,7 +366,8 @@ describe("PlanSync", () => {
           "- Give every wall a type (timber framed), and keep wall widths under the type in the defaults\n" +
           "- Allow colours to refer to the built-in colours (white, grey and pine)\n" +
           "- Make the interior door colour the colour of all doors, with the exterior colour for exterior faces\n" +
-          "- Give everything an ID that is unique for its type, and names to items whose IDs were chosen",
+          "- Give everything an ID that is unique for its type, and names to items whose IDs were chosen\n" +
+          "- Move measurements from levels to the plan, with where they were taken on the face they start from",
       );
       expect(trailers(upgrade.message)).toEqual({ Upgrade: `1 to ${PLAN_FORMAT_VERSION}` });
       expect(JSON.parse(upgrade.text)).toMatchObject({
