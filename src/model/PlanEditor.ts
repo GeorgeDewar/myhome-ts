@@ -1189,6 +1189,18 @@ export class PlanEditor {
     return { ok: true, moved };
   }
 
+  /** Moves where a measurement was taken along its walls, which leaves the walls where they are. */
+  moveMeasurement(measurement: Measurement, distanceAlongWall: number): EditResult {
+    if (!this.contains(measurement)) return { ok: false, error: "This measurement is no longer in the plan." };
+    if (!isValidPositionInMillimetres(distanceAlongWall) || distanceAlongWall < 0) {
+      return { ok: false, error: "Measurements are placed in whole millimetres along a wall." };
+    }
+    if (measurement.distanceAlongWall === distanceAlongWall) return { ok: true };
+    measurement.distanceAlongWall = distanceAlongWall;
+    this.onChange(change("Move measurement", `Move ${measurementName(measurement)} along its walls`));
+    return { ok: true };
+  }
+
   deleteMeasurement(measurement: Measurement): EditResult {
     if (!this.contains(measurement)) return { ok: false, error: "This measurement is no longer in the plan." };
     const name = measurementName(measurement);

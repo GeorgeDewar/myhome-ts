@@ -80,6 +80,21 @@ export const spanInPlan = ({ from, to, distanceAlongWall }: MeasuredSpan) => {
   return { start, end, across, normal: line.normal };
 };
 
+/**
+ * Where a span is along its `from` wall, in whole millimetres, once moved along it by a distance in metres. It stays
+ * beside both walls, where they overlap. Undefined between walls that aren't parallel, which it isn't drawn along.
+ */
+export const spanMovedAlong = (span: MeasuredSpan, by: number) => {
+  const found = spanInPlan(span);
+  if (!found) return undefined;
+  const line = lineOf(span.from.wall);
+  const [low, high] = [span.to.wall.from, span.to.wall.to]
+    .map((end) => clamp(dot(minus({ x: end.x.metres, y: end.y.metres }, line.origin), line.along), 0, line.length))
+    .sort((a, b) => a - b);
+  const at = dot(minus(found.start, line.origin), line.along) + by;
+  return Math.round((low === high ? clamp(at, 0, line.length) : clamp(at, low, high)) * 1000);
+};
+
 /** The ends of a span as drawn: between walls no longer parallel, which have no distance, from middle to middle. */
 export const spanEnds = (span: MeasuredSpan): { start: Point; end: Point } => {
   const found = spanInPlan(span);

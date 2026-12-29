@@ -7,11 +7,13 @@ import {
   spanAcross,
   spanAlongSwipe,
   spanEnds,
+  spanMovedAlong,
   type StartCorner,
 } from "../model/geom/measurements";
 import type { MeasurementProgress } from "../model/geom/measurementProgress";
 import type { MeasuredFace, MeasuredSpan, Measurement } from "../model/Measurement";
 import type { Wall } from "../model/Wall";
+import { drawMoveArrow, formatMillimetres, HIT_RADIUS, STEP_METRES } from "./lineHandles";
 import { wallPositionAtPoint } from "./planView2DHelpers";
 import { toPoint } from "./renderPolygons";
 
@@ -26,6 +28,8 @@ const CONFIRMED_COLOUR = "#0f8f84";
 const REMAINING_COLOUR = "#e39a3b";
 const TICK_PIXELS = 5;
 const HIT_PIXELS = 6;
+// How far the middle of the arrow that moves a measurement is from its line, clear of its distance
+const ARROW_PIXELS = 23;
 
 /** The first face picked with the Measure tool, and where along its wall in millimetres. */
 export type MeasureStart = { face: MeasuredFace; distanceAlongWall: number };
@@ -147,6 +151,59 @@ export const drawMeasurements = (
       drawDimension(context, spanEnds(measurement), measurementText(measurement), scale, { colour, bold });
     }
   }
+};
+
+/** Shows a measurement elsewhere along its walls, returning a function that puts it back. */
+export const applyMeasurementMove = (measurement: Measurement, distanceAlongWall: number) => {
+  const before = measurement.distanceAlongWall;
+  measurement.distanceAlongWall = distanceAlongWall;
+  return () => {
+    measurement.distanceAlongWall = before;
+  };
+};
+
+/** Where the arrow that moves a measurement along its walls is, and which way it goes. */
+const moveArrow = (span: MeasuredSpan, scale: number) => {
+  const { start, end } = spanEnds(span);
+  const length = Math.hypot(end.x - start.x, end.y - start.y);
+  const across = { x: -(end.y - start.y) / length, y: (end.x - start.x) / length };
+  // Below its distance, or to the right of one that reads upwards, as a distance too long for its line is on the other side
+  const side = across.y > 1e-6 || (across.y > -1e-6 && across.x > 0) ? 1 : -1;
+  const centre = {
+    x: (start.x + end.x) / 2 + (across.x * side * ARROW_PIXELS) / scale,
+    y: (start.y + end.y) / 2 + (across.y * side * ARROW_PIXELS) / scale,
+  };
+  return { centre, across };
+};
+
+/** Draws the arrow that moves a measurement along its walls, unless they are no longer parallel. */
+export const drawMeasurementHandle = (context: CanvasRenderingContext2D, span: MeasuredSpan, scale: number) => {
+  if (spanMovedAlong(span, 0) === undefined) return;
+  const { centre, across } = moveArrow(span, scale);
+  drawMoveArrow(context, centre, across, scale);
+};
+
+/** Whether a point is on the arrow that moves a measurement. */
+export const isOnMeasurementHandle = (span: MeasuredSpan, point: Point, scale: number, radius = HIT_RADIUS) => {
+  if (spanMovedAlong(span, 0) === undefined) return false;
+  const { centre } = moveArrow(span, scale);
+  return Math.hypot(point.x - centre.x, point.y - centre.y) * scale <= radius;
+};
+
+/**
+ * Where dragging a measurement by an offset in metres puts it along its wall, in 10 mm steps unless `free`, and what to
+ * say about it.
+ */
+export const measurementDrag = (span: MeasuredSpan, offset: Point, free: boolean) => {
+  const { from, to } = span.from.wall;
+  const line = { x: to.x.metres - from.x.metres, y: to.y.metres - from.y.metres };
+  const by = (offset.x * line.x + offset.y * line.y) / Math.hypot(line.x, line.y);
+  const [before, distanceAlongWall] = [
+    spanMovedAlong(span, 0),
+    spanMovedAlong(span, free ? by : Math.round(by / STEP_METRES) * STEP_METRES),
+  ];
+  if (before === undefined || distanceAlongWall === undefined) return undefined;
+  return { distanceAlongWall, readout: `Moved ${formatMillimetres(Math.abs(distanceAlongWall - before))} mm` };
 };
 
 /** Colours walls by whether measurements fix them to the start corner, leaving gaps at their openings. */

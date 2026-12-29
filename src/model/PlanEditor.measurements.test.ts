@@ -8,12 +8,14 @@ import {
   spanAcross,
   spanAlongSwipe,
   spanInPlan,
+  spanMovedAlong,
   tiedWalls,
 } from "./geom/measurements";
 import { roofGeometry } from "./geom/roofGeometry";
 import { roomPolygon } from "./geom/roomPolygon";
 import type { JsonLevel, JsonMeasuredFace, JsonPlan } from "./json/Document";
 import { validatePlanJson } from "./json/validatePlan";
+import { Point2D } from "./geom/Point2D";
 import type { Level } from "./Level";
 import type { MeasuredSpan } from "./Measurement";
 import { losesDataOnSaving, Plan } from "./Plan";
@@ -131,6 +133,28 @@ describe("measuring", () => {
         to: { wall: partition, face: "B", surface: "finished" },
       }),
     ).toBe(110);
+  });
+
+  it("moves along its walls, staying beside both, without moving them", () => {
+    const { editor, level, notify, ends, across, find } = setup();
+    // From the north wall, which is 7m long, to a wall beside only part of it
+    const span = { ...across(2, 0.2), to: { wall: find("south"), face: "A" as const, surface: "finished" as const } };
+    const saved = editor.addMeasurement(level, span, { distance: 2900 });
+    if (!saved.ok) throw new Error(saved.error);
+    const { item } = saved;
+    expect(spanMovedAlong(item, 0.5)).toBe(2500);
+    expect([spanMovedAlong(item, -5), spanMovedAlong(item, 9)]).toEqual([0, 7000]);
+    const between = { ...across(0.5), distanceAlongWall: 1000 };
+    find("partition1").from = Point2D.fromJson([4000, 500]);
+    // The west wall is drawn upwards from 3m down, so the partition's end is 2.5m along it
+    expect(spanMovedAlong(between, 3)).toBe(2500);
+
+    notify.mockClear();
+    const before = ends("north1");
+    expect(editor.moveMeasurement(item, 2500).ok).toBe(true);
+    expect([item.distanceAlongWall, item.distance]).toEqual([2500, 2900]);
+    expect(ends("north1")).toEqual(before);
+    expect(notify).toHaveBeenCalledOnce();
   });
 
   it("can't measure between walls at an angle", () => {

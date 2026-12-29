@@ -13,6 +13,7 @@ import { floatingJoists } from "../model/geom/joistSupport";
 import { joistEnds } from "../model/geom/joistBearing";
 import { areasWithoutRooms, wallAreas, type WallArea } from "../model/geom/enclosedSpaces";
 import type { Level } from "../model/Level";
+import type { Measurement } from "../model/Measurement";
 import type { Roof } from "../model/Roof";
 import type { GhostLevel, ViewVisibility } from "../gui/layerVisibility";
 import { pointInPolygon } from "../model/geom/roomPolygon";
@@ -120,6 +121,8 @@ import {
   type LightPlacement,
 } from "./lightSymbols";
 import {
+  applyMeasurementMove,
+  drawMeasurementHandle,
   drawMeasurements,
   drawMeasurePreview,
   cornerAtPoint,
@@ -127,7 +130,9 @@ import {
   drawMeasureStart,
   drawStartCorner,
   drawSuggestedSpan,
+  isOnMeasurementHandle,
   measurementAtPoint,
+  measurementDrag,
   measurePickAlong,
   measurePickAt,
   type MeasurePick,
@@ -559,6 +564,29 @@ export const PlanView2D = ({
     // The selected light, when it is shown, which can be dragged: one on a ceiling anywhere, one on a wall along it
     const activeLight = !tool && active?.kind === "light" && lights.includes(active.item) ? active.item : undefined;
     let lightDrag: { light: FixedLight; startClient: Point; moved: boolean; update?: LightUpdate } | undefined;
+    // The selected measurement, when it is shown, which can be dragged along its walls. While measuring, only by its arrow,
+    // as a swipe can start anywhere else.
+    const activeMeasurement =
+      (!tool || (tool === "measure" && !onChooseStartCorner)) &&
+      active?.kind === "measurement" &&
+      measurements.includes(active.item)
+        ? active.item
+        : undefined;
+    const isOnActiveMeasurement = (point: Point, touch: boolean) =>
+      !!activeMeasurement &&
+      !measurePreviewRef.current &&
+      (isOnMeasurementHandle(activeMeasurement, point, viewport.scale, touch ? TOUCH_HIT_RADIUS : undefined) ||
+        (!tool && !!measurementAtPoint([activeMeasurement], point, viewport.scale, touch ? 8 : 0)));
+    let measurementMove:
+      | {
+          measurement: Measurement;
+          start: Point;
+          startClient: Point;
+          moved: boolean;
+          free: boolean;
+          result?: ReturnType<typeof measurementDrag>;
+        }
+      | undefined;
     let lightHover: LightPlacement | undefined;
     let labelDrag:
       | {
@@ -698,7 +726,9 @@ export const PlanView2D = ({
           ? applyLevelsMove(groupDrag.group.levels, groupDrag.result.delta)
           : lightDrag?.update
             ? applyLightMove(lightDrag.light, lightDrag.update)
-            : undefined;
+            : measurementMove?.result
+              ? applyMeasurementMove(measurementMove.measurement, measurementMove.result.distanceAlongWall)
+              : undefined;
       try {
         renderScene();
       } finally {
@@ -718,6 +748,12 @@ export const PlanView2D = ({
         lineDrag.free,
       );
       lineDrag.preview = editPlan.previewLineMove(lineDrag.result.move, { detach: lineDrag.detach });
+    };
+
+    const updateMeasurementMove = () => {
+      if (!measurementMove) return;
+      const { measurement, start, free } = measurementMove;
+      measurementMove.result = measurementDrag(measurement, { x: cursor.x - start.x, y: cursor.y - start.y }, free);
     };
 
     const updateGroupDrag = () => {
@@ -908,6 +944,7 @@ export const PlanView2D = ({
         const selected = new Set<unknown>(selectedTargets(selection).map((target) => target.item));
         const shown = measurements.filter((measurement) => measurement !== entered?.replaces);
         drawMeasurements(context, shown, selected, viewport.scale);
+        if (activeMeasurement && !entered) drawMeasurementHandle(context, activeMeasurement, viewport.scale);
       }
       if (entered) drawMeasurePreview(context, entered, viewport.scale);
       if (tool === "measure" && !entered) {
@@ -1030,6 +1067,16 @@ export const PlanView2D = ({
           canvas,
         );
       }
+      if (measurementMove?.result) {
+        context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        drawReadout(
+          context,
+          { x: cursor.x * viewport.scale + viewport.offsetX, y: cursor.y * viewport.scale + viewport.offsetY },
+          measurementMove.result.readout,
+          undefined,
+          canvas,
+        );
+      }
       if (lineDrag?.moved && lineDrag.result && lineDrag.preview) {
         drawSnapGuides(context, lineDrag.result.guides, viewport.scale);
         if (!lineDrag.preview.ok) drawRejectedLines(context, lineDrag.preview.changes, viewport.scale);
@@ -1143,6 +1190,26 @@ export const PlanView2D = ({
           startClient: { x: event.clientX, y: event.clientY },
           // Other buildings' walls on this level, the fences and the ghost level
           targets: lineSnapTargets([...walls.filter((wall) => !groupWalls.includes(wall)), ...fences, ...ghostWalls]),
+          moved: false,
+          free: false,
+        };
+        // A press that doesn't move is a click, handled as usual on release
+        dragOrigin = { x: event.clientX, y: event.clientY };
+        dragStart = dragOrigin;
+        hasPanned = false;
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
+      if (
+        activeMeasurement &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        isOnActiveMeasurement(worldPoint(event), isTouch(event))
+      ) {
+        measurementMove = {
+          measurement: activeMeasurement,
+          start: worldPoint(event),
+          startClient: { x: event.clientX, y: event.clientY },
           moved: false,
           free: false,
         };
@@ -1299,6 +1366,24 @@ export const PlanView2D = ({
         reportStatus();
         return;
       }
+      if (measurementMove) {
+        const { startClient } = measurementMove;
+        if (
+          !measurementMove.moved &&
+          Math.hypot(event.clientX - startClient.x, event.clientY - startClient.y) <= dragSlop(event)
+        ) {
+          reportStatus();
+          return;
+        }
+        measurementMove.moved = true;
+        measurementMove.free = event.ctrlKey;
+        measureHover = undefined;
+        canvas.style.cursor = "grabbing";
+        updateMeasurementMove();
+        render();
+        reportStatus();
+        return;
+      }
       if (lightDrag) {
         if (
           !lightDrag.moved &&
@@ -1336,6 +1421,7 @@ export const PlanView2D = ({
         canvas.style.cursor =
           (activeLine && lineHandleAt(activeLine, cursor, viewport.scale)) ||
           (activeGroup && isOnLines(groupWalls, cursor, viewport.scale)) ||
+          isOnActiveMeasurement(cursor, false) ||
           (activeLight && lightAtPoint([activeLight], cursor, viewport.scale))
             ? "move"
             : "";
@@ -1362,7 +1448,10 @@ export const PlanView2D = ({
         if (tool === "opening") openingHover = wallPositionAtPoint(walls, cursor, hoverTolerance());
         if (tool === "light") lightHover = lightPlacementAt(walls, rooms, cursor, hoverTolerance());
         if (tool === "measure") {
-          if (dragStart) measureHover = measureSwipe(event);
+          const onHandle = !dragStart && isOnActiveMeasurement(cursor, false);
+          canvas.style.cursor = onHandle ? "move" : "";
+          if (onHandle) measureHover = undefined;
+          else if (dragStart) measureHover = measureSwipe(event);
           else if (!isTouch(event)) measureHover = measurePick(cursor);
         }
         if (picking) roofHover = roofAreaAt(cursor)?.area;
@@ -1472,6 +1561,21 @@ export const PlanView2D = ({
           dragStart = undefined;
           if (result) {
             const outcome = group.move(result.delta);
+            if (!outcome.ok) window.alert(outcome.error);
+          }
+          render();
+          return;
+        }
+      }
+      if (measurementMove) {
+        const { measurement, moved, result } = measurementMove;
+        measurementMove = undefined;
+        if (moved) {
+          canvas.style.cursor = "move";
+          dragOrigin = undefined;
+          dragStart = undefined;
+          if (result) {
+            const outcome = editPlan.moveMeasurement(measurement, result.distanceAlongWall);
             if (!outcome.ok) window.alert(outcome.error);
           }
           render();
@@ -1628,6 +1732,7 @@ export const PlanView2D = ({
     };
     const cancelLineDrag = () => {
       lightDrag = undefined;
+      measurementMove = undefined;
       lineDrag = undefined;
       groupDrag = undefined;
       dragOrigin = undefined;
@@ -1657,7 +1762,7 @@ export const PlanView2D = ({
         }
         return;
       }
-      if (lightDrag) {
+      if (lightDrag || measurementMove) {
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
@@ -1686,7 +1791,13 @@ export const PlanView2D = ({
       const key = arrowKeys[event.key];
       if (
         !key ||
-        !(activeLine || activeGroup || activeLight || activeLabel) ||
+        !(
+          activeLine ||
+          activeGroup ||
+          activeLight ||
+          activeLabel ||
+          (activeMeasurement && !measurePreviewRef.current)
+        ) ||
         labelDrag ||
         alignmentRef.current ||
         event.altKey ||
@@ -1706,6 +1817,14 @@ export const PlanView2D = ({
         return;
       event.preventDefault();
       const step = event.ctrlKey ? 1 : 10;
+      if (activeMeasurement) {
+        // A key across the walls does nothing
+        const nudged = measurementDrag(activeMeasurement, { x: (key.x * step) / 1000, y: (key.y * step) / 1000 }, true);
+        if (!nudged) return;
+        const outcome = editPlan.moveMeasurement(activeMeasurement, nudged.distanceAlongWall);
+        if (!outcome.ok) window.alert(outcome.error);
+        return;
+      }
       if (activeLight) {
         const outcome = editPlan.updateLight(activeLight, lightNudge(activeLight, key, step));
         if (!outcome.ok) window.alert(outcome.error);
@@ -1763,7 +1882,7 @@ export const PlanView2D = ({
       pointerCancel();
     };
     const pointerCancel = () => {
-      if (lineDrag || groupDrag || lightDrag) {
+      if (lineDrag || groupDrag || lightDrag || measurementMove) {
         cancelLineDrag();
         return;
       }

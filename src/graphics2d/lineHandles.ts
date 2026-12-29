@@ -16,11 +16,11 @@ export type LineHandle =
 const DOT_RADIUS = 5;
 const ARROW_GAP = 14;
 const ARROW_LENGTH = 22;
-const HIT_RADIUS = 10;
+export const HIT_RADIUS = 10;
 export const TOUCH_HIT_RADIUS = 22;
 export const SNAP_PIXELS = 10;
 const ANGLE_STEP = Math.PI / 12;
-const STEP_METRES = 0.01;
+export const STEP_METRES = 0.01;
 
 const HANDLE_COLOUR = "#d64545";
 const GUIDE_COLOUR = "#c026d3";
@@ -117,24 +117,31 @@ const drawArrow = (context: CanvasRenderingContext2D, centre: Point, direction: 
   context.stroke();
 };
 
+/** Draws a handle that moves something both ways along a direction. */
+export const drawMoveArrow = (context: CanvasRenderingContext2D, centre: Point, direction: Point, scale: number) => {
+  context.save();
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  // A pale backing keeps the arrows visible over walls and the basemap
+  context.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  context.lineWidth = 5 / scale;
+  drawArrow(context, centre, direction, scale);
+  context.strokeStyle = HANDLE_COLOUR;
+  context.lineWidth = 2 / scale;
+  drawArrow(context, centre, direction, scale);
+  context.restore();
+};
+
 export const drawLineHandles = (context: CanvasRenderingContext2D, item: LineItem, scale: number) => {
   const positions = handlePositions(item, scale);
   const { direction, normal } = lineFrame(item);
   context.save();
-  context.lineCap = "round";
-  context.lineJoin = "round";
   for (const [position, arrowDirection] of [
     [positions.startArrow, direction],
     [positions.endArrow, direction],
     [positions.perpendicular, normal],
   ] as const) {
-    // A pale backing keeps the arrows visible over walls and the basemap
-    context.strokeStyle = "rgba(255, 255, 255, 0.9)";
-    context.lineWidth = 5 / scale;
-    drawArrow(context, position, arrowDirection, scale);
-    context.strokeStyle = HANDLE_COLOUR;
-    context.lineWidth = 2 / scale;
-    drawArrow(context, position, arrowDirection, scale);
+    drawMoveArrow(context, position, arrowDirection, scale);
   }
   for (const position of [positions.startDot, positions.endDot]) {
     context.beginPath();
@@ -386,7 +393,7 @@ export type LineDragResult = {
   readout: string;
 };
 
-const formatMillimetres = (value: number) =>
+export const formatMillimetres = (value: number) =>
   `${value < 0 ? "−" : ""}${Math.abs(Math.round(value)).toLocaleString("en-NZ")}`;
 const formatChange = (value: number) => `${value > 0 ? "+" : ""}${formatMillimetres(value)}`;
 /** A line's angle in whole degrees, anticlockwise from the x axis. */
