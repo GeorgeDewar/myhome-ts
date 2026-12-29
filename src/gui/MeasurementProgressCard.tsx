@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import type { MeasurementProgress } from "../model/geom/measurementProgress";
-import { describeCheck } from "./describeCheck";
+import { describeCheck, describeGain } from "./describeCheck";
 import "./MeasurementProgressCard.css";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+const uncapitalise = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** What to do when nothing is left that can be suggested, though the level may not be finished. */
 const remainder = ({ total, done, angled, broken }: MeasurementProgress) => {
@@ -66,7 +68,9 @@ export function MeasurementProgressCard({
             {choosing
               ? "Choose the start corner"
               : next?.check
-                ? "Next check"
+                ? next.check.minor
+                  ? "Good enough to stop here"
+                  : `Optional check ${next.check.number} of ${next.check.total}`
                 : next
                   ? `Next: ${next.room?.name ?? "area without a room"}`
                   : done === total
@@ -78,7 +82,7 @@ export function MeasurementProgressCard({
               (choosing
                 ? "It is taken as correct, and walls move from it"
                 : next?.check
-                  ? `${describeCheck(next)}, where the dashed line is`
+                  ? `${next.check.minor ? `Optional check ${next.check.number} of ${next.check.total}: ${uncapitalise(describeCheck(next))}` : describeCheck(next)}, along the dashed line. ${describeGain(next.check)}.`
                   : next
                     ? "Along the dashed line"
                     : remainder(progress))}

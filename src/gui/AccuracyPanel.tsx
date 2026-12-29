@@ -6,7 +6,7 @@ import { fitWalls, type WallsFit } from "../model/geom/crossChecks";
 import { measurementAccuracy, type ThicknessCheck } from "../model/geom/measurementNetwork";
 import { measurementHolds, planDistance } from "../model/geom/measurements";
 import type { MeasurementProgress, SuggestedSpan } from "../model/geom/measurementProgress";
-import { describeCheck } from "./describeCheck";
+import { describeCheck, describeGain } from "./describeCheck";
 import { WindowHeader } from "./WindowFrame";
 import "./MeasurementPanel.css";
 import "./AccuracyPanel.css";
@@ -204,13 +204,12 @@ export const AccuracyPanel = ({
         )}
         {next && (
           <section>
-            <h3>Most useful check</h3>
+            <h3>
+              Optional check {next.check!.number} of {next.check!.total}
+            </h3>
             <p>{capitalise(spanName(next.span))}</p>
             <p>
-              {describeCheck(next)}.{" "}
-              {Math.round(next.check!.after) < Math.round(next.check!.before)
-                ? `Would make ${next.check!.across ? "left to right" : "top to bottom"} ±${Math.max(1, Math.round(next.check!.after))} mm.`
-                : "Would make some walls more accurate, but not the least certain one."}
+              {describeCheck(next)}. {describeGain(next.check!)}.
             </p>
             <button type="button" className="button" onClick={() => onMeasure(next)}>
               Measure

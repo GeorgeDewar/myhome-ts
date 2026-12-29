@@ -158,7 +158,12 @@ export type DirectionAccuracy = {
  * another, and the thickness of the wall between the two faces of a line has an error too, so each face is a place, tied
  * to the middle of its line.
  */
-const directionAccuracy = (level: Level, direction: Direction): DirectionAccuracy => {
+export const directionAccuracy = (
+  level: Level,
+  direction: Direction,
+  /** Measurements to take as made as well, in the same direction. */
+  extra: readonly { span: MeasuredSpan; tolerance: number }[] = [],
+): DirectionAccuracy => {
   const { line } = linkedWalls(level, () => false);
   const links = linksOf(level, direction, line);
   const places = new Map<string, Wall>();
@@ -173,7 +178,7 @@ const directionAccuracy = (level: Level, direction: Direction): DirectionAccurac
     places.set(key, wall);
     return key;
   };
-  const measured: Link<string>[] = links.map(({ span, tolerance }) => ({
+  const measured: Link<string>[] = [...links, ...extra].map(({ span, tolerance }) => ({
     from: place(span.from),
     to: place(span.to),
     value: 0,

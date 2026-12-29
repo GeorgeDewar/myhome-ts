@@ -2,7 +2,7 @@ import type { Level } from "../Level";
 import { defaultTolerance, type MeasuredSpan } from "../Measurement";
 import type { Room } from "../Room";
 import type { Wall } from "../Wall";
-import { measurementAccuracy, type DirectionAccuracy } from "./measurementNetwork";
+import { directionAccuracy, measurementAccuracy, type DirectionAccuracy } from "./measurementNetwork";
 import { alongWall, canMeasureBetween, doorwayAt, dot, faceTowards, lineOf, linkedWalls } from "./measurements";
 import { pointInPolygon, roomPolygon } from "./roomPolygon";
 
@@ -17,10 +17,15 @@ export type SuggestedCheck = {
   room?: Room;
   check: {
     place: CheckPlace;
+    /** Which it is of all the checks worth taking, counting those already taken. */
+    number: number;
+    total: number;
     /** Whether it checks positions across the plan or up it, and the likely error of the worst of them now and after. */
     across: boolean;
     before: number;
     after: number;
+    /** Whether all the checks left, even those put off, wouldn't together bring the worst error down by much. */
+    minor: boolean;
   };
 };
 
@@ -31,8 +36,12 @@ const CLEAR = 0.1;
 const LONGEST_STEP = 3;
 // A check that wouldn't make errors this much smaller isn't worth suggesting
 const LEAST_GAIN = 0.03;
+// How much the checks left have to bring a worst error down, in millimetres, for it to be worth going on
+const WORTHWHILE = 1;
 
 type Found = { span: MeasuredSpan; place: CheckPlace; room?: Room; key: string };
+/** One that hasn't been taken, with the lines it is between, and which of the two directions it is in. */
+type Candidate = Found & { pair: string; way: number };
 
 /** Straight lines between two walls, across a room or through doorways, that nothing is in the way of. */
 const linesOfSight = (level: Level, { direction: { wall: start, towards } }: DirectionAccuracy): Found[] => {
@@ -186,36 +195,71 @@ const outsideSteps = (level: Level, { direction: { wall: start } }: DirectionAcc
 };
 
 /**
+ * The checks worth taking, best first, taking each as made before choosing the next, so that ones that would tell the
+ * same thing aren't all counted, with how accurate the walls would be after them all.
+ */
+const worthTaking = (
+  level: Level,
+  directions: readonly DirectionAccuracy[],
+  candidates: readonly Candidate[],
+  tolerance: number,
+): { chosen: Candidate[]; after: DirectionAccuracy[] } => {
+  const chosen: Candidate[] = [];
+  const now = [...directions];
+  let left = candidates;
+  for (;;) {
+    let best: { candidate: Candidate; saved: number } | undefined;
+    for (const candidate of left) {
+      const { gain, saved } = now[candidate.way].withSpan(candidate.span, tolerance);
+      if (gain >= LEAST_GAIN && (!best || saved > best.saved)) best = { candidate, saved };
+    }
+    if (!best) return { chosen, after: now };
+    const { pair, way } = best.candidate;
+    chosen.push(best.candidate);
+    left = left.filter((candidate) => candidate.pair !== pair);
+    const extra = chosen.filter((candidate) => candidate.way === way).map(({ span }) => ({ span, tolerance }));
+    now[way] = directionAccuracy(level, directions[way].direction, extra);
+  }
+};
+
+/**
  * The measurement that would make a level's walls the most accurate, beyond those that place them, or undefined when none
  * would help much. `skipped` are the keys of those put off, which come after all others, the first skipped first.
+ * Skipping never changes which are suggested, so that going through them all leads back to the first.
  */
 export const suggestCheck = (level: Level, skipped: readonly string[] = []): SuggestedCheck | undefined => {
   const accuracy = measurementAccuracy(level);
   if (!accuracy) return undefined;
+  const { directions } = accuracy;
   const { line } = linkedWalls(level, () => false);
-  const measured = new Set(
-    level.measurements.map(({ from, to }) => [line(from.wall).id, line(to.wall).id].sort().join("|")),
-  );
+  const pairOf = ({ from, to }: MeasuredSpan) => [line(from.wall).id, line(to.wall).id].sort().join("|");
+  const measured = new Set(level.measurements.map(pairOf));
   const tolerance = defaultTolerance(level, level.measurements.at(-1)?.method);
-  const found = accuracy.directions.flatMap((direction) =>
-    [...outsideSteps(level, direction), ...linesOfSight(level, direction)].flatMap((candidate) => {
-      const { from, to } = candidate.span;
-      if (line(from.wall) === line(to.wall)) return [];
-      if (measured.has([line(from.wall).id, line(to.wall).id].sort().join("|"))) return [];
-      const { worst, gain, saved } = direction.withSpan(candidate.span, tolerance);
-      if (gain < LEAST_GAIN) return [];
-      const { x, y } = direction.direction.towards;
-      const check = {
-        place: candidate.place,
-        across: Math.abs(x) > Math.abs(y),
-        before: direction.worst?.error ?? 0,
-        after: worst,
-      };
-      return [{ key: `check ${candidate.key}`, span: candidate.span, room: candidate.room, check, saved }];
+  const candidates = directions.flatMap((direction, way) =>
+    [...outsideSteps(level, direction), ...linesOfSight(level, direction)].flatMap((found): Candidate[] => {
+      const pair = pairOf(found.span);
+      if (line(found.span.from.wall) === line(found.span.to.wall) || measured.has(pair)) return [];
+      return [{ ...found, key: `check ${found.key}`, pair, way }];
     }),
   );
-  const [best] = found.sort((a, b) => skipped.indexOf(a.key) - skipped.indexOf(b.key) || b.saved - a.saved);
+  const { chosen: planned, after } = worthTaking(level, directions, candidates, tolerance);
+  const [best] = [...planned].sort((a, b) => skipped.indexOf(a.key) - skipped.indexOf(b.key));
   if (!best) return undefined;
-  const { saved: _saved, ...suggestion } = best;
-  return suggestion;
+  const errors = (each: readonly DirectionAccuracy[]) => each.map(({ worst }) => worst?.error ?? 0);
+  const [now, then] = [errors(directions), errors(after)];
+  const { x, y } = directions[best.way].direction.towards;
+  return {
+    key: best.key,
+    span: best.span,
+    room: best.room,
+    check: {
+      place: best.place,
+      number: accuracy.checks + planned.indexOf(best) + 1,
+      total: accuracy.checks + planned.length,
+      across: Math.abs(x) > Math.abs(y),
+      before: now[best.way],
+      after: directions[best.way].withSpan(best.span, tolerance).worst,
+      minor: now.every((error, way) => error - then[way] < WORTHWHILE),
+    },
+  };
 };

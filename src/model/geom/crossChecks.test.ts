@@ -17,10 +17,10 @@ const wall = (id: string, start: [number, number], end: [number, number], more =
   ...more,
 });
 const room = (id: string, ...ids: string[]) => ({ id, name: id, walls: ids.map((ref) => ({ ref })) });
-const door = (id: string) => ({ openings: [{ id, width: 1000, distanceAlongWall: 1500 }] });
+const door = (id: string, distanceAlongWall = 1500) => ({ openings: [{ id, width: 1000, distanceAlongWall }] });
 
 // Three rooms in a row, 3m apart, with doorways in line between them. Walls are 100mm thick, without linings.
-const level = (): JsonLevel => ({
+const level = (doors = [1500, 1500]): JsonLevel => ({
   id: "ground",
   number: 0,
   name: "Ground",
@@ -29,8 +29,8 @@ const level = (): JsonLevel => ({
     wall("east", [9000, 0], [9000, 3000]),
     wall("south", [9000, 3000], [0, 3000]),
     wall("west", [0, 3000], [0, 0]),
-    wall("first", [3000, 0], [3000, 3000], door("door1")),
-    wall("second", [6000, 0], [6000, 3000], door("door2")),
+    wall("first", [3000, 0], [3000, 3000], door("door1", doors[0])),
+    wall("second", [6000, 0], [6000, 3000], door("door2", doors[1])),
   ],
   rooms: [
     room("a", "north", "first", "south", "west"),
@@ -38,8 +38,8 @@ const level = (): JsonLevel => ({
     room("c", "north", "east", "south", "second"),
   ],
 });
-const setup = () => {
-  const plan = Plan.fromJson({ buildings: [{ id: "house", name: "House", levels: [level()] }] });
+const setup = (doors?: number[]) => {
+  const plan = Plan.fromJson({ buildings: [{ id: "house", name: "House", levels: [level(doors)] }] });
   const [ground] = plan.buildings[0].levels;
   const x = (id: string) => ground.walls.find((item) => item.id === id)!.from.x.toJson();
   return { ground, x, editor: new PlanEditor(plan, vi.fn()) };
@@ -235,6 +235,30 @@ describe("accuracy", () => {
     const check = measurementProgress(ground)!.next!;
     expect(check.check!.place).toEqual({ kind: "doorways", count: 2 });
     expect([check.span.from.wall.id, check.span.to.wall.id].sort()).toEqual(["east", "west"]);
+    expect(check.check!.minor).toBe(false);
+    // Putting it off leaves only lesser ones to suggest, but it would still be worth taking
+    expect(measurementProgress(ground, [check.key])!.next!.check!.minor).toBe(false);
+  });
+
+  it("numbers the checks worth taking, counting on as they are taken or skipped", () => {
+    // With the doorways out of line, there is a check through each
+    const plan = setup([800, 2200]);
+    const { ground, editor } = plan;
+    measureRooms(plan);
+    editor.addMeasurement(ground, measurementProgress(ground)!.next!.span, { distance: 2900, method: "laser" });
+    const { key, span, check } = measurementProgress(ground)!.next!;
+    expect(check!.number).toBe(1);
+    expect(check!.total).toBe(2);
+    const skipped = measurementProgress(ground, [key])!.next!;
+    expect(skipped.key).not.toBe(key);
+    expect(skipped.check).toMatchObject({ number: 2, total: 2 });
+    // Skipping them all leads back to the first
+    expect(measurementProgress(ground, [key, skipped.key])!.next).toMatchObject({
+      key,
+      check: { number: 1, total: 2 },
+    });
+    editor.addMeasurement(ground, span, { distance: planDistance(span)!, method: "laser" });
+    expect(measurementProgress(ground)!.next!.check).toMatchObject({ number: 2, total: 2 });
   });
 
   it("suggests the step between two outside walls that face the same way", () => {
