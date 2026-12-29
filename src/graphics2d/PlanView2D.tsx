@@ -6,8 +6,8 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { PlanContext } from "../context/PlanContext";
 import { wallCladdingPieces } from "../model/geom/wallCladding";
 import { wallLiningPieces } from "../model/geom/wallLinings";
-import { colourHex } from "../model/builtInColours";
 import { floorCoveringPieces } from "../model/geom/floorCoverings";
+import { floorCoveringAppearance } from "../model/materials";
 import { floorStructurePieces } from "../model/geom/floorStructures";
 import { floatingJoists } from "../model/geom/joistSupport";
 import { joistEnds } from "../model/geom/joistBearing";
@@ -369,7 +369,7 @@ export const PlanView2D = ({
                 floorCoveringPieces(candidate).map(({ polygons, covering }) => ({
                   level: candidate,
                   polygons,
-                  colour: `#${colourHex(plan.colours, covering.colour) ?? "cccccc"}`,
+                  colour: `#${floorCoveringAppearance(plan, covering).hex ?? "cccccc"}`,
                 })),
               ),
           )

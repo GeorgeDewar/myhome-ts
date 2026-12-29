@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  defaultsFieldById,
   defaultsFields,
   ownerFields,
   readDefault,
   resolveDefaultField,
   writeDefault,
+  defaultsFieldById,
+  materialIdOf,
+  materialValue,
+  readField,
+  writeField,
 } from "./defaultsFields";
 import { Plan } from "./Plan";
 import { PlanEditor } from "./PlanEditor";
@@ -32,6 +36,16 @@ describe("defaults fields", () => {
     expect(writeDefault({ roof: { colour: "red" } }, ["roof", "colour"], undefined)).toBeUndefined();
     // The original isn't changed
     expect(written).toEqual({ openingLining: { head: { thickness: 25 } } });
+  });
+
+  it("replaces a covering's colour with a material, and the other way round", () => {
+    const look = defaultsFieldById.get("floor.covering.carpet.colour")!;
+    const coloured = { floor: { covering: { carpet: { thickness: 12, colour: "grey" } } } };
+    const textured = writeField(coloured, look, materialValue("wool"));
+    expect(textured).toEqual({ floor: { covering: { carpet: { thickness: 12, material: "wool" } } } });
+    expect(materialIdOf(readField(textured, look))).toBe("wool");
+    expect(writeField(textured, look, "grey")).toEqual(coloured);
+    expect(writeField(textured, look, undefined)).toEqual({ floor: { covering: { carpet: { thickness: 12 } } } });
   });
 
   it("resolve a side of the lining from its own scope's all-sides value, then further scopes", () => {

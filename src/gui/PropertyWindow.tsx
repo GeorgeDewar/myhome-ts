@@ -1196,6 +1196,7 @@ export const PropertyWindow = ({
         setField: settings.setField,
         onOpenDefaults,
         colours: availableColours(plan.colours),
+        materials: plan.materials,
         tables: !phone,
       }).map((section) => ({
         ...section,

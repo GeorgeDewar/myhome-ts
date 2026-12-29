@@ -1,7 +1,7 @@
 import { WHITE } from "./builtInColours";
 import { BUILT_IN_MEMBER_WIDTH_MM } from "./glazedFrame";
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
-import type { LiningSide } from "./json/Document";
+import type { LiningSide, MaterialType } from "./json/Document";
 import {
   DEFAULT_DOOR_THICKNESS_MM,
   DEFAULT_LINING_THICKNESS_MM,
@@ -217,6 +217,11 @@ export type DefaultsField = {
    * kelvin are numbers in those units, within `range` if given. A choice of `booleanOptions` is stored as true or false.
    */
   kind: "colour" | "length" | "angle" | "count" | "choice" | "lumens" | "kelvin";
+  /**
+   * For what a covering looks like, the type of material it can be instead of a colour. The path is the colour's, and
+   * a value naming a material is one that `materialValue` gives.
+   */
+  materialType?: MaterialType;
   /** For lumens or kelvin, the least and greatest values allowed. */
   range?: { min: number; max: number };
   /** For a choice, its values and their names. */
@@ -886,9 +891,11 @@ export const defaultsFields: readonly DefaultsField[] = [
         description: "Up from the structural floor surface, including any underlay.",
         builtIn: () => ({ value: BUILT_IN_FLOOR_COVERING_THICKNESS_MM[type] }),
       }),
-      field(["floor", "covering", type, "colour"], "floor", `${name} colour`, {
+      field(["floor", "covering", type, "colour"], "floor", `${name} look`, {
         group: "Covering",
         kind: "colour" as const,
+        materialType: type,
+        description: "A plain colour, or a material made from a photo of it.",
         room: true,
         indoorRoom: true,
         builtIn: () => ({ colour: BUILT_IN_FLOOR_COVERING_COLOUR[type] }),
@@ -1216,6 +1223,37 @@ export const writeDefault = <T extends object>(
   return Object.keys(root).length === 0 ? undefined : (root as T);
 };
 
+const MATERIAL_PREFIX = "material:";
+
+/** The value of a field for what a covering looks like when it is a material, rather than the id of a colour. */
+export const materialValue = (id: string) => `${MATERIAL_PREFIX}${id}`;
+
+/** The id of the material that a field's value names, if it names one. */
+export const materialIdOf = (value: string | number | undefined) =>
+  typeof value === "string" && value.startsWith(MATERIAL_PREFIX) ? value.slice(MATERIAL_PREFIX.length) : undefined;
+
+const materialPath = ({ path }: DefaultsField) => [...path.slice(0, -1), "material"];
+
+/** What a scope sets for a field, which for what a covering looks like can be a material. */
+export const readField = (defaults: object | undefined, field: DefaultsField) => {
+  const material = field.materialType && readDefault(defaults, materialPath(field));
+  return material === undefined ? readDefault(defaults, field.path) : materialValue(String(material));
+};
+
+/** Sets or, given undefined, removes what a scope sets for a field. A colour and a material replace each other. */
+export const writeField = <T extends object>(
+  defaults: T | undefined,
+  field: DefaultsField,
+  value: string | number | boolean | undefined,
+): T | undefined => {
+  if (!field.materialType) return writeDefault(defaults, field.path, value);
+  const material = typeof value === "string" ? materialIdOf(value) : undefined;
+  const cleared = writeDefault(writeDefault(defaults, field.path, undefined), materialPath(field), undefined);
+  return material === undefined
+    ? writeDefault(cleared, field.path, value)
+    : writeDefault(cleared, materialPath(field), material);
+};
+
 /** How many values a scope sets. */
 export const countDefaults = (defaults: object | undefined): number =>
   defaults === undefined
@@ -1249,7 +1287,7 @@ export const resolveDefaultField = (
   }
   for (const [index, scope] of scopes.entries()) {
     const found =
-      readDefault(scope, candidate.path) ?? (candidate.allSides ? readDefault(scope, candidate.allSides) : undefined);
+      readField(scope, candidate) ?? (candidate.allSides ? readDefault(scope, candidate.allSides) : undefined);
     if (found !== undefined) {
       const owner = owners[index];
       return {

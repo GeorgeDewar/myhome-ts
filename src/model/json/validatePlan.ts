@@ -16,6 +16,7 @@ import type {
   JsonMeasurement,
   JsonMeasurementStart,
   JsonLevel,
+  JsonMaterial,
   JsonOpening,
   JsonOpeningItem,
   JsonPlan,
@@ -26,13 +27,18 @@ import type {
   JsonWall,
   JsonCeilingLight,
   JsonWallLight,
+  MaterialType,
 } from "./Document";
 
-type PlanShell = Omit<JsonPlan, "buildings" | "fences" | "georeference" | "colours" | "defaults" | "measurements"> & {
+type PlanShell = Omit<
+  JsonPlan,
+  "buildings" | "fences" | "georeference" | "colours" | "materials" | "defaults" | "measurements"
+> & {
   measurements?: unknown[];
   buildings?: unknown[];
   fences?: unknown[];
   colours?: unknown[];
+  materials?: unknown[];
   georeference?: unknown;
   defaults?: unknown;
 };
@@ -67,12 +73,13 @@ const shallowSchema = <T extends { properties: object }>(source: T, children: st
 };
 
 const validatePlan = ajv.compile<PlanShell>({
-  ...shallowSchema(schema, ["fences", "buildings", "colours", "measurements"]),
+  ...shallowSchema(schema, ["fences", "buildings", "colours", "materials", "measurements"]),
   properties: {
     ...schema.properties,
     fences: { type: "array" },
     buildings: { type: "array" },
     colours: { type: "array" },
+    materials: { type: "array" },
     measurements: { type: "array" },
     georeference: {},
     defaults: {},
@@ -83,6 +90,7 @@ const validatePlanDefaults = ajv.compile<JsonDefaults>({ ...schema.$defs.planDef
 const validateRoomDefaults = ajv.compile<JsonRoomDefaults>({ ...schema.$defs.roomDefaults, $defs: schema.$defs });
 const validateGeoreference = ajv.compile<JsonGeoreference>(schema.properties.georeference);
 const validateColour = ajv.compile<JsonColour>(schema.properties.colours.items);
+const validateMaterial = ajv.compile<JsonMaterial>({ ...schema.$defs.material, $defs: schema.$defs });
 const validateFence = ajv.compile<JsonFence>({ ...schema.properties.fences.items, $defs: schema.$defs });
 const validateBuilding = ajv.compile<BuildingShell>(shallowSchema(buildingSchema, ["levels", "roofs"]));
 // A roof's defaults are checked on their own, as a room's are, so that a mistake in them doesn't lose the roof
@@ -212,6 +220,29 @@ const withKnownColours = <T>(value: T, path: string, colourIds: ReadonlySet<stri
   return result as T;
 };
 
+/** What defaults can refer to: the ids of colours, and of materials with their types. */
+export type KnownReferences = { colours: ReadonlySet<string>; materials: ReadonlyMap<string, MaterialType> };
+
+// Returns a copy without materials for floor coverings that aren't defined in the plan, or are of another type
+const withKnownMaterials = <T extends JsonDefaults>(
+  value: T,
+  path: string,
+  materials: KnownReferences["materials"],
+  warnings: string[],
+): T => {
+  const covering = value.floor?.covering;
+  if (!covering) return value;
+  const kept = { ...covering };
+  for (const type of ["carpet", "vinyl"] as const) {
+    const { material, ...rest } = covering[type] ?? {};
+    if (material === undefined || materials.get(material) === type) continue;
+    const problem = materials.has(material) ? `material '${material}' isn't ${type}` : `unknown material '${material}'`;
+    warnings.push(`${path}.floor.covering.${type}.material: ${problem}; ignored.`);
+    kept[type] = rest;
+  }
+  return { ...value, floor: { ...value.floor, covering: kept } };
+};
+
 // Unknown properties are warned about by isValid; they must not be carried into the model, which writes them back out
 const withoutUnknownProperties = <T>(value: T, errors: readonly ErrorObject[] | null | undefined): T => {
   const copy = structuredClone(value);
@@ -241,7 +272,7 @@ const validDefaults = <T extends JsonDefaults>(
   validator: ValidateFunction<T>,
   input: unknown,
   path: string,
-  colourIds: ReadonlySet<string>,
+  known: KnownReferences,
   warnings: string[],
 ): T | undefined => {
   if (input === undefined) return undefined;
@@ -262,7 +293,9 @@ const validDefaults = <T extends JsonDefaults>(
     "door.glazing.glazingBars.depth": value.door?.glazing?.glazingBars?.depth,
   };
   return validDimensions(dimensions, path, warnings)
-    ? withoutEmptyObjects(withKnownColours(value, path, colourIds, warnings))
+    ? withoutEmptyObjects(
+        withKnownMaterials(withKnownColours(value, path, known.colours, warnings), path, known.materials, warnings),
+      )
     : undefined;
 };
 
@@ -273,7 +306,7 @@ const validDefaults = <T extends JsonDefaults>(
 export const defaultsProblems = (
   input: object,
   scope: "plan" | "room" | "roof" | "other",
-  colourIds: ReadonlySet<string>,
+  known: KnownReferences,
 ): string[] => {
   const warnings: string[] = [];
   const validator: ValidateFunction<JsonDefaults> =
@@ -284,7 +317,7 @@ export const defaultsProblems = (
         : scope === "roof"
           ? (validateRoofDefaults as ValidateFunction<JsonDefaults>)
           : validateDefaults;
-  const valid = validDefaults(validator, input, "defaults", colourIds, warnings);
+  const valid = validDefaults(validator, input, "defaults", known, warnings);
   return valid === undefined && warnings.length === 0 ? ["These defaults can't be saved."] : warnings;
 };
 
@@ -319,6 +352,19 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
 
   // References can also name built-in colours
   for (const builtIn of BUILT_IN_COLOURS) colourIds.add(builtIn.id);
+
+  const materials: JsonMaterial[] = [];
+  const materialIds = new Set<string>();
+  (input.materials ?? []).forEach((value, index) => {
+    const path = `materials[${index}]`;
+    if (!isValid(validateMaterial, value, path, warnings)) return;
+    if (duplicate(materialIds, value.id, "material id", path, warnings)) return;
+    materials.push(withoutUnknownProperties(value, validateMaterial.errors));
+  });
+  const known: KnownReferences = {
+    colours: colourIds,
+    materials: new Map(materials.map(({ id, type }) => [id, type])),
+  };
 
   // Ids are unique for each type of item across the plan
   const buildingIds = new Set<string>();
@@ -505,7 +551,7 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
         rooms.push(
           withDefaults(
             roomValue,
-            validDefaults(validateRoomDefaults, roomValue.defaults, `${roomPath}.defaults`, colourIds, warnings),
+            validDefaults(validateRoomDefaults, roomValue.defaults, `${roomPath}.defaults`, known, warnings),
           ),
         );
       });
@@ -538,7 +584,7 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
             ceilingLights: levelValue.ceilingLights === undefined ? undefined : ceilingLights,
             measurementStart,
           },
-          validDefaults(validateDefaults, levelValue.defaults, `${levelPath}.defaults`, colourIds, warnings),
+          validDefaults(validateDefaults, levelValue.defaults, `${levelPath}.defaults`, known, warnings),
         ),
       );
     });
@@ -560,14 +606,14 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
       roofs.push(
         withDefaults(
           roofValue,
-          validDefaults(validateRoofDefaults, roofValue.defaults, `${roofPath}.defaults`, colourIds, warnings),
+          validDefaults(validateRoofDefaults, roofValue.defaults, `${roofPath}.defaults`, known, warnings),
         ),
       );
     });
     buildings.push(
       withDefaults(
         { ...withoutRoofs(buildingValue), levels, ...(buildingValue.roofs === undefined ? {} : { roofs }) },
-        validDefaults(validateDefaults, buildingValue.defaults, `${buildingPath}.defaults`, colourIds, warnings),
+        validDefaults(validateDefaults, buildingValue.defaults, `${buildingPath}.defaults`, known, warnings),
       ),
     );
   });
@@ -610,11 +656,12 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
         ...input,
         georeference,
         colours,
+        materials,
         fences,
         measurements: input.measurements === undefined ? undefined : measurements,
         buildings,
       },
-      validDefaults(validatePlanDefaults, input.defaults, "defaults", colourIds, warnings),
+      validDefaults(validatePlanDefaults, input.defaults, "defaults", known, warnings),
     ),
     warnings,
   };

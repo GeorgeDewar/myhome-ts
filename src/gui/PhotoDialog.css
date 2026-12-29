@@ -1,0 +1,314 @@
+.settings-dialog.photo-dialog {
+  width: min(960px, calc(100vw - 32px));
+  height: min(650px, calc(100vh - 32px));
+}
+
+.photo-steps {
+  display: flex;
+  flex: none;
+  gap: 18px;
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--wash-light);
+  list-style: none;
+}
+
+.photo-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.photo-steps li[aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.photo-steps span {
+  display: grid;
+  width: 19px;
+  height: 19px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--line);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.photo-steps li[aria-current] span {
+  color: white;
+  background: var(--accent);
+}
+
+.photo-steps .is-done span {
+  color: white;
+  background: var(--own);
+}
+
+.photo-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.photo-body {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+/* The picture is as large as fits, whatever its shape */
+.photo-pane {
+  display: grid;
+  min-height: 0;
+  padding: 12px;
+  place-items: center;
+  overflow: hidden;
+  color: white;
+  background: #1c2733;
+  container-type: size;
+}
+
+.photo-picture {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--aspect));
+  aspect-ratio: var(--aspect);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.photo-picture > :is(img, svg, canvas) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.photo-picture polygon {
+  fill: rgb(38 128 194 / 16%);
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.photo-corner,
+.photo-area,
+.photo-area button {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0;
+  touch-action: none;
+}
+
+.photo-corner {
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: radial-gradient(var(--accent) 0 1.5px, rgb(255 255 255 / 45%) 2px);
+  transform: translate(-50%, -50%);
+  cursor: grab;
+}
+
+.photo-corner:active {
+  cursor: grabbing;
+}
+
+/* A larger area to touch */
+:is(.photo-corner, .photo-area button)::after {
+  position: absolute;
+  inset: -14px;
+  content: "";
+}
+
+:is(.photo-corner, .photo-area, .photo-area button):focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+
+.photo-loupe {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  box-sizing: border-box;
+  border: 2px solid white;
+  border-radius: 50%;
+  background-origin: border-box;
+  background-repeat: no-repeat;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 50%);
+  pointer-events: none;
+}
+
+.photo-loupe.is-right {
+  right: 8px;
+  left: auto;
+}
+
+.photo-loupe::before,
+.photo-loupe::after {
+  position: absolute;
+  background: var(--accent);
+  content: "";
+}
+
+.photo-loupe::before {
+  top: calc(50% - 0.5px);
+  left: 35%;
+  width: 30%;
+  height: 1px;
+}
+
+.photo-loupe::after {
+  top: 35%;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  height: 30%;
+}
+
+.photo-picture:has(.photo-area) {
+  overflow: hidden;
+}
+
+.photo-area {
+  border: 2px solid white;
+  box-shadow: 0 0 0 4000px rgb(16 42 67 / 45%);
+  cursor: move;
+}
+
+.photo-area > span {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgb(16 42 67 / 70%);
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.photo-area button {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent);
+  border-radius: 2px;
+  background: white;
+  transform: translate(-50%, -50%);
+}
+
+.photo-side {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 14px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.photo-side p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-note);
+  line-height: 1.45;
+}
+
+.photo-side p.setting-error {
+  color: var(--error);
+}
+
+.photo-field {
+  display: grid;
+  gap: 4px;
+}
+
+.photo-field > span {
+  color: var(--label);
+  font-weight: 600;
+}
+
+.photo-field .setting-unit {
+  font-weight: 400;
+}
+
+.photo-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--label);
+  font-weight: 600;
+}
+
+.is-phone .photo-check {
+  min-height: 40px;
+}
+
+.photo-pair {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.photo-segments {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: #eaf0f6;
+}
+
+.photo-segments button {
+  flex: 1;
+  min-height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--label);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.photo-segments button[aria-pressed="true"] {
+  color: white;
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.photo-repeat {
+  border: 1px solid var(--faint);
+  border-radius: 6px;
+}
+
+.is-phone .photo-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.is-phone .photo-pane {
+  flex: 1 1 46%;
+  padding: 0;
+}
+
+.is-phone .photo-side {
+  flex: 1 1 54%;
+}
+
+.is-phone .photo-segments button {
+  min-height: 40px;
+}
+
+/* The picture isn't needed to type a name or a size */
+.keyboard-open .is-phone .photo-pane {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .is-phone .photo-body {
+    flex-direction: row;
+  }
+}

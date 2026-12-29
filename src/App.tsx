@@ -42,6 +42,9 @@ import { loadSettings, saveSettings } from "./gui/settingsStorage";
 import { PropertyWindow } from "./gui/PropertyWindow";
 import { OpeningEditor } from "./gui/OpeningEditor";
 import { ColoursDialog } from "./gui/ColoursDialog";
+import { MaterialsDialog } from "./gui/MaterialsDialog";
+import { NewMaterialContext, pickPhoto, type NewMaterialRequest } from "./gui/newMaterial";
+import { PhotoDialog } from "./gui/PhotoDialog";
 import { AddBuildingDialog } from "./gui/AddBuildingDialog";
 import { NameDialog } from "./gui/NameDialog";
 import { AddLevelDialog } from "./gui/AddLevelDialog";
@@ -68,6 +71,7 @@ import { Plan, PLAN_FORMAT_VERSION } from "./model/Plan";
 import { PlanDocument } from "./model/PlanDocument";
 import { GitHubDialog } from "./gui/GitHubDialog";
 import { OpenPlanDialog, PlanChooser, type PlanChooserProps } from "./gui/PlanChooser";
+import { textureFiles, texturesUsed } from "./model/textureFiles";
 import { sampleAt, type SamplePlan } from "./storage/samplePlans";
 import { PlanPlaceDialog } from "./gui/PlanPlaceDialog";
 import { SyncIndicator } from "./gui/SyncIndicator";
@@ -271,6 +275,14 @@ function Workspace({
     editAnotherRef.current = editAnother;
   });
   const [managingColours, setManagingColours] = useState(false);
+  const [managingMaterials, setManagingMaterials] = useState(false);
+  // A photo being made into a material, and the room it is for, if any
+  const [photo, setPhoto] = useState<{ file: File; request: NewMaterialRequest; place?: string }>();
+  const newMaterial = (request: NewMaterialRequest) => {
+    const place =
+      request.type && !defaultsRequest && editingTarget?.kind === "room" ? editingTarget.item.name : undefined;
+    pickPhoto((file) => setPhoto({ file, request, place }), request.camera);
+  };
   const [addingBuilding, setAddingBuilding] = useState(false);
   const [addingLevel, setAddingLevel] = useState(false);
   const [tool, setTool] = useState<PlanTool>();
@@ -1096,653 +1108,677 @@ function Workspace({
 
   return (
     <PlanContext value={plan}>
-      <main className={`app-shell${phone ? " is-phone" : ""}`}>
-        <MenuBar
-          onNew={onNew}
-          onOpen={onOpen}
-          onKeepElsewhere={onKeepElsewhere}
-          onDownload={onDownload}
-          undoLabel={sync?.undo}
-          onUndo={sync?.undo ? onUndo : undefined}
-          redoLabel={sync?.redo}
-          onRedo={sync?.redo ? onRedo : undefined}
-          onEditSelected={activeTarget && canEdit(activeTarget) ? () => editAnother(activeTarget) : undefined}
-          onDeleteSelected={activeTarget && deletable(activeTarget) ? () => deleteTarget(activeTarget) : undefined}
-          onMergeRooms={
-            activeTarget?.kind === "room" && selection.rooms && editPlan.canMergeRooms(selection.rooms)
-              ? () => mergeRooms(activeTarget.item)
-              : undefined
-          }
-          onMergeOpenings={
-            activeTarget?.kind === "opening" && selection.openings && editPlan.canMergeOpenings(selection.openings)
-              ? () => mergeOpenings(activeTarget.item)
-              : undefined
-          }
-          onManageColours={() => setManagingColours(true)}
-          onPlanDefaults={() => openDefaults(plan)}
-          tool={tool}
-          disabledTools={{
-            wall: toolsUnavailable || !currentLevel,
-            fence: toolsUnavailable,
-            opening: toolsUnavailable || !currentLevel,
-            room: toolsUnavailable,
-            roof: toolsUnavailable,
-            light: toolsUnavailable,
-            measure: toolsUnavailable,
-          }}
-          onToolChange={chooseTool}
-          layout={panelLayout}
-          onLayoutChange={setPanelLayout}
-          lockedPanels={lockedPanels}
-          buildings={plan.buildings}
-          activeLevel={currentLevel}
-          onLevelSelect={selectLevel}
-          onAddBuilding={() => setAddingBuilding(true)}
-          onAddLevel={currentLevel?.building ? () => setAddingLevel(true) : undefined}
-          gridSpacing={gridSpacing}
-          onGridSpacingChange={setGridSpacing}
-          integrityChecks={integrityChecks}
-          onIntegrityChecksChange={setIntegrityChecks}
-          onResetView={resetView}
-          onShowAccuracy={currentLevel && !mapDraft ? showAccuracy : undefined}
-          schedulesOpen={schedulesOpen}
-          onSchedulesOpenChange={setSchedulesOpen}
-          phone={
-            phone
-              ? {
-                  panelsOpen: drawerShown,
-                  onTogglePanels: () => setDrawerOpen(!drawerShown),
-                  views: initialViews.map((view) => ({ id: view.id, label: view.kind.toUpperCase() })),
-                  activeView: activeView.id,
-                  onViewChange: (id) => {
-                    changeView(id);
-                    setDrawerOpen(false);
-                  },
-                }
-              : undefined
-          }
-          sync={
-            sync && (
-              <SyncIndicator
-                sync={sync}
-                onDownload={onDownload}
-                copied={copied}
-                onUseRemoteVersion={onUseRemoteVersion}
-                onTakeOver={onTakeOver}
-                onSignIn={onSignIn}
-                onKeepElsewhere={onKeepElsewhere}
-                iconSize={phone ? 22 : 20}
-              />
-            )
-          }
-        />
+      <NewMaterialContext value={newMaterial}>
+        <main className={`app-shell${phone ? " is-phone" : ""}`}>
+          <MenuBar
+            onNew={onNew}
+            onOpen={onOpen}
+            onKeepElsewhere={onKeepElsewhere}
+            onDownload={onDownload}
+            undoLabel={sync?.undo}
+            onUndo={sync?.undo ? onUndo : undefined}
+            redoLabel={sync?.redo}
+            onRedo={sync?.redo ? onRedo : undefined}
+            onEditSelected={activeTarget && canEdit(activeTarget) ? () => editAnother(activeTarget) : undefined}
+            onDeleteSelected={activeTarget && deletable(activeTarget) ? () => deleteTarget(activeTarget) : undefined}
+            onMergeRooms={
+              activeTarget?.kind === "room" && selection.rooms && editPlan.canMergeRooms(selection.rooms)
+                ? () => mergeRooms(activeTarget.item)
+                : undefined
+            }
+            onMergeOpenings={
+              activeTarget?.kind === "opening" && selection.openings && editPlan.canMergeOpenings(selection.openings)
+                ? () => mergeOpenings(activeTarget.item)
+                : undefined
+            }
+            onManageColours={() => setManagingColours(true)}
+            onManageMaterials={() => setManagingMaterials(true)}
+            onPlanDefaults={() => openDefaults(plan)}
+            tool={tool}
+            disabledTools={{
+              wall: toolsUnavailable || !currentLevel,
+              fence: toolsUnavailable,
+              opening: toolsUnavailable || !currentLevel,
+              room: toolsUnavailable,
+              roof: toolsUnavailable,
+              light: toolsUnavailable,
+              measure: toolsUnavailable,
+            }}
+            onToolChange={chooseTool}
+            layout={panelLayout}
+            onLayoutChange={setPanelLayout}
+            lockedPanels={lockedPanels}
+            buildings={plan.buildings}
+            activeLevel={currentLevel}
+            onLevelSelect={selectLevel}
+            onAddBuilding={() => setAddingBuilding(true)}
+            onAddLevel={currentLevel?.building ? () => setAddingLevel(true) : undefined}
+            gridSpacing={gridSpacing}
+            onGridSpacingChange={setGridSpacing}
+            integrityChecks={integrityChecks}
+            onIntegrityChecksChange={setIntegrityChecks}
+            onResetView={resetView}
+            onShowAccuracy={currentLevel && !mapDraft ? showAccuracy : undefined}
+            schedulesOpen={schedulesOpen}
+            onSchedulesOpenChange={setSchedulesOpen}
+            phone={
+              phone
+                ? {
+                    panelsOpen: drawerShown,
+                    onTogglePanels: () => setDrawerOpen(!drawerShown),
+                    views: initialViews.map((view) => ({ id: view.id, label: view.kind.toUpperCase() })),
+                    activeView: activeView.id,
+                    onViewChange: (id) => {
+                      changeView(id);
+                      setDrawerOpen(false);
+                    },
+                  }
+                : undefined
+            }
+            sync={
+              sync && (
+                <SyncIndicator
+                  sync={sync}
+                  onDownload={onDownload}
+                  copied={copied}
+                  onUseRemoteVersion={onUseRemoteVersion}
+                  onTakeOver={onTakeOver}
+                  onSignIn={onSignIn}
+                  onKeepElsewhere={onKeepElsewhere}
+                  iconSize={phone ? 22 : 20}
+                />
+              )
+            }
+          />
 
-        {plan.loadWarnings.length > 0 && (
-          <section className="load-warnings" role="alert" aria-label="Plan loading warnings">
-            <details open>
-              <summary>
-                {plan.loadWarnings.length} plan loading warning{plan.loadWarnings.length === 1 ? "" : "s"}
-              </summary>
-              <p>Ignored items and unexpected properties will not be included in downloaded JSON.</p>
-              <ol>
-                {plan.loadWarnings.map((warning, index) => (
-                  <li key={index}>{warning}</li>
+          {plan.loadWarnings.length > 0 && (
+            <section className="load-warnings" role="alert" aria-label="Plan loading warnings">
+              <details open>
+                <summary>
+                  {plan.loadWarnings.length} plan loading warning{plan.loadWarnings.length === 1 ? "" : "s"}
+                </summary>
+                <p>Ignored items and unexpected properties will not be included in downloaded JSON.</p>
+                <ol>
+                  {plan.loadWarnings.map((warning, index) => (
+                    <li key={index}>{warning}</li>
+                  ))}
+                </ol>
+              </details>
+            </section>
+          )}
+
+          <section className={`workspace${sidebarVisible && !phone ? "" : " workspace-full"}`}>
+            {drawerShown && <div className="side-drawer-backdrop" onClick={() => setDrawerOpen(false)} />}
+            <div className={`side-drawer${drawerShown ? " is-open" : ""}`} inert={phone && !drawerShown}>
+              <Sidebar
+                drawer={phone}
+                layout={panelLayout}
+                onLayoutChange={setPanelLayout}
+                locked={lockedPanels}
+                titles={{ layers: `Layers · ${activeView.kind.toUpperCase()}` }}
+                panels={{
+                  layers: (
+                    <Layers
+                      view={activeView.kind}
+                      layers={layers[activeView.kind]}
+                      onChange={(changed) => setLayers((current) => ({ ...current, [activeView.kind]: changed }))}
+                      ghost={ghostLevel}
+                      onGhostChange={setGhostLevel}
+                    />
+                  ),
+                  basemap: (
+                    <BaseMapControls
+                      settings={baseMapSettings}
+                      onSettingsChange={setBaseMapSettings}
+                      reference={mapDraft ?? plan.georeference}
+                      aligning={!!mapDraft}
+                      choosingPivot={choosingMapPivot}
+                      onStart={(latitude, longitude) => {
+                        const pivot = planCentre();
+                        setMapPivot(pivot);
+                        setMapDraft(referenceAt(pivot, latitude, longitude, 0));
+                        setChoosingMapPivot(false);
+                        setBaseMapSettings((current) => ({ ...current, enabled: true }));
+                        chooseTool();
+                        setActiveViewId("plan-2d");
+                        setDrawerOpen(false);
+                      }}
+                      onAdjust={() => {
+                        if (!plan.georeference) return;
+                        setMapPivot(planCentre());
+                        setMapDraft({ ...plan.georeference });
+                        setChoosingMapPivot(false);
+                        setBaseMapSettings((current) => ({ ...current, enabled: true }));
+                        chooseTool();
+                        setActiveViewId("plan-2d");
+                        setDrawerOpen(false);
+                      }}
+                      onChoosePivot={() => {
+                        setChoosingMapPivot(true);
+                        setDrawerOpen(false);
+                      }}
+                      onBearing={(bearing) => {
+                        if (!mapDraft) return;
+                        const location = planToGeographic(mapDraft, mapPivot);
+                        setMapDraft(referenceAt(mapPivot, location.latitude, location.longitude, bearing));
+                      }}
+                      onApply={() => {
+                        if (!mapDraft) return;
+                        const result = editPlan.updateGeoreference(mapDraft);
+                        if (!result.ok) {
+                          window.alert(result.error);
+                          return;
+                        }
+                        setMapDraft(undefined);
+                        setChoosingMapPivot(false);
+                      }}
+                      onCancel={() => {
+                        setMapDraft(undefined);
+                        setChoosingMapPivot(false);
+                      }}
+                    />
+                  ),
+                  plan: (
+                    <PlanTree
+                      plan={plan}
+                      activeLevel={currentLevel}
+                      selectedTargets={selectedTargets(selection)}
+                      activeTarget={activeTarget}
+                      onSelect={selectTarget}
+                      onEdit={editTarget}
+                      onContextMenu={openContextMenu}
+                      onDeselect={() => setSelection({ targets: [], activeIndex: -1 })}
+                    />
+                  ),
+                }}
+              />
+            </div>
+
+            <Tabs.Root className="view-host" value={activeView.id} onValueChange={changeView}>
+              <Tabs.List className="view-tabs" aria-label="Plan views">
+                {initialViews.map((view) => (
+                  <Tabs.Trigger className="view-tab" key={view.id} value={view.id}>
+                    {view.kind === "2d" ? "2D Plan" : "3D View"}
+                  </Tabs.Trigger>
                 ))}
-              </ol>
-            </details>
-          </section>
-        )}
-
-        <section className={`workspace${sidebarVisible && !phone ? "" : " workspace-full"}`}>
-          {drawerShown && <div className="side-drawer-backdrop" onClick={() => setDrawerOpen(false)} />}
-          <div className={`side-drawer${drawerShown ? " is-open" : ""}`} inert={phone && !drawerShown}>
-            <Sidebar
-              drawer={phone}
-              layout={panelLayout}
-              onLayoutChange={setPanelLayout}
-              locked={lockedPanels}
-              titles={{ layers: `Layers · ${activeView.kind.toUpperCase()}` }}
-              panels={{
-                layers: (
-                  <Layers
-                    view={activeView.kind}
-                    layers={layers[activeView.kind]}
-                    onChange={(changed) => setLayers((current) => ({ ...current, [activeView.kind]: changed }))}
-                    ghost={ghostLevel}
-                    onGhostChange={setGhostLevel}
-                  />
-                ),
-                basemap: (
-                  <BaseMapControls
-                    settings={baseMapSettings}
-                    onSettingsChange={setBaseMapSettings}
-                    reference={mapDraft ?? plan.georeference}
-                    aligning={!!mapDraft}
-                    choosingPivot={choosingMapPivot}
-                    onStart={(latitude, longitude) => {
-                      const pivot = planCentre();
-                      setMapPivot(pivot);
-                      setMapDraft(referenceAt(pivot, latitude, longitude, 0));
-                      setChoosingMapPivot(false);
-                      setBaseMapSettings((current) => ({ ...current, enabled: true }));
-                      chooseTool();
-                      setActiveViewId("plan-2d");
-                      setDrawerOpen(false);
-                    }}
-                    onAdjust={() => {
-                      if (!plan.georeference) return;
-                      setMapPivot(planCentre());
-                      setMapDraft({ ...plan.georeference });
-                      setChoosingMapPivot(false);
-                      setBaseMapSettings((current) => ({ ...current, enabled: true }));
-                      chooseTool();
-                      setActiveViewId("plan-2d");
-                      setDrawerOpen(false);
-                    }}
-                    onChoosePivot={() => {
-                      setChoosingMapPivot(true);
-                      setDrawerOpen(false);
-                    }}
-                    onBearing={(bearing) => {
-                      if (!mapDraft) return;
-                      const location = planToGeographic(mapDraft, mapPivot);
-                      setMapDraft(referenceAt(mapPivot, location.latitude, location.longitude, bearing));
-                    }}
-                    onApply={() => {
-                      if (!mapDraft) return;
-                      const result = editPlan.updateGeoreference(mapDraft);
-                      if (!result.ok) {
-                        window.alert(result.error);
-                        return;
-                      }
-                      setMapDraft(undefined);
-                      setChoosingMapPivot(false);
-                    }}
-                    onCancel={() => {
-                      setMapDraft(undefined);
-                      setChoosingMapPivot(false);
-                    }}
-                  />
-                ),
-                plan: (
-                  <PlanTree
-                    plan={plan}
-                    activeLevel={currentLevel}
-                    selectedTargets={selectedTargets(selection)}
-                    activeTarget={activeTarget}
-                    onSelect={selectTarget}
-                    onEdit={editTarget}
-                    onContextMenu={openContextMenu}
-                    onDeselect={() => setSelection({ targets: [], activeIndex: -1 })}
-                  />
-                ),
-              }}
-            />
-          </div>
-
-          <Tabs.Root className="view-host" value={activeView.id} onValueChange={changeView}>
-            <Tabs.List className="view-tabs" aria-label="Plan views">
-              {initialViews.map((view) => (
-                <Tabs.Trigger className="view-tab" key={view.id} value={view.id}>
-                  {view.kind === "2d" ? "2D Plan" : "3D View"}
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
-            <Tabs.Content className="view-panel" value="plan-2d">
-              <PlanView2D
-                coveredFrom={sheetTop ?? scheduleTop}
-                level={activeLevel}
-                layerVisibility={measuredLayers}
-                gridSpacing={gridSpacing}
-                ghostLevel={ghostLevel}
-                checkJoists={integrityChecks.unsupportedJoists}
-                onStatusChange={changeTwoDStatus}
-                initialPosition={plan2DPosition}
-                fitRequest={fitRequest}
-                selection={selection}
-                onSelectionChange={setSelection}
-                onToggleRoom={toggleRoom}
-                onToggleOpening={toggleOpening}
-                onEdit={editTarget}
-                onContextMenu={openContextMenu}
-                tool={tool}
-                drawingLevel={currentLevel}
-                // The setting is only shown on a phone, so elsewhere drawing always snaps unless Ctrl is held
-                snapLines={!phone || snapLines}
-                lineStart={lineStart}
-                onLineStartChange={changeLineStart}
-                onDrawLine={drawLine}
-                onPlaceOpening={placeOpening}
-                onPlaceLight={placeLight}
-                measureStart={measuring?.start}
-                measurePans={phone && measurePans}
-                measurePreview={measurePreview}
-                onMeasurePick={pickMeasured}
-                measureProgress={measureProgress}
-                onChooseStartCorner={choosingCorner ? chooseStartCorner : undefined}
-                roofPick={roofPick}
-                onRoofPickChange={changeRoofPick}
-                editPlan={editPlan}
-                version={planVersion}
-                camera={planCamera}
-                onPlaceCamera={placeCamera}
-                baseMap={
-                  baseMapSettings.enabled && (mapDraft ?? plan.georeference)
-                    ? {
-                        settings: { ...baseMapSettings, key: baseMapSettings.key || automaticKey },
-                        reference: (mapDraft ?? plan.georeference)!,
-                        status: twoDStatus,
-                      }
-                    : undefined
-                }
-                alignment={
-                  mapDraft
-                    ? {
-                        reference: mapDraft,
-                        pivot: mapPivot,
-                        choosingPivot: choosingMapPivot,
-                        onReferenceChange: setMapDraft,
-                        onPivotChange: (pivot) => {
-                          setMapPivot(pivot);
-                          setChoosingMapPivot(false);
-                        },
-                      }
-                    : undefined
-                }
-              />
-              {measured && (
-                <MeasurementPanel
-                  // Each span and measurement starts afresh
-                  key={`${measured.key}-${replacements}`}
-                  level={measured.level}
-                  span={measured.span}
-                  measurement={measured.measurement}
+              </Tabs.List>
+              <Tabs.Content className="view-panel" value="plan-2d">
+                <PlanView2D
+                  coveredFrom={sheetTop ?? scheduleTop}
+                  level={activeLevel}
+                  layerVisibility={measuredLayers}
+                  gridSpacing={gridSpacing}
+                  ghostLevel={ghostLevel}
+                  checkJoists={integrityChecks.unsupportedJoists}
+                  onStatusChange={changeTwoDStatus}
+                  initialPosition={plan2DPosition}
+                  fitRequest={fitRequest}
+                  selection={selection}
+                  onSelectionChange={setSelection}
+                  onToggleRoom={toggleRoom}
+                  onToggleOpening={toggleOpening}
+                  onEdit={editTarget}
+                  onContextMenu={openContextMenu}
+                  tool={tool}
+                  drawingLevel={currentLevel}
+                  // The setting is only shown on a phone, so elsewhere drawing always snaps unless Ctrl is held
+                  snapLines={!phone || snapLines}
+                  lineStart={lineStart}
+                  onLineStartChange={changeLineStart}
+                  onDrawLine={drawLine}
+                  onPlaceOpening={placeOpening}
+                  onPlaceLight={placeLight}
+                  measureStart={measuring?.start}
+                  measurePans={phone && measurePans}
+                  measurePreview={measurePreview}
+                  onMeasurePick={pickMeasured}
+                  measureProgress={measureProgress}
+                  onChooseStartCorner={choosingCorner ? chooseStartCorner : undefined}
+                  roofPick={roofPick}
+                  onRoofPickChange={changeRoofPick}
                   editPlan={editPlan}
-                  lastMethod={measurementMethod}
-                  phone={phone}
-                  onSave={saveMeasurement}
-                  onDelete={
-                    measured.measurement
-                      ? () => deleteTarget({ kind: "measurement", item: measured.measurement! })
+                  version={planVersion}
+                  camera={planCamera}
+                  onPlaceCamera={placeCamera}
+                  baseMap={
+                    baseMapSettings.enabled && (mapDraft ?? plan.georeference)
+                      ? {
+                          settings: { ...baseMapSettings, key: baseMapSettings.key || automaticKey },
+                          reference: (mapDraft ?? plan.georeference)!,
+                          status: twoDStatus,
+                        }
                       : undefined
                   }
-                  onClose={() => {
-                    if (measured.measurement) setEditingTarget(undefined);
-                    else setMeasuring(undefined);
-                  }}
-                  onPreview={setMeasurePreview}
-                  onSheetTop={setSheetTop}
+                  alignment={
+                    mapDraft
+                      ? {
+                          reference: mapDraft,
+                          pivot: mapPivot,
+                          choosingPivot: choosingMapPivot,
+                          onReferenceChange: setMapDraft,
+                          onPivotChange: (pivot) => {
+                            setMapPivot(pivot);
+                            setChoosingMapPivot(false);
+                          },
+                        }
+                      : undefined
+                  }
                 />
-              )}
-              {accuracyOpen && !measured && (
-                <AccuracyPanel
-                  level={currentLevel}
-                  progress={measureProgress}
+                {measured && (
+                  <MeasurementPanel
+                    // Each span and measurement starts afresh
+                    key={`${measured.key}-${replacements}`}
+                    level={measured.level}
+                    span={measured.span}
+                    measurement={measured.measurement}
+                    editPlan={editPlan}
+                    lastMethod={measurementMethod}
+                    phone={phone}
+                    onSave={saveMeasurement}
+                    onDelete={
+                      measured.measurement
+                        ? () => deleteTarget({ kind: "measurement", item: measured.measurement! })
+                        : undefined
+                    }
+                    onClose={() => {
+                      if (measured.measurement) setEditingTarget(undefined);
+                      else setMeasuring(undefined);
+                    }}
+                    onPreview={setMeasurePreview}
+                    onSheetTop={setSheetTop}
+                  />
+                )}
+                {accuracyOpen && !measured && (
+                  <AccuracyPanel
+                    level={currentLevel}
+                    progress={measureProgress}
+                    version={planVersion}
+                    onClose={() => setAccuracyOpen(false)}
+                    onFitWalls={() => {
+                      const result = currentLevel && editPlan.fitWalls(currentLevel);
+                      return result && !result.ok ? result.error : undefined;
+                    }}
+                    onMeasure={({ span }) => {
+                      chooseTool("measure");
+                      setAccuracyOpen(false);
+                      pickMeasured({ kind: "span", span });
+                    }}
+                    onStartMeasuring={() => {
+                      chooseTool("measure");
+                      setAccuracyOpen(false);
+                    }}
+                    onOpenMeasurement={(item) => {
+                      setAccuracyOpen(false);
+                      editTarget({ kind: "measurement", item });
+                    }}
+                    onChangeCorner={() => {
+                      chooseTool("measure");
+                      setAccuracyOpen(false);
+                      setChoosingCorner(true);
+                    }}
+                  />
+                )}
+                {tool === "measure" && measureProgress && currentLevel && !measured && !accuracyOpen && (
+                  <MeasurementProgressCard
+                    levelName={currentLevel.name}
+                    progress={measureProgress}
+                    // On a phone the card takes the place of the hint, but not of what went wrong
+                    message={phone && measuring?.start ? "Tap the face to measure to" : undefined}
+                    choosing={choosingCorner}
+                    onMeasure={() => {
+                      if (measureProgress.next) pickMeasured({ kind: "span", span: measureProgress.next.span });
+                    }}
+                    onSkip={() => {
+                      const key = measureProgress.next?.key;
+                      if (key) setSkippedSpans((keys) => [...keys.filter((other) => other !== key), key]);
+                    }}
+                    onCancelChoosing={() => setChoosingCorner(false)}
+                  >
+                    {phone && measureDragChoice}
+                    {currentLevel.measurements.length === 0 ? (
+                      <button
+                        type="button"
+                        className="is-quiet"
+                        title="Choose the corner taken as correct, which walls are measured from"
+                        onClick={() => {
+                          setMeasuring(undefined);
+                          setToolMessage(undefined);
+                          setChoosingCorner(true);
+                        }}
+                      >
+                        Start corner
+                      </button>
+                    ) : (
+                      phone && (
+                        <span>
+                          {measurePans ? "Drag to move around" : "Swipe from any wall to another, even rooms away"}
+                        </span>
+                      )
+                    )}
+                    {phone && (
+                      <button type="button" onClick={() => chooseTool()}>
+                        Done
+                      </button>
+                    )}
+                  </MeasurementProgressCard>
+                )}
+                {phone && measureProgress && tool === "measure" && toolMessage && (
+                  <div className="tool-hint is-above-card" role="status">
+                    {toolMessage}
+                  </div>
+                )}
+                {toolHint && !(phone && measureProgress) && (
+                  <div className={`tool-hint${roofPick ? " has-actions" : ""}`} role="status">
+                    {toolMessage ?? toolHint}
+                    {roofPick && (
+                      <button type="button" disabled={!roofPickOutline} onClick={confirmRoofPick}>
+                        {roofPick.roof || roofPick.room ? "Change outline" : tool === "room" ? "Add room" : "Add roof"}
+                      </button>
+                    )}
+                    {phone && (tool === "wall" || tool === "fence") && (
+                      <button
+                        type="button"
+                        aria-pressed={snapLines}
+                        title="Snap to 15° angles and to other walls and fences"
+                        onClick={() => setSnapLines(!snapLines)}
+                      >
+                        Snap
+                      </button>
+                    )}
+                    {phone && tool === "measure" && measureDragChoice}
+                    {phone && lineStart && (
+                      <button type="button" title="Start elsewhere" onClick={() => setDrawing(undefined)}>
+                        Stop
+                      </button>
+                    )}
+                    {phone && tool && (
+                      <button type="button" onClick={() => chooseTool()}>
+                        Done
+                      </button>
+                    )}
+                  </div>
+                )}
+              </Tabs.Content>
+              <Tabs.Content className="view-panel" value="plan-3d">
+                <PlanView3D
+                  camera={camera}
+                  onCameraChange={setCamera}
+                  onStatusChange={setThreeDStatus}
+                  selection={selection}
+                  onSelectionChange={setSelection}
+                  onToggleRoom={toggleRoom}
+                  onToggleOpening={toggleOpening}
+                  onEdit={editTarget}
+                  onContextMenu={openContextMenu}
+                  onRoofChange={changeRoof}
+                  lightingSettings={lightingSettings}
+                  onLightingSettingsChange={(settings) => {
+                    setLightingSettings(settings);
+                    // Turning it off in the panel answers the offer too
+                    if (basicLightingOffer === "shown" && settings.mode === "simple") answerBasicLightingOffer();
+                  }}
+                  onSlowLighting={offerBasicLighting}
                   version={planVersion}
-                  onClose={() => setAccuracyOpen(false)}
-                  onFitWalls={() => {
-                    const result = currentLevel && editPlan.fitWalls(currentLevel);
-                    return result && !result.ok ? result.error : undefined;
-                  }}
-                  onMeasure={({ span }) => {
-                    chooseTool("measure");
-                    setAccuracyOpen(false);
-                    pickMeasured({ kind: "span", span });
-                  }}
-                  onStartMeasuring={() => {
-                    chooseTool("measure");
-                    setAccuracyOpen(false);
-                  }}
-                  onOpenMeasurement={(item) => {
-                    setAccuracyOpen(false);
-                    editTarget({ kind: "measurement", item });
-                  }}
-                  onChangeCorner={() => {
-                    chooseTool("measure");
-                    setAccuracyOpen(false);
-                    setChoosingCorner(true);
-                  }}
+                  showWallLinings={shown3D.wallLinings}
+                  showWallCladding={shown3D.wallCladding}
+                  showCeilings={shown3D.ceilings}
+                  showFloorStructures={shown3D.floorStructures}
+                  showDecking={shown3D.decking}
+                  showSkirting={shown3D.skirting}
+                  showCornices={shown3D.cornices}
+                  showFloorCoverings={shown3D.floorCoverings}
+                  showLights={shown3D.lights}
+                  showRoofs={shown3D.roofs}
+                  showRoofFraming={shown3D.roofFraming}
+                  checkJoists={integrityChecks.unsupportedJoists}
                 />
-              )}
-              {tool === "measure" && measureProgress && currentLevel && !measured && !accuracyOpen && (
-                <MeasurementProgressCard
-                  levelName={currentLevel.name}
-                  progress={measureProgress}
-                  // On a phone the card takes the place of the hint, but not of what went wrong
-                  message={phone && measuring?.start ? "Tap the face to measure to" : undefined}
-                  choosing={choosingCorner}
-                  onMeasure={() => {
-                    if (measureProgress.next) pickMeasured({ kind: "span", span: measureProgress.next.span });
-                  }}
-                  onSkip={() => {
-                    const key = measureProgress.next?.key;
-                    if (key) setSkippedSpans((keys) => [...keys.filter((other) => other !== key), key]);
-                  }}
-                  onCancelChoosing={() => setChoosingCorner(false)}
-                >
-                  {phone && measureDragChoice}
-                  {currentLevel.measurements.length === 0 ? (
-                    <button
-                      type="button"
-                      className="is-quiet"
-                      title="Choose the corner taken as correct, which walls are measured from"
-                      onClick={() => {
-                        setMeasuring(undefined);
-                        setToolMessage(undefined);
-                        setChoosingCorner(true);
-                      }}
-                    >
-                      Start corner
-                    </button>
-                  ) : (
-                    phone && (
-                      <span>
-                        {measurePans ? "Drag to move around" : "Swipe from any wall to another, even rooms away"}
-                      </span>
-                    )
-                  )}
-                  {phone && (
-                    <button type="button" onClick={() => chooseTool()}>
-                      Done
-                    </button>
-                  )}
-                </MeasurementProgressCard>
-              )}
-              {phone && measureProgress && tool === "measure" && toolMessage && (
-                <div className="tool-hint is-above-card" role="status">
-                  {toolMessage}
-                </div>
-              )}
-              {toolHint && !(phone && measureProgress) && (
-                <div className={`tool-hint${roofPick ? " has-actions" : ""}`} role="status">
-                  {toolMessage ?? toolHint}
-                  {roofPick && (
-                    <button type="button" disabled={!roofPickOutline} onClick={confirmRoofPick}>
-                      {roofPick.roof || roofPick.room ? "Change outline" : tool === "room" ? "Add room" : "Add roof"}
-                    </button>
-                  )}
-                  {phone && (tool === "wall" || tool === "fence") && (
-                    <button
-                      type="button"
-                      aria-pressed={snapLines}
-                      title="Snap to 15° angles and to other walls and fences"
-                      onClick={() => setSnapLines(!snapLines)}
-                    >
-                      Snap
-                    </button>
-                  )}
-                  {phone && tool === "measure" && measureDragChoice}
-                  {phone && lineStart && (
-                    <button type="button" title="Start elsewhere" onClick={() => setDrawing(undefined)}>
-                      Stop
-                    </button>
-                  )}
-                  {phone && tool && (
-                    <button type="button" onClick={() => chooseTool()}>
-                      Done
-                    </button>
-                  )}
-                </div>
-              )}
-            </Tabs.Content>
-            <Tabs.Content className="view-panel" value="plan-3d">
-              <PlanView3D
-                camera={camera}
-                onCameraChange={setCamera}
-                onStatusChange={setThreeDStatus}
-                selection={selection}
-                onSelectionChange={setSelection}
-                onToggleRoom={toggleRoom}
-                onToggleOpening={toggleOpening}
-                onEdit={editTarget}
-                onContextMenu={openContextMenu}
-                onRoofChange={changeRoof}
-                lightingSettings={lightingSettings}
-                onLightingSettingsChange={(settings) => {
-                  setLightingSettings(settings);
-                  // Turning it off in the panel answers the offer too
-                  if (basicLightingOffer === "shown" && settings.mode === "simple") answerBasicLightingOffer();
-                }}
-                onSlowLighting={offerBasicLighting}
-                version={planVersion}
-                showWallLinings={shown3D.wallLinings}
-                showWallCladding={shown3D.wallCladding}
-                showCeilings={shown3D.ceilings}
-                showFloorStructures={shown3D.floorStructures}
-                showDecking={shown3D.decking}
-                showSkirting={shown3D.skirting}
-                showCornices={shown3D.cornices}
-                showFloorCoverings={shown3D.floorCoverings}
-                showLights={shown3D.lights}
-                showRoofs={shown3D.roofs}
-                showRoofFraming={shown3D.roofFraming}
-                checkJoists={integrityChecks.unsupportedJoists}
-              />
-              {basicLightingOffer === "shown" && (
-                <BasicLightingOffer
-                  onAnswer={(basic) => {
-                    if (basic) setLightingSettings((settings) => ({ ...settings, mode: "simple" }));
-                    answerBasicLightingOffer();
-                  }}
-                />
-              )}
-            </Tabs.Content>
-          </Tabs.Root>
-        </section>
+                {basicLightingOffer === "shown" && (
+                  <BasicLightingOffer
+                    onAnswer={(basic) => {
+                      if (basic) setLightingSettings((settings) => ({ ...settings, mode: "simple" }));
+                      answerBasicLightingOffer();
+                    }}
+                  />
+                )}
+              </Tabs.Content>
+            </Tabs.Root>
+          </section>
 
-        {schedulesOpen && (
-          <ScheduleWindow
-            plan={plan}
-            planName={name}
-            version={planVersion}
-            view={scheduleView}
-            onViewChange={setScheduleView}
-            selectedTargets={selectedTargets(selection)}
-            activeTarget={activeTarget}
-            onSelect={selectTarget}
-            onDeselect={() => setSelection({ targets: [], activeIndex: -1 })}
-            onEdit={editTarget}
-            onContextMenu={openContextMenu}
-            onClose={() => setSchedulesOpen(false)}
-            onSheetTop={setScheduleTop}
-          />
-        )}
-
-        <footer className="status-bar">
-          <span>{currentLevel ? `${currentLevel.building?.name} › ${currentLevel.name}` : "No level selected"}</span>
-          {activeView.kind === "2d" ? (
-            <>
-              <span>
-                Cursor: ({Math.round(twoDStatus.cursor.x * 1000)}mm, {Math.round(twoDStatus.cursor.y * 1000)}mm)
-              </span>
-              <span>Scale: {twoDStatus.scale.toFixed(2)}</span>
-              <span>
-                Offset: ({Math.round(twoDStatus.offset.x * 1000)}mm, {Math.round(twoDStatus.offset.y * 1000)}mm)
-              </span>
-            </>
-          ) : (
-            <span>
-              Camera Pos: ({threeDStatus.position.x.toFixed(2)}, {threeDStatus.position.y.toFixed(2)},{" "}
-              {threeDStatus.position.z.toFixed(2)}), Angle: ({Math.round(threeDStatus.rotation.x)},{" "}
-              {Math.round(threeDStatus.rotation.y)}, {Math.round(threeDStatus.rotation.z)})
-            </span>
+          {schedulesOpen && (
+            <ScheduleWindow
+              plan={plan}
+              planName={name}
+              version={planVersion}
+              view={scheduleView}
+              onViewChange={setScheduleView}
+              selectedTargets={selectedTargets(selection)}
+              activeTarget={activeTarget}
+              onSelect={selectTarget}
+              onDeselect={() => setSelection({ targets: [], activeIndex: -1 })}
+              onEdit={editTarget}
+              onContextMenu={openContextMenu}
+              onClose={() => setSchedulesOpen(false)}
+              onSheetTop={setScheduleTop}
+            />
           )}
-          <span className="status-spacer" />
-          <span>{activeView.kind.toUpperCase()} view</span>
-        </footer>
-        {contextMenu && (
-          <div
-            ref={contextMenuRef}
-            className="object-context-menu"
-            role="menu"
-            aria-labelledby="object-context-menu-label"
-            style={{ left: contextMenu.x, top: contextMenu.y }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                setContextMenu(undefined);
-                contextReturnFocusRef.current?.focus();
-              } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault();
-                const buttons = contextMenuRef.current?.querySelectorAll<HTMLButtonElement>("button");
-                if (buttons?.length) {
-                  const index = Array.from(buttons).findIndex((button) => button === document.activeElement);
-                  buttons[(index + (event.key === "ArrowDown" ? 1 : buttons.length - 1)) % buttons.length].focus();
-                }
-              } else if (event.key === "Tab") {
-                setContextMenu(undefined);
-              }
-            }}
-          >
-            <div id="object-context-menu-label" className="object-context-menu-label">
-              {selectionTargetNames[contextMenu.target.kind]}
-            </div>
-            {editableMenuTarget && (
-              <button
-                type="button"
-                role="menuitem"
-                autoFocus
-                onClick={() => {
-                  editAnother(editableMenuTarget);
+
+          <footer className="status-bar">
+            <span>{currentLevel ? `${currentLevel.building?.name} › ${currentLevel.name}` : "No level selected"}</span>
+            {activeView.kind === "2d" ? (
+              <>
+                <span>
+                  Cursor: ({Math.round(twoDStatus.cursor.x * 1000)}mm, {Math.round(twoDStatus.cursor.y * 1000)}mm)
+                </span>
+                <span>Scale: {twoDStatus.scale.toFixed(2)}</span>
+                <span>
+                  Offset: ({Math.round(twoDStatus.offset.x * 1000)}mm, {Math.round(twoDStatus.offset.y * 1000)}mm)
+                </span>
+              </>
+            ) : (
+              <span>
+                Camera Pos: ({threeDStatus.position.x.toFixed(2)}, {threeDStatus.position.y.toFixed(2)},{" "}
+                {threeDStatus.position.z.toFixed(2)}), Angle: ({Math.round(threeDStatus.rotation.x)},{" "}
+                {Math.round(threeDStatus.rotation.y)}, {Math.round(threeDStatus.rotation.z)})
+              </span>
+            )}
+            <span className="status-spacer" />
+            <span>{activeView.kind.toUpperCase()} view</span>
+          </footer>
+          {contextMenu && (
+            <div
+              ref={contextMenuRef}
+              className="object-context-menu"
+              role="menu"
+              aria-labelledby="object-context-menu-label"
+              style={{ left: contextMenu.x, top: contextMenu.y }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
                   setContextMenu(undefined);
-                }}
-              >
-                Edit
-              </button>
-            )}
-            {menuTarget && canDelete(menuTarget) && (
-              <button
-                type="button"
-                role="menuitem"
-                disabled={!deletable(menuTarget)}
-                title={menuTarget.kind === "level" ? editPlan.levelDeleteError(menuTarget.item) : undefined}
-                onClick={() => deleteTarget(menuTarget)}
-              >
-                Delete
-              </button>
-            )}
-            {menuOwner && (
-              <button
-                type="button"
-                role="menuitem"
-                autoFocus={!editableMenuTarget}
-                onClick={() => openDefaults(menuOwner)}
-              >
-                Defaults…
-              </button>
-            )}
-            {contextMenu.target.kind === "room" && selection.rooms && editPlan.canMergeRooms(selection.rooms) && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  if (contextMenu.target.kind === "room") mergeRooms(contextMenu.target.item);
-                }}
-              >
-                Merge rooms
-              </button>
-            )}
-            {contextMenu.target.kind === "opening" &&
-              selection.openings &&
-              editPlan.canMergeOpenings(selection.openings) && (
+                  contextReturnFocusRef.current?.focus();
+                } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  const buttons = contextMenuRef.current?.querySelectorAll<HTMLButtonElement>("button");
+                  if (buttons?.length) {
+                    const index = Array.from(buttons).findIndex((button) => button === document.activeElement);
+                    buttons[(index + (event.key === "ArrowDown" ? 1 : buttons.length - 1)) % buttons.length].focus();
+                  }
+                } else if (event.key === "Tab") {
+                  setContextMenu(undefined);
+                }
+              }}
+            >
+              <div id="object-context-menu-label" className="object-context-menu-label">
+                {selectionTargetNames[contextMenu.target.kind]}
+              </div>
+              {editableMenuTarget && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  autoFocus
+                  onClick={() => {
+                    editAnother(editableMenuTarget);
+                    setContextMenu(undefined);
+                  }}
+                >
+                  Edit
+                </button>
+              )}
+              {menuTarget && canDelete(menuTarget) && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!deletable(menuTarget)}
+                  title={menuTarget.kind === "level" ? editPlan.levelDeleteError(menuTarget.item) : undefined}
+                  onClick={() => deleteTarget(menuTarget)}
+                >
+                  Delete
+                </button>
+              )}
+              {menuOwner && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  autoFocus={!editableMenuTarget}
+                  onClick={() => openDefaults(menuOwner)}
+                >
+                  Defaults…
+                </button>
+              )}
+              {contextMenu.target.kind === "room" && selection.rooms && editPlan.canMergeRooms(selection.rooms) && (
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    if (contextMenu.target.kind === "opening") mergeOpenings(contextMenu.target.item);
+                    if (contextMenu.target.kind === "room") mergeRooms(contextMenu.target.item);
                   }}
                 >
-                  Merge openings
+                  Merge rooms
                 </button>
               )}
-          </div>
-        )}
-        {editingTarget &&
-        (editingTarget.kind === "opening" ||
-          editingTarget.kind === "door" ||
-          editingTarget.kind === "slidingDoor" ||
-          editingTarget.kind === "window" ||
-          editingTarget.kind === "post") ? (
-          <OpeningEditor
-            key={`opening-${replacements}`}
-            opening={editingTarget.kind === "opening" ? editingTarget.item : editingTarget.opening}
-            initialItem={editingTarget.kind === "opening" ? undefined : editingTarget.item}
-            editPlan={editPlan}
-            onClose={() => setEditingTarget(undefined)}
-            onOpenDefaults={openDefaults}
-          />
-        ) : (
-          editingTarget &&
-          editingTarget.kind !== "measurement" && (
-            <PropertyWindow
-              key={`properties-${replacements}`}
-              target={editingTarget}
-              plan={plan}
+              {contextMenu.target.kind === "opening" &&
+                selection.openings &&
+                editPlan.canMergeOpenings(selection.openings) && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      if (contextMenu.target.kind === "opening") mergeOpenings(contextMenu.target.item);
+                    }}
+                  >
+                    Merge openings
+                  </button>
+                )}
+            </div>
+          )}
+          {editingTarget &&
+          (editingTarget.kind === "opening" ||
+            editingTarget.kind === "door" ||
+            editingTarget.kind === "slidingDoor" ||
+            editingTarget.kind === "window" ||
+            editingTarget.kind === "post") ? (
+            <OpeningEditor
+              key={`opening-${replacements}`}
+              opening={editingTarget.kind === "opening" ? editingTarget.item : editingTarget.opening}
+              initialItem={editingTarget.kind === "opening" ? undefined : editingTarget.item}
               editPlan={editPlan}
               onClose={() => setEditingTarget(undefined)}
-              initialField={editingField?.item === editingTarget.item ? editingField.field : undefined}
-              onSheetTop={setSheetTop}
               onOpenDefaults={openDefaults}
-              onChangeRoofOutline={changeRoofOutline}
-              onChangeRoomOutline={changeRoomOutline}
-              leaveRef={leavePropertiesRef}
-              findPlace={findWindowPlace}
-              checkJoists={integrityChecks.unsupportedJoists}
             />
-          )
-        )}
-        {defaultsRequest && (
-          <DefaultsDialog
-            key={`defaults-${replacements}`}
-            ref={defaultsDialogRef}
-            plan={plan}
-            editor={editPlan}
-            request={defaultsRequest}
-            onClose={() => setDefaultsRequest(undefined)}
-            onManageColours={() => setManagingColours(true)}
-            onOpenItem={(opening, item) => editTarget(selectionTargetForOpeningItem(item, opening))}
-          />
-        )}
-        {managingColours && (
-          <ColoursDialog
-            key={`colours-${replacements}`}
-            plan={plan}
-            editor={editPlan}
-            onClose={() => setManagingColours(false)}
-          />
-        )}
-        {naming && roofPick && (
-          <NameDialog
-            type={tool === "room" ? "room" : "roof"}
-            editor={editPlan}
-            onAdd={addPicked}
-            onClose={() => setNaming(false)}
-          />
-        )}
-        {addingLevel && currentLevel?.building && (
-          <AddLevelDialog
-            key={`addLevel-${replacements}`}
-            editor={editPlan}
-            building={currentLevel.building}
-            onAdd={(level) => {
-              setAddingLevel(false);
-              selectLevel(level);
-            }}
-            onClose={() => setAddingLevel(false)}
-          />
-        )}
-        {addingBuilding && (
-          <AddBuildingDialog
-            key={`addBuilding-${replacements}`}
-            editor={editPlan}
-            onAdd={(building) => {
-              setAddingBuilding(false);
-              selectLevel(building.levels[0]);
-            }}
-            onClose={() => setAddingBuilding(false)}
-          />
-        )}
-      </main>
+          ) : (
+            editingTarget &&
+            editingTarget.kind !== "measurement" && (
+              <PropertyWindow
+                key={`properties-${replacements}`}
+                target={editingTarget}
+                plan={plan}
+                editPlan={editPlan}
+                onClose={() => setEditingTarget(undefined)}
+                initialField={editingField?.item === editingTarget.item ? editingField.field : undefined}
+                onSheetTop={setSheetTop}
+                onOpenDefaults={openDefaults}
+                onChangeRoofOutline={changeRoofOutline}
+                onChangeRoomOutline={changeRoomOutline}
+                leaveRef={leavePropertiesRef}
+                findPlace={findWindowPlace}
+                checkJoists={integrityChecks.unsupportedJoists}
+              />
+            )
+          )}
+          {defaultsRequest && (
+            <DefaultsDialog
+              key={`defaults-${replacements}`}
+              ref={defaultsDialogRef}
+              plan={plan}
+              editor={editPlan}
+              request={defaultsRequest}
+              onClose={() => setDefaultsRequest(undefined)}
+              onManageColours={() => setManagingColours(true)}
+              onOpenItem={(opening, item) => editTarget(selectionTargetForOpeningItem(item, opening))}
+            />
+          )}
+          {managingColours && (
+            <ColoursDialog
+              key={`colours-${replacements}`}
+              plan={plan}
+              editor={editPlan}
+              onClose={() => setManagingColours(false)}
+            />
+          )}
+          {managingMaterials && (
+            <MaterialsDialog
+              key={`materials-${replacements}`}
+              plan={plan}
+              editor={editPlan}
+              onClose={() => setManagingMaterials(false)}
+            />
+          )}
+          {photo && (
+            <PhotoDialog
+              file={photo.file}
+              type={photo.request.type}
+              camera={photo.request.camera}
+              replacing={photo.request.replacing}
+              place={photo.place}
+              plan={plan}
+              editor={editPlan}
+              onAdd={photo.request.onAdd}
+              onClose={() => setPhoto(undefined)}
+            />
+          )}
+          {naming && roofPick && (
+            <NameDialog
+              type={tool === "room" ? "room" : "roof"}
+              editor={editPlan}
+              onAdd={addPicked}
+              onClose={() => setNaming(false)}
+            />
+          )}
+          {addingLevel && currentLevel?.building && (
+            <AddLevelDialog
+              key={`addLevel-${replacements}`}
+              editor={editPlan}
+              building={currentLevel.building}
+              onAdd={(level) => {
+                setAddingLevel(false);
+                selectLevel(level);
+              }}
+              onClose={() => setAddingLevel(false)}
+            />
+          )}
+          {addingBuilding && (
+            <AddBuildingDialog
+              key={`addBuilding-${replacements}`}
+              editor={editPlan}
+              onAdd={(building) => {
+                setAddingBuilding(false);
+                selectLevel(building.levels[0]);
+              }}
+              onClose={() => setAddingBuilding(false)}
+            />
+          )}
+        </main>
+      </NewMaterialContext>
     </PlanContext>
   );
 }
@@ -1875,9 +1911,20 @@ function App() {
   const startSync = async (repository: PlanRepository) => {
     const { PlanSync } = await import("./storage/PlanSync");
     const started = new PlanSync(planDocument, repository);
+    textureFiles.setSource((name) => repository.readTexture(name));
     setSync(started);
     setSyncStatus(started.status);
     return started;
+  };
+
+  /** The textures that the plan that's open uses, by name, without any that can't be found. */
+  const loadTextures = async () => {
+    const textures = new Map<string, Uint8Array>();
+    for (const name of texturesUsed(planDocument.plan)) {
+      const bytes = await textureFiles.load(name);
+      if (bytes) textures.set(name, bytes);
+    }
+    return textures;
   };
 
   /** Shows the document's plan as the one open, at the top of the recent plans. */
@@ -2057,7 +2104,7 @@ function App() {
   const openSample = async (sample: SamplePlan, views?: ViewLocation) => {
     try {
       const [text, { planFileWithoutHistory }] = await Promise.all([sample.load(), import("./storage/file/planFile")]);
-      const file = planFileWithoutHistory(text, Date.now(), `Start from the sample plan ${sample.name}`);
+      const file = planFileWithoutHistory(text, { message: `Start from the sample plan ${sample.name}` });
       await startDevicePlan(newBrowserPlan(sample.name), file, views);
     } catch (error) {
       console.error("Failed to open the sample plan", error);
@@ -2118,7 +2165,9 @@ function App() {
       const bytes =
         withHistory && repository
           ? await repository.toPlanFile()
-          : planFileWithoutHistory((await repository?.readPlan()) ?? (await formatPlanJson(planDocument.plan)));
+          : planFileWithoutHistory((await repository?.readPlan()) ?? (await formatPlanJson(planDocument.plan)), {
+              textures: await loadTextures(),
+            });
       downloadFile(bytes, planName(planRef) + PLAN_FILE_EXTENSION);
       setSavedVersion(planDocument.version);
       try {
@@ -2235,6 +2284,8 @@ function App() {
         await planRepository.copyHistoryFrom(sync.repository);
         message = undefined;
       }
+      // For saving in the repository, when the plan's history hasn't brought them
+      if (purpose === "keep") await loadTextures();
       stopSync(claimed);
       kept = true;
       // Taken over, the same plan keeps its views

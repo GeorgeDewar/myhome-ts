@@ -49,6 +49,11 @@
         }
       }
     },
+    "materials": {
+      "type": "array",
+      "description": "Materials that items in the plan can be made of, by referring to them",
+      "items": { "$ref": "#/$defs/material" }
+    },
     "defaults": { "$ref": "#/$defs/planDefaults" },
     "fences": {
       "type": "array",
@@ -521,6 +526,57 @@
       "type": "string",
       "description": "The id of a colour defined in the plan's colours, or of a built-in colour (white, grey or pine). A plan colour with a built-in colour's id takes its place."
     },
+    "material": {
+      "type": "object",
+      "description": "A real material, such as the carpet in the bedrooms, and what it looks like",
+      "required": ["id", "name", "type", "plainColour", "texture"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": {
+          "type": "string",
+          "description": "Display name of the material. It is not required to be unique.",
+          "examples": ["Bedroom carpet"]
+        },
+        "description": { "type": "string", "description": "Description of the material, such as its brand and range" },
+        "type": {
+          "enum": ["carpet", "vinyl"],
+          "description": "What the material is, which decides where it can be used"
+        },
+        "plainColour": {
+          "type": "string",
+          "pattern": "^[0-9A-Fa-f]{6}$",
+          "description": "Hexadecimal value of the colour that stands for the material in the 2D plan, and wherever its texture can't be shown. It is a value rather than the id of a colour, as it is worked out from the texture.",
+          "examples": ["8C8479"]
+        },
+        "texture": { "$ref": "#/$defs/texture" }
+      }
+    },
+    "materialRef": { "type": "string", "description": "The id of a material defined in the plan's materials" },
+    "texture": {
+      "type": "object",
+      "description": "A picture of a surface seen square on, whose opposite edges match so that it can be repeated",
+      "required": ["file", "width", "height"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^[a-z]+-[0-9a-f]{8}\\.jpg$",
+          "description": "Name of the picture in the textures folder beside the plan: the type of material it was made for, and the first 8 digits of the SHA-256 hash of the file's contents",
+          "examples": ["carpet-3f9a1c2b.jpg"]
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width in millimetres of the real surface that the picture covers"
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Height in millimetres of the real surface that the picture covers"
+        }
+      }
+    },
     "colourProperties": { "type": "object", "properties": { "colour": { "$ref": "#/$defs/colourRef" } } },
     "ceilingProperties": {
       "type": "object",
@@ -604,13 +660,22 @@
     },
     "floorCoveringProperties": {
       "type": "object",
+      "description": "Properties of a type of covering. Its appearance is either a colour or a material, so one scope can't set both.",
+      "not": { "required": ["colour", "material"] },
       "properties": {
         "thickness": {
           "type": "number",
           "exclusiveMinimum": 0,
           "description": "Thickness of the covering in millimetres, up from the structural floor surface, including any underlay"
         },
-        "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the covering" }
+        "colour": {
+          "$ref": "#/$defs/colourRef",
+          "description": "Plain colour of the covering, instead of a material. It replaces a colour or material inherited from a wider scope."
+        },
+        "material": {
+          "$ref": "#/$defs/materialRef",
+          "description": "Material of the covering, of the same type as the covering, which gives its appearance but not its thickness. It replaces a colour or material inherited from a wider scope."
+        }
       }
     },
     "floorStructure": {

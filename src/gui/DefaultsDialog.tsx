@@ -315,6 +315,7 @@ export const DefaultsDialog = ({
       onOpenDefaults: switchOwner,
       noteFor,
       colours: availableColours(plan.colours),
+      materials: plan.materials,
       tables: !phone,
     });
   const pages = {

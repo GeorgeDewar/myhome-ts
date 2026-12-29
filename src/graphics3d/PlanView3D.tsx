@@ -20,7 +20,9 @@ import {
   fittedCameraState,
   type CameraState,
 } from "./camera";
+import { textureFiles } from "../model/textureFiles";
 import { createPlanGeometry, disposePlanGeometry, highlightSelection } from "./planGeometry";
+import { createTextureLoader } from "./textures";
 import { createLighting, type Lighting } from "./lighting/lighting";
 import type { LightingSettings } from "./lighting/lightingSettings";
 import { createSharpness } from "./sharpness";
@@ -126,6 +128,7 @@ export const PlanView3D = ({
   const reportedCamerasRef = useRef(new WeakSet<CameraState>());
   const reportStatusRef = useRef<() => void>(() => undefined);
   const lightingRef = useRef<Lighting | null>(null);
+  const texturesRef = useRef<ReturnType<typeof createTextureLoader>>(null);
   const lightingSettingsRef = useRef(lightingSettings);
   const lightingWorkBudgetRef = useRef(lightingWorkBudget);
   const [frameStats] = useState(() => new FrameStats());
@@ -534,6 +537,12 @@ export const PlanView3D = ({
       redrawNeeded = true;
     };
     redrawRef.current = redraw;
+    // Said on the canvas for the render page and tests to wait for, as for the light
+    const textures = createTextureLoader(textureFiles, (loading) => {
+      canvas.dataset.textures = loading ? "loading" : "finished";
+      redraw();
+    });
+    texturesRef.current = textures;
     canvas.addEventListener("redraw", redraw);
     const drawnPosition = new THREE.Vector3();
     const drawnQuaternion = new THREE.Quaternion();
@@ -653,6 +662,8 @@ export const PlanView3D = ({
       canvas.removeEventListener("redraw", redraw);
       redrawRef.current = () => undefined;
       renderer.setAnimationLoop(null);
+      textures.dispose();
+      texturesRef.current = null;
       lighting.dispose();
       lightingRef.current = null;
       grid.geometry.dispose();
@@ -697,6 +708,7 @@ export const PlanView3D = ({
     });
     group.add(geometry);
     lightingRef.current?.setPlan(plan, geometry);
+    texturesRef.current?.setPlan(geometry);
     redrawRef.current();
     const camera = cameraRef.current;
     const bounds = new THREE.Box3().setFromObject(geometry);

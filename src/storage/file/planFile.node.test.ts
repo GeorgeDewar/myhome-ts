@@ -105,6 +105,25 @@ describe("a plan file", () => {
     expect(run(dir, "show", "HEAD:plan.json")).toBe("{}");
   });
 
+  it("shows textures beside the plan, and keeps them in the history", async () => {
+    const name = "carpet-3f9a1c2b.jpg";
+    const picture = new Uint8Array(randomBytes(3000));
+    const copy = await newCopy("copy");
+    fs.mkdirSync(path.join(copy.dir, "textures"));
+    fs.writeFileSync(path.join(copy.dir, "textures", name), picture);
+    await git.add({ fs, dir: copy.dir, filepath: `textures/${name}` });
+    const files = {
+      whole: (await writeHistory(copy, await commit(copy, "{}\n"))).bytes,
+      latest: planFileWithoutHistory("{}\n", { textures: new Map([[name, picture]]) }),
+    };
+    for (const [kind, bytes] of Object.entries(files)) {
+      const dir = unzipped(bytes, kind);
+      run(dir, "fsck", "--full", "--strict");
+      expect(new Uint8Array(fs.readFileSync(path.join(dir, "textures", name)))).toEqual(picture);
+      expect(run(dir, "hash-object", `textures/${name}`)).toBe(run(dir, "rev-parse", `HEAD:textures/${name}`));
+    }
+  });
+
   it("holds every version as small differences, through saves, undos and jumps back", async () => {
     const random = randomNumbers(7);
     const pick = (count: number) => Math.floor(random() * count);

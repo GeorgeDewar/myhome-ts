@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import type { JsonMaterial } from "./json/Document";
+import { materialUses } from "./materials";
 import { Plan } from "./Plan";
 import { PlanEditor } from "./PlanEditor";
 
@@ -37,6 +39,41 @@ describe("colour editing", () => {
     expect(Plan.fromJson(plan.toJson()).colours).toEqual([{ id: "blue", name: "White", value: "123abc" }]);
     expect(editor.deleteColour(plan.colours[0]).ok).toBe(true);
     expect(plan.toJson().colours).toBeUndefined();
+  });
+
+  it("adds, changes and removes materials, leaving what used one to inherit its look", () => {
+    const plan = Plan.fromJson({
+      buildings: [{ name: "House", levels: [{ number: 0, name: "Ground", defaults: { ceiling: { height: 2500 } } }] }],
+    });
+    const changes: string[] = [];
+    const editor = new PlanEditor(plan, ({ summary }) => changes.push(summary));
+    const wool: JsonMaterial = {
+      id: "wool",
+      name: "Wool",
+      type: "carpet",
+      plainColour: "8A7F70",
+      texture: { file: "carpet-3f9a1c2b.jpg", width: 400, height: 400 },
+    };
+    expect(editor.saveMaterial(wool)).toEqual({ ok: true });
+    expect(editor.saveMaterial(wool)).toMatchObject({ ok: false });
+    const [saved] = plan.materials;
+    expect(editor.saveMaterial({ ...wool, name: " " }, saved)).toMatchObject({ ok: false, field: "name" });
+    expect(editor.saveMaterial({ ...wool, texture: { ...wool.texture, width: 0 } }, saved)).toMatchObject({
+      ok: false,
+      field: "width",
+    });
+    const level = plan.buildings[0].levels[0];
+    const covering = { type: "carpet", carpet: { thickness: 12, material: "wool" } } as const;
+    expect(editor.updateDefaults(level, { ...level.defaults, floor: { covering } })).toEqual({ ok: true });
+    expect(editor.saveMaterial({ ...wool, name: "Lounge wool" }, saved)).toEqual({ ok: true });
+    expect(materialUses(plan, plan.materials[0])).toEqual(["House Ground defaults"]);
+    expect(editor.deleteMaterial(plan.materials[0])).toEqual({ ok: true });
+    expect(plan.materials).toEqual([]);
+    expect(level.defaults).toEqual({
+      ceiling: { height: 2500 },
+      floor: { covering: { type: "carpet", carpet: { thickness: 12 } } },
+    });
+    expect(changes).toHaveLength(4);
   });
 });
 

@@ -22,6 +22,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
   SquareDashedMousePointer,
+  SwatchBook,
   Tent,
   Lightbulb,
   Trash2,
@@ -53,6 +54,7 @@ export type MenuBarProps = {
   onMergeRooms?: () => void;
   onMergeOpenings?: () => void;
   onManageColours: () => void;
+  onManageMaterials: () => void;
   onPlanDefaults: () => void;
   tool?: PlanTool;
   disabledTools: Record<Exclude<PlanTool, "outline">, boolean>;
@@ -166,6 +168,7 @@ export const MenuBar = ({
   onMergeRooms,
   onMergeOpenings,
   onManageColours,
+  onManageMaterials,
   onPlanDefaults,
   tool,
   disabledTools,
@@ -242,6 +245,9 @@ export const MenuBar = ({
       <Menubar.Separator className="menu-separator" />
       <Item onSelect={onManageColours} icon={Palette}>
         Colours…
+      </Item>
+      <Item onSelect={onManageMaterials} icon={SwatchBook}>
+        Materials…
       </Item>
       <Item onSelect={onPlanDefaults} icon={SlidersHorizontal}>
         Plan defaults…

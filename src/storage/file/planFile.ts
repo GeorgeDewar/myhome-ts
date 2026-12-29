@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from "fflate";
+import { TEXTURES_FOLDER } from "../../model/textureFiles";
 import { gitObject, wholeEntry, writePack, type Pack } from "./gitPack";
 import { fromHex } from "./sha1";
 
@@ -21,7 +22,8 @@ export type PlanFile = {
 
 const README = `This is a plan made with MyHome. It is a zip file.
 
-plan.json is the plan as it is now.
+plan.json is the plan as it is now, and the textures folder, if there is one,
+holds the pictures its materials use.
 
 The plan's history is kept with git. To see it, rename this file so that it ends
 in .zip, unzip it, and run "git log" in the folder.
@@ -30,14 +32,31 @@ in .zip, unzip it, and run "git log" in the folder.
 const HEAD_REF = "refs/heads/main";
 const OID = /^[0-9a-f]{40}$/;
 
-/** Writes a plan file: the plan, and its history as a git repository that ordinary git can read. */
-export function writePlanFile({ plan, head, packs }: { plan: string; head: string; packs: Pack[] }) {
+/** The textures in a plan file, by name. */
+export type Textures = ReadonlyMap<string, Uint8Array>;
+
+/** Writes a plan file: the plan, its textures, and its history as a git repository that ordinary git can read. */
+export function writePlanFile({
+  plan,
+  textures = new Map(),
+  head,
+  packs,
+}: {
+  plan: string;
+  textures?: Textures;
+  head: string;
+  packs: Pack[];
+}) {
   const text = (value: string) => strToU8(value);
   const entries: Zippable = {
     // First and uncompressed, so that tools can recognise the file by its start
     mimetype: [text(PLAN_FILE_TYPE), { level: 0 }],
     "README.txt": text(README),
     "plan.json": text(plan),
+    // Compressed already
+    ...Object.fromEntries(
+      Array.from(textures, ([name, bytes]) => [`${TEXTURES_FOLDER}/${name}`, [bytes, { level: 0 }] as const]),
+    ),
     ".git/HEAD": text(`ref: ${HEAD_REF}\n`),
     ".git/packed-refs": text(`# pack-refs with: peeled fully-peeled sorted \n${head} ${HEAD_REF}\n`),
     // Git doesn't take a folder for a repository without this one
@@ -53,7 +72,9 @@ export function writePlanFile({ plan, head, packs }: { plan: string; head: strin
 const WANTED =
   /^(plan\.json|\.git\/(HEAD|packed-refs|refs\/heads\/.+|objects\/([0-9a-f]{2}\/[0-9a-f]{38}|pack\/pack-[0-9a-f]+\.(pack|idx))))$/;
 
-/** Reads a plan file, ignoring anything in it that isn't the plan or its history. Throws if it isn't one. */
+/**
+ * Reads a plan file, ignoring anything in it that isn't the plan or its history, which has its textures too. Throws if it isn't one.
+ */
 export function readPlanFile(bytes: Uint8Array): PlanFile {
   let total = 0;
   let files: Record<string, Uint8Array>;
@@ -96,15 +117,38 @@ export function readPlanFile(bytes: Uint8Array): PlanFile {
   return { plan, head: head && OID.test(head) ? head : undefined, packs, loose };
 }
 
+/** A git tree of files and folders, which must be in order of name. */
+const treeOf = (entries: { mode: string; name: string; oid: string }[]) => {
+  const parts = entries.flatMap(({ mode, name, oid }) => [strToU8(`${mode} ${name}\0`), fromHex(oid)]);
+  const bytes = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return gitObject("tree", bytes);
+};
+
 /** A plan file whose history is only the plan as it is now, in one commit with the message given. */
-export function planFileWithoutHistory(plan: string, now = Date.now(), message = "Plan without its earlier history") {
+export function planFileWithoutHistory(
+  plan: string,
+  {
+    now = Date.now(),
+    message = "Plan without its earlier history",
+    textures = new Map(),
+  }: { now?: number; message?: string; textures?: Textures } = {},
+) {
   const blob = gitObject("blob", strToU8(plan));
-  const name = strToU8("100644 plan.json\0");
-  const entry = new Uint8Array(name.length + 20);
-  entry.set(name);
-  entry.set(fromHex(blob.oid), name.length);
-  const tree = gitObject("tree", entry);
+  const pictures = [...textures.keys()]
+    .sort()
+    .map((name) => ({ mode: "100644", name, object: gitObject("blob", textures.get(name)!) }));
+  const folder = pictures.length > 0 && treeOf(pictures.map(({ object, ...entry }) => ({ ...entry, oid: object.oid })));
+  const tree = treeOf([
+    { mode: "100644", name: "plan.json", oid: blob.oid },
+    ...(folder ? [{ mode: "40000", name: TEXTURES_FOLDER, oid: folder.oid }] : []),
+  ]);
   const who = `MyHome <> ${Math.floor(now / 1000)} +0000`;
   const commit = gitObject("commit", strToU8(`tree ${tree.oid}\nauthor ${who}\ncommitter ${who}\n\n${message}\n`));
-  return writePlanFile({ plan, head: commit.oid, packs: [writePack([commit, tree, blob].map(wholeEntry))] });
+  const objects = [commit, tree, blob, ...(folder ? [folder] : []), ...pictures.map(({ object }) => object)];
+  return writePlanFile({ plan, textures, head: commit.oid, packs: [writePack(objects.map(wholeEntry))] });
 }

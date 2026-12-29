@@ -161,6 +161,8 @@ export type FieldView = {
   source?: SettingSource;
   /** The value a reset would restore, for an inherited setting. */
   inherited?: string;
+  /** The same as it is stored, such as a colour's id, where a field needs it. */
+  inheritedValue?: string;
 };
 
 const sameSource = (a: SettingSource, b: SettingSource) =>

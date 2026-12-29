@@ -7,6 +7,7 @@ import { mergeRoomWalls } from "./geom/mergeRoomWalls";
 import { roofGeometry } from "./geom/roofGeometry";
 import { polygonsOverlap, roomPolygon } from "./geom/roomPolygon";
 import { renameColourReferences } from "./colourReferences";
+import { removeMaterialReferences } from "./materials";
 import type { DefaultsOwner } from "./defaults";
 import { isRoomOwner } from "./defaultsFields";
 import { defaultsProblems } from "./json/validatePlan";
@@ -28,6 +29,7 @@ import type {
   DoorGlazingType,
   DoorPart,
   JsonColour,
+  JsonMaterial,
   JsonDefaults,
   JsonGeoreference,
   JsonOpeningLining,
@@ -368,6 +370,46 @@ export class PlanEditor {
     return { ok: true };
   }
 
+  /** Adds a material, or changes an existing one. Its texture, if new, must be held already, to be saved with it. */
+  saveMaterial(material: JsonMaterial, existing?: JsonMaterial): EditResult<"name" | "width" | "height"> {
+    if (existing && !this.plan.materials.includes(existing))
+      return { ok: false, error: "This material is no longer in the plan." };
+    const name = material.name.trim();
+    if (!name) return { ok: false, field: "name", error: "Enter a name for the material." };
+    for (const field of ["width", "height"] as const) {
+      if (!Number.isFinite(material.texture[field]) || material.texture[field] <= 0) {
+        return { ok: false, field, error: "Enter a positive number of millimetres." };
+      }
+    }
+    if (this.plan.materials.some((item) => item !== existing && item.id === material.id)) {
+      return { ok: false, error: "A material with this ID already exists." };
+    }
+    const next = structuredClone({ ...material, name });
+    if (!existing) {
+      this.plan.materials.push(next);
+      this.onChange(change(`Add material: ${name}`));
+      return { ok: true };
+    }
+    if (JSON.stringify(next) === JSON.stringify(existing)) return { ok: true };
+    const renamed =
+      existing.name !== name && JSON.stringify({ ...next, name: "" }) === JSON.stringify({ ...existing, name: "" });
+    const description = renamed
+      ? change(`Rename ${existing.name} to ${name}`, `Rename material ${existing.name} to ${name}`)
+      : change(`Edit ${name}`, `Edit material ${name}`);
+    this.plan.materials = this.plan.materials.map((item) => (item === existing ? next : item));
+    this.onChange(description);
+    return { ok: true };
+  }
+
+  /** Removes a material. Whatever uses it takes the look it would inherit instead. */
+  deleteMaterial(material: JsonMaterial): EditResult {
+    if (!this.plan.materials.includes(material)) return { ok: false, error: "This material is no longer in the plan." };
+    removeMaterialReferences(this.plan, material);
+    this.plan.materials = this.plan.materials.filter((item) => item !== material);
+    this.onChange(change(`Delete ${material.name}`, `Delete material ${material.name}`));
+    return { ok: true };
+  }
+
   /** Replaces the defaults held by the plan, a building, a level, a room or a roof; undefined removes them. */
   updateDefaults(owner: DefaultsOwner, defaults: JsonDefaults | undefined): EditResult {
     const owned =
@@ -378,10 +420,13 @@ export class PlanEditor {
       this.plan.buildings.some((building) => building.roofs.includes(owner as Roof));
     if (!owned) return { ok: false, error: "These defaults are no longer in the plan." };
     if (defaults !== undefined) {
-      const colourIds = knownColourIds(this.plan.colours);
+      const known = {
+        colours: knownColourIds(this.plan.colours),
+        materials: new Map(this.plan.materials.map(({ id, type }) => [id, type])),
+      };
       const scope =
         owner === this.plan ? "plan" : isRoomOwner(owner) ? "room" : owner instanceof Roof ? "roof" : "other";
-      const problems = defaultsProblems(defaults, scope, colourIds);
+      const problems = defaultsProblems(defaults, scope, known);
       if (problems.length > 0) return { ok: false, error: problems.join(" ") };
     }
     const next = defaults === undefined ? undefined : structuredClone(defaults);

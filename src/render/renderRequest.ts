@@ -9,6 +9,8 @@ export type RenderRequest = {
   /** Identifies the plan's content, so that it is read again only when it changes. */
   planKey: string;
   plan: JsonPlan;
+  /** The textures found beside the plan, by name, in base64. */
+  textures: Record<string, string>;
   kind: "2d" | "3d";
   width: number;
   height: number;

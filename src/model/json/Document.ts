@@ -6,6 +6,7 @@ export type JsonPlan = {
   formatVersion?: number;
   georeference?: JsonGeoreference;
   colours?: JsonColour[];
+  materials?: JsonMaterial[];
   defaults?: JsonDefaults;
   fences?: JsonFence[];
   measurements?: JsonMeasurement[];
@@ -13,6 +14,20 @@ export type JsonPlan = {
 };
 
 export type JsonColourRef = string;
+
+export type MaterialType = "carpet" | "vinyl";
+/** A picture of a surface that can be repeated, in the textures folder, and the size of what it covers in millimetres. */
+export type JsonTexture = { file: string; width: number; height: number };
+export type JsonMaterial = {
+  id: string;
+  name: string;
+  description?: string;
+  type: MaterialType;
+  /** A hex value, for where the texture isn't shown. */
+  plainColour: string;
+  texture: JsonTexture;
+};
+export type JsonMaterialRef = string;
 export type JsonColourProperties = { colour?: JsonColourRef };
 export type CeilingLiningType = "none" | "plasterboard";
 /** Ceiling lining defaults: the type, and the other values grouped by type. */
@@ -44,7 +59,8 @@ export type JsonSlab = { thickness?: number; colour?: JsonColourRef; footing?: J
 /** Defaults for a floor's structure, below its surface: the type, and the other values grouped by type. */
 export type JsonFloorStructure = { type?: FloorStructureType; joists?: JsonJoists; slab?: JsonSlab };
 export type FloorCoveringType = "none" | "carpet" | "vinyl";
-export type JsonFloorCoveringProperties = { thickness?: number; colour?: JsonColourRef };
+/** Has a colour or a material, but not both. */
+export type JsonFloorCoveringProperties = { thickness?: number; colour?: JsonColourRef; material?: JsonMaterialRef };
 /** Defaults for what is laid on a floor's surface: the type, and the other values grouped by type. */
 export type JsonFloorCovering = {
   type?: FloorCoveringType;

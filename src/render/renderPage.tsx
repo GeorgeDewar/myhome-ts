@@ -7,6 +7,7 @@ import "../App.css";
 import { createRoot } from "react-dom/client";
 import { defaultLayerVisibility } from "../gui/layerVisibility";
 import { Plan } from "../model/Plan";
+import { textureFiles } from "../model/textureFiles";
 import { RenderView } from "./RenderView";
 import type { RenderRequest, RenderResult } from "./renderRequest";
 
@@ -67,7 +68,15 @@ window.renderView = async (request) => {
   await document.fonts.ready;
   const unknown = Object.keys(request.layers).filter((id) => !(id in defaultLayerVisibility));
   if (unknown.length) throw new Error(`Unknown layers: ${unknown.join(", ")}`);
-  if (current?.key !== request.planKey) current = { key: request.planKey, plan: Plan.fromJson(request.plan) };
+  if (current?.key !== request.planKey) {
+    current = { key: request.planKey, plan: Plan.fromJson(request.plan) };
+    const { textures } = request;
+    textureFiles.setSource(async (name) =>
+      textures[name] === undefined
+        ? undefined
+        : Uint8Array.from(atob(textures[name]), (character) => character.charCodeAt(0)),
+    );
+  }
   box.style.cssText = `position: relative; width: ${request.width}px; height: ${request.height}px; display: flex; overflow: hidden`;
   const id = ++nextId;
   await new Promise<void>((resolve) => {
@@ -81,9 +90,9 @@ window.renderView = async (request) => {
   if (request.kind === "3d") {
     box.querySelectorAll<HTMLElement>("button, .lighting-panel").forEach((element) => (element.style.display = "none"));
     await until(
-      () => canvas.dataset.lighting === "finished",
+      () => canvas.dataset.lighting === "finished" && canvas.dataset.textures !== "loading",
       600_000,
-      "the light to be worked out and the exposure to settle",
+      "textures to load, the light to be worked out and the exposure to settle",
     );
   }
   await frames(2);

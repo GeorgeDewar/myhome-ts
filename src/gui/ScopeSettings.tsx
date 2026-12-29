@@ -84,7 +84,16 @@ const summaryOf = (section: DefaultsSection, views: Map<string, FieldView>) => {
   }
 };
 
-const specOf = ({ id, label, overrideLabel, description, kind, options, group }: DefaultsField): SettingSpec => ({
+const specOf = ({
+  id,
+  label,
+  overrideLabel,
+  description,
+  kind,
+  options,
+  group,
+  materialType,
+}: DefaultsField): SettingSpec => ({
   id,
   label,
   fullLabel: overrideLabel,
@@ -92,6 +101,7 @@ const specOf = ({ id, label, overrideLabel, description, kind, options, group }:
   kind,
   options,
   group,
+  materialType,
 });
 
 const liningColumns = [

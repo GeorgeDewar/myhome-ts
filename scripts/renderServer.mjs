@@ -93,7 +93,16 @@ const plans = new Map();
 const readPlan = (file) => {
   const { mtimeMs } = fs.statSync(file);
   const key = `${file}@${mtimeMs}`;
-  if (plans.get(file)?.key !== key) plans.set(file, { key, json: JSON.parse(fs.readFileSync(file, "utf8")) });
+  if (plans.get(file)?.key !== key) {
+    const json = JSON.parse(fs.readFileSync(file, "utf8"));
+    // In a folder beside the plan, as in its repository
+    const textures = {};
+    for (const { texture } of json.materials ?? []) {
+      const picture = path.join(path.dirname(file), "textures", path.basename(texture.file));
+      if (fs.existsSync(picture)) textures[texture.file] = fs.readFileSync(picture, "base64");
+    }
+    plans.set(file, { key, json, textures });
+  }
   return plans.get(file);
 };
 
@@ -106,6 +115,7 @@ const render = async ({ planFile, file, ...view }) => {
     ...view,
     planKey: plan.key,
     plan: plan.json,
+    textures: plan.textures,
   });
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // The 3D view's image comes from its canvas, as the browser's screenshots of it take ten seconds or more in software

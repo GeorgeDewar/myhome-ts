@@ -1,0 +1,38 @@
+.materials-dialog .colours-dialog-header {
+  cursor: default;
+}
+
+.materials-dialog .colours-dialog-list small {
+  font: inherit;
+  font-size: var(--text-note);
+}
+
+.materials-dialog .colours-dialog-list p {
+  padding: 12px 14px;
+}
+
+.materials-dialog .colours-dialog-preview {
+  height: 130px;
+  box-sizing: border-box;
+}
+
+.materials-dialog .colours-dialog-row {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.materials-dialog input[type="number"] {
+  text-align: right;
+}
+
+.materials-dialog-photo {
+  display: flex;
+  gap: 8px;
+}
+
+.material-thumbnail {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--faint);
+  border-radius: 4px;
+}

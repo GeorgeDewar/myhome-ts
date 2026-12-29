@@ -5,10 +5,11 @@ import {
   booleanOptions,
   defaultsFieldById,
   isRoomOwner,
+  materialIdOf,
   ownerFields,
-  readDefault,
+  readField,
   resolveDefaultField,
-  writeDefault,
+  writeField,
   type DefaultsField,
 } from "../model/defaultsFields";
 import { soffitWouldCross } from "../model/geom/roofFinishes";
@@ -104,7 +105,7 @@ export const useScopeSettings = (owner: DefaultsOwner | undefined, plan: Plan) =
       const target = defaultsFieldById.get(id);
       if (!target || text === undefined) continue;
       const parsed = parse(target, text);
-      if (!parsed.error) result = writeDefault(result, target.path, parsed.value);
+      if (!parsed.error) result = writeField(result, target, parsed.value);
     }
     return result;
   };
@@ -133,22 +134,28 @@ export const useScopeSettings = (owner: DefaultsOwner | undefined, plan: Plan) =
       return !target || !trimHidden(target);
     }),
     ...fields
-      .filter((target) => trimHidden(target) && readDefault(own, target.path) !== undefined)
+      .filter((target) => trimHidden(target) && readField(own, target) !== undefined)
       .map((target) => [target.id, ""]),
   ]);
   const dirty = Object.keys(draft).length > 0;
   const pending = pendingWith(draft);
 
   const storedText = (target: DefaultsField) => {
-    const value = readDefault(own, target.path);
+    const value = readField(own, target);
     return value === undefined ? "" : String(value);
   };
-  const colourName = (id: string | number | undefined) =>
-    id === undefined ? undefined : (findColour(plan.colours, String(id))?.name ?? String(id));
+  // The name of a colour, or for what a covering looks like, of a material
+  const colourName = (value: string | number | undefined) => {
+    if (value === undefined) return undefined;
+    const material = materialIdOf(value);
+    return material === undefined
+      ? (findColour(plan.colours, String(value))?.name ?? String(value))
+      : (plan.materials.find(({ id }) => id === material)?.name ?? material);
+  };
   const effectiveNumber = (id: string): number | undefined => {
     const target = defaultsFieldById.get(id);
     if (!target) return undefined;
-    const value = readDefault(pending, target.path);
+    const value = readField(pending, target);
     if (typeof value === "number") return value;
     const inherited = resolved(target).value;
     return typeof inherited === "number" ? inherited : undefined;
@@ -201,6 +208,7 @@ export const useScopeSettings = (owner: DefaultsOwner | undefined, plan: Plan) =
           }
         : {}),
       inherited: inheritedText,
+      inheritedValue: inherited.value === undefined ? undefined : String(inherited.value),
     };
   };
   // Hidden skirting and cornices are none, whatever they inherit
@@ -213,7 +221,7 @@ export const useScopeSettings = (owner: DefaultsOwner | undefined, plan: Plan) =
 
   // The value a choice takes, as stored, even when it is built in, as built-in values are given by name
   const choiceValue = (target: DefaultsField): string | undefined => {
-    const value = readDefault(pending, target.path) ?? resolved(target).value;
+    const value = readField(pending, target) ?? resolved(target).value;
     if (value !== undefined) return String(value);
     const name = target.builtIn(effectiveNumber).name;
     return target.options?.find(([, option]) => option === name)?.[0];
@@ -261,7 +269,7 @@ export const useScopeSettings = (owner: DefaultsOwner | undefined, plan: Plan) =
       if (!target || text === undefined) continue;
       const parsed = parse(target, text);
       if (parsed.error) found[id] = parsed.error;
-      else next = writeDefault(next, target.path, parsed.value);
+      else next = writeField(next, target, parsed.value);
     }
     if (Object.keys(found).length > 0) {
       setErrors(found);

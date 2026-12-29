@@ -8,6 +8,7 @@ import type {
   FloorCoveringType,
   FloorStructureType,
   JsonColourRef,
+  JsonMaterialRef,
 } from "./json/Document";
 
 /*
@@ -74,7 +75,13 @@ export type Slab = { type: "slab"; thickness: Distance; colour: JsonColourRef; f
 export type FloorStructure = Joists | Slab;
 
 /** What is laid on a room's floor. Its thickness is up from the structural floor surface, and moves nothing else. */
-export type FloorCovering = { type: Exclude<FloorCoveringType, "none">; thickness: Distance; colour: JsonColourRef };
+export type FloorCovering = {
+  type: Exclude<FloorCoveringType, "none">;
+  thickness: Distance;
+  /** What it looks like, unless there is a material. */
+  colour: JsonColourRef;
+  material?: JsonMaterialRef;
+};
 
 const read = (scopes: DefaultsScopes, path: string[]) => resolveDefaultPath(scopes, path);
 
@@ -96,11 +103,15 @@ export const resolveFloorCovering = (scopes: DefaultsScopes): FloorCovering | un
   const type = (read(scopes, ["floor", "covering", "type"]) as FloorCoveringType | undefined) ?? "none";
   if (type === "none") return undefined;
   const thickness = read(scopes, ["floor", "covering", type, "thickness"]) as number | undefined;
-  const colour = read(scopes, ["floor", "covering", type, "colour"]) as JsonColourRef | undefined;
+  // The nearest scope that sets a colour or a material decides both
+  const looks = scopes
+    .map((scope) => scope?.floor?.covering?.[type])
+    .find((values) => values?.colour !== undefined || values?.material !== undefined);
   return {
     type,
     thickness: Distance.fromJson(thickness ?? BUILT_IN_FLOOR_COVERING_THICKNESS_MM[type]),
-    colour: colour ?? BUILT_IN_FLOOR_COVERING_COLOUR[type],
+    colour: looks?.colour ?? BUILT_IN_FLOOR_COVERING_COLOUR[type],
+    ...(looks?.material === undefined ? {} : { material: looks.material }),
   };
 };
 

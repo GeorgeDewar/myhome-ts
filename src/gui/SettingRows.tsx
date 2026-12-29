@@ -3,9 +3,10 @@ import { Fragment, useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { colourChoiceName } from "../model/builtInColours";
 import type { DefaultsOwner } from "../model/defaults";
-import type { JsonColour } from "../model/json/Document";
+import type { JsonColour, JsonMaterial, MaterialType } from "../model/json/Document";
 import type { SettingSource } from "../model/openingSettings";
 import { ActiveSettingContext } from "./activeSetting";
+import { LookSelect } from "./LookSelect";
 import type { FieldView } from "./openingDraft";
 import { FieldIdPrefix, fieldId } from "./openingFields";
 import { usePhoneLayout } from "./usePhoneLayout";
@@ -23,6 +24,8 @@ export type SettingSpec = {
   description?: string;
   kind?: "length" | "angle" | "count" | "colour" | "choice" | "lumens" | "kelvin";
   options?: readonly (readonly [string, string])[];
+  /** For what a covering looks like, the type of material it can be instead of a colour. */
+  materialType?: MaterialType;
   /** The heading it is under. */
   group?: string;
   /** The setting in the defaults that it inherits, when its id isn't the same. */
@@ -38,6 +41,7 @@ export type SettingListProps = {
   setField: (field: string, value: string) => void;
   onOpenDefaults?: OpenDefaults;
   colours?: readonly JsonColour[];
+  materials?: readonly JsonMaterial[];
   /** Whether several items are edited together, so that a value can be set on only some. */
   multiple?: boolean;
 };
@@ -196,6 +200,7 @@ export const SettingInput = ({
   view,
   error,
   colours,
+  materials,
   setField,
   label,
 }: {
@@ -203,10 +208,22 @@ export const SettingInput = ({
   view: FieldView;
   error?: string;
   colours?: readonly JsonColour[];
+  materials?: readonly JsonMaterial[];
   setField: (field: string, value: string) => void;
   label?: string;
 }) =>
-  isColourOrChoice(setting.kind) ? (
+  setting.materialType ? (
+    <LookSelect
+      field={setting.id}
+      name={setting.label}
+      materialType={setting.materialType}
+      view={view}
+      error={error}
+      colours={colours}
+      materials={materials}
+      setField={setField}
+    />
+  ) : isColourOrChoice(setting.kind) ? (
     <OptionSelect setting={setting} view={view} error={error} colours={colours} setField={setField} label={label} />
   ) : (
     <NumberInput field={setting.id} view={view} error={error} setField={setField} label={label} />
@@ -277,6 +294,7 @@ export const SettingRow = ({
   onOpenDefaults,
   note,
   colours,
+  materials,
   groupSource,
 }: {
   setting: SettingSpec;
@@ -347,7 +365,14 @@ export const SettingRow = ({
           <RotateCcw size={14} aria-hidden="true" />
         </button>
       )}
-      <SettingInput setting={setting} view={view} error={error} colours={colours} setField={setField} />
+      <SettingInput
+        setting={setting}
+        view={view}
+        error={error}
+        colours={colours}
+        materials={materials}
+        setField={setField}
+      />
       {status && <div className="setting-status">{status}</div>}
       {note && <div className="setting-note">{note}</div>}
       <SettingDescription setting={setting} view={view} setField={setField} onOpenDefaults={onOpenDefaults} />

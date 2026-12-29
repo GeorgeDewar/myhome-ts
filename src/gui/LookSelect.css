@@ -1,0 +1,165 @@
+.look-button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--ink-strong);
+  background: white;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.look-button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.look-button > svg {
+  flex: none;
+}
+
+.look-button.is-inherited {
+  color: var(--faint);
+}
+
+.look-button.is-own {
+  border-color: var(--own);
+  box-shadow: 0 0 0 1px var(--own);
+}
+
+.look-button[aria-invalid="true"] {
+  border-color: var(--error);
+  box-shadow: none;
+}
+
+.look-button:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid #b8dcf5;
+  outline-offset: 0;
+  box-shadow: none;
+}
+
+.look-list {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: 250px;
+  margin: 0;
+  padding: 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 10px 24px rgb(16 42 67 / 28%);
+  font-size: var(--text-body);
+}
+
+.look-list h5 {
+  margin: 7px 8px 3px;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.look-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.look-option:hover {
+  background: var(--wash);
+}
+
+.look-option[aria-selected="true"] {
+  background: var(--accent-wash);
+}
+
+.look-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.look-option small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.look-option .setting-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+}
+
+.look-option.look-add {
+  margin-top: 5px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.look-option.look-add + .look-add {
+  margin-top: 0;
+  padding-top: 5px;
+  border-top: 0;
+}
+
+.is-phone .look-button {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+/* A sheet at the bottom of a phone */
+.is-phone .look-list {
+  inset: auto 0 0;
+  width: 100%;
+  max-height: 80dvh;
+  padding: 8px 8px max(18px, env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -8px 30px rgb(16 42 67 / 35%);
+}
+
+.is-phone .look-list::backdrop {
+  background: rgb(16 42 67 / 40%);
+}
+
+.is-phone .look-list h4 {
+  margin: 8px 10px;
+  font-size: var(--text-title);
+}
+
+.is-phone .look-option {
+  min-height: 48px;
+  padding: 6px 10px;
+  font-size: 15px;
+}
+
+.is-phone .look-option .setting-swatch {
+  width: 34px;
+  height: 34px;
+}

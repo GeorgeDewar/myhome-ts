@@ -1,6 +1,6 @@
 # Plan storage, history and sync
 
-How plans are stored, versioned and shared between devices, and the decisions behind it. The history on the device, the plan file (without supporting files) and GitHub are built; as-built.md describes them. Decided with the user on 2026-12-04, except where an item says "proposed". Planned work is summarised in todo.md.
+How plans are stored, versioned and shared between devices, and the decisions behind it. The history on the device, the plan file and GitHub are built; as-built.md describes them. Decided with the user on 2026-12-04, except where an item says "proposed". Planned work is summarised in todo.md.
 
 ## Goals
 
@@ -18,12 +18,12 @@ How plans are stored, versioned and shared between devices, and the decisions be
 
 ## The file
 
-Contents of a `.myhome` file (built, except textures and named versions):
+Contents of a `.myhome` file (built, except named versions):
 
     mimetype                 the file's media type, first and uncompressed
     README.txt               what this file is and how to look inside it
     plan.json                the current plan
-    textures/3f9a….png       supporting files, named by content hash
+    textures/carpet-3f9a1c2b.jpg   supporting files, named by type and content hash
     .git/HEAD
     .git/packed-refs         main and the tags of named versions
     .git/refs/               empty, but git needs it
@@ -40,11 +40,14 @@ Contents of a `.myhome` file (built, except textures and named versions):
   - Never written: `config`, hooks, the working-tree index, reflogs, loose objects, `ORIG_HEAD`, `FETCH_HEAD`. Git 2.43 reads a repository with no `config` (see Findings).
   - Pack indexes are stored (proposed). They cost about 1.3 MB for 15,000 commits, as they're mostly hashes and don't compress. Leaving them out would save that, but isomorphic-git takes about 6 s to rebuild them, and anyone inspecting the file with git would have to run `git index-pack` first.
   - Leaving out hooks and config also matters for security. Someone who unzips a shared plan and runs git in it can't be made to run commands, at least not by a file the app wrote.
-- **Supporting files are stored once, as Git LFS does:**
-  - each file sits in the zip under its content hash;
-  - git tracks only a small pointer file with that hash;
-  - the history stays small however many textures there are, and the textures stay visible without git;
-  - a file is kept while any version in the history refers to it.
+- **Supporting files are ordinary git files** (built 2026-12-29; replaces small pointer files in git, as Git LFS uses):
+  - GitHub shows them normally, and the history is complete without special handling;
+  - each is named by its type and a hash of its contents, such as `carpet-3f9a1c2b.jpg`. So a file never changes, two devices can't clash, and undo only restores the old name. The prefix is the type, not a material's or room's name, so that the name doesn't depend on how the file is used;
+  - a file is committed together with the plan change that uses it;
+  - in the zip, each is held twice, in the history and in the visible folder, which is accepted for its simplicity;
+  - a texture that is no longer used stays in the folder as well as the history, as an undo may bring it back, so the plan doesn't shrink;
+  - when opening a plan file, textures are read from its history, not the visible folder, so replacing one there by hand has no effect.
+- **A photo a texture is made from isn't kept** (decided 2026-12-29), only the finished texture. Photos are large, may show the inside of a home and can carry its location, and couldn't be removed from the history later. Changing the crop means choosing the photo again.
 - **The zip:**
   - Packs are stored uncompressed, since they're compressed already.
   - Unchanged entries are copied without recompressing them.

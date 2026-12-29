@@ -57,7 +57,7 @@ it("lists the defaults and items that use a colour", () => {
     "Built-in default for: Glazed frame colour, Polycarbonate sheet colour, Glazing bar colour, Interior trim colour, Exterior trim colour, Door colour, Exterior door face colour, Sash colour, Opening lining colour",
   ]);
   expect(colourUses(plan, "grey")).toEqual([
-    "Built-in default for: Plasterboard colour, Sheet colour, Roofing sheet colour, Ceiling plasterboard colour, Carpet colour, Vinyl colour",
+    "Built-in default for: Plasterboard colour, Sheet colour, Roofing sheet colour, Ceiling plasterboard colour, Carpet look, Vinyl look",
   ]);
   expect(colourUses(plan, "green")).toEqual(["Plan defaults: Exterior wall colour, Fence colour"]);
   expect(colourUses(plan, "brown")).toEqual(["1 fence", "Built-in default for: Fence colour"]);

@@ -1,5 +1,6 @@
 import { strFromU8, unzlibSync } from "fflate";
 import git from "isomorphic-git";
+import { TEXTURES_FOLDER } from "../../model/textureFiles";
 import { PLAN_FILE, type PlanCopy } from "../PlanRepository";
 import { makeDelta } from "./delta";
 import {
@@ -33,6 +34,15 @@ const isFile = (fs: PlanCopy["fs"], path: string) =>
 const planAt = async (copy: PlanCopy, oid: string) => {
   const { blob } = await git.readBlob({ fs: copy.fs, dir: copy.dir, oid, filepath: PLAN_FILE });
   return new TextDecoder().decode(blob);
+};
+
+/** The textures in a commit, by name. */
+const texturesAt = async ({ fs, dir }: PlanCopy, oid: string) => {
+  const folder = await git.readTree({ fs, dir, oid, filepath: TEXTURES_FOLDER }).catch(() => undefined);
+  const textures = new Map<string, Uint8Array>();
+  for (const { path, oid: file, type } of folder?.tree ?? [])
+    if (type === "blob") textures.set(path, (await git.readBlob({ fs, dir, oid: file })).blob);
+  return textures;
 };
 
 /** The copy's packs whose objects are all in another pack, going by its index. */
@@ -272,5 +282,6 @@ export async function writeHistory(
   for (const pack of packs)
     for (const entry of readPack(pack)) if (!earlier.has(entry.oid)) earlier.set(entry.oid, entry);
   const pack = await packHistory(copy, head, earlier);
-  return { bytes: writePlanFile({ plan: await planAt(copy, head), head, packs: [pack] }), packs: [pack] };
+  const [plan, textures] = [await planAt(copy, head), await texturesAt(copy, head)];
+  return { bytes: writePlanFile({ plan, textures, head, packs: [pack] }), packs: [pack] };
 }

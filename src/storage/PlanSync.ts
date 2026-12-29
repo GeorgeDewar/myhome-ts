@@ -1,7 +1,9 @@
 import { losesDataOnSaving, Plan, PLAN_FORMAT_VERSION } from "../model/Plan";
 import type { PlanDocument } from "../model/PlanDocument";
 import { change, commitMessage, type Change } from "../model/changeDescriptions";
+import type { JsonPlan } from "../model/json/Document";
 import { formatPlanJsonText } from "../model/json/formatPlanJson";
+import { texturesUsed } from "../model/textureFiles";
 import { DivergedError, SignInNeededError, type PlaceName } from "./place";
 import type { PlanRepository } from "./PlanRepository";
 
@@ -419,6 +421,7 @@ export class PlanSync {
     const result = await this.repository.commit(
       await formatPlanJsonText(commit.json),
       withTrailers(commit.message, commit.trailers),
+      texturesUsed(JSON.parse(commit.json) as JsonPlan),
     );
     if (result && this.repository.hasRemote) this.#unpushed = true;
     if (commit.moves === "undo") this.#redo.push(this.#undo.pop()!);

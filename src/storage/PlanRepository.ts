@@ -1,6 +1,7 @@
 import "./bufferPolyfill";
 import LightningFS from "@isomorphic-git/lightning-fs";
 import git from "isomorphic-git";
+import { textureFiles, TEXTURES_FOLDER } from "../model/textureFiles";
 import type { PlaceName, RemoteName } from "./place";
 
 export const PLAN_FILE = "plan.json";
@@ -301,13 +302,63 @@ export class PlanRepository {
   }
 
   /**
-   * Writes and commits the plan, returning the commit and its parent, or undefined if the plan is the same
+   * A texture's contents, or undefined if it isn't here. The remote's plan is shown before its files are checked out,
+   * so its latest commit is looked in too.
+   */
+  async readTexture(name: string): Promise<Uint8Array | undefined> {
+    const filepath = `${TEXTURES_FOLDER}/${name}`;
+    try {
+      return (await this.#fs.promises.readFile(`${this.dir}/${filepath}`)) as Uint8Array;
+    } catch {
+      for (const oid of [await this.remoteHead(), await this.#resolve(this.#branchRef())]) {
+        const found =
+          oid && (await git.readBlob({ fs: this.#fs, dir: this.dir, oid, filepath }).catch(() => undefined));
+        if (found) return found.blob;
+      }
+      return undefined;
+    }
+  }
+
+  /**
+   * Adds the textures that the latest commit doesn't have to the next one. Those no longer used are left in, as an undo
+   * may bring them back.
+   */
+  async #addTextures(names: readonly string[], parent: string | undefined) {
+    if (names.length === 0) return;
+    const committed = parent
+      ? await git
+          .readTree({ fs: this.#fs, dir: this.dir, oid: parent, filepath: TEXTURES_FOLDER })
+          .then(({ tree }) => new Set(tree.map(({ path }) => path)))
+          .catch(() => undefined)
+      : undefined;
+    for (const name of names) {
+      if (committed?.has(name)) continue;
+      const bytes = await textureFiles.load(name);
+      if (!bytes) {
+        // Its material is shown in its plain colour
+        console.warn(`The texture ${name} couldn't be found, so it isn't saved with the plan.`);
+        continue;
+      }
+      const filepath = `${TEXTURES_FOLDER}/${name}`;
+      await this.#fs.promises.mkdir(`${this.dir}/${TEXTURES_FOLDER}`).catch(() => undefined);
+      await this.#fs.promises.writeFile(`${this.dir}/${filepath}`, bytes);
+      await git.add({ fs: this.#fs, dir: this.dir, filepath });
+    }
+  }
+
+  /**
+   * Writes and commits the plan, with the textures it uses, returning the commit and its parent, or undefined if the plan is the same
    * as in the latest commit. It compares with the commit, not the file, so that a commit that failed after
    * writing the file is made next time.
    */
-  async commit(text: string, message: string): Promise<{ oid: string; parent?: string } | undefined> {
+  async commit(
+    text: string,
+    message: string,
+    textures: readonly string[] = [],
+  ): Promise<{ oid: string; parent?: string } | undefined> {
     const parent = await this.#resolve(this.#branchRef());
     if (parent && (await this.planAt(parent)) === text) return undefined;
+    await this.#addTextures(textures, parent);
     await this.#fs.promises.writeFile(`${this.dir}/${PLAN_FILE}`, text, "utf8");
     await git.add({ fs: this.#fs, dir: this.dir, filepath: PLAN_FILE });
     const oid = await git.commit({

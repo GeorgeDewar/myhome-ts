@@ -13,6 +13,7 @@ import type { Polygon } from "polygon-clipping";
 import { ceilingPieces } from "../model/geom/ceilings";
 import { floatingJoists, type FloatingJoist } from "../model/geom/joistSupport";
 import { floorCoveringPieces } from "../model/geom/floorCoverings";
+import { floorCoveringAppearance } from "../model/materials";
 import { deckingUnderWalls, floorStructurePieces } from "../model/geom/floorStructures";
 import { trimRuns, type TrimRun } from "../model/geom/trimRuns";
 import { eavesSoffits, glazedWallCells, glazedWallTop } from "../model/geom/glazedWalls";
@@ -85,7 +86,7 @@ import {
   openingArch,
   openingRectangle,
 } from "../model/geom/openingLining";
-import type { LiningSide } from "../model/json/Document";
+import type { JsonTexture, LiningSide } from "../model/json/Document";
 import type { Level, WallDrop } from "../model/Level";
 import { floorStructureDepth } from "../model/levelStructure";
 import {
@@ -1409,6 +1410,18 @@ const slabMesh = (
 };
 
 /**
+ * Lays a texture out over the top of a `slabMesh` at its real size, seen from above with its top towards the top of the
+ * plan. It starts at the plan's origin, so that it carries on from one room into the next. The picture is put on later,
+ * by `createTextureLoader`.
+ */
+const layTexture = (mesh: ReturnType<typeof slabMesh>, { file, width, height }: JsonTexture) => {
+  // In metres, as the outlines are, with y down the plan
+  const uv = mesh.geometry.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / (width / 1000), -uv.getY(i) / (height / 1000));
+  mesh.material.userData.texture = file;
+};
+
+/**
  * Draws a `slabMesh` into shadow maps as if it reached further up. A ceiling lining is thinner than a pixel of the sun's
  * shadow, so without a roof, sunlight from above would otherwise show along the tops of the walls under it.
  */
@@ -1898,8 +1911,13 @@ export const createPlanGeometry = (
       }
       if (showFloorCoverings) {
         // Hidden linings still set where the coverings end
-        for (const piece of floorCoveringPieces(level, showWallLinings ? linings : undefined))
-          group.add(slabMesh(piece.polygons, piece, piece.covering.colour, piece.room, plan, elevation));
+        for (const piece of floorCoveringPieces(level, showWallLinings ? linings : undefined)) {
+          const { hex, material } = floorCoveringAppearance(plan, piece.covering);
+          const colour = { value: hexColour(hex, FALLBACK_COLOUR) };
+          const mesh = slabMesh(piece.polygons, piece, colour, piece.room, plan, elevation);
+          if (material) layTexture(mesh, material.texture);
+          group.add(mesh);
+        }
       }
       const structures = showFloorStructures ? floorStructurePieces(level) : [];
       // Joists with a floating end are drawn in warning red

@@ -428,7 +428,10 @@ export class AppDriver {
   async #setSetting(scope: Locator, field: DefaultsField, value: unknown, idPrefix: string) {
     await this.showSection(field.section, scope);
     const input = scope.locator(`#${fieldId(field.id, idPrefix)}`);
-    if (field.kind === "colour" || field.kind === "choice") await input.selectOption(String(value));
+    if (field.materialType) {
+      await input.click();
+      await scope.locator(`.look-list [data-value="${String(value)}"]`).click();
+    } else if (field.kind === "colour" || field.kind === "choice") await input.selectOption(String(value));
     else await input.fill(String(value));
   }
 
