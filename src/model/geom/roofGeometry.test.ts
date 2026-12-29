@@ -76,6 +76,21 @@ const leanToPlan = (pitch: number) =>
   } as JsonPlan).buildings[0];
 
 describe("roofGeometry", () => {
+  it("is the same whichever way round its edges are listed", () => {
+    const profiles = (refs: string[]) => {
+      const roof = { id: "roof", name: "Roof", level: "ground", pitch: 30, edges: edges(refs, ["east"]) };
+      const building = planWith([roof]);
+      const geometry = roofGeometry(building.roofs[0])!;
+      return building.levels[0].walls.map((item) => roofProfileAlong(geometry, item));
+    };
+    const forwards = profiles(["south", "east", "north", "west"]);
+    // The gable's peak is over the middle of its wall
+    expect(Math.max(...forwards[1].flat().map(([, height]) => height))).toBeGreaterThan(3.5);
+    const backwards = profiles(["west", "north", "east", "south"]);
+    expect(backwards.map((stretches) => stretches.length)).toEqual(forwards.map((stretches) => stretches.length));
+    backwards.flat(3).forEach((value, index) => expect(value).toBeCloseTo(forwards.flat(3)[index], 6));
+  });
+
   it("rises from its own eaves height, where the roof sets one", () => {
     const geometry = roofGeometry(leanToPlan(8.5).roofs[1])!;
     expect(geometry.base).toBeCloseTo(2);

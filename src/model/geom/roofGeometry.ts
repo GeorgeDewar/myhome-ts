@@ -90,19 +90,21 @@ type EdgeLine = {
 };
 
 /** The corners of a roof's walls round its outline, where each meets the next, as the roof takes them. */
-export const roofWallCorners = (roof: Roof): Vec[] => {
-  const walls = roof.edges.map((edge) => edge.wall);
+export const roofWallCorners = (roof: Roof): Vec[] => edgeCorners(roof.edges);
+
+const edgeCorners = (edges: readonly RoofEdge[]): Vec[] => {
+  const walls = edges.map((edge) => edge.wall);
   return walls.flatMap((wall, index) => corner(wall, walls[(index + 1) % walls.length]) ?? []);
 };
 
 /** For each edge, its wall's outside framing face and the line the roof starts from, or undefined for no outline. */
 const edgeLines = (roof: Roof): EdgeLine[] | undefined => {
-  const walls = roof.edges.map((edge) => edge.wall);
-  const corners = roofWallCorners(roof);
-  if (corners.length !== walls.length || corners.length < 3) return undefined;
-  const sign = area(corners) > 0 ? 1 : -1;
+  // A plan can list them either way round, but the skeleton takes them with the inside on their left
+  const edges = area(roofWallCorners(roof)) < 0 ? [...roof.edges].reverse() : roof.edges;
+  const corners = edgeCorners(edges);
+  if (corners.length !== edges.length || corners.length < 3) return undefined;
   const cladding = roof.claddingDepth().metres;
-  const lines = roof.edges.map((edge, index): EdgeLine => {
+  const lines = edges.map((edge, index): EdgeLine => {
     // Wall `index` runs from the corner before it to its own
     const from = corners[(index - 1 + corners.length) % corners.length];
     const to = corners[index];
@@ -114,7 +116,7 @@ const edgeLines = (roof: Roof): EdgeLine[] | undefined => {
       dy = -dy;
     }
     const length = Math.hypot(dx, dy);
-    const n = { x: (sign * -dy) / length, y: (sign * dx) / length };
+    const n = { x: -dy / length, y: dx / length };
     const face = n.x * edge.wall.from.x.metres + n.y * edge.wall.from.y.metres - edge.wall.width.metres / 2;
     const reach = cladding + roof.overhang(edge).metres;
     const common = { edges: [edge], n, joint: from, face, length: Math.hypot(to.x - from.x, to.y - from.y) };
