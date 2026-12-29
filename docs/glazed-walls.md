@@ -197,7 +197,7 @@ Built as designed above, with these differences and details:
 - **Linings, cladding and skirting** leave glazed walls out (`wallLiningPieces`, `wallCladdingPieces`, `trimRuns`).
 - **Colours:** renaming a colour, and listing where one is used, include the windows and doors in frames.
 - **Tests:** the test plan is the user's own and doesn't have glazed walls yet, so the visual tests don't show them; unit tests cover the layout, the top under soffits and gables, saving, the schema, the frame edits and changing a wall's type.
-- **Still to do:** selecting a window or door in a frame in the 3D view or the 2D plan (the frame and its contents select the wall); the cornice along a frame's head; schedules; the defaults dialog's lists of items that override a setting, which don't yet include items in frames; building glazed walls in the test that builds the test plan through the UI (`src/uiBuild`), once the test plan has them.
+- **Still to do:** selecting a window or door in a frame in the 3D view or the 2D plan (the frame and its contents select the wall); the cornice along a frame's head; the defaults dialog's lists of items that override a setting, which don't yet include items in frames; building glazed walls in the test that builds the test plan through the UI (`src/uiBuild`), once the test plan has them.
 
 ## Order of work
 

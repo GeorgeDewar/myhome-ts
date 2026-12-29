@@ -74,6 +74,9 @@ export type MenuBarProps = {
   /** Opens the report on how accurate measurements make the current level; left out when it can't. */
   onShowAccuracy?: () => void;
   onResetView: () => void;
+  /** Opens or closes the window of schedules: tables of the plan's rooms, doors and windows. */
+  schedulesOpen: boolean;
+  onSchedulesOpenChange: (open: boolean) => void;
   /** On a phone, the bar is compact: one menu, a button for the panels, a drop-down for the floor and a view switch. */
   phone?: {
     panelsOpen: boolean;
@@ -181,6 +184,8 @@ export const MenuBar = ({
   onIntegrityChecksChange,
   onResetView,
   onShowAccuracy,
+  schedulesOpen,
+  onSchedulesOpenChange,
   phone,
   sync,
 }: MenuBarProps) => {
@@ -271,6 +276,11 @@ export const MenuBar = ({
       Measurement accuracy
     </Item>
   );
+  const schedulesItem = (
+    <CheckItem checked={schedulesOpen} onCheckedChange={onSchedulesOpenChange} hint="rooms, doors, windows">
+      Schedules
+    </CheckItem>
+  );
   const gridItems = (
     <>
       <Menubar.Label className="menu-label">2D grid</Menubar.Label>
@@ -334,6 +344,7 @@ export const MenuBar = ({
                   <>
                     {resetViewItem}
                     {accuracyItem}
+                    {schedulesItem}
                   </>,
                 )}
                 {gridItems}
@@ -399,6 +410,7 @@ export const MenuBar = ({
           <Menubar.Label className="menu-label">Plan view</Menubar.Label>
           {resetViewItem}
           {accuracyItem}
+          {schedulesItem}
           <Menubar.Separator className="menu-separator" />
           <Menubar.Label className="menu-label">Side panels</Menubar.Label>
           {panelIds.map((id) => (

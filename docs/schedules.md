@@ -1,6 +1,20 @@
 # Schedules
 
-Proposed 2026-12-21; nothing here is agreed yet. Open questions are at the end.
+Proposed 2026-12-21. On 2026-12-29 the user chose a floating window, from mockups of a window, a dialog, panes, a tab and a phone sheet, and the first phase was built. As built says how it works now; the rest is the design, and what is still proposed. Open questions are at the end.
+
+## As built
+
+- **View → Schedules** opens a window that floats over the 2D or 3D view (`src/gui/ScheduleWindow.tsx`), which stays usable behind it. It can be moved by its title bar and resized from its corner, and it opens where it was last until the plan is closed. On a phone it is a sheet over the bottom half of the screen.
+- **Two drop-downs** choose the schedule (Rooms, Doors or Windows) and the building or level shown. Clicking a heading sorts by it, then in reverse, then goes back to the plan's order. Totals are at the foot.
+- **The rows and the plan select together.** Clicking a row selects its item, and clicking it again deselects it. Selecting an opening in the plan highlights everything in it. The arrow keys move between rows; double-clicking or Enter edits. Ctrl-click selects several rooms.
+- **Glazed walls:** windows and doors in their frames are listed, and select and edit the wall, as they do elsewhere. Panes of plain glass aren't listed, but count in their room's glass. Glass is cut to a sloping head.
+- **Floor areas** are inside the walls' finished faces (`finishedFloors`), and to the middle of a virtual wall. The total is of indoor rooms only. Cladding on a verandah's walls isn't taken off its area.
+- **Ceiling heights** are from the room's own floor, so a garage with a lower floor has a higher ceiling than its setting says. A room open to the roof has none. Sill and head heights are from the room's floor too.
+- **Glass** is what shows, less sashes and glazing bars. A room's is only the glass to outside, in windows, doors and glazed walls.
+- **Door handing** avoids left, right, in and out, whose meaning varies: Hinges gives the side seen from the first place under Between, which is outside for an exterior door, and Opens into names the room the door swings into.
+- **Marks** are worked out: numbered through the whole plan by building, level, wall and position, whatever is shown or how it is sorted.
+- **Columns with nothing in them** are left out: Building with one building, Opening when none has a name, and Facing without a map position.
+- **Export** has an Excel workbook of the schedule shown or of all of them, a CSV file, and copying the table. They have the rows and order shown, without the totals, so that rows can be sorted and added up in the spreadsheet. The workbook's last sheet gives the plan's name, the date and what was shown.
 
 A schedule is a table of one kind of item in the plan, one row per item and one column per property, as architects and builders use them: a room schedule, a door schedule, a window schedule. Schedules are shown in the app and exported as Excel workbooks or CSV files. "Schedule" is the usual term in the trade, so the menus use it ("Door schedule"), with "list" only in descriptions.
 
@@ -13,12 +27,7 @@ A schedule is a table of one kind of item in the plan, one row per item and one 
 
 ## Where it lives
 
-**A third view beside 2D Plan and 3D View** (proposed), a "Schedules" tab, reached from View → Schedules or the tab itself. It uses the full width of the view, as a table needs. A drop-down at the top chooses the schedule, as the Layers panel's presets drop-down does. This adds no dialog and one menu item. `App` already keeps a list of views (`ViewDescriptor`), so this would be another kind of view.
-
-Alternatives considered:
-
-- **A dialog:** it would cover the plan, and the app tries to keep dialogs few.
-- **A panel docked under the 2D plan:** both would show at once, but both would be cramped, and it would need its own layout handling. It could come later, as a "show beside the plan" option, if switching tabs turns out to be tiresome.
+A floating window, chosen by the user on 2026-12-29 so as not to leave the view they are on. Docking the same table in a pane under the view was suggested with it, and could follow. A third view beside 2D and 3D was the first proposal, and a dialog would cover the plan.
 
 The table works with the other views as the plan tree does:
 
@@ -27,7 +36,7 @@ The table works with the other views as the plan tree does:
 - Ctrl-click and Shift-click select several rows. Several doors or windows in the opening editor can then be edited together, as the editor already allows for items in one opening. Doing this across openings would be a later change to the editor.
 - The table updates as the plan changes, including undo and redo.
 
-On a phone, the tab becomes a full-screen page from the menu. The table scrolls sideways with the first column (the mark or name) fixed. Tapping a row selects the item and a double tap edits it, as in the other views.
+On a phone, the table scrolls sideways with the first column (the mark or name) fixed.
 
 ## Using the table
 
@@ -148,14 +157,14 @@ Column choices, order, sorting and grouping for each schedule are kept in local 
   - glass areas
   - the rough opening
   - compass directions from the georeference
-- **`src/gui/ScheduleView.tsx`:** the table, with its own CSS following the plan tree's and property windows' styles. With a few hundred rows at most, it needs no virtual scrolling.
+- **`src/gui/ScheduleWindow.tsx`:** the table, with its own CSS following the plan tree's and property windows' styles. With a few hundred rows at most, it needs no virtual scrolling.
 - **`src/export/`:** `csv.ts` and `xlsx.ts`, taking a schedule's rows and columns, tested by reading the results back (the xlsx with `unzip` in a Node test, as plan files are).
 
 ## Phases
 
-1. **First:**
+1. **First, built 2026-12-29:**
    - The model layer and the room, door and window schedules, with default columns
-   - The Schedules view: sorting, Building and Level filters, totals, selection kept in step, editing
+   - The Schedules window: sorting, Building and Level filters, totals, selection kept in step, editing
    - Copying, and CSV and Excel export
 2. **Next:**
    - Choosing columns
@@ -173,9 +182,8 @@ Column choices, order, sorting and grouping for each schedule are kept in local 
 
 ## Open questions
 
-- A Schedules tab beside the 2D and 3D views, or a panel beside the plan?
-- Worked-out marks first, with stored marks later? Or stored marks from the start, with the schema change that needs?
-- Which floor area by default: finished (inside the linings), inside the framing, or to the centrelines?
-- How door handing should be written: left or right, in or out, seen from outside; or another convention the user's joiner uses?
-- Rooms, doors and windows first, or a different first set?
-- Should settings and presets stay in local storage, as layer presets do?
+- Should the window also dock under the view?
+- Are worked-out marks enough, or should they be stored, with the schema change that needs?
+- Is the finished floor area (inside the linings) the right one, or should it be inside the framing, or to the centrelines?
+- Does the user's joiner write door handing another way?
+- Should settings and presets be kept in local storage, as layer presets are? For now they last until the plan is closed.

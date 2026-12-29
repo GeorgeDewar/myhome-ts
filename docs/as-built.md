@@ -67,6 +67,10 @@ Fences, normal walls, room labels, doors, lights, the compass and the camera are
 
 Positions use integer millimetres in JSON and floating-point metres in memory. This includes wall and fence endpoints and opening offsets; widths and other dimensions may be fractional. Position edits must be integers that round-trip accurately through the in-memory representation.
 
+### Schedules
+
+View → Schedules opens a window over the 2D or 3D view (`src/gui/ScheduleWindow.tsx`) with a table of the plan's rooms, doors or windows, for the whole plan or one building or level. Selecting a row selects the item in the plan, and the other way round. Tables can be sorted, copied, and exported as Excel workbooks or CSV files (`src/export`). `src/model/schedules` works out the rows and columns, for the window and the exports alike. See schedules.md.
+
 ### Measurements
 
 A level's optional `measurements` are distances measured in the house between two wall faces (`src/model/Measurement.ts`; `$defs/measurement` in `schema.json`). `docs/measurements.md` has the reasons and what comes next. A measurement never changes when walls move; the plan's distance is worked out and compared with it, and it holds when they agree to within its tolerance: its own, or the default for its method (built in, ±3 mm for a laser and ±5 mm otherwise), and always at least 1 mm. Distances run straight across between finished surfaces, to the outermost point of weatherboards, or to bare framing (`surface: "core"`). Both faces of one wall measure its thickness. Walls up to 2° from parallel can be measured between.

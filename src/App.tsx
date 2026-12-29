@@ -130,6 +130,8 @@ import type { MeasuredSpan } from "./model/Measurement";
 import type { MeasurementMethod } from "./model/json/Document";
 import type { MeasurePick, MeasurePreview, MeasureStart } from "./graphics2d/measurementLines";
 import { AccuracyPanel } from "./gui/AccuracyPanel";
+import { ScheduleWindow } from "./gui/ScheduleWindow";
+import { defaultScheduleView } from "./gui/scheduleView";
 import { MeasurementProgressCard } from "./gui/MeasurementProgressCard";
 import { measurementProgress } from "./model/geom/measurementProgress";
 import type { StartCorner } from "./model/geom/measurements";
@@ -191,6 +193,8 @@ type WorkspaceProps = {
   onKeepElsewhere?: () => void;
   /** Asks how to download a copy of the plan. */
   onDownload: () => void;
+  /** What the plan is called, for naming files exported from it. */
+  name: string;
   sync?: SyncStatus;
   /** When a copy of the plan was last downloaded. */
   copied?: number;
@@ -216,6 +220,7 @@ function Workspace({
   onOpen,
   onKeepElsewhere,
   onDownload,
+  name,
   sync,
   copied,
   onUndo,
@@ -302,6 +307,10 @@ function Workspace({
   const [choosingCorner, setChoosingCorner] = useState(false);
   const [skippedSpans, setSkippedSpans] = useState<readonly string[]>([]);
   const [accuracyOpen, setAccuracyOpen] = useState(false);
+  const [schedulesOpen, setSchedulesOpen] = useState(false);
+  const [scheduleView, setScheduleView] = useState(defaultScheduleView);
+  // Kept apart from the properties sheet's, which opens over it and closes first
+  const [scheduleTop, setScheduleTop] = useState<number>();
   const measureProgress = useMemo(
     () =>
       (tool === "measure" || accuracyOpen) && currentLevel
@@ -1126,6 +1135,8 @@ function Workspace({
           onIntegrityChecksChange={setIntegrityChecks}
           onResetView={resetView}
           onShowAccuracy={currentLevel && !mapDraft ? showAccuracy : undefined}
+          schedulesOpen={schedulesOpen}
+          onSchedulesOpenChange={setSchedulesOpen}
           phone={
             phone
               ? {
@@ -1269,7 +1280,7 @@ function Workspace({
             </Tabs.List>
             <Tabs.Content className="view-panel" value="plan-2d">
               <PlanView2D
-                coveredFrom={sheetTop}
+                coveredFrom={sheetTop ?? scheduleTop}
                 level={activeLevel}
                 layerVisibility={measuredLayers}
                 gridSpacing={gridSpacing}
@@ -1504,6 +1515,24 @@ function Workspace({
             </Tabs.Content>
           </Tabs.Root>
         </section>
+
+        {schedulesOpen && (
+          <ScheduleWindow
+            plan={plan}
+            planName={name}
+            version={planVersion}
+            view={scheduleView}
+            onViewChange={setScheduleView}
+            selectedTargets={selectedTargets(selection)}
+            activeTarget={activeTarget}
+            onSelect={selectTarget}
+            onDeselect={() => setSelection({ targets: [], activeIndex: -1 })}
+            onEdit={editTarget}
+            onContextMenu={openContextMenu}
+            onClose={() => setSchedulesOpen(false)}
+            onSheetTop={setScheduleTop}
+          />
+        )}
 
         <footer className="status-bar">
           <span>{currentLevel ? `${currentLevel.building?.name} › ${currentLevel.name}` : "No level selected"}</span>
@@ -2333,6 +2362,7 @@ function App() {
           }}
           onKeepElsewhere={canKeepElsewhere ? () => setDialog({ kind: "place", keeping: true }) : undefined}
           onDownload={() => setDialog({ kind: "download" })}
+          name={planRef ? planName(planRef) : "Plan"}
           copied={plans.find((plan) => planAddress(plan) === address)?.copied}
           sync={
             syncStatus && shownName

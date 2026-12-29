@@ -1,0 +1,212 @@
+/* Below the properties windows, which open from its rows */
+.schedule-window {
+  position: fixed;
+  z-index: 9;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  min-width: 360px;
+  min-height: 180px;
+  max-width: 100vw;
+  max-height: 100vh;
+  overflow: hidden;
+  resize: both;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 12px 28px rgb(16 42 67 / 24%);
+  font-size: var(--text-body);
+}
+
+.schedule-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.schedule-toolbar select {
+  min-width: 0;
+  min-height: 30px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--ink);
+  background: white;
+  font: inherit;
+}
+
+.schedule-export {
+  margin-left: auto;
+}
+
+.schedule-export-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.schedule-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Collapsed borders would scroll away from the headings that stay in view */
+.schedule-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule-table :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.schedule-table .is-number {
+  text-align: right;
+}
+
+.schedule-table th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 0;
+  background: var(--wash);
+}
+
+.schedule-table th button {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  color: var(--label);
+  background: none;
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.schedule-table th.is-number button {
+  justify-content: flex-end;
+}
+
+.schedule-table th button:hover {
+  color: var(--ink-strong);
+}
+
+.schedule-table th svg {
+  color: var(--accent);
+}
+
+.schedule-table td {
+  height: 27px;
+  box-sizing: border-box;
+  padding: 3px 8px;
+}
+
+.schedule-table tbody tr {
+  cursor: default;
+  /* Clear of the headings and totals that stay in view */
+  scroll-margin: 28px 0;
+}
+
+.schedule-table tbody tr:hover td {
+  background: var(--wash-light);
+}
+
+.schedule-table tbody tr.is-selected td {
+  background: #edf6ff;
+}
+
+.schedule-table tbody tr.is-active td {
+  background: #cfe7fb;
+}
+
+.schedule-table tbody tr:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.schedule-table td:first-child {
+  font-weight: 600;
+}
+
+.schedule-table td.is-inherited {
+  color: var(--muted);
+}
+
+.schedule-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+  background: var(--wash);
+  font-weight: 600;
+}
+
+.schedule-empty {
+  margin: 0;
+  padding: 16px 12px;
+  color: var(--muted);
+}
+
+.schedule-note {
+  flex: none;
+  min-height: 24px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px 24px 5px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+/* A sheet over the bottom of the plan, with the names staying in view as the table is swiped sideways */
+.is-phone .schedule-window {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  min-width: 0;
+  height: 52vh;
+  resize: none;
+  border-width: 1px 0 0;
+  border-radius: 10px 10px 0 0;
+}
+
+.is-phone .schedule-table {
+  touch-action: manipulation;
+}
+
+.is-phone .schedule-table td {
+  height: 40px;
+}
+
+.is-phone .schedule-table :is(th, td):first-child {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.is-phone .schedule-table tbody tr:not(.is-selected, .is-active) td:first-child {
+  background: white;
+}
+
+.is-phone .schedule-table :is(thead th, tfoot td):first-child {
+  z-index: 2;
+  background: var(--wash);
+}

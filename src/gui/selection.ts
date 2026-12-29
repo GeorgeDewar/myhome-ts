@@ -81,8 +81,20 @@ export const targetPoints = (target: SelectionTarget): { x: number; y: number }[
         : target.item.wall
           ? [metres(target.item.wall.from), metres(target.item.wall.to)]
           : [];
-    default:
+    case "building":
+    case "level":
       return [];
+    default: {
+      const { wall, distanceAlongWall, width } = target.kind === "opening" ? target.item : target.opening;
+      if (!wall) return [];
+      const from = metres(wall.from);
+      const to = metres(wall.to);
+      const length = Math.hypot(to.x - from.x, to.y - from.y);
+      return [-0.5, 0.5].map((side) => {
+        const fraction = (distanceAlongWall.metres + side * width.metres) / length;
+        return { x: from.x + (to.x - from.x) * fraction, y: from.y + (to.y - from.y) * fraction };
+      });
+    }
   }
 };
 
