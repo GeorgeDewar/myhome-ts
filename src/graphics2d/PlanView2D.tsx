@@ -387,11 +387,13 @@ export const PlanView2D = ({
           )
         : [];
     // Roofs on this level or below it, as they are over it or seen from it
-    const roofs = layerVisibility.roofs
-      ? plan.buildings.flatMap((building) =>
-          building.roofs.filter((roof) => roof.level.number <= level).flatMap((roof) => roofGeometry(roof) ?? []),
-        )
-      : [];
+    // Always shown while adding roofs, so that each is seen once added
+    const roofs =
+      layerVisibility.roofs || tool === "roof"
+        ? plan.buildings.flatMap((building) =>
+            building.roofs.filter((roof) => roof.level.number <= level).flatMap((roof) => roofGeometry(roof) ?? []),
+          )
+        : [];
     // The trusses of the same roofs, whether or not the roofs are shown
     const trusses = layerVisibility.trusses
       ? plan.buildings.flatMap((building) =>

@@ -75,13 +75,20 @@ export const defaultLayerVisibility: LayerVisibility = {
   camera: true,
 };
 
+/** Defaults that differ in one view from those above. */
+const viewDefaults: { [View in ViewKind]: Partial<LayerVisibility> } = {
+  // These cover the plan of the rooms; the Roof and Measurement tools show them either way
+  "2d": { roofs: false, measurements: false },
+  "3d": {},
+};
+
 export const layersIn = (view: ViewKind) =>
   layers.filter((layer) => (layer.views as readonly ViewKind[]).includes(view));
 
 /** A view's layers as set, with the default for any that aren't, as for a layer added since they were saved. */
 export const viewVisibility = <View extends ViewKind>(view: View, settings: Partial<LayerVisibility> = {}) =>
   Object.fromEntries(
-    layersIn(view).map(({ id }) => [id, settings[id] ?? defaultLayerVisibility[id]]),
+    layersIn(view).map(({ id }) => [id, settings[id] ?? viewDefaults[view][id] ?? defaultLayerVisibility[id]]),
   ) as ViewVisibility<View>;
 
 const attachesTo = (id: LayerId): readonly LayerId[] => {

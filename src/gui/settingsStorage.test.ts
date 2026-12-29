@@ -66,7 +66,7 @@ describe("local settings", () => {
       },
     });
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(loadSettings().layers).toEqual(inBothViews({ skirting: false, cornices: false }));
+    expect(loadSettings().layers).toEqual(inBothViews({ ...others, skirting: false, cornices: false }));
     expect(error).not.toHaveBeenCalled();
   });
 
@@ -85,7 +85,7 @@ describe("local settings", () => {
     expect(loadSettings()).toEqual({
       apiKey: "test-key",
       basemapEnabled: true,
-      layers: inBothViews({ fences: false, virtualWalls: true, roofs: false }),
+      layers: inBothViews({ ...oldLayers, fences: false, virtualWalls: true, roofs: false }),
       gridSpacing: "auto",
       ghostLevel: defaultGhostLevel,
       integrityChecks: defaultIntegrityChecks,
@@ -102,7 +102,7 @@ describe("local settings", () => {
           JSON.stringify({ apiKey: "", basemapEnabled: false, layerVisibility: { ...oldLayers, compass: false } }),
       },
     });
-    expect(loadSettings().layers).toEqual(inBothViews({ compass: false, camera: true }));
+    expect(loadSettings().layers).toEqual(inBothViews({ ...oldLayers, compass: false, camera: true }));
   });
 
   it("keeps valid settings when another stored setting is invalid", () => {
