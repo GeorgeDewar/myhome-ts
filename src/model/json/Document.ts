@@ -42,7 +42,15 @@ export type JsonFooting = { width?: number; depth?: number };
 export type JsonSlab = { thickness?: number; colour?: JsonColourRef; footing?: JsonFooting };
 /** Defaults for a floor's structure, below its surface: the type, and the other values grouped by type. */
 export type JsonFloorStructure = { type?: FloorStructureType; joists?: JsonJoists; slab?: JsonSlab };
-export type JsonFloorDefaults = { structure?: JsonFloorStructure };
+export type FloorCoveringType = "none" | "carpet" | "vinyl";
+export type JsonFloorCoveringProperties = { thickness?: number; colour?: JsonColourRef };
+/** Defaults for what is laid on a floor's surface: the type, and the other values grouped by type. */
+export type JsonFloorCovering = {
+  type?: FloorCoveringType;
+  carpet?: JsonFloorCoveringProperties;
+  vinyl?: JsonFloorCoveringProperties;
+};
+export type JsonFloorDefaults = { structure?: JsonFloorStructure; covering?: JsonFloorCovering };
 /** A room's floor can also be lower than its level's, by `offset` millimetres. */
 export type JsonRoomFloorDefaults = JsonFloorDefaults & { offset?: number };
 export type JsonTrimProperties = { colour?: JsonColourRef };

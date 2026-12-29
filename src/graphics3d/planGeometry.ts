@@ -12,6 +12,7 @@ import { pointInPolygon, roomPolygon } from "../model/geom/roomPolygon";
 import type { Polygon } from "polygon-clipping";
 import { ceilingPieces } from "../model/geom/ceilings";
 import { floatingJoists, type FloatingJoist } from "../model/geom/joistSupport";
+import { floorCoveringPieces } from "../model/geom/floorCoverings";
 import { deckingUnderWalls, floorStructurePieces } from "../model/geom/floorStructures";
 import { trimRuns, type TrimRun } from "../model/geom/trimRuns";
 import { eavesSoffits, glazedWallCells, glazedWallTop } from "../model/geom/glazedWalls";
@@ -1738,8 +1739,8 @@ const roofFramingGroup = (plan: Plan, geometry: RoofGeometry, elevation: number)
 
 /**
  * The environment, if given, is reflected in glass. Wall linings, cladding, ceilings and floor structures are drawn
- * unless `showWallLinings`, `showWallCladding`, `showCeilings` or `showFloorStructures` is false, and skirting and cornices unless
- * `showSkirting` or `showCornices` is false; with its floor structure hidden, a room's floor is a plain surface,
+ * unless `showWallLinings`, `showWallCladding`, `showCeilings` or `showFloorStructures` is false, and skirting, cornices
+ * and floor coverings unless `showSkirting`, `showCornices` or `showFloorCoverings` is false; with its floor structure hidden, a room's floor is a plain surface,
  * and a room with no floor structure has no floor.
  */
 export const createPlanGeometry = (
@@ -1753,6 +1754,7 @@ export const createPlanGeometry = (
     showDecking = true,
     showSkirting = true,
     showCornices = true,
+    showFloorCoverings = true,
     showRoofs = true,
     showRoofFraming = true,
     showLights = true,
@@ -1767,6 +1769,7 @@ export const createPlanGeometry = (
     showDecking?: boolean;
     showSkirting?: boolean;
     showCornices?: boolean;
+    showFloorCoverings?: boolean;
     showRoofs?: boolean;
     /** Whether the trusses and purlins under roofs are drawn, with or without the roofs. */
     showRoofFraming?: boolean;
@@ -1892,6 +1895,11 @@ export const createPlanGeometry = (
           groups.set(key, [...(groups.get(key) ?? []), run]);
         }
         for (const runs of groups.values()) group.add(trimMesh(runs, plan, elevation));
+      }
+      if (showFloorCoverings) {
+        // Hidden linings still set where the coverings end
+        for (const piece of floorCoveringPieces(level, showWallLinings ? linings : undefined))
+          group.add(slabMesh(piece.polygons, piece, piece.covering.colour, piece.room, plan, elevation));
       }
       const structures = showFloorStructures ? floorStructurePieces(level) : [];
       // Joists with a floating end are drawn in warning red

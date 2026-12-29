@@ -303,6 +303,21 @@ export const drawWallLinings = (context: CanvasRenderingContext2D, pieces: WallL
   context.stroke();
 };
 
+/** Floor coverings, as a light tint of each one's colour, so that the grid, basemap and what is drawn over them show. */
+export const drawFloorCoverings = (
+  context: CanvasRenderingContext2D,
+  coverings: readonly { polygons: Polygon[]; colour: string }[],
+) => {
+  context.save();
+  context.globalAlpha *= 0.35;
+  for (const { polygons, colour } of coverings) {
+    context.fillStyle = colour;
+    drawMultiPolygon(context, polygons);
+    context.fill("evenodd");
+  }
+  context.restore();
+};
+
 // Weatherboards and other cladding, outside the framing
 const CLADDING_FILL = "#e2d4bc";
 const CLADDING_STROKE = "#8c7b5e";

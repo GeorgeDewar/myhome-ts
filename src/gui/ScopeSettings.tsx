@@ -44,8 +44,11 @@ const summaryOf = (section: DefaultsSection, views: Map<string, FieldView>) => {
           : type === "Concrete slab"
             ? `slab ${value("floor.structure.slab.thickness")}`
             : type.toLowerCase();
+      const covering = has("floor.covering.type") ? lower("floor.covering.type") : "none";
+      const floor =
+        covering === "none" ? structure : `${covering} on ${structure === "none" ? "no structure" : structure}`;
       const offset = has("floor.offset") ? value("floor.offset") : "0";
-      return offset === "0" || offset === "–" ? structure : `${structure} · lowered ${offset}`;
+      return offset === "0" || offset === "–" ? floor : `${floor} · lowered ${offset}`;
     }
     case "trim":
       return (["skirting", "cornice"] as const)

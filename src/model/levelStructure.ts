@@ -2,11 +2,18 @@ import { CONCRETE, GREY, PINE } from "./builtInColours";
 import type { DefaultsScopes } from "./defaults";
 import { resolveDefaultPath } from "./defaults";
 import { Distance } from "./geom/Distance";
-import type { CeilingLiningType, DeckingType, JsonColourRef, FloorStructureType } from "./json/Document";
+import type {
+  CeilingLiningType,
+  DeckingType,
+  FloorCoveringType,
+  FloorStructureType,
+  JsonColourRef,
+} from "./json/Document";
 
 /*
  * A level's ceiling lining, and its floor structure, hanging below its structural floor surface: joists, and the
- * decking whose top is that surface, or a concrete slab whose top is that surface. See docs/floors.md.
+ * decking whose top is that surface, or a concrete slab whose top is that surface; and the covering on that surface. See
+ * docs/floors.md.
  */
 
 /** The ceiling height when nothing sets it or the level's total height. */
@@ -34,6 +41,16 @@ export const BUILT_IN_DECKING_COLOUR: Record<Exclude<DeckingType, "none">, strin
 /** Slab values when no scope of defaults sets them; a slab has no footing unless its width and depth are set. */
 export const BUILT_IN_SLAB = { thickness: 100, colour: CONCRETE } as const;
 
+/** A floor covering's thickness, including any underlay, and colour, for each type, when no scope sets them. */
+export const BUILT_IN_FLOOR_COVERING_THICKNESS_MM: Record<Exclude<FloorCoveringType, "none">, number> = {
+  carpet: 18,
+  vinyl: 3,
+};
+export const BUILT_IN_FLOOR_COVERING_COLOUR: Record<Exclude<FloorCoveringType, "none">, string> = {
+  carpet: GREY,
+  vinyl: GREY,
+};
+
 export type CeilingLining = { type: Exclude<CeilingLiningType, "none">; thickness: Distance; colour: JsonColourRef };
 
 export type Decking = { type: Exclude<DeckingType, "none">; thickness: Distance; colour: JsonColourRef };
@@ -56,6 +73,9 @@ export type Slab = { type: "slab"; thickness: Distance; colour: JsonColourRef; f
 
 export type FloorStructure = Joists | Slab;
 
+/** What is laid on a room's floor. Its thickness is up from the structural floor surface, and moves nothing else. */
+export type FloorCovering = { type: Exclude<FloorCoveringType, "none">; thickness: Distance; colour: JsonColourRef };
+
 const read = (scopes: DefaultsScopes, path: string[]) => resolveDefaultPath(scopes, path);
 
 /** The ceiling lining that scopes of defaults give, nearest first, or undefined for none. */
@@ -68,6 +88,19 @@ export const resolveCeilingLining = (scopes: DefaultsScopes): CeilingLining | un
     type,
     thickness: Distance.fromJson(thickness ?? BUILT_IN_CEILING_LINING_THICKNESS_MM[type]),
     colour: colour ?? BUILT_IN_CEILING_LINING_COLOUR[type],
+  };
+};
+
+/** The floor covering that scopes of defaults give, nearest first, or undefined for none. */
+export const resolveFloorCovering = (scopes: DefaultsScopes): FloorCovering | undefined => {
+  const type = (read(scopes, ["floor", "covering", "type"]) as FloorCoveringType | undefined) ?? "none";
+  if (type === "none") return undefined;
+  const thickness = read(scopes, ["floor", "covering", type, "thickness"]) as number | undefined;
+  const colour = read(scopes, ["floor", "covering", type, "colour"]) as JsonColourRef | undefined;
+  return {
+    type,
+    thickness: Distance.fromJson(thickness ?? BUILT_IN_FLOOR_COVERING_THICKNESS_MM[type]),
+    colour: colour ?? BUILT_IN_FLOOR_COVERING_COLOUR[type],
   };
 };
 

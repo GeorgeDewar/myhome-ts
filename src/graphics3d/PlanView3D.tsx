@@ -60,6 +60,7 @@ export const PlanView3D = ({
   showDecking = true,
   showSkirting = true,
   showCornices = true,
+  showFloorCoverings = true,
   showLights = true,
   showRoofs = true,
   showRoofFraming = true,
@@ -90,6 +91,7 @@ export const PlanView3D = ({
   showDecking?: boolean;
   showSkirting?: boolean;
   showCornices?: boolean;
+  showFloorCoverings?: boolean;
   /** Whether the fittings of lights are drawn. */
   showLights?: boolean;
   showRoofs?: boolean;
@@ -687,6 +689,7 @@ export const PlanView3D = ({
       showDecking,
       showSkirting,
       showCornices,
+      showFloorCoverings,
       showRoofs,
       showRoofFraming,
       showLights,
@@ -723,6 +726,7 @@ export const PlanView3D = ({
     showDecking,
     showSkirting,
     showCornices,
+    showFloorCoverings,
     showRoofs,
     showRoofFraming,
     showLights,
@@ -744,6 +748,7 @@ export const PlanView3D = ({
     showDecking,
     showSkirting,
     showCornices,
+    showFloorCoverings,
     showRoofs,
     showRoofFraming,
     showLights,

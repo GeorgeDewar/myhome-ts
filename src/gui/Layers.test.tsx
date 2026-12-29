@@ -22,6 +22,11 @@ describe("layers", () => {
     expect(shown({ ceilings: false })).toMatchObject({ skirting: true, cornices: false });
     expect(shown({ skirting: false })).toMatchObject({ wallLinings: true, skirting: false, cornices: true });
   });
+
+  it("hide floor coverings with the decking in 3D, but not in 2D, which has no decking layer", () => {
+    expect(shownLayers(viewVisibility("3d", { floorStructures: false }))).toMatchObject({ floorCoverings: false });
+    expect(shownLayers(viewVisibility("2d"))).toMatchObject({ floorCoverings: true });
+  });
 });
 
 describe("the Layers panel", () => {

@@ -5,7 +5,7 @@ export type LayerGroup = (typeof layerGroups)[number];
 /**
  * The layers that can be hidden, each in the views it is in, where it has a setting of its own. A layer that `attachesTo`
  * others, as skirting attaches to wall linings, is shown only while they are; its own setting is kept, so it comes back as
- * it was when they are shown again. Each layer is listed after the layers it attaches to.
+ * it was when they are shown again. A layer it attaches to that isn't in a view has no bearing there. Each layer is listed after the layers it attaches to.
  */
 export const layers = [
   { id: "normalWalls", label: "Walls", group: "Structure", views: ["2d"] },
@@ -19,6 +19,8 @@ export const layers = [
   { id: "trusses", label: "Roof framing", group: "Structure", views: ["2d"] },
   { id: "roofFraming", label: "Roof framing", group: "Structure", views: ["3d"] },
   { id: "fences", label: "Fences", group: "Structure", views: ["2d"] },
+  // Laid on the decking, so hiding that to see the joists hides it too; the 2D plan has no decking to hide
+  { id: "floorCoverings", label: "Floor coverings", group: "Finishes", views: ["2d", "3d"], attachesTo: ["decking"] },
   { id: "wallLinings", label: "Wall linings", group: "Finishes", views: ["2d", "3d"] },
   { id: "skirting", label: "Skirting", group: "Finishes", views: ["3d"], attachesTo: ["wallLinings"] },
   { id: "ceilings", label: "Ceilings", group: "Finishes", views: ["3d"] },
@@ -57,6 +59,7 @@ export const defaultLayerVisibility: LayerVisibility = {
   atticWalls: false,
   wallLinings: true,
   wallCladding: true,
+  floorCoverings: true,
   ceilings: true,
   floorStructures: true,
   joists: false,
@@ -101,14 +104,14 @@ export const shownLayers = <Visibility extends Partial<LayerVisibility>>(visibil
   const shown: Partial<LayerVisibility> = {};
   // In order, each layer's after those it attaches to
   for (const { id } of layers)
-    if (id in visibility) shown[id] = visibility[id] && attachesTo(id).every((parent) => shown[parent]);
+    if (id in visibility) shown[id] = visibility[id] && attachesTo(id).every((parent) => shown[parent] ?? true);
   return shown as Visibility;
 };
 
 /** The labels of the layers that hide a layer by not being shown. */
 export const hiddenBy = (id: LayerId, shown: Partial<LayerVisibility>) =>
   attachesTo(id)
-    .filter((parent) => !shown[parent])
+    .filter((parent) => shown[parent] === false)
     .map((parent) => layers.find((layer) => layer.id === parent)!.label);
 
 export const joined = (labels: string[]) =>

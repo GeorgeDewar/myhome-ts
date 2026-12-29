@@ -2,7 +2,12 @@ import type { DefaultsOwner, DefaultsScopes } from "./defaults";
 import { resolveDefault } from "./defaults";
 import { generatedId } from "./idText";
 import { Distance } from "./geom/Distance";
-import { BUILT_IN_CEILING_HEIGHT_MM, resolveCeilingLining, resolveFloorStructure } from "./levelStructure";
+import {
+  BUILT_IN_CEILING_HEIGHT_MM,
+  resolveCeilingLining,
+  resolveFloorCovering,
+  resolveFloorStructure,
+} from "./levelStructure";
 import type { JsonRoom, JsonRoomDefaults, JsonRoomLabel } from "./json/Document";
 import type { Level } from "./Level";
 import { resolveDefaultLighting, type FixedLight } from "./Light";
@@ -120,6 +125,11 @@ export class Room {
   /** The room's floor structure, below its structural floor surface: its own, or its level's. */
   get floorStructure() {
     return resolveFloorStructure(this.defaultsScopes());
+  }
+
+  /** What is laid on the room's floor; an outdoor room or an attic space has none, whatever its level sets. */
+  get floorCovering() {
+    return this.makesFacesExterior ? undefined : resolveFloorCovering(this.defaultsScopes());
   }
 
   /**

@@ -1499,6 +1499,7 @@ function Workspace({
                 showDecking={shown3D.decking}
                 showSkirting={shown3D.skirting}
                 showCornices={shown3D.cornices}
+                showFloorCoverings={shown3D.floorCoverings}
                 showLights={shown3D.lights}
                 showRoofs={shown3D.roofs}
                 showRoofFraming={shown3D.roofFraming}

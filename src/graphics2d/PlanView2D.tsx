@@ -6,6 +6,8 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { PlanContext } from "../context/PlanContext";
 import { wallCladdingPieces } from "../model/geom/wallCladding";
 import { wallLiningPieces } from "../model/geom/wallLinings";
+import { colourHex } from "../model/builtInColours";
+import { floorCoveringPieces } from "../model/geom/floorCoverings";
 import { floorStructurePieces } from "../model/geom/floorStructures";
 import { floatingJoists } from "../model/geom/joistSupport";
 import { joistEnds } from "../model/geom/joistBearing";
@@ -31,6 +33,7 @@ import { Point2D } from "../model/geom/Point2D";
 import {
   doubleClickSelection,
   drawFences,
+  drawFloorCoverings,
   drawFloatingJoists,
   drawJoistEnds,
   drawJoists,
@@ -347,6 +350,27 @@ export const PlanView2D = ({
     // The version changes with every edit, as the plan's objects change in place
     // oxlint-disable-next-line react-hooks/exhaustive-deps
     [plan, level, version, checkJoists, showJoists],
+  );
+
+  // The floor coverings of the level shown, likewise, each with its colour's hex value
+  const showCoverings = layerVisibility.floorCoverings;
+  const coverings = useMemo(
+    () =>
+      showCoverings && plan
+        ? plan.buildings.flatMap((building) =>
+            building.levels
+              .filter((candidate) => candidate.number === level)
+              .flatMap((candidate) =>
+                floorCoveringPieces(candidate).map(({ polygons, covering }) => ({
+                  level: candidate,
+                  polygons,
+                  colour: `#${colourHex(plan.colours, covering.colour) ?? "cccccc"}`,
+                })),
+              ),
+          )
+        : [],
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [plan, level, version, showCoverings],
   );
 
   const drawingLine = tool === "wall" || tool === "fence";
@@ -747,6 +771,11 @@ export const PlanView2D = ({
         viewport.offsetY * pixelRatio,
       );
       drawGrid(context, canvas, viewport, gridSpacing);
+      drawWithMove(
+        coverings,
+        (covering) => covering.level,
+        (shown) => drawFloorCoverings(context, shown),
+      );
       drawFences(context, fences, viewport.scale);
       if (ghostWalls.length > 0) {
         context.save();
@@ -1915,6 +1944,7 @@ export const PlanView2D = ({
     version,
     floating,
     joists,
+    coverings,
   ]);
 
   const fittedRequestRef = useRef(fitRequest);

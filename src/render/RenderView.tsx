@@ -74,6 +74,7 @@ export const RenderView = ({ request, plan, id, onCommit }: RenderViewProps) => 
           showDecking={shown.decking}
           showSkirting={shown.skirting}
           showCornices={shown.cornices}
+          showFloorCoverings={shown.floorCoverings}
           showRoofs={shown.roofs}
           showRoofFraming={shown.roofFraming}
           lightingWorkBudget={WORK_BUDGET_MILLISECONDS}

@@ -14,6 +14,8 @@ import {
   BUILT_IN_CEILING_LINING_THICKNESS_MM,
   BUILT_IN_DECKING_COLOUR,
   BUILT_IN_DECKING_THICKNESS_MM,
+  BUILT_IN_FLOOR_COVERING_COLOUR,
+  BUILT_IN_FLOOR_COVERING_THICKNESS_MM,
   BUILT_IN_JOISTS,
   BUILT_IN_SLAB,
 } from "./levelStructure";
@@ -167,6 +169,13 @@ export const ceilingLiningTypeOptions = [
   ["plasterboard", "Plasterboard"],
 ] as const;
 
+/** The types of floor covering, and their names. */
+export const floorCoveringTypeOptions = [
+  ["none", "None"],
+  ["carpet", "Carpet"],
+  ["vinyl", "Vinyl"],
+] as const;
+
 /** The types of floor structure, and their names. */
 export const floorStructureTypeOptions = [
   ["none", "None"],
@@ -220,6 +229,8 @@ export type DefaultsField = {
   room: boolean;
   /** Whether a room can set it when it makes faces exterior: an outdoor room or an attic space. */
   exteriorRoom?: boolean;
+  /** Whether a room that makes faces exterior, an outdoor room or an attic space, can't set it. */
+  indoorRoom?: boolean;
   /** Whether only the plan can set it, as for fences, which belong to the plan. */
   planOnly?: boolean;
   /** Whether only a room can set it, as for a room's floor being lower than its level's. */
@@ -855,6 +866,35 @@ export const defaultsFields: readonly DefaultsField[] = [
       "How far this room's floor is below the level's, as for a garage. Heights in the room are still measured from the level's floor.",
     builtIn: () => ({ value: 0 }),
   }),
+  field(["floor", "covering", "type"], "floor", "Type", {
+    group: "Covering",
+    kind: "choice",
+    options: floorCoveringTypeOptions,
+    room: true,
+    indoorRoom: true,
+    overrideLabel: "Floor covering",
+    description: "Laid on the floor of indoor rooms. It hides the foot of the skirting and moves nothing else.",
+    builtIn: () => ({ name: "None" }),
+  }),
+  ...(["carpet", "vinyl"] as const).flatMap((type) => {
+    const name = type === "carpet" ? "Carpet" : "Vinyl";
+    return [
+      field(["floor", "covering", type, "thickness"], "floor", `${name} thickness`, {
+        group: "Covering",
+        room: true,
+        indoorRoom: true,
+        description: "Up from the structural floor surface, including any underlay.",
+        builtIn: () => ({ value: BUILT_IN_FLOOR_COVERING_THICKNESS_MM[type] }),
+      }),
+      field(["floor", "covering", type, "colour"], "floor", `${name} colour`, {
+        group: "Covering",
+        kind: "colour" as const,
+        room: true,
+        indoorRoom: true,
+        builtIn: () => ({ colour: BUILT_IN_FLOOR_COVERING_COLOUR[type] }),
+      }),
+    ];
+  }),
   field(["floor", "structure", "type"], "floor", "Type", {
     group: "Structure",
     kind: "choice",
@@ -1119,7 +1159,7 @@ const ROOF_OWN_PATHS = [
 
 /**
  * The fields a scope can hold: everything, or for a room only what can differ between rooms, with exterior wall
- * settings only in an outdoor room. An attic space doesn't hold them: a face against it is clad above the roof by its
+ * settings only in an outdoor room, and a floor covering only in an indoor one. An attic space doesn't hold them: a face against it is clad above the roof by its
  * level's settings, and bare below the roof.
  */
 export const ownerFields = (owner: DefaultsOwner) =>
@@ -1129,7 +1169,9 @@ export const ownerFields = (owner: DefaultsOwner) =>
       )
     : isRoomOwner(owner)
       ? defaultsFields.filter(
-          (candidate) => candidate.room || (candidate.exteriorRoom === true && owner.outdoor === true),
+          (candidate) =>
+            (candidate.room && !(candidate.indoorRoom && owner.makesFacesExterior)) ||
+            (candidate.exteriorRoom === true && owner.outdoor === true),
         )
       : owner instanceof Plan
         ? defaultsFields.filter((candidate) => !candidate.roomOnly)

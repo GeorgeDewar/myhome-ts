@@ -562,7 +562,10 @@
     "floorDefaults": {
       "type": "object",
       "description": "Defaults for the floor of a level or room",
-      "properties": { "structure": { "$ref": "#/$defs/floorStructure" } }
+      "properties": {
+        "structure": { "$ref": "#/$defs/floorStructure" },
+        "covering": { "$ref": "#/$defs/floorCovering" }
+      }
     },
     "roomFloorDefaults": {
       "$ref": "#/$defs/floorDefaults",
@@ -575,6 +578,39 @@
           "description": "How far the room's structural floor surface is below its level's, in millimetres, as for a garage a step down from the house. The room's floor structure hangs below its own surface. Heights in the room, such as its ceiling height and the bottoms of openings, are still measured from the level's structural floor surface.",
           "default": 0
         }
+      }
+    },
+    "floorCovering": {
+      "type": "object",
+      "description": "Defaults for the covering laid on the floor of an indoor room (not an outdoor room or an attic space), on top of the structural floor surface and between the wall linings. It changes no heights: ceilings, openings and skirting are still placed from the structural floor surface. Its type is inherited like any other value; the other values are grouped by the type, as one scope can hold values for coverings of different types.",
+      "unevaluatedProperties": false,
+      "properties": {
+        "type": { "$ref": "#/$defs/floorCoveringType", "default": "none" },
+        "carpet": {
+          "$ref": "#/$defs/floorCoveringProperties",
+          "unevaluatedProperties": false,
+          "properties": { "thickness": { "default": 18 } }
+        },
+        "vinyl": {
+          "$ref": "#/$defs/floorCoveringProperties",
+          "unevaluatedProperties": false,
+          "properties": { "thickness": { "default": 3 } }
+        }
+      }
+    },
+    "floorCoveringType": {
+      "enum": ["none", "carpet", "vinyl"],
+      "description": "What covers the floor, which decides its other properties; none leaves the decking or slab bare"
+    },
+    "floorCoveringProperties": {
+      "type": "object",
+      "properties": {
+        "thickness": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Thickness of the covering in millimetres, up from the structural floor surface, including any underlay"
+        },
+        "colour": { "$ref": "#/$defs/colourRef", "description": "Colour of the covering" }
       }
     },
     "floorStructure": {
@@ -702,7 +738,7 @@
             "height": {
               "type": "number",
               "exclusiveMinimum": 0,
-              "description": "Height of the skirting in millimetres, up the wall from the floor",
+              "description": "Height of the skirting in millimetres, up the wall from the structural floor surface, so a floor covering hides the foot of it",
               "default": 60
             },
             "thickness": {
