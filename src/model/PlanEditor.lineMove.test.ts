@@ -85,6 +85,40 @@ describe("moving walls and fences", () => {
     expect(wall("top").openings[0].distanceAlongWall.toJson()).toBe(1000);
   });
 
+  it("turns a wall at an angle to follow a corner that moves, but not the walls beside one that moves itself", () => {
+    const plan = Plan.fromJson({
+      buildings: [
+        {
+          name: "House",
+          levels: [
+            {
+              number: 0,
+              name: "Ground",
+              walls: [
+                { id: "across", start: [0, 1000], end: [3000, 1000] },
+                { id: "down", start: [3000, 1000], end: [3000, 4000] },
+                { id: "angled", start: [3000, 1000], end: [4000, 0] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const editor = new PlanEditor(plan, vi.fn());
+    const [across, down, angled] = plan.buildings[0].levels[0].walls;
+    const move = (item: typeof across, delta: [number, number]) =>
+      expect(editor.moveLine({ kind: "translate", item, delta, perpendicular: true }).ok).toBe(true);
+    move(across, [0, 200]);
+    expect([across.to, down.from, angled.from].map((end) => end.toJson())).toEqual(Array(3).fill([3000, 1200]));
+    expect(angled.to.toJson()).toEqual([4000, 0]);
+    const directions = () => [
+      across.from.toJson()[1] - across.to.toJson()[1],
+      down.from.toJson()[0] - down.to.toJson()[0],
+    ];
+    move(angled, [100, 100]);
+    expect(directions()).toEqual([0, 0]);
+  });
+
   it("moves a whole wall freely, taking the joined ends with it", () => {
     const { editor, wall, ends } = setup();
     expect(editor.moveLine({ kind: "translate", item: wall("right"), delta: [300, 100] }).ok).toBe(true);

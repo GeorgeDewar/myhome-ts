@@ -176,6 +176,27 @@ describe("fitting walls to a measurement", () => {
     expect(find("north1").openings[0].distanceAlongWall.toJson()).toBe(5600);
   });
 
+  it("turns a wall at an angle to follow the corner it meets", () => {
+    const angled = [
+      wall("north", [0, 0], [6000, 0]),
+      wall("west", [0, 4000], [0, 0]),
+      wall("across", [6000, 2000], [3000, 2000]),
+      wall("down", [3000, 2000], [3000, 4000]),
+      wall("angled", [2000, 0], [3000, 2000], { openings: [{ id: "door", width: 800, distanceAlongWall: 1000 }] }),
+    ];
+    const { editor, level, ends, across, find } = setup({ walls: angled, rooms: [] });
+    const span = across(4.5, 1);
+    const result = editor.addMeasurement(level, span, { distance: planDistance(span)! + 100 }, "to");
+    expect(result.ok && measurementHolds(result.item)).toBe(true);
+    expect(ends("across")[1]).toEqual([3000, 2100]);
+    expect(ends("down")[0]).toEqual([3000, 2100]);
+    expect(ends("angled")).toEqual([
+      [2000, 0],
+      [3000, 2100],
+    ]);
+    expect(find("angled").openings[0].distanceAlongWall.toJson()).toBe(1000);
+  });
+
   it("moves the walls tied to an end with it, and offers those not tied to the start corner first", () => {
     const { editor, level, ends, across } = setup();
     editor.addMeasurement(level, across(6.5), { distance: 2890 });

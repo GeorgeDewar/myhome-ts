@@ -17,7 +17,8 @@ export type LineMove =
   | { kind: "end"; item: LineItem; end: LineEnd; position: JsonPosition }
   /**
    * Moves the whole line by an offset, in millimetres. With `perpendicular`, joined lines keep their directions where
-   * they can, their ends sliding to meet the line's new position.
+   * they can, their ends sliding to meet the line's new position. One at an angle turns instead, where another joined
+   * there is square to the line, as sliding would take it away from both.
    */
   | { kind: "translate"; item: LineItem; delta: JsonPosition; perpendicular?: boolean };
 
@@ -44,6 +45,13 @@ const millimetres = (point: Point2D): JsonPosition => [
 const same = (a: JsonPosition, b: JsonPosition) => a[0] === b[0] && a[1] === b[1];
 const length = (start: JsonPosition, end: JsonPosition) => Math.hypot(end[0] - start[0], end[1] - start[1]);
 const isWall = (item: LineItem): item is Wall => "openings" in item;
+
+// How far from square two lines can be, as one drawn slightly out of square still counts
+const SQUARE_COSINE = Math.sin((2 * Math.PI) / 180);
+
+/** Whether two directions are about square to each other. */
+export const isSquare = (a: Point, b: Point) =>
+  Math.abs(a.x * b.x + a.y * b.y) <= SQUARE_COSINE * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y);
 
 // Where the infinite lines through two segments cross, or undefined when they are parallel.
 const lineIntersection = (a: Point, b: Point, c: Point, d: Point): Point | undefined => {
@@ -101,11 +109,24 @@ export const planLineMove = (
     const joined = (["start", "end"] as const).map((end) => joinedAt(original[end]));
     const moved = { start: shift(original.start), end: shift(original.end) };
     ends.set(move.item, moved);
-    joined.flat().forEach(({ item, end }) => {
+    const squareToMoved = (item: LineItem) => {
+      const [line, other] = [original, current(item)].map(({ start, end }) => ({
+        x: end[0] - start[0],
+        y: end[1] - start[1],
+      }));
+      return isSquare(line, other);
+    };
+    const turning = joined.flatMap((atEnd) => {
+      const square = atEnd.filter(({ item }) => squareToMoved(item));
+      return square.length === 0 ? [] : atEnd.filter((other) => !square.includes(other));
+    });
+    joined.flat().forEach((join) => {
+      const { item, end } = join;
       const other = current(item);
       const fixed = other[end === "start" ? "end" : "start"];
       const crossing =
         move.perpendicular &&
+        !turning.includes(join) &&
         lineIntersection(toPoint(other.start), toPoint(other.end), toPoint(moved.start), toPoint(moved.end));
       const position: JsonPosition = crossing
         ? [Math.round(crossing.x) + 0, Math.round(crossing.y) + 0]

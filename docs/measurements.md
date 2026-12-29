@@ -223,6 +223,7 @@ Later: walls at an angle (one on Floor 1), and diagonals to check that rooms are
 ## Found in stage 1
 
 - **Moving a group** has its own code (`fitToMeasurement`), as `planLineMove` moves one line and carries only walls whose ends are at exactly the same position.
+- **Walls at an angle:** one that shares a corner with a wall square to the moving one, as by the user's Master Bedroom, follows the corner and turns a little (built 2026-12-29). Before that, moving the wall was refused, as sliding the angled wall along its own line would take it off the corner. It is still refused where only the two of them meet, as nothing says which should turn.
 - **Virtual walls nearly in line:** the test plan's verandah carries on the line of the house's north wall, but 5 mm off it. Moving only the house's wall put a step in the lower roof's outline, and the roof couldn't be drawn. So a virtual wall goes with a wall it carries on to within 10 mm. Dragging a wall doesn't do this yet, so it can still lose the roof.
 - **Other levels stay where they are,** so moving an outside wall can leave the wall above it out of line, until levels can be lined up in stage 2.
 - **Reversing or merging walls** isn't in the app. When it is, measurements have to keep the right faces.

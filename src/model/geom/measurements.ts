@@ -4,7 +4,7 @@ import type { Level } from "../Level";
 import type { MeasuredFace, MeasuredSpan, Measurement } from "../Measurement";
 import type { Wall, WallFace } from "../Wall";
 import type { Opening } from "../Opening";
-import { lineChangesError, type LineChange } from "./lineMove";
+import { isSquare, lineChangesError, type LineChange } from "./lineMove";
 import { fitOpenings, type Obstacle } from "./openingFit";
 import { frame } from "./wallLinings";
 
@@ -161,12 +161,9 @@ export const linkedWalls = (level: Level, counts: (measurement: Measurement) => 
 /** A corner that measuring can start from: two walls that meet, about square to each other. */
 export type StartCorner = { walls: [Wall, Wall]; point: Point };
 
-// How far from square the walls at a corner can be
-const SQUARE_COSINE = PARALLEL_SINE;
-
 const cornerOf = (a: Wall, b: Wall): StartCorner | undefined => {
   const [first, second] = [lineOf(a), lineOf(b)];
-  if (Math.abs(dot(first.along, second.along)) > SQUARE_COSINE) return undefined;
+  if (!isSquare(first.along, second.along)) return undefined;
   const along = dot(minus(second.origin, first.origin), second.normal) / dot(first.along, second.normal);
   return {
     walls: [a, b],
@@ -299,7 +296,8 @@ export const fitToMeasurement = (
 
 /**
  * Works out what else changes when walls move straight across. Walls that meet them from the side are lengthened or
- * shortened along their own lines, wherever along the moving walls they meet them. Openings keep their distance from the
+ * shortened along their own lines, wherever along the moving walls they meet them. One at an angle that shares its end with
+ * a wall square to the moving one keeps to where they meet, and so turns. Openings keep their distance from the
  * end that stays, unless a wall would run into them, when they move just clear of it and are narrowed if there isn't room.
  */
 export const moveWalls = (
@@ -319,6 +317,8 @@ export const moveWalls = (
   const touches = (point: JsonPosition, wall: Wall, ends: Ends) =>
     distanceToLine(toPoint(point), ends) <= Math.max(TOUCHING, wall.width.metres / 2 + IN_LINE);
   const crosses = (a: Wall, b: Wall) => !canMeasureBetween(a, b);
+  const square = (a: Wall, b: Wall) => isSquare(lineOf(a).along, lineOf(b).along);
+  const turned = new Map<Wall, { end: "start" | "end"; mate: Wall; mateEnd: "start" | "end" }[]>();
   for (const wall of level.walls) {
     // A wall that moves can meet others that move the other way, so it is lengthened or shortened too
     const [old, own] = [before.get(wall)!, toPoint(shifts.get(wall) ?? [0, 0])];
@@ -328,6 +328,22 @@ export const moveWalls = (
     for (const end of ["start", "end"] as const) {
       const met = moving.find((other) => crosses(wall, other) && touches(old[end], other, before.get(other)!));
       if (!met) continue;
+      if (!square(wall, met)) {
+        const [mate] = level.walls.flatMap((other) =>
+          other === wall || !square(other, met)
+            ? []
+            : (["start", "end"] as const)
+                .filter((mateEnd) => {
+                  const apart = minus(toPoint(before.get(other)![mateEnd]), toPoint(old[end]));
+                  return Math.hypot(apart.x, apart.y) <= TOUCHING;
+                })
+                .map((mateEnd) => ({ end, mate: other, mateEnd })),
+        );
+        if (mate) {
+          turned.set(wall, [...(turned.get(wall) ?? []), mate]);
+          continue;
+        }
+      }
       const normal = lineOf(met).normal;
       const slide = dot(minus(toPoint(shifts.get(met)!), own), normal) / dot(along, normal);
       const point = toPoint(ends[end]);
@@ -336,6 +352,20 @@ export const moveWalls = (
     }
     if (!changed) continue;
     if (dot(minus(toPoint(ends.end), toPoint(ends.start)), along) <= 0) {
+      return { ok: false, error: `${capitalise(itemPhrase(wall))} is too short for the walls to move that far.` };
+    }
+    after.set(wall, ends);
+  }
+  // Once the others are in place, those at an angle follow where they meet
+  for (const [wall, follows] of turned) {
+    const ends = { ...(after.get(wall) ?? before.get(wall)!) };
+    for (const { end, mate, mateEnd } of follows) {
+      const from = before.get(mate)![mateEnd];
+      const to = (after.get(mate) ?? before.get(mate)!)[mateEnd];
+      const old = before.get(wall)![end];
+      ends[end] = [old[0] + to[0] - from[0], old[1] + to[1] - from[1]];
+    }
+    if (dot(minus(toPoint(ends.end), toPoint(ends.start)), lineOf(wall).along) <= 0) {
       return { ok: false, error: `${capitalise(itemPhrase(wall))} is too short for the walls to move that far.` };
     }
     after.set(wall, ends);
@@ -360,9 +390,16 @@ export const moveWalls = (
     const { along, origin, length } = lineOf(wall);
     const alongOf = (end: JsonPosition) => dot(minus(toPoint(end), origin), along) * 1000;
     // Less is only from rounding a move straight across
-    const [startShift, endShift] = [alongOf(ends.start), alongOf(ends.end) - length * 1000].map((shift) =>
+    let [startShift, endShift] = [alongOf(ends.start), alongOf(ends.end) - length * 1000].map((shift) =>
       Math.abs(shift) < 0.5 ? 0 : shift,
     );
+    const turns = turned.get(wall) ?? [];
+    if (turns.length > 0) {
+      // Along the wall as it is afterwards, as turning changes its length by more or less than its ends move along it
+      const longer = Math.hypot(ends.end[0] - ends.start[0], ends.end[1] - ends.start[1]) - length * 1000;
+      if (same(ends.end, old.end)) startShift = -longer;
+      endShift = startShift + longer;
+    }
     // Openings go with the wall when both of its ends move, and otherwise keep their distance from the end that stays
     const carried = startShift !== 0 && endShift !== 0 ? startShift : 0;
     let fits: ReturnType<typeof fitOpenings> = [];
@@ -382,7 +419,12 @@ export const moveWalls = (
         const line = lineOf(other);
         const slope = dot(along, line.normal);
         const at = (dot(minus(line.origin, origin), line.normal) / slope) * 1000;
-        const shift = (dot(minus(toPoint(shifts.get(other) ?? [0, 0]), own), line.normal) / slope) * 1000;
+        const turn = turns.find(({ end }) => touches(old[end], other, otherEnds));
+        const shift = turn
+          ? turn.end === "start"
+            ? startShift
+            : endShift
+          : (dot(minus(toPoint(shifts.get(other) ?? [0, 0]), own), line.normal) / slope) * 1000;
         obstacles.push({ before: at, after: at + shift - carried, half: millimetres(other.width.metres) / 2 });
       }
       fits = fitOpenings(wall.openings, obstacles);
