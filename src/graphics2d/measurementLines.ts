@@ -124,11 +124,13 @@ const drawDimension = (
   context.restore();
 };
 
-/** What a measurement says on the plan: its distance, and the plan's when that differs too much. */
-const measurementText = (measurement: Measurement, holds: boolean) => {
-  if (holds) return String(measurement.distance);
+/** What a measurement says on the plan: its distance, and how much more or less that is than the plan's, if it is. */
+const measurementText = (measurement: Measurement) => {
   const plan = planDistance(measurement);
-  return `${measurement.distance} (plan ${plan === undefined ? "not parallel" : Math.round(plan)})`;
+  if (plan === undefined) return `${measurement.distance} (not parallel)`;
+  const difference = Math.round(measurement.distance - plan);
+  if (difference === 0) return String(measurement.distance);
+  return `${measurement.distance} (${difference > 0 ? "+" : "−"}${Math.abs(difference)})`;
 };
 
 export const drawMeasurements = (
@@ -141,9 +143,8 @@ export const drawMeasurements = (
   for (const bold of [false, true]) {
     for (const measurement of measurements) {
       if (selected.has(measurement) !== bold) continue;
-      const holds = measurementHolds(measurement);
-      const colour = holds ? HOLDS_COLOUR : BROKEN_COLOUR;
-      drawDimension(context, spanEnds(measurement), measurementText(measurement, holds), scale, { colour, bold });
+      const colour = measurementHolds(measurement) ? HOLDS_COLOUR : BROKEN_COLOUR;
+      drawDimension(context, spanEnds(measurement), measurementText(measurement), scale, { colour, bold });
     }
   }
 };
