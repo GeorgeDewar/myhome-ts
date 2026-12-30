@@ -26,7 +26,7 @@ describe("commitMessage", () => {
 
 describe("PlanEditor's descriptions", () => {
   const setUp = () => {
-    const plan = Plan.fromJson(testPlan);
+    const plan = Plan.fromJson({ ...testPlan, measurements: [] });
     const changes: Change[] = [];
     const editor = new PlanEditor(plan, (change) => changes.push(change));
     const level = plan.buildings[0].levels[0];
@@ -44,11 +44,11 @@ describe("PlanEditor's descriptions", () => {
     // Those without names are described by where they are
     const between = "wall between Kitchen and Dining Room";
     expect(changes).toEqual([
-      change(`Move ${between}`, `Move ${between} on Floor 0 of House`),
-      change(`Move ${between}`, `Move the start of ${between} on Floor 0 of House`),
-      change(`Edit ${between}`, `Edit ${between} on Floor 0 of House: ID (was wall12)`),
-      change(`Edit ${between}`, `Edit ${between} on Floor 0 of House: ID (was hallWall), width, attic`),
-      change("Add wall", expect.stringMatching(/^Add wall.* on Floor 0 of House$/)),
+      change(`Move ${between}`, `Move ${between} on Downstairs of House`),
+      change(`Move ${between}`, `Move the start of ${between} on Downstairs of House`),
+      change(`Edit ${between}`, `Edit ${between} on Downstairs of House: ID (was wall12)`),
+      change(`Edit ${between}`, `Edit ${between} on Downstairs of House: ID (was hallWall), width, attic`),
+      change("Add wall", expect.stringMatching(/^Add wall.* on Downstairs of House$/)),
     ]);
   });
 
@@ -60,9 +60,9 @@ describe("PlanEditor's descriptions", () => {
     editor.updateDoor(door, { hingeSide: door.hingeSide === "left" ? "right" : "left", openAngle: 30 });
     editor.deleteOpeningItem(door);
     expect(changes).toEqual([
-      change("Edit Front door", "Edit window 2 in opening Front door on Floor 0 of House: lites"),
-      change("Edit Front door", "Edit door in opening Front door on Floor 0 of House: hinge side, open angle"),
-      change("Edit Front door", "Delete door in opening Front door on Floor 0 of House"),
+      change("Edit Front door", "Edit window 2 in opening Front door on Downstairs of House: lites"),
+      change("Edit Front door", "Edit door in opening Front door on Downstairs of House: hinge side, open angle"),
+      change("Edit Front door", "Delete door in opening Front door on Downstairs of House"),
     ]);
   });
 
@@ -72,7 +72,7 @@ describe("PlanEditor's descriptions", () => {
     expect(changes).toEqual([
       change(
         "Delete wall between Lounge and Hallway, Lounge, Kitchen, Hallway, and Coat Cupboard",
-        "Delete wall between Lounge and Hallway on Floor 0 of House, and rooms Lounge, Kitchen, Hallway, Coat Cupboard",
+        "Delete wall between Lounge and Hallway on Downstairs of House, and rooms Lounge, Kitchen, Hallway, Coat Cupboard",
       ),
     ]);
   });

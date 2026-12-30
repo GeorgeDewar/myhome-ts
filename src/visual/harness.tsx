@@ -16,7 +16,12 @@ import { noSelection, type SelectionState } from "../gui/selection";
 import type { JsonPlan } from "../model/json/Document";
 import { Plan } from "../model/Plan";
 import { PlanEditor } from "../model/PlanEditor";
+import { textureFiles } from "../model/textureFiles";
+import { samplePlans } from "../storage/samplePlans";
 import testPlan from "../testData/McKeefry.json";
+
+const textures = samplePlans[0].loadTextures();
+textureFiles.setSource(async (name) => (await textures).get(name));
 
 export const WIDTH = 640;
 export const HEIGHT = 400;
@@ -84,6 +89,9 @@ const show = async (element: ReactNode) => {
 
 const ignore = () => {};
 
+/** Off by default in the 2D plan, and they would cover much of it at this size. */
+const plainPlan: Partial<LayerVisibility> = { measurements: false, floorCoverings: false, lights: false };
+
 let views2D = 0;
 
 export type View2D = {
@@ -101,7 +109,7 @@ export const show2D = async ({ level, layers, selection = noSelection, zoom }: V
       // A new view each time, as a view keeps where it was zoomed to
       key: views2D++,
       level,
-      layerVisibility: { ...allLayers, ...layers },
+      layerVisibility: { ...allLayers, ...plainPlan, ...layers },
       onStatusChange: ignore,
       selection,
       onSelectionChange: ignore,
@@ -246,7 +254,7 @@ const stillCopy = async (canvas: HTMLCanvasElement) => {
   copy.style.cssText = "position: absolute; left: 0; top: 0";
   // Whether it is finished is known only from a frame drawn since the view was last changed
   await nextDrawn(canvas);
-  while (canvas.dataset.lighting !== "finished") await frames(1);
+  while (canvas.dataset.lighting !== "finished" || canvas.dataset.textures === "loading") await frames(1);
   // Copied as soon as it is drawn, as what is drawn is kept only until it is shown. Only this one frame, as copying each
   // one while the light is worked out is slow.
   await nextDrawn(canvas, () => copy.getContext("2d")!.drawImage(canvas, 0, 0));

@@ -2103,8 +2103,12 @@ function App() {
   /** Opens a new copy of a sample plan in this browser, with its views where `views` puts them, if given. */
   const openSample = async (sample: SamplePlan, views?: ViewLocation) => {
     try {
-      const [text, { planFileWithoutHistory }] = await Promise.all([sample.load(), import("./storage/file/planFile")]);
-      const file = planFileWithoutHistory(text, { message: `Start from the sample plan ${sample.name}` });
+      const [text, textures, { planFileWithoutHistory }] = await Promise.all([
+        sample.load(),
+        sample.loadTextures(),
+        import("./storage/file/planFile"),
+      ]);
+      const file = planFileWithoutHistory(text, { message: `Start from the sample plan ${sample.name}`, textures });
       await startDevicePlan(newBrowserPlan(sample.name), file, views);
     } catch (error) {
       console.error("Failed to open the sample plan", error);

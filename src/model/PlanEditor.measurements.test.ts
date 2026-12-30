@@ -470,7 +470,8 @@ describe("fitting the test plan", () => {
     "fits any room to a slightly different measurement without pulling walls apart or losing a roof",
     { timeout: 30_000 },
     () => {
-      const load = () => Plan.fromJson(testPlan as unknown as JsonPlan);
+      // Without its own measurements, which would fix most of its walls
+      const load = () => Plan.fromJson({ ...testPlan, measurements: [] } as unknown as JsonPlan);
       const names = load().buildings.flatMap((building, b) =>
         building.levels.flatMap((level, l) => level.rooms.map((_, r) => [b, l, r] as const)),
       );

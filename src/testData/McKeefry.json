@@ -8,6 +8,29 @@
     { "id": "olive", "name": "Olive", "description": "Wall paint used in some rooms", "value": "A7AA8D" },
     { "id": "roof-green", "name": "Roof green", "value": "3E5C3E" }
   ],
+  "materials": [
+    {
+      "id": "carpet",
+      "name": "Carpet",
+      "type": "carpet",
+      "plainColour": "96816F",
+      "texture": { "file": "carpet-604730dd.jpg", "width": 506, "height": 528 }
+    },
+    {
+      "id": "vinyl",
+      "name": "Vinyl tiles",
+      "type": "vinyl",
+      "plainColour": "A19283",
+      "texture": { "file": "vinyl-214632c7.jpg", "width": 500, "height": 500 }
+    },
+    {
+      "id": "carpet-2",
+      "name": "Garage Carpet",
+      "type": "carpet",
+      "plainColour": "7B766E",
+      "texture": { "file": "carpet-be2fc88f.jpg", "width": 715, "height": 599 }
+    }
+  ],
   "defaults": {
     "interiorTrim": { "colour": "white" },
     "exteriorTrim": { "colour": "white" },
@@ -31,8 +54,7 @@
       "exterior": { "colour": "trim-green" },
       "glazing": { "widthBottom": 170, "widthRight": 87, "widthLeft": 87, "widthTop": 95 }
     },
-    "interiorWall": { "lining": { "plasterboard": { "thickness": 10 } } },
-    "wall": { "timberFramed": { "width": 90 } }
+    "interiorWall": { "lining": { "plasterboard": { "thickness": 10 } } }
   },
   "fences": [
     { "id": "westFence", "name": "West fence", "start": [8760, -1137], "end": [34098, -859] },
@@ -41,6 +63,683 @@
     { "id": "southFence", "name": "South fence", "start": [8371, 22331], "end": [8760, -1137] },
     { "id": "southGateFence", "name": "South gate fence", "start": [8636, 6338], "end": [9834, 6294] },
     { "id": "fence1", "start": [9834, 6294], "end": [10706, 6321] }
+  ],
+  "measurements": [
+    {
+      "id": "measurement-h7pevp",
+      "from": { "wall": "dsWestExtWall1", "face": "A", "distanceAlong": 351 },
+      "to": { "wall": "wall8", "face": "B" },
+      "distance": 4105,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-avrfaj",
+      "from": { "wall": "dsSouthExtWall", "face": "A", "distanceAlong": 9738 },
+      "to": { "wall": "wall13", "face": "A" },
+      "distance": 4265,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-m5cwng",
+      "from": { "wall": "dsWestExtWall1", "face": "A", "distanceAlong": 4875 },
+      "to": { "wall": "dsToiletLaundryWall1", "face": "B" },
+      "distance": 1619,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-k56k7z",
+      "from": { "wall": "dsWestExtWall1", "face": "A", "distanceAlong": 5938 },
+      "to": { "wall": "wall18", "face": "B" },
+      "distance": 2549,
+      "method": "laser",
+      "tolerance": 8,
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-ptkrxr",
+      "from": { "wall": "dsSouthExtWall", "face": "A", "distanceAlong": 5991 },
+      "to": { "wall": "wall21", "face": "A" },
+      "distance": 4310,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-7f7dyf",
+      "from": { "wall": "dsSouthExtWall", "face": "A", "distanceAlong": 3522 },
+      "to": { "wall": "wall9", "face": "A" },
+      "distance": 6092,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-ch9nfc",
+      "from": { "wall": "wall8", "face": "A", "distanceAlong": 5793 },
+      "to": { "wall": "dsEastWall1", "face": "A" },
+      "distance": 6100,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-u3gk7r",
+      "from": { "wall": "wall23", "face": "A", "distanceAlong": 126 },
+      "to": { "wall": "wall9", "face": "A" },
+      "distance": 787,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-97wcwk",
+      "from": { "wall": "wall8", "face": "A", "distanceAlong": 4863 },
+      "to": { "wall": "wall22", "face": "B" },
+      "distance": 396,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-5r64an",
+      "from": { "wall": "wall13", "face": "B", "distanceAlong": 3167 },
+      "to": { "wall": "wall14", "face": "A" },
+      "distance": 2782,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-xwbxwb",
+      "from": { "wall": "wall18", "face": "A", "distanceAlong": 2327 },
+      "to": { "wall": "wall32", "face": "A" },
+      "distance": 3201,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-4wcxby",
+      "from": { "wall": "wall9", "face": "B", "distanceAlong": 4902 },
+      "to": { "wall": "wall10", "face": "B" },
+      "distance": 3052,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-ehrpb4",
+      "from": { "wall": "wall9", "face": "B", "surface": "core", "distanceAlong": 2450 },
+      "to": { "wall": "wall33", "face": "A", "surface": "core" },
+      "distance": 819,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-kgspnr",
+      "from": { "wall": "wall13", "face": "B", "distanceAlong": 865 },
+      "to": { "wall": "dsToiletLaundryWall2", "face": "A" },
+      "distance": 899,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-ufn8bb",
+      "from": { "wall": "wall14", "face": "B", "distanceAlong": 891 },
+      "to": { "wall": "wall12", "face": "A" },
+      "distance": 3500,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-mh3fmd",
+      "from": { "wall": "wall17", "face": "B", "distanceAlong": 600 },
+      "to": { "wall": "wall10", "face": "B" },
+      "distance": 814,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-7s42dk",
+      "from": { "wall": "wall7", "face": "B", "distanceAlong": 966 },
+      "to": { "wall": "wall10", "face": "B" },
+      "distance": 1209,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-q3ps2w",
+      "from": { "wall": "wall10", "face": "A", "distanceAlong": 4761 },
+      "to": { "wall": "dsNorthExtWall", "face": "A" },
+      "distance": 4865,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-n4gu3g",
+      "from": { "wall": "wall32", "face": "B", "surface": "core", "distanceAlong": 454 },
+      "to": { "wall": "wall34", "face": "A", "surface": "core" },
+      "distance": 2400,
+      "method": "laser",
+      "tolerance": 10,
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-nrtjeh",
+      "from": { "wall": "wall9", "face": "B", "distanceAlong": 494 },
+      "to": { "wall": "wall14", "face": "A" },
+      "distance": 952,
+      "method": "laser",
+      "date": "2026-12-26"
+    },
+    {
+      "id": "measurement-c5cyhp",
+      "from": { "wall": "wall34", "face": "B", "distanceAlong": 1695 },
+      "to": { "wall": "dsEastWall3", "face": "A" },
+      "distance": 913,
+      "method": "laser",
+      "date": "2026-12-27"
+    },
+    {
+      "id": "measurement-jfbvvn",
+      "from": { "wall": "wall15", "face": "A", "distanceAlong": 1947 },
+      "to": { "wall": "dsEastWall3", "face": "A" },
+      "distance": 4441,
+      "method": "laser",
+      "date": "2026-12-27"
+    },
+    {
+      "id": "measurement-3syh3u",
+      "from": { "wall": "wall11", "face": "A", "distanceAlong": 500 },
+      "to": { "wall": "dsEastWall3", "face": "A" },
+      "distance": 5283,
+      "method": "laser",
+      "date": "2026-12-27"
+    },
+    {
+      "id": "measurement-eyrw2r",
+      "from": { "wall": "wall16", "face": "A", "distanceAlong": 1995 },
+      "to": { "wall": "wall15", "face": "B" },
+      "distance": 599,
+      "method": "laser",
+      "date": "2026-12-27"
+    },
+    {
+      "id": "measurement-ugyant",
+      "from": { "wall": "conservatorySouthWall", "face": "A", "distanceAlong": 1179 },
+      "to": { "wall": "conservatoryNorthWall", "face": "A" },
+      "distance": 3506,
+      "method": "laser",
+      "date": "2026-12-27"
+    },
+    {
+      "id": "measurement-26d2k8",
+      "from": { "wall": "dsWestExtWall3", "face": "A", "distanceAlong": 4110 },
+      "to": { "wall": "wall11", "face": "B" },
+      "distance": 3038,
+      "method": "laser",
+      "date": "2026-12-27"
+    },
+    {
+      "id": "measurement-dpegb8",
+      "from": { "wall": "conservatoryWestWall", "face": "A", "distanceAlong": 559 },
+      "to": { "wall": "dsWestExtWall3", "face": "B" },
+      "distance": 2366,
+      "method": "laser",
+      "date": "2026-12-27"
+    },
+    {
+      "id": "measurement-yvqed7",
+      "from": { "wall": "dsSouthExtWall", "face": "A", "distanceAlong": 6991 },
+      "to": { "wall": "wall12", "face": "A" },
+      "distance": 10773,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-q73mhk",
+      "from": { "wall": "dsSouthExtWall", "face": "A", "distanceAlong": 6465 },
+      "to": { "wall": "wall14", "face": "A" },
+      "distance": 7165,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-r5gvd4",
+      "from": { "wall": "wall12", "face": "B", "distanceAlong": 1331 },
+      "to": { "wall": "dsNorthExtWall", "face": "A" },
+      "distance": 3349,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-brmdqu",
+      "from": { "wall": "wall14", "face": "B", "distanceAlong": 2236 },
+      "to": { "wall": "dsNorthExtWall", "face": "A" },
+      "distance": 6960,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-nb9s8u",
+      "from": { "wall": "wall13", "face": "B", "distanceAlong": 2152 },
+      "to": { "wall": "wall14", "face": "A" },
+      "distance": 2783,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-9c7h8b",
+      "from": { "wall": "dsToiletLaundryWall2", "face": "B", "distanceAlong": 1323 },
+      "to": { "wall": "wall14", "face": "A" },
+      "distance": 1767,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-cxv9yd",
+      "from": { "wall": "wall18", "face": "A", "distanceAlong": 1589 },
+      "to": { "wall": "wall8", "face": "B" },
+      "distance": 1449,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-tr94m8",
+      "from": { "wall": "wall8", "face": "B", "distanceAlong": 4787 },
+      "to": { "wall": "wall18", "face": "A" },
+      "distance": 1448,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-6t7es5",
+      "from": { "wall": "wall32", "face": "A", "distanceAlong": 0 },
+      "to": { "wall": "wall15", "face": "A" },
+      "distance": 934,
+      "method": "laser",
+      "tolerance": 10,
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-5ythnv",
+      "from": { "wall": "dsEastWall1", "face": "B", "distanceAlong": -153 },
+      "to": { "wall": "dsEastWall3", "face": "B" },
+      "distance": 945,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-krtsgt",
+      "from": { "wall": "dsWestExtWall3", "face": "B", "distanceAlong": 250 },
+      "to": { "wall": "dsWestExtWall1", "face": "B" },
+      "distance": 938,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-xzmw7m",
+      "from": { "wall": "wall16", "face": "A", "distanceAlong": 1041 },
+      "to": { "wall": "wall15", "face": "B" },
+      "distance": 599,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-hattu7",
+      "from": { "wall": "wall8", "face": "B", "distanceAlong": 6318 },
+      "to": { "wall": "wall32", "face": "A" },
+      "distance": 1754,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-fv27sd",
+      "from": { "wall": "usSouthExtWall", "face": "A", "distanceAlong": 6887 },
+      "to": { "wall": "wall39", "face": "A" },
+      "distance": 3273,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-pr4qa8",
+      "from": { "wall": "usWestExtWall", "face": "A", "distanceAlong": 150 },
+      "to": { "wall": "wall40", "face": "B" },
+      "distance": 2660,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-4ceah2",
+      "from": { "wall": "usSouthExtWall", "face": "A", "distanceAlong": 3947 },
+      "to": { "wall": "wall55", "face": "B" },
+      "distance": 1743,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-668m6j",
+      "from": { "wall": "usSouthExtWall", "face": "A", "distanceAlong": 358 },
+      "to": { "wall": "wall52", "face": "A" },
+      "distance": 2936,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-t54hcn",
+      "from": { "wall": "usWestExtWall", "face": "A", "distanceAlong": 3858 },
+      "to": { "wall": "wall46", "face": "B" },
+      "distance": 1644,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-nfpswq",
+      "from": { "wall": "usWestExtWall", "face": "A", "distanceAlong": 6813 },
+      "to": { "wall": "wall45", "face": "B" },
+      "distance": 1870,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-z76bbn",
+      "from": { "wall": "usWestExtWall", "face": "A", "distanceAlong": 8006 },
+      "to": { "wall": "usEastExtWall", "face": "A" },
+      "distance": 6981,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-dntpyc",
+      "from": { "wall": "usWestExtWall", "face": "A", "distanceAlong": 11143 },
+      "to": { "wall": "wall41", "face": "A" },
+      "distance": 3818,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-rdcfdf",
+      "from": { "wall": "wall55", "face": "A", "distanceAlong": 650 },
+      "to": { "wall": "usNorthExtWall", "face": "A" },
+      "distance": 9416,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-t28w5n",
+      "from": { "wall": "wall40", "face": "A", "distanceAlong": 3860 },
+      "to": { "wall": "wall60", "face": "B" },
+      "distance": 895,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-vvg2tf",
+      "from": { "wall": "wall52", "face": "B", "distanceAlong": 375 },
+      "to": { "wall": "wall58", "face": "A" },
+      "distance": 1519,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-n97fdn",
+      "from": { "wall": "wall57", "face": "A", "distanceAlong": 500 },
+      "to": { "wall": "usEastExtWall", "face": "A" },
+      "distance": 2594,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-tmt57d",
+      "from": { "wall": "wall52", "face": "B", "distanceAlong": 1957 },
+      "to": { "wall": "wall49", "face": "B" },
+      "distance": 3048,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-ct6z5a",
+      "from": { "wall": "wall39", "face": "B", "distanceAlong": 2267 },
+      "to": { "wall": "wall47", "face": "A" },
+      "distance": 1510,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-dgv3yn",
+      "from": { "wall": "wall40", "face": "A", "distanceAlong": 150 },
+      "to": { "wall": "wall56", "face": "B" },
+      "distance": 523,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-kafufr",
+      "from": { "wall": "wall54", "face": "A", "distanceAlong": 150 },
+      "to": { "wall": "usEastExtWall", "face": "A" },
+      "distance": 2930,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-x54psz",
+      "from": { "wall": "wall49", "face": "A", "distanceAlong": 1115 },
+      "to": { "wall": "wall48", "face": "A" },
+      "distance": 1909,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-gew5t3",
+      "from": { "wall": "wall48", "face": "B", "distanceAlong": 2663 },
+      "to": { "wall": "usNorthExtWall", "face": "A" },
+      "distance": 3040,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-aaam95",
+      "from": { "wall": "usNorthExtWall", "face": "B", "surface": "core", "distanceAlong": 5432 },
+      "to": { "wall": "wall50", "face": "A", "surface": "core" },
+      "distance": 2976,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-sa9d84",
+      "from": { "wall": "wall59", "face": "B", "distanceAlong": 500 },
+      "to": { "wall": "usNorthExtWall", "face": "A" },
+      "distance": 3540,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-y27acr",
+      "from": { "wall": "wall39", "face": "B", "distanceAlong": 500 },
+      "to": { "wall": "wall44", "face": "A" },
+      "distance": 2575,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-vtpk4f",
+      "from": { "wall": "wall43", "face": "B", "distanceAlong": 1422 },
+      "to": { "wall": "wall59", "face": "A" },
+      "distance": 530,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-w4j5ge",
+      "from": { "wall": "wall40", "face": "A", "distanceAlong": 6410 },
+      "to": { "wall": "usEastExtWall", "face": "A" },
+      "distance": 4208,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-rv9jcw",
+      "from": { "wall": "wall49", "face": "A", "distanceAlong": 2699 },
+      "to": { "wall": "usNorthExtWall", "face": "A" },
+      "distance": 5067,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-hfcrc9",
+      "from": { "wall": "wall41", "face": "B", "distanceAlong": 2539 },
+      "to": { "wall": "usEastExtWall", "face": "A" },
+      "distance": 3040,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-sj9vgq",
+      "from": { "wall": "usWestExtWall", "face": "A", "distanceAlong": 3111 },
+      "to": { "wall": "wall60", "face": "B" },
+      "distance": 3660,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-pykza9",
+      "from": { "wall": "usWestExtWall", "face": "A", "distanceAlong": 8860 },
+      "to": { "wall": "wall41", "face": "A" },
+      "distance": 3823,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-g375uk",
+      "from": { "wall": "usWestExtWall", "face": "A", "distanceAlong": 2782 },
+      "to": { "wall": "usEastExtWall", "face": "A" },
+      "distance": 6980,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-ur2zeb",
+      "from": { "wall": "wall46", "face": "A", "distanceAlong": 473 },
+      "to": { "wall": "wall40", "face": "B" },
+      "distance": 907,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-fvwsap",
+      "from": { "wall": "wall40", "face": "B", "distanceAlong": 5185 },
+      "to": { "wall": "usWestExtWall", "face": "A" },
+      "distance": 2654,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-m8pnwb",
+      "from": { "wall": "wall45", "face": "A", "distanceAlong": 133 },
+      "to": { "wall": "wall40", "face": "B" },
+      "distance": 671,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-kda7r2",
+      "from": { "wall": "usWestExtWall", "face": "A", "distanceAlong": 7455 },
+      "to": { "wall": "wall40", "face": "B" },
+      "distance": 2662,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-2326tj",
+      "from": { "wall": "wall44", "face": "B", "distanceAlong": 2626 },
+      "to": { "wall": "wall43", "face": "A" },
+      "distance": 907,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-ngyjha",
+      "from": { "wall": "wall44", "face": "B", "distanceAlong": 1864 },
+      "to": { "wall": "wall43", "face": "A" },
+      "distance": 905,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-3uxcff",
+      "from": { "wall": "wall44", "face": "B", "distanceAlong": 874 },
+      "to": { "wall": "wall43", "face": "A" },
+      "distance": 905,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-bwkr7j",
+      "from": { "wall": "wall47", "face": "B", "distanceAlong": 578 },
+      "to": { "wall": "wall44", "face": "A" },
+      "distance": 953,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-dwqm9x",
+      "from": { "wall": "wall60", "face": "A", "distanceAlong": 180 },
+      "to": { "wall": "usEastExtWall", "face": "A" },
+      "distance": 3203,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-8t64df",
+      "from": { "wall": "usSouthExtWall", "face": "A", "distanceAlong": 3404 },
+      "to": { "wall": "wall55", "face": "B" },
+      "distance": 1743,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-zvxf9m",
+      "from": { "wall": "wall56", "face": "A", "distanceAlong": 154 },
+      "to": { "wall": "wall54", "face": "B" },
+      "distance": 521,
+      "method": "laser",
+      "date": "2026-12-29"
+    },
+    {
+      "id": "measurement-k7e6zt",
+      "from": { "wall": "wall60", "face": "A", "distanceAlong": 3106 },
+      "to": { "wall": "usEastExtWall", "face": "A" },
+      "distance": 3202,
+      "method": "laser",
+      "date": "2026-12-30"
+    },
+    {
+      "id": "measurement-zmgusp",
+      "from": { "wall": "wall60", "face": "A", "distanceAlong": 2663 },
+      "to": { "wall": "wall57", "face": "B" },
+      "distance": 500,
+      "method": "laser",
+      "date": "2026-12-30"
+    },
+    {
+      "id": "measurement-fjwcpx",
+      "from": { "wall": "wall46", "face": "A", "distanceAlong": 1290 },
+      "to": { "wall": "wall60", "face": "B" },
+      "distance": 1912,
+      "method": "laser",
+      "date": "2026-12-30"
+    },
+    {
+      "id": "measurement-bqetsy",
+      "from": { "wall": "usWestExtWall", "face": "A", "distanceAlong": 5345 },
+      "to": { "wall": "wall60", "face": "B" },
+      "distance": 3669,
+      "method": "laser",
+      "date": "2026-12-30"
+    },
+    {
+      "id": "measurement-q5yvhq",
+      "from": { "wall": "usWestExtWall", "face": "A", "distanceAlong": 5626 },
+      "to": { "wall": "usEastExtWall", "face": "A" },
+      "distance": 6977,
+      "method": "laser",
+      "date": "2026-12-30"
+    }
   ],
   "buildings": [
     {
@@ -62,30 +761,31 @@
             "bevelled": { "bevelDepth": 10, "bevelWidth": 40 }
           }
         },
-        "wall": { "timberFramed": { "studCentreSpacing": 400 } },
+        "wall": { "timberFramed": { "studCentreSpacing": 400, "width": 95 } },
         "exteriorWall": { "cladding": { "type": "weatherboard" }, "colour": "white" },
         "interiorWall": { "lining": { "type": "plasterboard" } },
-        "roof": { "colour": "roof-green", "soffit": { "lip": 15 } }
+        "roof": { "colour": "roof-green", "soffit": { "lip": 15 } },
+        "floor": { "covering": { "type": "carpet", "carpet": { "material": "carpet", "thickness": 18 } } }
       },
       "heightAboveGround": 100,
       "levels": [
         {
           "id": "floor-0",
           "number": 0,
-          "name": "Floor 0",
+          "name": "Downstairs",
           "defaults": { "floor": { "structure": { "type": "slab", "slab": { "thickness": 200 } } } },
           "walls": [
             {
               "id": "dsNorthExtWall",
               "name": "Downstairs north exterior wall",
               "type": "timberFramed",
-              "start": [25134, 7357],
-              "end": [25134, 15867],
+              "start": [25139, 7188],
+              "end": [25139, 15740],
               "openings": [
                 {
                   "id": "diningRoomWindow",
                   "name": "Dining Room window",
-                  "distanceAlongWall": 1532,
+                  "distanceAlongWall": 1669,
                   "width": 1800,
                   "height": 875,
                   "distanceFromFloor": 1125,
@@ -111,7 +811,7 @@
                 {
                   "id": "loungeSideWindow",
                   "name": "Lounge side window",
-                  "distanceAlongWall": 5784,
+                  "distanceAlongWall": 5921,
                   "width": 3306,
                   "height": 1575,
                   "distanceFromFloor": 425,
@@ -163,13 +863,13 @@
               "id": "dsEastWall3",
               "name": "Downstairs east wall 3",
               "type": "timberFramed",
-              "start": [25134, 15867],
-              "end": [16995, 15867],
+              "start": [25139, 15740],
+              "end": [16994, 15740],
               "openings": [
                 {
                   "id": "loungeFrontWindow",
                   "name": "Lounge front window",
-                  "distanceAlongWall": 2441,
+                  "distanceAlongWall": 2434,
                   "width": 3230,
                   "height": 1965,
                   "distanceFromFloor": 30,
@@ -243,7 +943,7 @@
                 {
                   "id": "frontDoor",
                   "name": "Front door",
-                  "distanceAlongWall": 6550,
+                  "distanceAlongWall": 6543,
                   "width": 2726,
                   "height": 1975,
                   "distanceFromFloor": 30,
@@ -283,28 +983,28 @@
               "id": "dsEastWall2",
               "name": "Downstairs east wall 2",
               "type": "timberFramed",
-              "start": [16995, 15867],
-              "end": [16995, 16599]
+              "start": [16994, 15740],
+              "end": [16994, 16685]
             },
             {
               "id": "verandahVirtualWall2",
               "name": "Verandah virtual wall 2",
               "type": "timberFramed",
-              "start": [25129, 15867],
-              "end": [25129, 16599],
+              "start": [25134, 15740],
+              "end": [25134, 16685],
               "virtual": true
             },
             {
               "id": "dsSouthExtWall",
               "name": "Downstairs south exterior wall",
               "type": "timberFramed",
-              "start": [10786, 16599],
+              "start": [10786, 16685],
               "end": [10786, 6250],
               "openings": [
                 {
                   "id": "garageWindow1",
                   "name": "Garage window 1",
-                  "distanceAlongWall": 1372,
+                  "distanceAlongWall": 1458,
                   "width": 900,
                   "height": 930,
                   "distanceFromFloor": 1200,
@@ -320,7 +1020,7 @@
                 {
                   "id": "garageWindow2",
                   "name": "Garage window 2",
-                  "distanceAlongWall": 4621,
+                  "distanceAlongWall": 4707,
                   "width": 900,
                   "height": 930,
                   "distanceFromFloor": 1200,
@@ -335,7 +1035,7 @@
                 },
                 {
                   "id": "window10",
-                  "distanceAlongWall": 8060,
+                  "distanceAlongWall": 8146,
                   "width": 1790,
                   "height": 870,
                   "distanceFromFloor": 1135,
@@ -354,21 +1054,21 @@
               "id": "dsWestVirtualWall1",
               "name": "Downstairs west virtual wall 1",
               "type": "timberFramed",
-              "start": [18145, 6250],
-              "end": [21773, 6250],
+              "start": [18063, 6250],
+              "end": [21541, 6250],
               "virtual": true
             },
             {
               "id": "dsWestExtWall2",
               "name": "Downstairs west exterior wall 2",
               "type": "timberFramed",
-              "start": [18145, 6250],
-              "end": [18145, 7357],
+              "start": [18063, 6250],
+              "end": [18063, 7188],
               "openings": [
                 {
                   "id": "laundryExtDoor",
                   "name": "Laundry exterior door",
-                  "distanceAlongWall": 614,
+                  "distanceAlongWall": 476,
                   "width": 828,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -385,19 +1085,38 @@
                 }
               ]
             },
-            { "id": "wall7", "type": "timberFramed", "start": [18961, 12711], "end": [18961, 14843] },
-            { "id": "wall8", "type": "timberFramed", "start": [10786, 10497], "end": [16995, 10497] },
+            { "id": "wall7", "type": "timberFramed", "start": [18836, 12224], "end": [18836, 14712] },
+            {
+              "id": "wall8",
+              "type": "timberFramed",
+              "start": [10786, 10470],
+              "end": [16994, 10470],
+              "openings": [
+                {
+                  "id": "opening-sehzqw",
+                  "distanceAlongWall": 4857,
+                  "width": 700,
+                  "contents": [
+                    { "id": "door-n9r5kt", "type": "StandardDoor", "hingeSide": "left", "swingDirection": "out" }
+                  ]
+                }
+              ],
+              "lights": [
+                { "id": "light-ryateg", "face": "B", "distanceAlongWall": 1679 },
+                { "id": "light-fzjbc6", "face": "B", "distanceAlongWall": 3015 }
+              ]
+            },
             {
               "id": "wall9",
               "type": "timberFramed",
-              "start": [16995, 10497],
-              "end": [16995, 15867],
+              "start": [16994, 10470],
+              "end": [16994, 15740],
               "openings": [
                 {
                   "id": "garageIntDoor",
                   "name": "Garage interior door",
-                  "distanceAlongWall": 590,
-                  "width": 900,
+                  "distanceAlongWall": 622,
+                  "width": 767,
                   "height": 2100,
                   "distanceFromFloor": 0,
                   "contents": [
@@ -409,13 +1128,13 @@
             {
               "id": "wall10",
               "type": "timberFramed",
-              "start": [20188, 15867],
-              "end": [20188, 10500],
+              "start": [20160, 15740],
+              "end": [20160, 10341],
               "openings": [
                 {
                   "id": "loungeDoor",
                   "name": "Lounge door",
-                  "distanceAlongWall": 1308,
+                  "distanceAlongWall": 1202,
                   "width": 800,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -429,18 +1148,19 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "lights": [{ "id": "light-nz5hns", "face": "A", "distanceAlongWall": 4050 }]
             },
             {
               "id": "wall11",
               "type": "timberFramed",
-              "start": [20188, 10500],
-              "end": [25134, 10500],
+              "start": [20160, 10341],
+              "end": [25139, 10341],
               "openings": [
                 {
                   "id": "loungeDiningDoubleDoors",
                   "name": "Lounge dining double doors",
-                  "distanceAlongWall": 3268,
+                  "distanceAlongWall": 3306,
                   "width": 1610,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -464,18 +1184,19 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "lights": [{ "id": "light-q6r3vu", "face": "A", "distanceAlongWall": 900 }]
             },
             {
               "id": "wall12",
               "type": "timberFramed",
-              "start": [21769, 7357],
-              "end": [21769, 10500],
+              "start": [21676, 7188],
+              "end": [21676, 10341],
               "openings": [
                 {
                   "id": "kitchenDiningRoomDoor",
                   "name": "Kitchen Dining Room door",
-                  "distanceAlongWall": 1883,
+                  "distanceAlongWall": 2020,
                   "width": 750,
                   "height": 2100,
                   "distanceFromFloor": 0
@@ -485,8 +1206,8 @@
             {
               "id": "wall13",
               "type": "timberFramed",
-              "start": [15172, 6250],
-              "end": [15172, 10497],
+              "start": [15166, 6250],
+              "end": [15166, 10470],
               "openings": [
                 {
                   "id": "familyRoomDoorway",
@@ -503,13 +1224,13 @@
             {
               "id": "wall14",
               "type": "timberFramed",
-              "start": [18145, 7357],
-              "end": [18145, 11453],
+              "start": [18063, 7188],
+              "end": [18063, 11183],
               "openings": [
                 {
                   "id": "hallwayKitchenDoor",
                   "name": "Hallway Kitchen door",
-                  "distanceAlongWall": 2409,
+                  "distanceAlongWall": 2546,
                   "width": 750,
                   "height": 2100,
                   "distanceFromFloor": 0
@@ -519,14 +1240,14 @@
             {
               "id": "wall15",
               "type": "timberFramed",
-              "start": [18145, 11453],
-              "end": [20188, 11453],
+              "start": [18063, 11183],
+              "end": [20160, 11183],
               "openings": [
                 {
                   "id": "coatCupboardDoorway",
                   "name": "Coat Cupboard doorway",
-                  "distanceAlongWall": 1502,
-                  "width": 800,
+                  "distanceAlongWall": 1597,
+                  "width": 700,
                   "height": 2100,
                   "distanceFromFloor": 0,
                   "contents": [
@@ -538,13 +1259,13 @@
             {
               "id": "wall16",
               "type": "timberFramed",
-              "start": [18145, 10649],
-              "end": [20188, 10649],
+              "start": [18063, 10469],
+              "end": [20160, 10469],
               "openings": [
                 {
                   "id": "kitchenCupboardDoorway",
                   "name": "Kitchen Cupboard doorway",
-                  "distanceAlongWall": 444,
+                  "distanceAlongWall": 536,
                   "width": 747,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -554,17 +1275,17 @@
                 }
               ]
             },
-            { "id": "wall17", "type": "timberFramed", "start": [19132, 10649], "end": [19132, 11453] },
+            { "id": "wall17", "type": "timberFramed", "start": [19231, 10469], "end": [19231, 11183] },
             {
               "id": "wall18",
               "type": "timberFramed",
-              "start": [15172, 8901],
-              "end": [18145, 8901],
+              "start": [15166, 8907],
+              "end": [18063, 8907],
               "openings": [
                 {
                   "id": "laundryDoor",
                   "name": "Laundry door",
-                  "distanceAlongWall": 2364,
+                  "distanceAlongWall": 2375,
                   "width": 800,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -584,20 +1305,20 @@
               "id": "dsToiletLaundryWall2",
               "name": "Downstairs Toilet Laundry wall 2",
               "type": "timberFramed",
-              "start": [16224, 6250],
-              "end": [16224, 7981]
+              "start": [16181, 6250],
+              "end": [16181, 7984]
             },
             {
               "id": "dsToiletLaundryWall1",
               "name": "Downstairs Toilet Laundry wall 1",
               "type": "timberFramed",
-              "start": [15172, 7981],
-              "end": [16224, 7981],
+              "start": [15166, 7984],
+              "end": [16181, 7984],
               "openings": [
                 {
                   "id": "dsToiletDoor",
                   "name": "Downstairs Toilet door",
-                  "distanceAlongWall": 526,
+                  "distanceAlongWall": 537,
                   "width": 772,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -607,53 +1328,48 @@
                 }
               ]
             },
-            { "id": "wall21", "type": "timberFramed", "start": [15190, 10497], "end": [15190, 10924] },
-            { "id": "wall22", "type": "timberFramed", "start": [15190, 10924], "end": [16170, 10924] },
-            { "id": "wall23", "type": "timberFramed", "start": [16170, 10924], "end": [16170, 10497] },
+            { "id": "wall21", "type": "timberFramed", "start": [15211, 10470], "end": [15211, 10981] },
+            { "id": "wall22", "type": "timberFramed", "start": [15211, 10981], "end": [16092, 10981] },
+            { "id": "wall23", "type": "timberFramed", "start": [16092, 10981], "end": [16092, 10470] },
             {
               "id": "verandahVirtualWall1",
               "name": "Verandah virtual wall 1",
               "type": "timberFramed",
-              "start": [25129, 16599],
-              "end": [16995, 16599],
+              "start": [25134, 16685],
+              "end": [16994, 16685],
               "virtual": true
             },
             {
               "id": "conservatorySouthWall",
               "name": "Conservatory south wall",
-              "type": "timberFramed",
-              "start": [21773, 7357],
-              "end": [21773, 4725],
-              "openings": [
-                {
-                  "id": "conservatorySouthWindow",
-                  "name": "Conservatory south window",
-                  "distanceAlongWall": 1333,
-                  "width": 2398,
-                  "height": 2000,
-                  "distanceFromFloor": 0,
-                  "contents": [
-                    {
-                      "id": "window-k46xdz",
-                      "type": "Window",
-                      "windowType": "awning",
-                      "lites": { "columns": 3, "rows": 2 }
-                    }
-                  ]
-                }
-              ]
+              "type": "glazed",
+              "start": [21541, 7188],
+              "end": [21541, 4719],
+              "width": 92,
+              "frame": {
+                "rows": [
+                  {
+                    "size": 1980,
+                    "columns": [
+                      { "item": { "type": "SlidingDoor", "glazing": { "midRail": { "height": 725, "width": 50 } } } },
+                      { "size": 800, "rows": [{ "size": 725 }, {}] }
+                    ]
+                  },
+                  { "columns": [{}, {}, { "size": 800 }] }
+                ]
+              }
             },
             {
               "id": "dsEastWall1",
               "name": "Downstairs east wall 1",
               "type": "timberFramed",
-              "start": [16995, 16599],
-              "end": [10786, 16599],
+              "start": [16994, 16685],
+              "end": [10786, 16685],
               "openings": [
                 {
                   "id": "garageSlidingDoors",
                   "name": "Garage sliding doors",
-                  "distanceAlongWall": 3109,
+                  "distanceAlongWall": 3108,
                   "width": 5179,
                   "height": 2100,
                   "distanceFromFloor": -100,
@@ -664,64 +1380,42 @@
             {
               "id": "conservatoryWestWall",
               "name": "Conservatory west wall",
-              "type": "timberFramed",
-              "start": [21773, 4725],
-              "end": [25134, 4725],
-              "openings": [
-                {
-                  "id": "conservatoryWestWindow",
-                  "name": "Conservatory west window",
-                  "distanceAlongWall": 1702,
-                  "width": 3202,
-                  "height": 2000,
-                  "distanceFromFloor": 0,
-                  "contents": [
-                    {
-                      "id": "window-pqum2j",
-                      "type": "Window",
-                      "windowType": "awning",
-                      "lites": { "columns": 3, "rows": 2 }
-                    }
-                  ]
-                }
-              ]
+              "type": "glazed",
+              "start": [21541, 4719],
+              "end": [25139, 4719],
+              "width": 92,
+              "frame": {
+                "rows": [
+                  { "size": 725, "columns": [{ "size": 785 }, {}, {}, { "size": 785 }] },
+                  { "columns": [{ "size": 785 }, {}, { "size": 785 }] }
+                ]
+              }
             },
             {
               "id": "conservatoryNorthWall",
               "name": "Conservatory north wall",
-              "type": "timberFramed",
-              "start": [25134, 4725],
-              "end": [25134, 7357],
-              "openings": [
-                {
-                  "id": "conservatoryNorthWindow",
-                  "name": "Conservatory north window",
-                  "distanceAlongWall": 1300,
-                  "width": 2398,
-                  "height": 2000,
-                  "distanceFromFloor": 0,
-                  "contents": [
-                    {
-                      "id": "window-6rtzce",
-                      "type": "Window",
-                      "windowType": "awning",
-                      "lites": { "columns": 3, "rows": 2 }
-                    }
-                  ]
-                }
-              ]
+              "type": "glazed",
+              "start": [25139, 4719],
+              "end": [25139, 7188],
+              "width": 92,
+              "frame": {
+                "rows": [
+                  { "size": 1980, "rows": [{ "size": 725, "columns": [{}, {}, {}] }, { "columns": [{}, {}, {}] }] },
+                  { "columns": [{}, {}, {}] }
+                ]
+              }
             },
             {
               "id": "dsWestExtWall3",
               "name": "Downstairs west exterior wall 3",
               "type": "timberFramed",
-              "start": [18145, 7357],
-              "end": [25134, 7357],
+              "start": [18063, 7188],
+              "end": [25139, 7188],
               "openings": [
                 {
                   "id": "conservatoryDblDoors",
                   "name": "Conservatory double doors",
-                  "distanceAlongWall": 5284,
+                  "distanceAlongWall": 5376,
                   "width": 1570,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -748,7 +1442,7 @@
                 {
                   "id": "kitchenWindow",
                   "name": "Kitchen window",
-                  "distanceAlongWall": 1852,
+                  "distanceAlongWall": 1944,
                   "width": 2375,
                   "height": 920,
                   "distanceFromFloor": 1100,
@@ -773,7 +1467,7 @@
               "name": "Downstairs west exterior wall 1",
               "type": "timberFramed",
               "start": [10786, 6250],
-              "end": [18145, 6250],
+              "end": [18063, 6250],
               "openings": [
                 {
                   "id": "window23",
@@ -906,19 +1600,19 @@
               "id": "dsWestVirtualWall2",
               "name": "Downstairs west virtual wall 2",
               "type": "timberFramed",
-              "start": [21773, 6250],
-              "end": [25134, 6250],
+              "start": [21541, 6250],
+              "end": [25139, 6250],
               "virtual": true
             },
             {
               "id": "wall32",
               "type": "timberFramed",
-              "start": [18113, 12711],
-              "end": [16995, 12711],
+              "start": [17908, 12224],
+              "end": [16994, 12224],
               "openings": [
                 {
                   "id": "door18",
-                  "distanceAlongWall": 601,
+                  "distanceAlongWall": 386,
                   "width": 755,
                   "distanceFromFloor": 0,
                   "contents": [
@@ -927,9 +1621,9 @@
                 }
               ]
             },
-            { "id": "wall33", "type": "timberFramed", "start": [18113, 12711], "end": [18113, 13601] },
-            { "id": "wall34", "type": "timberFramed", "start": [18961, 14843], "end": [16995, 14843] },
-            { "id": "wall1", "type": "timberFramed", "start": [18961, 12711], "end": [18113, 12711], "virtual": true }
+            { "id": "wall33", "type": "timberFramed", "start": [17908, 12224], "end": [17908, 13601] },
+            { "id": "wall34", "type": "timberFramed", "start": [18836, 14712], "end": [16994, 14712] },
+            { "id": "wall1", "type": "timberFramed", "start": [18836, 12224], "end": [17908, 12224], "virtual": true }
           ],
           "rooms": [
             {
@@ -942,7 +1636,7 @@
               "name": "Garage",
               "defaults": {
                 "ceiling": { "lining": { "type": "none" } },
-                "floor": { "offset": 100 },
+                "floor": { "offset": 100, "covering": { "carpet": { "material": "carpet-2" } } },
                 "interiorWall": { "colour": "white" }
               },
               "walls": [
@@ -993,6 +1687,7 @@
             {
               "id": "kitchen",
               "name": "Kitchen",
+              "defaults": { "floor": { "covering": { "type": "vinyl", "vinyl": { "material": "vinyl" } } } },
               "walls": [
                 { "ref": "wall12" },
                 { "ref": "wall11" },
@@ -1032,12 +1727,14 @@
             {
               "id": "kitchen-cupboard",
               "name": "Kitchen Cupboard",
+              "defaults": { "floor": { "covering": { "type": "vinyl", "vinyl": { "material": "vinyl" } } } },
               "walls": [{ "ref": "wall17" }, { "ref": "wall15" }, { "ref": "wall14" }, { "ref": "wall16" }],
-              "label": { "text": "Kitchen\nCupboard", "position": [18628, 11048], "fontSize": 180 }
+              "label": { "text": "Kitchen\nCupboard", "position": [18628, 10827], "fontSize": 180 }
             },
             {
               "id": "laundry",
               "name": "Laundry",
+              "defaults": { "floor": { "covering": { "type": "vinyl", "vinyl": { "material": "vinyl" } } } },
               "walls": [
                 { "ref": "dsWestExtWall1" },
                 { "ref": "dsWestExtWall2" },
@@ -1052,7 +1749,10 @@
             {
               "id": "toilet",
               "name": "Toilet",
-              "defaults": { "interiorWall": { "colour": "olive" } },
+              "defaults": {
+                "interiorWall": { "colour": "olive" },
+                "floor": { "covering": { "type": "vinyl", "vinyl": { "material": "vinyl" } } }
+              },
               "walls": [
                 { "ref": "dsWestExtWall1" },
                 { "ref": "dsToiletLaundryWall2" },
@@ -1076,7 +1776,7 @@
                 { "ref": "verandahVirtualWall2" },
                 { "ref": "verandahVirtualWall1" }
               ],
-              "label": { "position": [21062, 16265] }
+              "label": { "position": [21062, 16322] }
             },
             {
               "id": "mini-verandah",
@@ -1088,7 +1788,7 @@
                 { "ref": "dsWestExtWall2" },
                 { "ref": "dsWestVirtualWall1" }
               ],
-              "label": { "position": [19934, 6771] }
+              "label": { "position": [19877, 6695] }
             },
             {
               "id": "cupboard-under-the-stairs",
@@ -1099,25 +1799,47 @@
                 { "ref": "wall9" },
                 { "ref": "wall32" },
                 { "ref": "wall1" }
-              ]
+              ],
+              "label": { "text": "Cupboard\nunder the stairs", "position": [17915, 14225], "fontSize": 210 }
             }
-          ]
+          ],
+          "ceilingLights": [
+            { "id": "light-5sxsxj", "position": [22669, 13361] },
+            { "id": "light-gk4mvr", "position": [23550, 8601] },
+            { "id": "light-juh82c", "position": [20027, 7703] },
+            { "id": "light-sdgwrs", "position": [19998, 8970] },
+            { "id": "light-pfsj4h", "position": [16284, 9730] },
+            { "id": "light-wbyknu", "position": [16817, 7474] },
+            { "id": "light-gs9r69", "position": [15660, 7048] },
+            { "id": "light-uwn5kt", "position": [13031, 8388] },
+            { "id": "light-6rs4at", "position": [12790, 12728] },
+            { "id": "light-rexm55", "position": [15166, 12666] },
+            { "id": "light-hva4hq", "position": [12821, 14944] },
+            { "id": "light-f372tg", "position": [15163, 14931] },
+            { "id": "light-hun9jj", "position": [18975, 11762] },
+            { "id": "light-gwfr5b", "position": [18577, 15207] },
+            { "id": "light-p7wuxu", "position": [18649, 6707] },
+            { "id": "light-63vq33", "position": [22333, 6038] },
+            { "id": "light-wdhrb7", "position": [24312, 6087] }
+          ],
+          "measurementStart": { "walls": ["dsSouthExtWall", "dsWestExtWall1"] }
         },
         {
           "id": "floor-1",
           "number": 1,
-          "name": "Floor 1",
+          "name": "Upstairs",
           "defaults": {
             "ceiling": { "lining": { "type": "plasterboard" } },
-            "floor": { "structure": { "type": "joists", "joists": { "depth": 190, "width": 45, "direction": 90 } } }
+            "floor": { "structure": { "type": "joists", "joists": { "depth": 190, "width": 45, "direction": 90 } } },
+            "wall": { "timberFramed": { "width": 93 } }
           },
           "walls": [
             {
               "id": "usWestExtWall",
               "name": "Upstairs west exterior wall",
               "type": "timberFramed",
-              "start": [10786, 7547],
-              "end": [22847, 7547],
+              "start": [10786, 7702],
+              "end": [22173, 7702],
               "openings": [
                 {
                   "id": "sophiesRoomMainWindow",
@@ -1164,7 +1886,7 @@
                 {
                   "id": "masterBedroomMainWindow",
                   "name": "Master Bedroom main window",
-                  "distanceAlongWall": 10147,
+                  "distanceAlongWall": 9978,
                   "width": 2725,
                   "height": 1270,
                   "distanceFromFloor": 790,
@@ -1205,7 +1927,7 @@
                 {
                   "id": "showerWindow",
                   "name": "Shower window",
-                  "distanceAlongWall": 6848,
+                  "distanceAlongWall": 6750,
                   "width": 570,
                   "height": 920,
                   "distanceFromFloor": 1150,
@@ -1220,13 +1942,13 @@
               "id": "usNorthExtWall",
               "name": "Upstairs north exterior wall",
               "type": "timberFramed",
-              "start": [22847, 7547],
-              "end": [22847, 14936],
+              "start": [22173, 7702],
+              "end": [22173, 14794],
               "openings": [
                 {
                   "id": "lowerAtticDoor",
                   "name": "Lower Attic door",
-                  "distanceAlongWall": 5140,
+                  "distanceAlongWall": 4985,
                   "width": 600,
                   "height": 860,
                   "distanceFromFloor": 250,
@@ -1244,7 +1966,7 @@
                 {
                   "id": "masterBedroomSideWindow",
                   "name": "Master Bedroom side window",
-                  "distanceAlongWall": 1346,
+                  "distanceAlongWall": 1191,
                   "width": 1175,
                   "height": 570,
                   "distanceFromFloor": 1495,
@@ -1260,7 +1982,7 @@
                 {
                   "id": "officeSideWindow",
                   "name": "Office side window",
-                  "distanceAlongWall": 6260,
+                  "distanceAlongWall": 6105,
                   "width": 570,
                   "height": 570,
                   "distanceFromFloor": 1500,
@@ -1279,13 +2001,13 @@
               "id": "usEastExtWall",
               "name": "Upstairs east exterior wall",
               "type": "timberFramed",
-              "start": [22847, 14936],
-              "end": [10786, 14936],
+              "start": [22173, 14794],
+              "end": [10786, 14794],
               "openings": [
                 {
                   "id": "officeMainWindow",
                   "name": "Office main window",
-                  "distanceAlongWall": 1601,
+                  "distanceAlongWall": 947,
                   "width": 1800,
                   "height": 975,
                   "distanceFromFloor": 1100,
@@ -1311,7 +2033,7 @@
                 {
                   "id": "usStairwellWindow",
                   "name": "Upstairs Stairwell window",
-                  "distanceAlongWall": 4435,
+                  "distanceAlongWall": 3792,
                   "width": 1180,
                   "height": 975,
                   "distanceFromFloor": 1100,
@@ -1327,7 +2049,7 @@
                 {
                   "id": "spareRoomWindow",
                   "name": "Spare room window",
-                  "distanceAlongWall": 7260,
+                  "distanceAlongWall": 6586,
                   "width": 1800,
                   "height": 975,
                   "distanceFromFloor": 1100,
@@ -1353,7 +2075,7 @@
                 {
                   "id": "ciaransRoomMainWindow",
                   "name": "Ciaran's Room main window",
-                  "distanceAlongWall": 10420,
+                  "distanceAlongWall": 9746,
                   "width": 1800,
                   "height": 975,
                   "distanceFromFloor": 1100,
@@ -1382,13 +2104,13 @@
               "id": "usSouthExtWall",
               "name": "Upstairs south exterior wall",
               "type": "timberFramed",
-              "start": [10786, 14936],
-              "end": [10786, 7547],
+              "start": [10786, 14794],
+              "end": [10786, 7702],
               "openings": [
                 {
                   "id": "ciaransRoomSideWindow",
                   "name": "Ciaran's Room side window",
-                  "distanceAlongWall": 1579,
+                  "distanceAlongWall": 1437,
                   "width": 1790,
                   "height": 565,
                   "distanceFromFloor": 1505,
@@ -1404,7 +2126,7 @@
                 {
                   "id": "sophiesRoomSideWindow",
                   "name": "Sophie's Room side window",
-                  "distanceAlongWall": 6004,
+                  "distanceAlongWall": 5862,
                   "width": 1790,
                   "height": 565,
                   "distanceFromFloor": 1505,
@@ -1412,12 +2134,12 @@
                 }
               ]
             },
-            { "id": "wall39", "type": "timberFramed", "start": [14317, 7547], "end": [14317, 10477] },
+            { "id": "wall39", "type": "timberFramed", "start": [14171, 7702], "end": [14171, 10473] },
             {
               "id": "wall40",
               "type": "timberFramed",
-              "start": [10786, 10477],
-              "end": [18915, 10477],
+              "start": [10786, 10473],
+              "end": [18520, 10473],
               "openings": [
                 {
                   "id": "sophiesRoomClosetDoor",
@@ -1442,7 +2164,7 @@
                 {
                   "id": "upstairsToiletDoor",
                   "name": "Upstairs Toilet door",
-                  "distanceAlongWall": 4708,
+                  "distanceAlongWall": 4561,
                   "width": 800,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -1453,7 +2175,7 @@
                 {
                   "id": "bathroomDoor",
                   "name": "Bathroom door",
-                  "distanceAlongWall": 5781,
+                  "distanceAlongWall": 5634,
                   "width": 785,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -1464,7 +2186,7 @@
                 {
                   "id": "hotWaterCupboardDoor",
                   "name": "Hot water cupboard door",
-                  "distanceAlongWall": 6846,
+                  "distanceAlongWall": 6838,
                   "width": 394,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -1474,17 +2196,17 @@
                 }
               ]
             },
-            { "id": "wall41", "type": "timberFramed", "start": [22847, 11537], "end": [19649, 11537] },
+            { "id": "wall41", "type": "timberFramed", "start": [22173, 11637], "end": [19018, 11637] },
             {
               "id": "wall42",
               "type": "timberFramed",
-              "start": [18915, 10477],
-              "end": [19649, 11537],
+              "start": [18520, 10473],
+              "end": [19018, 11637],
               "openings": [
                 {
                   "id": "masterBedroomDoor",
                   "name": "Master Bedroom door",
-                  "distanceAlongWall": 625,
+                  "distanceAlongWall": 626,
                   "width": 800,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -1494,17 +2216,17 @@
                 }
               ]
             },
-            { "id": "wall43", "type": "timberFramed", "start": [18165, 7547], "end": [18165, 10477] },
+            { "id": "wall43", "type": "timberFramed", "start": [17878, 7702], "end": [17878, 10473] },
             {
               "id": "wall44",
               "type": "timberFramed",
-              "start": [17099, 7547],
-              "end": [17099, 10477],
+              "start": [16859, 7702],
+              "end": [16859, 10473],
               "openings": [
                 {
                   "id": "showerRoomDoor",
                   "name": "Shower room door",
-                  "distanceAlongWall": 1540,
+                  "distanceAlongWall": 1385,
                   "width": 800,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -1514,34 +2236,34 @@
                 }
               ]
             },
-            { "id": "wall45", "type": "timberFramed", "start": [17099, 9627], "end": [18165, 9627] },
+            { "id": "wall45", "type": "timberFramed", "start": [16859, 9687], "end": [17878, 9687] },
             {
               "id": "wall46",
               "type": "timberFramed",
-              "start": [14317, 9397],
-              "end": [16034, 9397],
+              "start": [14171, 9456],
+              "end": [15794, 9456],
               "openings": [
                 {
                   "id": "usToiletOpening",
                   "name": "Upstairs Toilet opening",
-                  "distanceAlongWall": 859,
+                  "distanceAlongWall": 1002,
                   "width": 900,
                   "height": 490,
                   "distanceFromFloor": 1689
                 }
               ]
             },
-            { "id": "wall47", "type": "timberFramed", "start": [16034, 9397], "end": [16034, 10477] },
+            { "id": "wall47", "type": "timberFramed", "start": [15794, 9456], "end": [15794, 10473] },
             {
               "id": "wall48",
               "type": "timberFramed",
-              "start": [19649, 11537],
-              "end": [19649, 14936],
+              "start": [19018, 11637],
+              "end": [19018, 14794],
               "openings": [
                 {
                   "id": "officeDoor",
                   "name": "Office door",
-                  "distanceAlongWall": 632,
+                  "distanceAlongWall": 534,
                   "width": 800,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -1551,16 +2273,16 @@
                 }
               ]
             },
-            { "id": "wall49", "type": "timberFramed", "start": [17002, 14936], "end": [17002, 11537] },
-            { "id": "wall50", "type": "timberFramed", "start": [25134, 6250], "end": [25134, 15433], "attic": true },
-            { "id": "wall51", "type": "timberFramed", "start": [19649, 12708], "end": [18105, 12708], "virtual": true },
-            { "id": "wall52", "type": "timberFramed", "start": [13985, 11537], "end": [13985, 14936] },
-            { "id": "wall53", "type": "timberFramed", "start": [18105, 11537], "end": [17002, 11537], "virtual": true },
+            { "id": "wall49", "type": "timberFramed", "start": [16995, 14794], "end": [16995, 11479] },
+            { "id": "wall50", "type": "timberFramed", "start": [25242, 6250], "end": [25242, 15433], "attic": true },
+            { "id": "wall51", "type": "timberFramed", "start": [19018, 12708], "end": [18105, 12708], "virtual": true },
+            { "id": "wall52", "type": "timberFramed", "start": [13834, 11479], "end": [13834, 14794] },
+            { "id": "wall53", "type": "timberFramed", "start": [18105, 11479], "end": [16995, 11479], "virtual": true },
             {
               "id": "wall54",
               "type": "timberFramed",
-              "start": [10786, 11957],
-              "end": [12672, 11957],
+              "start": [10786, 11748],
+              "end": [12643, 11748],
               "openings": [
                 {
                   "id": "ciaransRoomClosetDoor",
@@ -1573,34 +2295,34 @@
                 }
               ]
             },
-            { "id": "wall55", "type": "timberFramed", "start": [12672, 11957], "end": [12672, 10477] },
-            { "id": "wall56", "type": "timberFramed", "start": [10786, 11217], "end": [12672, 11217] },
+            { "id": "wall55", "type": "timberFramed", "start": [12643, 11748], "end": [12643, 10473] },
+            { "id": "wall56", "type": "timberFramed", "start": [10786, 11112], "end": [12643, 11112] },
             {
               "id": "wall57",
               "type": "timberFramed",
-              "start": [13985, 12237],
-              "end": [15652, 12237],
+              "start": [13834, 12090],
+              "end": [15466, 12090],
               "openings": [
                 {
                   "id": "spareBedroomClosetDoorway",
                   "name": "Spare Bedroom Closet doorway",
-                  "distanceAlongWall": 850,
+                  "distanceAlongWall": 935,
                   "width": 1300,
                   "contents": [{ "id": "door-4t9b6z", "type": "SlidingDoor" }]
                 }
               ]
             },
-            { "id": "wall58", "type": "timberFramed", "start": [15652, 11537], "end": [15652, 12237] },
+            { "id": "wall58", "type": "timberFramed", "start": [15466, 11479], "end": [15466, 12090] },
             {
               "id": "wall59",
               "type": "timberFramed",
-              "start": [18915, 7547],
-              "end": [18915, 10477],
+              "start": [18520, 7702],
+              "end": [18520, 10473],
               "openings": [
                 {
                   "id": "masterBedroomClosetDoor2",
                   "name": "Master Bedroom Closet door 2",
-                  "distanceAlongWall": 840,
+                  "distanceAlongWall": 698,
                   "width": 1300,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -1609,7 +2331,7 @@
                 {
                   "id": "masterBedroomClosetDoor1",
                   "name": "Master Bedroom Closet door 1",
-                  "distanceAlongWall": 2220,
+                  "distanceAlongWall": 2065,
                   "width": 1140,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -1620,13 +2342,13 @@
             {
               "id": "wall60",
               "type": "timberFramed",
-              "start": [12672, 11537],
-              "end": [17002, 11537],
+              "start": [12643, 11479],
+              "end": [16995, 11479],
               "openings": [
                 {
                   "id": "ciaransRoomDoor",
                   "name": "Ciaran's Room door",
-                  "distanceAlongWall": 680,
+                  "distanceAlongWall": 708,
                   "width": 800,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -1637,7 +2359,7 @@
                 {
                   "id": "spareBedroomDoor",
                   "name": "Spare Bedroom door",
-                  "distanceAlongWall": 3766,
+                  "distanceAlongWall": 3794,
                   "width": 800,
                   "height": 2100,
                   "distanceFromFloor": 0,
@@ -1647,18 +2369,18 @@
                 }
               ]
             },
-            { "id": "wall61", "type": "timberFramed", "start": [18105, 12708], "end": [18105, 11537], "virtual": true },
-            { "id": "wall62", "type": "timberFramed", "start": [10786, 6250], "end": [25134, 6250], "virtual": true },
-            { "id": "wall64", "type": "timberFramed", "start": [25129, 16599], "end": [10786, 16599], "virtual": true },
-            { "id": "wall65", "type": "timberFramed", "start": [25129, 15433], "end": [25129, 16599], "attic": true },
-            { "id": "wall66", "type": "timberFramed", "start": [10786, 7547], "end": [10786, 6250], "attic": true },
-            { "id": "wall67", "type": "timberFramed", "start": [10786, 16599], "end": [10786, 14936], "attic": true },
+            { "id": "wall61", "type": "timberFramed", "start": [18105, 12708], "end": [18105, 11479], "virtual": true },
+            { "id": "wall62", "type": "timberFramed", "start": [10786, 6250], "end": [25242, 6250], "virtual": true },
+            { "id": "wall64", "type": "timberFramed", "start": [25242, 16599], "end": [10786, 16599], "virtual": true },
+            { "id": "wall65", "type": "timberFramed", "start": [25242, 15433], "end": [25242, 16599], "attic": true },
+            { "id": "wall66", "type": "timberFramed", "start": [10786, 7702], "end": [10786, 6250], "attic": true },
+            { "id": "wall67", "type": "timberFramed", "start": [10786, 16599], "end": [10786, 14794], "attic": true },
             {
               "id": "garageLowerAtticBoundary",
               "name": "Garage Lower Attic boundary",
               "type": "timberFramed",
-              "start": [17002, 14936],
-              "end": [17002, 16599],
+              "start": [16995, 14794],
+              "end": [16995, 16599],
               "virtual": true
             }
           ],
@@ -1736,7 +2458,8 @@
                 { "ref": "wall60" },
                 { "ref": "wall52" },
                 { "ref": "usEastExtWall" }
-              ]
+              ],
+              "label": { "position": [12298, 13553] }
             },
             {
               "id": "office",
@@ -1758,13 +2481,14 @@
                 { "ref": "wall51" },
                 { "ref": "wall48" },
                 { "ref": "usEastExtWall" }
-              ]
+              ],
+              "label": { "position": [18382, 13550] }
             },
             {
               "id": "closet-2",
               "name": "Closet",
               "walls": [{ "ref": "wall55" }, { "ref": "wall56" }, { "ref": "usSouthExtWall" }, { "ref": "wall40" }],
-              "label": { "fontSize": 240 }
+              "label": { "position": [11735, 10862], "fontSize": 240 }
             },
             {
               "id": "closet-3",
@@ -1821,9 +2545,10 @@
               ],
               "label": { "position": [16143, 11004] }
             }
-          ]
+          ],
+          "measurementStart": { "walls": ["usWestExtWall", "usSouthExtWall"] }
         },
-        { "id": "floor-2", "number": 2, "name": "Floor 2" }
+        { "id": "floor-2", "number": 2, "name": "Attic" }
       ],
       "roofs": [
         {
@@ -1839,7 +2564,7 @@
           ]
         },
         {
-          "id": "roof2",
+          "id": "lowerRoof",
           "name": "Lower roof",
           "level": "floor-0",
           "pitch": 16,
@@ -1857,11 +2582,11 @@
           ]
         },
         {
-          "id": "roof3",
+          "id": "conservatoryRoof",
           "name": "Conservatory Roof",
           "level": "floor-0",
-          "pitch": 11.7,
-          "eavesHeight": 2270,
+          "pitch": 19.6,
+          "eavesHeight": 2080,
           "edges": [
             { "ref": "dsWestExtWall3", "type": "gable", "overhang": 0 },
             { "ref": "conservatorySouthWall", "type": "gable", "overhang": 20 },
@@ -1905,15 +2630,16 @@
             {
               "id": "shed",
               "name": "Shed",
-              "walls": [{ "ref": "wall1-2" }, { "ref": "wall2" }, { "ref": "wall3" }, { "ref": "wall4" }]
+              "walls": [{ "ref": "wall1-2" }, { "ref": "wall2" }, { "ref": "wall3" }, { "ref": "wall4" }],
+              "label": { "position": [9311, 11549] }
             }
           ]
         }
       ],
       "roofs": [
         {
-          "id": "roof1-2",
-          "name": "Roof 1",
+          "id": "shedRoof",
+          "name": "Shed Roof",
           "level": "ground",
           "edges": [
             { "ref": "wall1-2", "pitch": 5, "overhang": 80 },

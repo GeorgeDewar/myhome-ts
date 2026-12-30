@@ -6,7 +6,22 @@ export type SamplePlan = {
   description: string;
   /** The text of its plan.json, loaded only when it is opened. */
   load: () => Promise<string>;
+  /** Its materials' textures by name, likewise. */
+  loadTextures: () => Promise<ReadonlyMap<string, Uint8Array>>;
 };
+
+const pictures = import.meta.glob<string>("../testData/textures/*.jpg", { query: "?url", import: "default" });
+
+const testPlanTextures = async () =>
+  new Map(
+    await Promise.all(
+      Object.entries(pictures).map(async ([path, url]) => {
+        const response = await fetch(await url());
+        if (!response.ok) throw new Error("its pictures couldn't be loaded.");
+        return [path.slice(path.lastIndexOf("/") + 1), new Uint8Array(await response.arrayBuffer())] as const;
+      }),
+    ),
+  );
 
 export const samplePlans: readonly SamplePlan[] = [
   {
@@ -14,6 +29,7 @@ export const samplePlans: readonly SamplePlan[] = [
     name: "McKeefry house",
     description: "A timber-framed house in New Zealand, with an upper storey, garage, verandahs and shed",
     load: async () => (await import("../testData/McKeefry.json?raw")).default,
+    loadTextures: testPlanTextures,
   },
 ];
 

@@ -37,7 +37,7 @@ test("3D, simple lighting, framing where a partition meets an outside wall", asy
 
 test("3D, simple lighting, the trusses and purlins under the roofs", async () => {
   // Set here, as the test plan has none; it stays under the roofs in any other view
-  for (const roof of plan.buildings[0].roofs.filter(({ id }) => id === "roof1" || id === "roof2")) {
+  for (const roof of plan.buildings[0].roofs.filter(({ id }) => id === "roof1" || id === "lowerRoof")) {
     roof.defaults = { roof: { ...roof.defaults?.roof, framing: { type: "trusses" } } };
   }
   // The layers change too, which draws the plan again

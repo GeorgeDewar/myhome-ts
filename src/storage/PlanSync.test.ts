@@ -352,9 +352,17 @@ describe("PlanSync", () => {
   });
 
   describe("file formats", () => {
-    // The test plan as format 1 had it
+    // The test plan as format 1 had it, when a plan had no measurements of its own and roofs didn't give their
+    // levels by ID
     const { openingLining, ...otherDefaults } = testPlan.defaults;
-    const formatOne = { ...testPlan, formatVersion: 1, defaults: { ...otherDefaults, lining: openingLining } };
+    const { measurements: _measurements, ...unmeasured } = testPlan;
+    const buildings = testPlan.buildings.map(({ roofs: _roofs, ...building }) => building);
+    const formatOne = {
+      ...unmeasured,
+      buildings,
+      formatVersion: 1,
+      defaults: { ...otherDefaults, lining: openingLining },
+    };
     const newer = { ...testPlan, formatVersion: PLAN_FORMAT_VERSION + 1 };
 
     it("commit an upgrade on its own when opening an older plan, and undo stops there", async () => {

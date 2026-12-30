@@ -180,7 +180,7 @@ describe("measuring progress", () => {
   });
 
   it("can finish every level of the test plan from its suggestions", () => {
-    const plan = Plan.fromJson(validatePlanJson(structuredClone(testPlan)).document);
+    const plan = Plan.fromJson(validatePlanJson({ ...structuredClone(testPlan), measurements: [] }).document);
     const editor = new PlanEditor(plan, vi.fn());
     const counts = plan.buildings
       .flatMap((building) => building.levels)
@@ -191,6 +191,6 @@ describe("measuring progress", () => {
         expect(measurementProgress(level)!.done).toBe(total);
         return total;
       });
-    expect(counts).toEqual([26, 22, 2]);
+    expect(counts).toEqual([24, 21, 2]);
   });
 });
