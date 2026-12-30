@@ -80,8 +80,8 @@ export const defaultLayerVisibility: LayerVisibility = {
 
 /** Defaults that differ in one view from those above. */
 const viewDefaults: { [View in ViewKind]: Partial<LayerVisibility> } = {
-  // These cover the plan of the rooms; the Roof and Measurement tools show them either way
-  "2d": { roofs: false, measurements: false },
+  // These cover the plan of the rooms or make it busy; the Roof, Measurement and Light tools show theirs either way
+  "2d": { roofs: false, measurements: false, floorCoverings: false, lights: false },
   "3d": {},
 };
 

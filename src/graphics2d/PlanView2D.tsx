@@ -405,14 +405,15 @@ export const PlanView2D = ({
         ? visibleWalls(plan.getWallsOnLevel(level + (ghostLevel.level === "above" ? 1 : -1)), layerVisibility)
         : [];
     const rooms = plan.getRoomsOnLevel(level);
-    const lights = layerVisibility.lights
-      ? lightsOn(
-          plan.buildings.flatMap((building) =>
-            building.levels.filter((candidate) => candidate.number === level).flatMap((item) => item.ceilingLights),
-          ),
-          walls,
-        )
-      : [];
+    const lights =
+      layerVisibility.lights || tool === "light"
+        ? lightsOn(
+            plan.buildings.flatMap((building) =>
+              building.levels.filter((candidate) => candidate.number === level).flatMap((item) => item.ceilingLights),
+            ),
+            walls,
+          )
+        : [];
     const choosableCorners = onChooseStartCorner && drawingLevel ? startCorners(drawingLevel) : [];
     // Always shown while measuring, so that nothing is measured twice
     const measurements =

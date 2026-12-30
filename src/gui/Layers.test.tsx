@@ -25,7 +25,7 @@ describe("layers", () => {
 
   it("hide floor coverings with the decking in 3D, but not in 2D, which has no decking layer", () => {
     expect(shownLayers(viewVisibility("3d", { floorStructures: false }))).toMatchObject({ floorCoverings: false });
-    expect(shownLayers(viewVisibility("2d"))).toMatchObject({ floorCoverings: true });
+    expect(shownLayers(viewVisibility("2d", { floorCoverings: true }))).toMatchObject({ floorCoverings: true });
   });
 });
 
@@ -112,7 +112,8 @@ describe("the Layers panel", () => {
     click(group("finishes"));
     expect(settings["3d"].visibility).toMatchObject({ wallLinings: false, ceilings: false, roofs: true });
     act(() => show("2d"));
-    expect(group("finishes").checked).toBe(true);
+    // Floor coverings are off by default there
+    expect(group("finishes").indeterminate).toBe(true);
     act(() => show("3d"));
     click(group("finishes"));
     expect(settings["3d"].visibility).toEqual(viewVisibility("3d", { skirting: false }));
