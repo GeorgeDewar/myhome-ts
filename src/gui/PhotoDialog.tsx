@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, RotateCcw, RotateCw } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -21,6 +21,7 @@ import {
   orderCorners,
   straightenPhoto,
   suggestedArea,
+  turnFloor,
   type FloorArea,
   type Pixels,
   type StraightenedPhoto,
@@ -43,8 +44,17 @@ type Marked = keyof typeof sheets | "other";
 
 const HANDLES = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y] as const)).filter(([x, y]) => x || y);
 const PREVIEW_PX = 256;
-const LOUPE_PX = 120;
-const LOUPE_ZOOM = 3;
+const LOUPE_PX = 140;
+const LOUPE_ZOOM = 5;
+// How near a finger comes to the loupe before it moves out of the way
+const LOUPE_CLEARANCE_PX = 45;
+// How far a corner goes for each pixel a finger does: slowly, to place it exactly, as far as shows in the loupe as one
+// pixel, and quickly, to get it across the photo, the whole way. Speeds are in pixels a millisecond.
+const FINE_RATE = 1 / LOUPE_ZOOM;
+const FINE_SPEED = 0.15;
+const FULL_SPEED = 0.9;
+const MAXIMUM_TURN = 45;
+const DIAL_PX_PER_DEGREE = 12;
 
 const clamp = (value: number, minimum: number, maximum: number) => Math.min(Math.max(value, minimum), maximum);
 const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
@@ -106,7 +116,10 @@ const Draggable = <T,>({
   );
 };
 
-/** The photo, with four corners to put on something whose size is known. */
+/**
+ * The photo, with four corners to put on something whose size is known. A finger anywhere on it moves the nearest corner,
+ * so that it needn't cover it, and moves it less far than it goes unless it goes quickly.
+ */
 const CornerPicker = ({
   photo,
   url,
@@ -118,58 +131,289 @@ const CornerPicker = ({
   corners: readonly XY[];
   onChange: (corners: XY[]) => void;
 }) => {
+  const paneRef = useRef<HTMLDivElement>(null);
+  const pictureRef = useRef<HTMLDivElement>(null);
   const [held, setHeld] = useState<number>();
+  const [loupeSide, setLoupeSide] = useState<"left" | "right">("left");
+  const [pictureWidth, setPictureWidth] = useState(0);
+  const finger = useRef<{ id: number; x: number; y: number; time: number; speed: number; corner: number; at: XY }>(
+    undefined,
+  );
   const outline = orderCorners(corners) ?? corners;
   const heldCorner = held === undefined ? undefined : corners[held];
+
+  const moveCorner = (index: number, [x, y]: XY): XY => {
+    const moved: XY = [clamp(x, 0, photo.width), clamp(y, 0, photo.height)];
+    onChange(corners.map((corner, at) => (at === index ? moved : corner)));
+    return moved;
+  };
+  // Keeps the loupe where it can be seen, away from the finger or pointer
+  const clearLoupe = (event: PointerEvent, starting: boolean) => {
+    const pane = paneRef.current!.getBoundingClientRect();
+    const [x, y] = [event.clientX - pane.left, event.clientY - pane.top];
+    const reach = LOUPE_PX + 8 + LOUPE_CLEARANCE_PX;
+    if (starting) setLoupeSide(x < pane.width / 2 ? "right" : "left");
+    else if (y < reach && x < reach && x < pane.width / 2) setLoupeSide("right");
+    else if (y < reach && x > pane.width - reach && x > pane.width / 2) setLoupeSide("left");
+  };
+  const release = (event: PointerEvent) => {
+    if (finger.current?.id !== event.pointerId) return;
+    finger.current = undefined;
+    setHeld(undefined);
+  };
+
   return (
-    <div className="photo-picture" style={{ "--aspect": photo.width / photo.height } as CSSProperties}>
-      <img src={url} alt="Your photo" draggable={false} />
-      <svg viewBox={`0 0 ${photo.width} ${photo.height}`} aria-hidden="true">
-        <polygon points={outline.map((corner) => corner.join()).join(" ")} />
-      </svg>
-      {corners.map(([x, y], index) => (
-        <Draggable
-          key={index}
-          as="button"
-          className="photo-corner"
-          aria-label={`Corner ${index + 1}`}
-          style={{ left: percent(x, photo.width), top: percent(y, photo.height) }}
-          value={corners[index]}
-          across={photo.width}
-          onMove={([fromX, fromY], dx, dy) =>
-            onChange(
-              corners.map((corner, at) =>
-                at === index ? [clamp(fromX + dx, 0, photo.width), clamp(fromY + dy, 0, photo.height)] : corner,
-              ),
-            )
-          }
-          onHold={(holding) => setHeld(holding ? index : undefined)}
-        />
-      ))}
-      {heldCorner && <Loupe photo={photo} url={url} at={heldCorner} />}
+    <div
+      ref={paneRef}
+      className="photo-marking"
+      onPointerDownCapture={(event) => {
+        clearLoupe(event, true);
+        setPictureWidth(pictureRef.current!.getBoundingClientRect().width);
+        if (event.pointerType === "mouse") return;
+        event.stopPropagation();
+        if (finger.current) return;
+        const picture = pictureRef.current!.getBoundingClientRect();
+        const scale = photo.width / picture.width;
+        const [x, y] = [(event.clientX - picture.left) * scale, (event.clientY - picture.top) * scale];
+        const distances = corners.map((corner) => Math.hypot(corner[0] - x, corner[1] - y));
+        const corner = distances.indexOf(Math.min(...distances));
+        event.currentTarget.setPointerCapture(event.pointerId);
+        finger.current = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          time: event.timeStamp,
+          speed: 0,
+          corner,
+          at: corners[corner],
+        };
+        setHeld(corner);
+      }}
+      onPointerMoveCapture={(event) => {
+        const from = finger.current;
+        if (event.pointerType === "mouse") {
+          if (held !== undefined) clearLoupe(event, false);
+          return;
+        }
+        if (from?.id !== event.pointerId) return;
+        clearLoupe(event, false);
+        const [dx, dy] = [event.clientX - from.x, event.clientY - from.y];
+        const elapsed = Math.max(1, event.timeStamp - from.time);
+        // Smoothed over about 50 ms, as single events vary
+        const recent = 1 - Math.exp(-elapsed / 50);
+        const speed = from.speed + (Math.hypot(dx, dy) / elapsed - from.speed) * recent;
+        const quickness = clamp((speed - FINE_SPEED) / (FULL_SPEED - FINE_SPEED), 0, 1);
+        const rate = FINE_RATE + (1 - FINE_RATE) * quickness;
+        const scale = (photo.width / pictureRef.current!.getBoundingClientRect().width) * rate;
+        finger.current = {
+          ...from,
+          x: event.clientX,
+          y: event.clientY,
+          time: event.timeStamp,
+          speed,
+          at: moveCorner(from.corner, [from.at[0] + dx * scale, from.at[1] + dy * scale]),
+        };
+      }}
+      onPointerUp={release}
+      onLostPointerCapture={release}
+    >
+      <div
+        ref={pictureRef}
+        className="photo-picture"
+        style={{ "--aspect": photo.width / photo.height } as CSSProperties}
+      >
+        <img src={url} alt="Your photo" draggable={false} />
+        <svg viewBox={`0 0 ${photo.width} ${photo.height}`} aria-hidden="true">
+          <polygon points={outline.map((corner) => corner.join()).join(" ")} />
+        </svg>
+        {corners.map(([x, y], index) => (
+          <Draggable
+            key={index}
+            as="button"
+            className={`photo-corner${held === index ? " is-held" : ""}`}
+            aria-label={`Corner ${index + 1}`}
+            style={{ left: percent(x, photo.width), top: percent(y, photo.height) }}
+            value={corners[index]}
+            across={photo.width}
+            onMove={([fromX, fromY], dx, dy) => moveCorner(index, [fromX + dx, fromY + dy])}
+            onHold={(holding) => setHeld(holding ? index : undefined)}
+          />
+        ))}
+      </div>
+      {heldCorner && <Loupe photo={photo} url={url} at={heldCorner} side={loupeSide} width={pictureWidth} />}
     </div>
   );
 };
 
-/** A closer look at the corner being dragged, which a finger covers, in the corner of the photo away from it. */
-const Loupe = ({ photo, url, at: [x, y] }: { photo: Pixels; url: string; at: XY }) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => setWidth(ref.current!.closest(".photo-picture")!.getBoundingClientRect().width), []);
+/** A closer look at the corner being dragged, of a photo shown at the given width. */
+const Loupe = ({
+  photo,
+  url,
+  at: [x, y],
+  side,
+  width,
+}: {
+  photo: Pixels;
+  url: string;
+  at: XY;
+  side: "left" | "right";
+  width: number;
+}) => {
   const scale = (width / photo.width) * LOUPE_ZOOM;
+  // Within its border
+  const middle = LOUPE_PX / 2;
   return (
     <div
-      ref={ref}
-      className={`photo-loupe${x < photo.width / 2 && y < photo.height / 2 ? " is-right" : ""}`}
+      className="photo-loupe"
       style={{
+        [side]: 8,
         width: LOUPE_PX,
         height: LOUPE_PX,
         backgroundImage: `url(${url})`,
         backgroundSize: `${photo.width * scale}px ${photo.height * scale}px`,
-        backgroundPosition: `${LOUPE_PX / 2 - x * scale}px ${LOUPE_PX / 2 - y * scale}px`,
+        backgroundPosition: `${middle - x * scale}px ${middle - y * scale}px`,
       }}
       aria-hidden="true"
     />
+  );
+};
+
+const roundTurn = (degrees: number) => clamp(Math.round(degrees * 10) / 10, -MAXIMUM_TURN, MAXIMUM_TURN);
+
+/**
+ * The straightened floor under a large crosshair, to line it up with. It is dragged to put a line of it under the
+ * crosshair, and two fingers turn it, about the middle of the crosshair.
+ */
+const LineUpPicker = ({
+  straightened,
+  turn,
+  onTurn,
+}: {
+  straightened: StraightenedPhoto;
+  turn: number;
+  onTurn: (degrees: number) => void;
+}) => {
+  const { view } = straightened;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** The place on the floor in the middle of the crosshair, as parts of the view. */
+  const [middle, setMiddle] = useState<XY>([0.5, 0.5]);
+  // Kept here too, as several moves can come before it is drawn again; the turn isn't rounded, so that none is lost
+  const now = useRef<{ middle: XY; turn: number }>({ middle, turn });
+  const pointers = useRef(new Map<number, XY>());
+  useEffect(() => {
+    drawPixels(canvasRef.current!, floorPicture(straightened, 1400));
+  }, [straightened]);
+
+  const move = (event: PointerEvent) => {
+    const from = pointers.current.get(event.pointerId);
+    if (!from) return;
+    const to: XY = [event.clientX, event.clientY];
+    const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];
+    pointers.current.set(event.pointerId, to);
+    if (other) {
+      const angle = ([x, y]: XY) => Math.atan2(y - other[1], x - other[0]);
+      const change = ((angle(to) - angle(from)) * 180) / Math.PI;
+      // The short way round
+      now.current.turn = clamp(now.current.turn + (((change + 540) % 360) - 180), -MAXIMUM_TURN, MAXIMUM_TURN);
+      onTurn(roundTurn(now.current.turn));
+    }
+    const share = other ? 0.5 : 1;
+    const [dx, dy] = [(to[0] - from[0]) * share, (to[1] - from[1]) * share];
+    const radians = (now.current.turn * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(radians), Math.sin(radians)];
+    const { offsetWidth, offsetHeight } = canvasRef.current!;
+    const [x, y] = now.current.middle;
+    now.current.middle = [
+      clamp(x - (cos * dx + sin * dy) / offsetWidth, 0, 1),
+      clamp(y - (cos * dy - sin * dx) / offsetHeight, 0, 1),
+    ];
+    setMiddle(now.current.middle);
+  };
+  const release = (event: PointerEvent) => pointers.current.delete(event.pointerId);
+
+  return (
+    <div
+      className="photo-line-up"
+      onPointerDown={(event) => {
+        if (event.button !== 0 || pointers.current.size === 2) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        if (pointers.current.size === 0) now.current.turn = turn;
+        pointers.current.set(event.pointerId, [event.clientX, event.clientY]);
+      }}
+      onPointerMove={move}
+      onPointerUp={release}
+      onLostPointerCapture={release}
+    >
+      <canvas
+        ref={canvasRef}
+        style={
+          {
+            "--aspect": view.width / view.height,
+            "--x": middle[0],
+            "--y": middle[1],
+            transform: `rotate(${turn}deg)`,
+          } as CSSProperties
+        }
+      />
+    </div>
+  );
+};
+
+/** Turns the floor by dragging a strip of degrees, or with the buttons or arrow keys by a tenth of one. */
+const TurnDial = ({ turn, onTurn }: { turn: number; onTurn: (degrees: number) => void }) => {
+  const grabbed = useRef<{ x: number; turn: number }>(undefined);
+  const button = (by: number, label: string, icon: ReactNode) => (
+    <button
+      type="button"
+      className="button"
+      aria-label={label}
+      title={label}
+      onClick={() => onTurn(roundTurn(turn + by))}
+    >
+      {icon}
+    </button>
+  );
+  return (
+    <div className="photo-field">
+      <span>
+        Turned{" "}
+        <output>
+          {turn === 0 ? "0" : `${Math.abs(turn).toFixed(1)}`}°
+          {turn < 0 ? " anticlockwise" : turn > 0 ? " clockwise" : ""}
+        </output>
+      </span>
+      <div className="photo-turn">
+        {button(-0.1, "Turn a little anticlockwise", <RotateCcw size={16} />)}
+        <div
+          className="photo-dial"
+          role="slider"
+          tabIndex={0}
+          aria-label="Turn"
+          aria-valuemin={-MAXIMUM_TURN}
+          aria-valuemax={MAXIMUM_TURN}
+          aria-valuenow={turn}
+          aria-valuetext={`${turn} degrees`}
+          style={{ "--turn": `${turn * DIAL_PX_PER_DEGREE}px`, "--degree": `${DIAL_PX_PER_DEGREE}px` } as CSSProperties}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            grabbed.current = { x: event.clientX, turn };
+          }}
+          onPointerMove={(event) => {
+            const from = grabbed.current;
+            if (from) onTurn(roundTurn(from.turn + (event.clientX - from.x) / DIAL_PX_PER_DEGREE));
+          }}
+          onLostPointerCapture={() => (grabbed.current = undefined)}
+          onKeyDown={(event) => {
+            const direction = ARROWS[event.key];
+            if (!direction) return;
+            event.preventDefault();
+            onTurn(roundTurn(turn + (direction[0] - direction[1]) * (event.shiftKey ? 1 : 0.1)));
+          }}
+        />
+        {button(0.1, "Turn a little clockwise", <RotateCw size={16} />)}
+      </div>
+    </div>
   );
 };
 
@@ -339,8 +583,8 @@ const RepeatPreview = ({
 };
 
 /**
- * Makes a material from a photo, in two steps: marking something whose size is known, which gives the photo's scale
- * and straightens it, then choosing the area that is repeated. It can replace a material's texture instead, leaving the
+ * Makes a material from a photo, in three steps: marking something whose size is known, which gives the photo's scale
+ * and straightens it, turning it to line up with any pattern, then choosing the area that is repeated. It can replace a material's texture instead, leaving the
  * rest of the material as it is.
  */
 export const PhotoDialog = ({
@@ -377,7 +621,8 @@ export const PhotoDialog = ({
   const [other, setOther] = useState({ width: "", height: "" });
   const [chosenType, setChosenType] = useState<MaterialType>("carpet");
   const [name, setName] = useState<string>();
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [turn, setTurn] = useState(0);
   const [area, setArea] = useState<FloorArea>();
   const [sizeText, setSizeText] = useState<{ width?: string; height?: string }>({});
   const [chosenEvenOut, setChosenEvenOut] = useState<boolean>();
@@ -423,8 +668,12 @@ export const PhotoDialog = ({
   const [width, height] = [Number(markedWidth), Number(markedHeight)];
   const sized = width > 0 && height > 0;
   const straightened = useMemo(
-    () => (step === 2 && photo ? straightenPhoto(photo.pixels, corners, { width, height }) : undefined),
+    () => (step > 1 && photo ? straightenPhoto(photo.pixels, corners, { width, height }) : undefined),
     [step, photo, corners, width, height],
+  );
+  const floor = useMemo(
+    () => (step === 3 && straightened ? turnFloor(straightened, turn) : undefined),
+    [step, straightened, turn],
   );
 
   const cornersProblem =
@@ -432,16 +681,25 @@ export const PhotoDialog = ({
 
   const next = () => {
     if (!photo || cornersProblem || !sized) return;
+    if (step === 1) {
+      setStep(2);
+      return;
+    }
     // The area is kept when coming back to it with nothing changed
-    if (!area) setArea(suggestedArea(straightenPhoto(photo.pixels, corners, { width, height })!));
+    if (!area && straightened) setArea(suggestedArea(turnFloor(straightened, turn)));
     setSizeText({});
-    setStep(2);
+    setStep(3);
   };
   const remark = () => {
     setArea(undefined);
     setChanged(true);
   };
 
+  const changeTurn = (degrees: number) => {
+    if (degrees === turn) return;
+    setTurn(degrees);
+    remark();
+  };
   const changeArea = (nextArea: FloorArea) => {
     setArea(nextArea);
     setSizeText({});
@@ -449,9 +707,9 @@ export const PhotoDialog = ({
   };
   const withSize = (side: "width" | "height", text: string): FloorArea | undefined => {
     const value = Number(text);
-    if (!area || !straightened || !(value >= MINIMUM_AREA_MM)) return undefined;
+    if (!area || !floor || !(value >= MINIMUM_AREA_MM)) return undefined;
     const resized = { ...area, [side]: value };
-    return isInPhoto(straightened, resized) ? resized : undefined;
+    return isInPhoto(floor, resized) ? resized : undefined;
   };
   const typeSize = (side: "width" | "height", text: string) => {
     const resized = withSize(side, text);
@@ -472,6 +730,7 @@ export const PhotoDialog = ({
       setPhoto(undefined);
       setError(undefined);
       setArea(undefined);
+      setTurn(0);
       setFile(picked);
     }, camera);
 
@@ -480,10 +739,10 @@ export const PhotoDialog = ({
   };
 
   const save = async () => {
-    if (!straightened || !area || sizeProblem || saving) return;
+    if (!floor || !area || sizeProblem || saving) return;
     setSaving(true);
     try {
-      const pixels = makeTexture(straightened, area, { evenOutMarks });
+      const pixels = makeTexture(floor, area, { evenOutMarks });
       const texture = textureFiles.add(type, await encodeTexture(pixels));
       const ids = plan.materials.map(({ id }) => id);
       const material: JsonMaterial = {
@@ -533,30 +792,34 @@ export const PhotoDialog = ({
         onClose={close}
       />
       <ol className="photo-steps">
-        {(["Mark a known size", "Choose the area"] as const).map((label, index) => (
-          <li
-            key={label}
-            aria-current={step === index + 1 ? "step" : undefined}
-            className={step > index + 1 ? "is-done" : undefined}
-          >
-            <span aria-hidden="true">{step > index + 1 ? <Check size={12} strokeWidth={3} /> : index + 1}</span>
-            {label}
-          </li>
-        ))}
+        {(phone ? ["Mark size", "Line up", "Choose area"] : ["Mark a known size", "Line it up", "Choose the area"]).map(
+          (label, index) => (
+            <li
+              key={label}
+              aria-current={step === index + 1 ? "step" : undefined}
+              className={step > index + 1 ? "is-done" : undefined}
+            >
+              <span aria-hidden="true">{step > index + 1 ? <Check size={12} strokeWidth={3} /> : index + 1}</span>
+              {label}
+            </li>
+          ),
+        )}
       </ol>
       <form
         className="photo-form"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (step === 1) next();
+          if (step < 3) next();
           else void save();
         }}
       >
         <div className="photo-body">
           <div className="photo-pane">
-            {step === 2 && straightened && area ? (
-              <AreaPicker straightened={straightened} area={area} onChange={changeArea} />
+            {step === 3 && floor && area ? (
+              <AreaPicker straightened={floor} area={area} onChange={changeArea} />
+            ) : step === 2 && straightened ? (
+              <LineUpPicker straightened={straightened} turn={turn} onTurn={changeTurn} />
             ) : photo ? (
               <CornerPicker
                 photo={photo.pixels}
@@ -609,7 +872,7 @@ export const PhotoDialog = ({
                 {message(error)}
                 <p>
                   Drag the corners onto something flat on the floor whose size you know. It straightens the picture and
-                  gives its real size.
+                  gives its real size.{phone && " Drag slowly to place them exactly; your finger needn’t be on them."}
                 </p>
                 <p>For tiles or planks, choose Other and mark one of them.</p>
                 {!phone && (
@@ -620,11 +883,21 @@ export const PhotoDialog = ({
                   </div>
                 )}
               </>
+            ) : step === 2 ? (
+              <>
+                <TurnDial turn={turn} onTurn={changeTurn} />
+                <p>
+                  Drag the picture to put a line of the floor under the crosshair, such as a joint between tiles, and
+                  turn it until they line up{phone ? ", with the strip or two fingers" : ""}. A plain floor needs no
+                  turning.
+                </p>
+                <p>If one line of the crosshair fits but the other doesn’t, go back and check the corners.</p>
+              </>
             ) : (
-              straightened &&
+              floor &&
               area && (
                 <>
-                  <RepeatPreview straightened={straightened} area={area} evenOutMarks={evenOutMarks} />
+                  <RepeatPreview straightened={floor} area={area} evenOutMarks={evenOutMarks} />
                   <div className="photo-field">
                     <label className="photo-check">
                       <input
@@ -675,22 +948,22 @@ export const PhotoDialog = ({
           </div>
         </div>
         <footer className="window-footer">
-          <span>{step === 2 && !phone && "The light has been evened out and the edges joined"}</span>
+          <span>{step === 3 && !phone && "The light has been evened out and the edges joined"}</span>
           {step === 1 ? (
             <button type="button" className="button" onClick={phone ? choosePhoto : close}>
               {!phone ? "Cancel" : camera ? "Retake…" : "Other photo…"}
             </button>
           ) : (
-            <button type="button" className="button" onClick={() => setStep(1)}>
+            <button type="button" className="button" onClick={() => setStep(step === 3 ? 2 : 1)}>
               Back
             </button>
           )}
           <button
             type="submit"
             className="button is-primary"
-            disabled={step === 1 ? !photo || !!cornersProblem || !sized : !!sizeProblem || saving}
+            disabled={step < 3 ? !photo || !!cornersProblem || !sized : !!sizeProblem || saving}
           >
-            {step === 1 ? "Next" : saving ? "Saving…" : replacing ? "Replace" : requiredType ? "Save and use" : "Save"}
+            {step < 3 ? "Next" : saving ? "Saving…" : replacing ? "Replace" : requiredType ? "Save and use" : "Save"}
           </button>
         </footer>
       </form>

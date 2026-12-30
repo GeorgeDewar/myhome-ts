@@ -6,6 +6,7 @@ import {
   orderCorners,
   straightenPhoto,
   suggestedArea,
+  turnFloor,
   type Pixels,
   type XY,
 } from "./photoTexture";
@@ -58,7 +59,7 @@ describe("a photo of a floor", () => {
       { width: 297, height: 210 },
     ]) {
       const { photo, corners } = photograph(() => 128, sheet);
-      expect(straightenPhoto(photo, corners, { width: 210, height: 297 })!.marked).toEqual(sheet);
+      expect(straightenPhoto(photo, corners, { width: 210, height: 297 })!.marked).toMatchObject(sheet);
     }
   });
 
@@ -76,6 +77,29 @@ describe("a photo of a floor", () => {
       [48, 48, 200],
     ]) {
       // The pattern stays, rather than being taken for a change in the light
+      expect(Math.abs(grey(texture, x, y) - value)).toBeLessThan(6);
+    }
+  });
+
+  it("turns the floor to line up with a pattern that what was marked isn't square to", () => {
+    // Tiles 100 mm square, turned 10 degrees anticlockwise about the middle of the sheet
+    const [cos, sin] = [Math.cos(Math.PI / 18), Math.sin(Math.PI / 18)];
+    const tiles = (x: number, y: number) => {
+      const [dx, dy] = [x - 105, y - 148.5];
+      const [across, down] = [Math.floor((cos * dx - sin * dy) / 100), Math.floor((sin * dx + cos * dy) / 100)];
+      return (across + down) % 2 === 0 ? 200 : 60;
+    };
+    const { photo, corners } = photograph(tiles, { width: 210, height: 297 });
+    const straightened = straightenPhoto(photo, corners, { width: 210, height: 297 })!;
+    const area = { x: -195, y: 48.5, width: 200, height: 200 };
+    const texture = makeTexture(turnFloor(straightened, 10), area, { maximum: 64 });
+    for (const [x, y, value] of [
+      [10, 10, 200],
+      [54, 10, 60],
+      [10, 54, 60],
+      [54, 54, 200],
+    ]) {
+      // prettier-ignore
       expect(Math.abs(grey(texture, x, y) - value)).toBeLessThan(6);
     }
   });

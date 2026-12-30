@@ -8,7 +8,7 @@
 export type Pixels = { width: number; height: number; data: Uint8ClampedArray };
 export type XY = readonly [number, number];
 export type Size = { width: number; height: number };
-/** A rectangle of floor in millimetres, across and down from the first corner of what was marked. */
+/** A rectangle of floor in millimetres, across and down from where the first corner marked was before any turning. */
 export type FloorArea = { x: number; y: number; width: number; height: number };
 
 /** The bottom right value is 1. */
@@ -19,8 +19,11 @@ export type StraightenedPhoto = {
   photo: Pixels;
   /** From millimetres on the floor to pixels in the photo. */
   toPhoto: Homography;
-  /** What was marked, as it lies in the photo: the longer side is across when it appears that way round. */
-  marked: Size;
+  /**
+   * Where what was marked is. Its longer side is across when it appears that way round. Once the floor has been turned,
+   * this is the area that holds it.
+   */
+  marked: FloorArea;
   /** The part of the floor worth showing. */
   view: FloorArea;
 };
@@ -89,6 +92,38 @@ const clip = (polygon: readonly XY[], inside: (point: XY) => number): XY[] =>
     return [...kept, [point[0] + (next[0] - point[0]) * t, point[1] + (next[1] - point[1]) * t] as const];
   });
 
+const cornersOf = ({ x, y, width, height }: FloorArea): XY[] => [
+  [x, y],
+  [x + width, y],
+  [x + width, y + height],
+  [x, y + height],
+];
+
+const areaAround = (points: readonly XY[]): FloorArea => {
+  const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+};
+
+/** The floor within `reach` of a place, as far as the photo's edges, leaving out what is so far off that it is blurred. */
+const floorInPhoto = (photo: Pixels, toPhoto: Homography, [cx, cy]: XY, reach: number): FloorArea => {
+  const nearest = depthAt(toPhoto, cx, cy);
+  let floor = cornersOf({ x: cx - reach, y: cy - reach, width: reach * 2, height: reach * 2 });
+  // Depth is linear over the floor, and is less further from the camera
+  floor = clip(floor, ([x, y]) => depthAt(toPhoto, x, y) - nearest * 0.02);
+  const [a, b, c, d, e, f, g, h] = toPhoto;
+  floor = clip(floor, ([x, y]) => a * x + b * y + c);
+  floor = clip(floor, ([x, y]) => d * x + e * y + f);
+  floor = clip(floor, ([x, y]) => photo.width * (g * x + h * y + 1) - (a * x + b * y + c));
+  floor = clip(floor, ([x, y]) => photo.height * (g * x + h * y + 1) - (d * x + e * y + f));
+  const around = areaAround(floor);
+  const [x, y] = [Math.floor(around.x), Math.floor(around.y)];
+  return { x, y, width: Math.ceil(around.x + around.width) - x, height: Math.ceil(around.y + around.height) - y };
+};
+
+// How far from what was marked to go, in lengths of its longer side
+const REACH = 2.5;
+
 /**
  * Finds the floor in a photo from four corners marked on it, which are of something of the given size, whichever way
  * round it lies. Undefined if the corners don't make a four-sided shape.
@@ -99,52 +134,53 @@ export const straightenPhoto = (photo: Pixels, corners: readonly XY[], size: Siz
   const square = fromUnitSquare(ordered);
   const [short, long] = [Math.min(size.width, size.height), Math.max(size.width, size.height)];
   const across = aspectOf(square, photo) > 1;
-  const marked = { width: across ? long : short, height: across ? short : long };
+  const marked = { x: 0, y: 0, width: across ? long : short, height: across ? short : long };
   const toPhoto = square.map((value, index) =>
     index % 3 === 0 ? value / marked.width : index % 3 === 1 ? value / marked.height : value,
   );
-  // The floor near what was marked, as far as the photo's edges, leaving out what is so far off that it is blurred
-  const reach = 2.5 * long;
-  const [cx, cy] = [marked.width / 2, marked.height / 2];
-  const nearest = depthAt(toPhoto, cx, cy);
-  let floor: XY[] = [
-    [cx - reach, cy - reach],
-    [cx + reach, cy - reach],
-    [cx + reach, cy + reach],
-    [cx - reach, cy + reach],
-  ];
-  // Depth is linear over the floor, and is less further from the camera
-  floor = clip(floor, ([x, y]) => depthAt(toPhoto, x, y) - nearest * 0.02);
-  const [a, b, c, d, e, f, g, h] = toPhoto;
-  floor = clip(floor, ([x, y]) => a * x + b * y + c);
-  floor = clip(floor, ([x, y]) => d * x + e * y + f);
-  floor = clip(floor, ([x, y]) => photo.width * (g * x + h * y + 1) - (a * x + b * y + c));
-  floor = clip(floor, ([x, y]) => photo.height * (g * x + h * y + 1) - (d * x + e * y + f));
-  const [xs, ys] = [floor.map(([x]) => x), floor.map(([, y]) => y)];
-  const [x, y] = [Math.floor(Math.min(...xs)), Math.floor(Math.min(...ys))];
+  const view = floorInPhoto(photo, toPhoto, [marked.width / 2, marked.height / 2], REACH * long);
+  return { photo, toPhoto, marked, view };
+};
+
+/**
+ * The floor turned clockwise about the middle of what was marked, as that may not lie square to a pattern on it. This is
+ * for a photo that hasn't been turned already.
+ */
+export const turnFloor = (straightened: StraightenedPhoto, degrees: number): StraightenedPhoto => {
+  if (degrees === 0) return straightened;
+  const { photo, toPhoto, marked } = straightened;
+  const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+  const [cx, cy] = [marked.x + marked.width / 2, marked.y + marked.height / 2];
+  // From a place on the turned floor back to where it was
+  const back = [cos, sin, cx - cos * cx - sin * cy, -sin, cos, cy + sin * cx - cos * cy];
+  const turned = [0, 3, 6].flatMap((row) => {
+    const [a, b, c] = toPhoto.slice(row, row + 3);
+    return [a * back[0] + b * back[3], a * back[1] + b * back[4], a * back[2] + b * back[5] + c];
+  });
+  const turnedToPhoto = turned.map((value) => value / turned[8]);
   return {
     photo,
-    toPhoto,
-    marked,
-    view: { x, y, width: Math.ceil(Math.max(...xs)) - x, height: Math.ceil(Math.max(...ys)) - y },
+    toPhoto: turnedToPhoto,
+    marked: areaAround(
+      cornersOf(marked).map(([x, y]) => [cx + cos * (x - cx) - sin * (y - cy), cy + sin * (x - cx) + cos * (y - cy)]),
+    ),
+    view: floorInPhoto(photo, turnedToPhoto, [cx, cy], REACH * Math.max(marked.width, marked.height)),
   };
 };
 
 /** Whether all of an area is in the photo. */
-export const isInPhoto = ({ photo, toPhoto }: StraightenedPhoto, { x, y, width, height }: FloorArea) =>
-  [
-    [x, y],
-    [x + width, y],
-    [x + width, y + height],
-    [x, y + height],
-  ].every(([px, py]) => {
+export const isInPhoto = ({ photo, toPhoto }: StraightenedPhoto, area: FloorArea) =>
+  cornersOf(area).every(([px, py]) => {
     if (depthAt(toPhoto, px, py) <= 0) return false;
     const [u, v] = project(toPhoto, px, py);
     return u >= 0 && v >= 0 && u <= photo.width && v <= photo.height;
   });
 
-const overlaps = (area: FloorArea, { width, height }: Size, gap = 0) =>
-  area.x < width + gap && area.x + area.width > -gap && area.y < height + gap && area.y + area.height > -gap;
+const overlaps = (area: FloorArea, other: FloorArea, gap = 0) =>
+  area.x < other.x + other.width + gap &&
+  area.x + area.width > other.x - gap &&
+  area.y < other.y + other.height + gap &&
+  area.y + area.height > other.y - gap;
 
 /** An area to start from: a clear square beside what was marked, as large as there is room for up to a size to suit it. */
 export const suggestedArea = (straightened: StraightenedPhoto): FloorArea => {
@@ -157,7 +193,10 @@ export const suggestedArea = (straightened: StraightenedPhoto): FloorArea => {
     for (let y = view.y; y + side <= view.y + view.height; y += step) {
       for (let x = view.x; x + side <= view.x + view.width; x += step) {
         const area = { x: Math.round(x), y: Math.round(y), width: side, height: side };
-        const distance = Math.hypot(x + side / 2 - marked.width / 2, y + side / 2 - marked.height / 2);
+        const distance = Math.hypot(
+          x + side / 2 - marked.x - marked.width / 2,
+          y + side / 2 - marked.y - marked.height / 2,
+        );
         if (best && best.distance <= distance) continue;
         // Clear of the shadow it casts, too
         if (!overlaps(area, marked, long / 20) && isInPhoto(straightened, area)) best = { area, distance };
@@ -165,7 +204,7 @@ export const suggestedArea = (straightened: StraightenedPhoto): FloorArea => {
     }
     if (best) return best.area;
   }
-  return { x: 0, y: 0, ...marked };
+  return marked;
 };
 
 /** How many of the photo's pixels there are to a millimetre in the middle of an area. */

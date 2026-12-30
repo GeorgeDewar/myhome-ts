@@ -63,6 +63,7 @@
 
 /* The picture is as large as fits, whatever its shape */
 .photo-pane {
+  position: relative;
   display: grid;
   min-height: 0;
   padding: 12px;
@@ -71,6 +72,109 @@
   color: white;
   background: #1c2733;
   container-type: size;
+}
+
+.photo-marking,
+.photo-line-up {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The picture fills the pane, and turns about the middle of the crosshair */
+.photo-line-up {
+  cursor: grab;
+}
+
+.photo-line-up:active {
+  cursor: grabbing;
+}
+
+.photo-line-up canvas {
+  --width: max(100cqw, 100cqh * var(--aspect));
+
+  position: absolute;
+  top: calc(50% - var(--width) / var(--aspect) * var(--y));
+  left: calc(50% - var(--width) * var(--x));
+  width: var(--width);
+  max-width: none;
+  aspect-ratio: var(--aspect);
+  transform-origin: calc(var(--x) * 100%) calc(var(--y) * 100%);
+}
+
+.photo-line-up::before,
+.photo-line-up::after {
+  position: absolute;
+  z-index: 1;
+  background: #ff2d55;
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 60%);
+  content: "";
+  pointer-events: none;
+}
+
+.photo-line-up::before {
+  top: calc(50% - 0.5px);
+  right: 0;
+  left: 0;
+  height: 1px;
+}
+
+.photo-line-up::after {
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 0.5px);
+  width: 1px;
+}
+
+.photo-turn {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.photo-turn .button {
+  display: grid;
+  flex: none;
+  min-width: 36px;
+  padding: 0;
+  place-items: center;
+}
+
+.is-phone .photo-turn .button {
+  min-width: 44px;
+}
+
+/* A strip of degrees that is dragged past a mark */
+.photo-dial {
+  position: relative;
+  flex: 1;
+  min-height: 40px;
+  border: 1px solid var(--faint);
+  border-radius: 6px;
+  background:
+    linear-gradient(var(--label), var(--label)) no-repeat calc(50% + var(--turn)) 100% / 2px 70%,
+    linear-gradient(to right, transparent calc(50% - 0.5px), var(--label) 0 calc(50% + 0.5px), transparent 0) repeat-x
+      calc(50% + var(--turn)) 100% / calc(var(--degree) * 5) 50%,
+    linear-gradient(to right, transparent calc(50% - 0.5px), var(--faint) 0 calc(50% + 0.5px), transparent 0) repeat-x
+      calc(50% + var(--turn)) 100% / var(--degree) 30%,
+    white;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.photo-dial::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--accent);
+  content: "";
 }
 
 .photo-picture {
@@ -114,6 +218,10 @@
   cursor: grab;
 }
 
+.photo-corner.is-held {
+  border-color: #ff2d55;
+}
+
 .photo-corner:active {
   cursor: grabbing;
 }
@@ -133,7 +241,7 @@
 .photo-loupe {
   position: absolute;
   top: 8px;
-  left: 8px;
+  z-index: 1;
   box-sizing: border-box;
   border: 2px solid white;
   border-radius: 50%;
@@ -141,11 +249,6 @@
   background-repeat: no-repeat;
   box-shadow: 0 2px 10px rgb(0 0 0 / 50%);
   pointer-events: none;
-}
-
-.photo-loupe.is-right {
-  right: 8px;
-  left: auto;
 }
 
 .photo-loupe::before,
