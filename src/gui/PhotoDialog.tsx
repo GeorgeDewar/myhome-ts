@@ -10,6 +10,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { findPaper } from "../model/findPaper";
 import { nameId } from "../model/idText";
 import type { JsonMaterial, MaterialType } from "../model/json/Document";
 import {
@@ -758,8 +759,9 @@ export const PhotoDialog = ({
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const phone = usePhoneLayout();
-  const [file, setFile] = useState(initialFile);
-  const [photo, setPhoto] = useState<{ pixels: Pixels; url: string }>();
+  const [source, setSource] = useState({ file: initialFile, hasPaper: true });
+  /** `paperFound` is undefined when paper wasn't looked for. */
+  const [photo, setPhoto] = useState<{ pixels: Pixels; url: string; paperFound?: boolean }>();
   const [corners, setCorners] = useState<XY[]>([]);
   const [marked, setMarked] = useState<Marked>("a4");
   const [other, setOther] = useState({ width: "", height: "" });
@@ -786,13 +788,15 @@ export const PhotoDialog = ({
 
   useEffect(() => {
     let current = true;
+    const { file, hasPaper } = source;
     const url = URL.createObjectURL(file);
     readPhoto(file)
       .then((pixels) => {
         if (!current) return;
         const { width, height } = pixels;
-        setPhoto({ pixels, url });
-        setCorners([[0.35, 0.3], [0.65, 0.3], [0.65, 0.7], [0.35, 0.7]].map(([x, y]) => [x * width, y * height])); // prettier-ignore
+        const paper = hasPaper ? findPaper(pixels) : undefined;
+        setPhoto({ pixels, url, paperFound: hasPaper ? !!paper : undefined });
+        setCorners(paper ?? [[0.35, 0.3], [0.65, 0.3], [0.65, 0.7], [0.35, 0.7]].map(([x, y]) => [x * width, y * height])); // prettier-ignore
       })
       .catch((reason: unknown) => {
         console.warn("Couldn't read the photo", reason);
@@ -802,7 +806,7 @@ export const PhotoDialog = ({
       current = false;
       URL.revokeObjectURL(url);
     };
-  }, [file]);
+  }, [source]);
 
   const requiredType = replacing?.type ?? requestedType;
   const type = requiredType ?? chosenType;
@@ -906,7 +910,7 @@ export const PhotoDialog = ({
       setTiles(undefined);
       setTileText({ width: "", height: "" });
       setTurn(0);
-      setFile(picked);
+      setSource({ file: picked, hasPaper: marked !== "other" });
     }, camera);
 
   const close = () => {
@@ -1014,6 +1018,13 @@ export const PhotoDialog = ({
           <div className="photo-side">
             {step === 1 ? (
               <>
+                {marked !== "other" && photo?.paperFound !== undefined && (
+                  <p className="photo-found" role="status">
+                    {photo.paperFound
+                      ? "Paper found. Check the corners."
+                      : "The paper couldn’t be found. Drag the corners onto it."}
+                  </p>
+                )}
                 {!requiredType && (
                   <Segments
                     label="Type"

@@ -347,6 +347,11 @@
   line-height: 1.45;
 }
 
+.photo-side p.photo-found {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .photo-side p.setting-error {
   color: var(--error);
 }

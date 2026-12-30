@@ -82,6 +82,9 @@ const aspectOf = (square: Homography, { width, height }: Size) => {
   return length(square[0], square[3], square[6]) / length(square[1], square[4], square[7]);
 };
 
+/** How many times longer a shape is across than down, given its corners in a photo, in order. */
+export const aspectOfCorners = (corners: readonly XY[], photo: Size) => aspectOf(unitSquareTo(corners), photo);
+
 // The part of a convex polygon where `inside` is positive; `inside` must be linear
 const clip = (polygon: readonly XY[], inside: (point: XY) => number): XY[] =>
   polygon.flatMap((point, index) => {
