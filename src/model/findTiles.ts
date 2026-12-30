@@ -84,8 +84,8 @@ const repeatOf = (alike: readonly number[], least: number) => {
       count++;
       if (alike[peak] < each) continue;
       isAlike++;
-      // The furthest gives it most exactly
-      exact = peak / times;
+      // The furthest gives it most exactly, but a peak that isn't of the tiles would lead away from it
+      if (Math.abs(peak / times - at) <= 1) exact = peak / times;
     }
     const score = sum / count;
     if (count > 1 && isAlike / count >= LEAST_SHARE_ALIKE && score >= LEAST_ALIKE) repeats.push({ exact, score });
@@ -333,7 +333,7 @@ const bestGrid = (
 export const findTiles = (floor: StraightenedPhoto, isTileMarked: boolean): TileGrid | undefined => {
   const { view } = floor;
   const small = floorDetail(floor, SMALL_PX, isTileMarked);
-  const [least, most] = [LEAST_TILE_MM, MOST_TILE_MM].map((length) => Math.round(length / small.scale));
+  const [least, most] = [LEAST_TILE_MM, MOST_TILE_MM].map((length) => Math.max(3, Math.round(length / small.scale)));
   const across = repeatOf(likeness(small, true, Math.min(most, small.width >> 1)), least);
   const down = across && repeatOf(likeness(small, false, Math.min(most, small.height >> 1)), least);
   if (!across || !down) return undefined;
