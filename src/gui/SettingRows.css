@@ -75,6 +75,7 @@
 .setting-description {
   display: block;
   grid-column: 1 / -1;
+  margin: 0;
   padding: 2px 0;
   color: var(--muted);
   font-size: var(--text-small);

@@ -22,6 +22,7 @@ import {
 import {
   doorGlazingTypeOptions,
   inheritedSettings,
+  PROJECTION_DESCRIPTION,
   type InheritedSetting,
   type SettingSource,
 } from "./openingSettings";
@@ -197,8 +198,6 @@ export const trimProfileTypeOptions = [
 ] as const;
 
 /** What a wall's width covers. */
-export const WALL_WIDTH_DESCRIPTION = "The framing only, excluding lining and cladding.";
-
 /** A built-in value: a number, or for a colour field the id of a colour; `name` describes it if there's none. */
 type BuiltIn = { value?: number; colour?: string; name?: string };
 
@@ -210,6 +209,8 @@ export type DefaultsField = {
   label: string;
   /** A line under the label saying what the value covers. */
   description?: string;
+  /** What a group's settings have in common, given once under the first heading it applies to. */
+  groupDescription?: string;
   /** The label used away from the field's section, such as in the list of what a scope sets. */
   overrideLabel: string;
   /**
@@ -320,6 +321,7 @@ const windowField = (setting: InheritedSetting): DefaultsField => {
     path: settingPath(setting),
     section: door ? "doors" : (setting.section as DefaultsSection),
     ...(group ? { group } : {}),
+    groupDescription: setting.groupDescription,
     label: setting.label,
     overrideLabel: setting.overrideLabel,
     kind: "length",
@@ -354,10 +356,12 @@ const liningFields = (side?: LiningSide): DefaultsField[] => {
     }),
     field([...prefix, "interiorProjection"], "lining", "Interior projection", {
       ...options("interiorProjection", { value: 0 }),
+      groupDescription: PROJECTION_DESCRIPTION,
       overrideLabel: `${sideLabel} interior projection`,
     }),
     field([...prefix, "exteriorProjection"], "lining", "Exterior projection", {
       ...options("exteriorProjection", { value: 0 }),
+      groupDescription: PROJECTION_DESCRIPTION,
       overrideLabel: `${sideLabel} exterior projection`,
     }),
   ];
@@ -421,7 +425,7 @@ export const defaultsFields: readonly DefaultsField[] = [
   field(["wall", "timberFramed", "width"], "walls", "Framing width", {
     group: "Timber-framed walls",
     overrideLabel: "Timber framing width",
-    description: WALL_WIDTH_DESCRIPTION,
+    description: "The framing only, without lining or cladding.",
     builtIn: () => ({ value: BUILT_IN_WALL_WIDTH_MM.timberFramed }),
   }),
   {
@@ -430,12 +434,12 @@ export const defaultsFields: readonly DefaultsField[] = [
     path: ["wall", "timberFramed", "colour"],
     group: "Timber-framed walls",
     overrideLabel: "Timber framing colour",
-    description: "Seen where nothing covers the framing, such as when wall linings are hidden.",
+    description: "Seen where nothing covers the framing.",
   },
   field(["wall", "timberFramed", "studCentreSpacing"], "walls", "Stud centres", {
     group: "Timber-framed walls",
     overrideLabel: "Stud centres",
-    description: "From one stud's centre to the next, counted from the start of the wall.",
+    description: "Centre to centre, from the start of the wall.",
     builtIn: () => ({ value: BUILT_IN_STUD_CENTRE_SPACING_MM }),
   }),
   field(["wall", "timberFramed", "blockingRows"], "walls", "Blocking rows", {
@@ -443,7 +447,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     kind: "count",
     minimum: "zero",
     overrideLabel: "Blocking rows",
-    description: "Rows of blocking (dwangs or noggings) between the studs, evenly spaced; 0 for none.",
+    description: "Dwangs (noggings) between the studs; 0 for none.",
     builtIn: () => ({ value: BUILT_IN_BLOCKING_ROWS }),
   }),
   field(["wall", "glazed", "material"], "walls", "Frame material", {
@@ -451,13 +455,11 @@ export const defaultsFields: readonly DefaultsField[] = [
     kind: "choice",
     options: glazedMaterialOptions,
     overrideLabel: "Glazed frame material",
-    description: "What a glazed wall's frame is made of, which decides the built-in member width.",
     builtIn: () => ({ name: "Aluminium" }),
   }),
   field(["wall", "glazed", "width"], "walls", "Frame depth", {
     group: "Glazed walls",
     overrideLabel: "Glazed frame depth",
-    description: "How deep a glazed wall's frame is through the wall.",
     builtIn: () => ({ value: BUILT_IN_WALL_WIDTH_MM.glazed }),
   }),
   {
@@ -466,13 +468,12 @@ export const defaultsFields: readonly DefaultsField[] = [
     path: ["wall", "glazed", "colour"],
     group: "Glazed walls",
     overrideLabel: "Glazed frame colour",
-    description: "Its doors and sashes take it too, unless they set their own.",
+    description: "Also for its doors and sashes, unless they set their own.",
   },
   field(["wall", "glazed", "memberWidth"], "walls", "Member width", {
     group: "Glazed walls",
     overrideLabel: "Glazed frame member width",
-    description:
-      "The width on the face of a glazed wall's sill, head, jambs, mullions and transoms; unless set, 50mm for aluminium and 65mm for timber.",
+    description: "Of each bar of the frame, seen face-on; by default 50 in aluminium, 65 in timber.",
     // For timber frames, it is 65mm
     builtIn: () => ({ value: BUILT_IN_MEMBER_WIDTH_MM.aluminium }),
   }),
@@ -494,67 +495,66 @@ export const defaultsFields: readonly DefaultsField[] = [
     label: "Plasterboard colour",
     path: ["interiorWall", "lining", "plasterboard", "colour"],
     group: "Interior wall lining",
-    description: "Seen where the plasterboard isn't painted.",
+    description: "Seen where it isn't painted.",
   },
   {
     ...colour("interiorWall", "Paint", true, "walls"),
     group: "Interior wall lining",
     overrideLabel: "Interior wall colour",
-    description: "The paint on the lining, or on the framing where there's none.",
+    description: "On the lining, or on the framing where there's none.",
   },
   field(["exteriorWall", "cladding", "type"], "cladding", "Type", {
     kind: "choice",
     options: wallCladdingTypeOptions,
     exteriorRoom: true,
     overrideLabel: "Wall cladding",
-    description: "On exterior faces: outside, or against an outdoor room or attic space.",
+    description: "For faces outside, or against an outdoor room or attic space.",
     builtIn: () => ({ name: "None" }),
   }),
   {
     ...colour("exteriorWall", "Paint", false, "cladding"),
     exteriorRoom: true,
     overrideLabel: "Exterior wall colour",
-    description: "The paint on the cladding, or on the framing where there's none.",
+    description: "On the cladding, or on the framing where there's none.",
   },
   field(["exteriorWall", "cladding", "weatherboard", "profile"], "cladding", "Weatherboard profile", {
     group: "Weatherboards",
     kind: "choice",
     options: weatherboardProfileOptions,
     exteriorRoom: true,
-    description: "The section of each board.",
     builtIn: () => ({ name: "Bevel-back" }),
   }),
   field(["exteriorWall", "cladding", "weatherboard", "cover"], "cladding", "Weatherboard cover", {
     group: "Weatherboards",
     exteriorRoom: true,
-    description: "The height of each course: the spacing of the boards' bottom edges.",
+    description: "From one board's bottom edge to the next.",
     builtIn: () => ({ value: BUILT_IN_WEATHERBOARD.cover }),
   }),
   field(["exteriorWall", "cladding", "weatherboard", "thickness"], "cladding", "Weatherboard thickness", {
     group: "Weatherboards",
     exteriorRoom: true,
-    description: "How far a board's bottom edge stands out from the back of the cladding.",
+    description: "At the bottom edge, out from the back of the cladding.",
     builtIn: () => ({ value: BUILT_IN_WEATHERBOARD.thickness }),
   }),
   field(["exteriorWall", "cladding", "weatherboard", "topThickness"], "cladding", "Weatherboard top thickness", {
     group: "Weatherboards",
     minimum: "zero",
     exteriorRoom: true,
-    description: "How far its face stands out where it goes under the board above; no more than the thickness.",
+    description: "Where it goes under the board above; no more than the thickness.",
     builtIn: () => ({ value: BUILT_IN_WEATHERBOARD.topThickness }),
   }),
   field(["exteriorWall", "cladding", "weatherboard", "cavity"], "cladding", "Weatherboard cavity", {
     group: "Weatherboards",
     minimum: "zero",
     exteriorRoom: true,
-    description: "The gap behind the boards, made by battens; 0 when fixed directly to the framing.",
+    description: "The gap behind, made by battens; 0 when fixed to the framing.",
     builtIn: () => ({ value: BUILT_IN_WEATHERBOARD.cavity }),
   }),
   field(["exteriorWall", "cladding", "weatherboard", "colour"], "cladding", "Weatherboard colour", {
     group: "Weatherboards",
     kind: "colour",
     exteriorRoom: true,
-    description: "Seen where the boards aren't painted.",
+    description: "Seen where they aren't painted.",
     builtIn: () => ({ colour: BUILT_IN_WEATHERBOARD.colour }),
   }),
   field(["exteriorWall", "cladding", "profiledMetal", "profile"], "cladding", "Sheet profile", {
@@ -562,7 +562,6 @@ export const defaultsFields: readonly DefaultsField[] = [
     kind: "choice",
     options: profiledMetalProfileOptions,
     exteriorRoom: true,
-    description: "The section of the sheet.",
     builtIn: () => ({ name: "Corrugated" }),
   }),
   field(["exteriorWall", "cladding", "profiledMetal", "direction"], "cladding", "Sheet direction", {
@@ -570,33 +569,33 @@ export const defaultsFields: readonly DefaultsField[] = [
     kind: "choice",
     options: profiledMetalDirectionOptions,
     exteriorRoom: true,
-    description: "Which way the corrugations run: up the wall or along it.",
+    description: "Which way the corrugations run.",
     builtIn: () => ({ name: "Vertical" }),
   }),
   field(["exteriorWall", "cladding", "profiledMetal", "pitch"], "cladding", "Sheet pitch", {
     group: "Profiled metal",
     exteriorRoom: true,
-    description: "The spacing of the crests.",
+    description: "From one crest to the next.",
     builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_SHEET.pitch }),
   }),
   field(["exteriorWall", "cladding", "profiledMetal", "depth"], "cladding", "Sheet depth", {
     group: "Profiled metal",
     exteriorRoom: true,
-    description: "From the bottom of a trough to the top of a crest.",
+    description: "From trough to crest.",
     builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_SHEET.depth }),
   }),
   field(["exteriorWall", "cladding", "profiledMetal", "cavity"], "cladding", "Sheet cavity", {
     group: "Profiled metal",
     minimum: "zero",
     exteriorRoom: true,
-    description: "The gap behind the sheet, made by battens; 0 when fixed directly to the framing.",
+    description: "The gap behind, made by battens; 0 when fixed to the framing.",
     builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_CLADDING.cavity }),
   }),
   field(["exteriorWall", "cladding", "profiledMetal", "colour"], "cladding", "Sheet colour", {
     group: "Profiled metal",
     kind: "colour",
     exteriorRoom: true,
-    description: "Seen where the sheet isn't painted.",
+    description: "Seen where it isn't painted.",
     builtIn: () => ({ colour: BUILT_IN_PROFILED_METAL_CLADDING.colour }),
   }),
   field(["roof", "pitch"], "roof", "Pitch", {
@@ -604,20 +603,19 @@ export const defaultsFields: readonly DefaultsField[] = [
     kind: "angle",
     maximumAngle: 90,
     overrideLabel: "Roof pitch",
-    description: "Degrees above level, for sloped edges. A roof and each of its edges can set their own.",
     builtIn: () => ({ value: BUILT_IN_ROOF_PITCH_DEGREES }),
   }),
   field(["roof", "eavesOverhang"], "roof", "Eaves overhang", {
     group: "Shape",
     minimum: "zero",
-    description: "From the wall cladding's face out to the edge of the roof, along sloped edges.",
+    description: "Out from the cladding's face, along sloped edges.",
     builtIn: () => ({ value: BUILT_IN_EAVES_OVERHANG_MM }),
   }),
   field(["roof", "gableOverhang"], "roof", "Verge overhang", {
     group: "Shape",
     minimum: "zero",
     overrideLabel: "Roof verge overhang",
-    description: "From the wall cladding's face out to the edge of the roof, along gable ends.",
+    description: "Out from the cladding's face, along gable ends.",
     builtIn: () => ({ value: BUILT_IN_GABLE_OVERHANG_MM }),
   }),
   field(["roof", "roofing", "type"], "roof", "Type", {
@@ -627,57 +625,50 @@ export const defaultsFields: readonly DefaultsField[] = [
     overrideLabel: "Roofing",
     builtIn: () => ({ name: "Profiled metal" }),
   }),
-  {
-    ...colour("roof", "Paint", false, "roof"),
-    group: "Roofing",
-    overrideLabel: "Roof colour",
-    description: "The paint on the roofing.",
-  },
+  { ...colour("roof", "Paint", false, "roof"), group: "Roofing", overrideLabel: "Roof colour" },
   field(["roof", "roofing", "profiledMetal", "profile"], "roof", "Sheet profile", {
     group: "Profiled metal",
     kind: "choice",
     options: profiledMetalProfileOptions,
     overrideLabel: "Roofing sheet profile",
-    description: "The section of the sheet, whose corrugations run down the roof.",
     builtIn: () => ({ name: "Corrugated" }),
   }),
   field(["roof", "roofing", "profiledMetal", "pitch"], "roof", "Sheet pitch", {
     group: "Profiled metal",
     overrideLabel: "Roofing sheet pitch",
-    description: "The spacing of the crests.",
+    description: "From one crest to the next.",
     builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_SHEET.pitch }),
   }),
   field(["roof", "roofing", "profiledMetal", "depth"], "roof", "Sheet depth", {
     group: "Profiled metal",
     overrideLabel: "Roofing sheet depth",
-    description: "From the bottom of a trough to the top of a crest.",
+    description: "From trough to crest.",
     builtIn: () => ({ value: BUILT_IN_PROFILED_METAL_SHEET.depth }),
   }),
   field(["roof", "roofing", "profiledMetal", "colour"], "roof", "Sheet colour", {
     group: "Profiled metal",
     kind: "colour",
     overrideLabel: "Roofing sheet colour",
-    description: "Seen where the roof isn't painted.",
+    description: "Seen where it isn't painted.",
     builtIn: () => ({ colour: BUILT_IN_ROOFING_COLOUR }),
   }),
   field(["roof", "roofing", "polycarbonate", "thickness"], "roof", "Sheet thickness", {
     group: "Polycarbonate",
     overrideLabel: "Polycarbonate sheet thickness",
-    description: "Twin-wall polycarbonate, on aluminium glazing bars down the slope.",
+    description: "Twin-wall, on aluminium glazing bars down the slope.",
     builtIn: () => ({ value: BUILT_IN_POLYCARBONATE_THICKNESS_MM }),
   }),
   field(["roof", "roofing", "polycarbonate", "colour"], "roof", "Sheet colour", {
     group: "Polycarbonate",
     kind: "colour",
     overrideLabel: "Polycarbonate sheet colour",
-    description: "Its tint. It isn't painted.",
+    description: "Its tint; the roof's paint doesn't cover it.",
     builtIn: () => ({ colour: BUILT_IN_POLYCARBONATE_COLOUR }),
   }),
   field(["roof", "roofing", "polycarbonate", "bars", "centreSpacing"], "roof", "Bar centres", {
     group: "Polycarbonate",
     overrideLabel: "Glazing bar centres",
-    description:
-      "The most the bars are apart, centre to centre; they're spaced evenly across each plane, edge to edge.",
+    description: "The most they're apart; they're spaced evenly to fit.",
     builtIn: () => ({ value: BUILT_IN_GLAZING_BAR_CENTRES_MM }),
   }),
   field(["roof", "roofing", "polycarbonate", "bars", "width"], "roof", "Bar width", {
@@ -688,7 +679,7 @@ export const defaultsFields: readonly DefaultsField[] = [
   field(["roof", "roofing", "polycarbonate", "bars", "depth"], "roof", "Bar depth", {
     group: "Polycarbonate",
     overrideLabel: "Glazing bar depth",
-    description: "Under the sheet. Walls under the roof stop at the bars' underside.",
+    description: "Below the sheet. Walls stop at the bars' underside.",
     builtIn: () => ({ value: BUILT_IN_GLAZING_BAR_DEPTH_MM }),
   }),
   field(["roof", "roofing", "polycarbonate", "bars", "colour"], "roof", "Bar colour", {
@@ -699,7 +690,8 @@ export const defaultsFields: readonly DefaultsField[] = [
   }),
   field(["roof", "fascia", "depth"], "roof", "Fascia depth", {
     group: "Fascia",
-    description: "The height of the fascia along the eaves, and of the barge boards along the verges.",
+    groupDescription: "Along the eaves, with barge boards to match along the verges.",
+    description: "From top to bottom.",
     builtIn: () => ({ value: BUILT_IN_FASCIA_DEPTH_MM }),
   }),
   field(["roof", "fascia", "thickness"], "roof", "Fascia thickness", {
@@ -709,7 +701,6 @@ export const defaultsFields: readonly DefaultsField[] = [
   field(["roof", "fascia", "colour"], "roof", "Fascia colour", {
     group: "Fascia",
     kind: "colour",
-    description: "Of the fascia and barge boards.",
     allSides: ["exteriorTrim", "colour"],
     allSidesName: "exterior trim",
     builtIn: () => ({ colour: BUILT_IN_ROOF_TRIM_COLOUR }),
@@ -718,19 +709,19 @@ export const defaultsFields: readonly DefaultsField[] = [
     group: "Soffit",
     kind: "choice",
     options: soffitTypeOptions,
-    description: "Level lines the eaves level, and the verges along their rake; none leaves them open.",
+    description: "Level lines the eaves flat, and the verges along their slope; none leaves them open.",
     builtIn: () => ({ name: "Level" }),
   }),
   field(["roof", "soffit", "height"], "roof", "Soffit height", {
     group: "Soffit",
     description:
-      "From the floor of the roof's level to the eaves soffit's underside. It sets the eaves height of a roof without its own. Blank places the soffit down from the eaves.",
+      "From the level's floor to its underside. Sets the eaves height if the roof doesn't; blank follows it.",
     builtIn: () => ({ name: "automatic" }),
   }),
   field(["roof", "soffit", "lip"], "roof", "Soffit lip", {
     group: "Soffit",
     minimum: "zero",
-    description: "How far the fascia and barge boards come down below the soffit.",
+    description: "How far the fascia comes down below it.",
     builtIn: () => ({ value: BUILT_IN_SOFFIT_LIP_MM }),
   }),
   field(["roof", "soffit", "colour"], "roof", "Soffit colour", {
@@ -744,17 +735,16 @@ export const defaultsFields: readonly DefaultsField[] = [
     group: "Gutters",
     kind: "choice",
     options: gutterTypeOptions,
-    description: "The shape of the gutters along the eaves, seen from their end.",
     builtIn: () => ({ name: "Ogee" }),
   }),
   field(["roof", "gutter", "width"], "roof", "Gutter width", {
     group: "Gutters",
-    description: "How far the gutters reach out from the fascia.",
+    description: "Out from the fascia.",
     builtIn: () => ({ value: BUILT_IN_GUTTER_WIDTH_MM }),
   }),
   field(["roof", "gutter", "height"], "roof", "Gutter height", {
     group: "Gutters",
-    description: "From the gutters' underside to their rim.",
+    description: "From underside to rim.",
     builtIn: () => ({ value: BUILT_IN_GUTTER_HEIGHT_MM }),
   }),
   field(["roof", "gutter", "colour"], "roof", "Gutter colour", {
@@ -769,7 +759,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     kind: "choice",
     options: roofFramingTypeOptions,
     overrideLabel: "Roof framing",
-    description: "The timber that holds the roof up. In 3D, hide the roofs to see it.",
+    description: "In 3D, hide the roofs to see it.",
     builtIn: () => ({ name: "None" }),
   }),
   field(["roof", "framing", "colour"], "framing", "Framing colour", {
@@ -780,14 +770,14 @@ export const defaultsFields: readonly DefaultsField[] = [
   }),
   field(["roof", "framing", "trusses", "centreSpacing"], "framing", "Truss centres", {
     group: "Trusses",
-    description: "From one truss's centre to the next, set out from a gable's wall or a hip end's girder.",
+    description: "Centre to centre, from a gable's wall or a hip end's girder.",
     builtIn: () => ({ value: BUILT_IN_TRUSSES.centreSpacing }),
   }),
   field(["roof", "framing", "trusses", "direction"], "framing", "Truss direction", {
     group: "Trusses",
     kind: "angle",
     minimum: "zero",
-    description: "Degrees anticlockwise from the plan's x axis, which points right. Blank is across the longest ridge.",
+    description: "0 runs left to right on the plan, turning anticlockwise. Blank is across the longest ridge.",
     builtIn: () => ({ name: "automatic" }),
   }),
   field(["roof", "framing", "trusses", "thickness"], "framing", "Truss thickness", {
@@ -797,29 +787,29 @@ export const defaultsFields: readonly DefaultsField[] = [
   }),
   field(["roof", "framing", "trusses", "chordDepth"], "framing", "Truss chord depth", {
     group: "Trusses",
-    description: "The chords are the timbers along the top and bottom of a truss.",
+    description: "Of the timbers along the top and bottom.",
     builtIn: () => ({ value: BUILT_IN_TRUSSES.chordDepth }),
   }),
   field(["roof", "framing", "trusses", "webDepth"], "framing", "Truss web depth", {
     group: "Trusses",
-    description: "The webs are the timbers between the chords.",
+    description: "Of the timbers between the chords.",
     builtIn: () => ({ value: BUILT_IN_TRUSSES.webDepth }),
   }),
   field(["roof", "framing", "trusses", "hipGirderDistance"], "framing", "Hip girder distance", {
     group: "Trusses",
-    description: "At a hip end, from the outside of the end wall's framing to the double truss that carries the hip.",
+    description: "From outside the end wall's framing to the double truss that carries the hip.",
     builtIn: () => ({ value: BUILT_IN_TRUSSES.hipGirderDistance }),
   }),
   field(["roof", "framing", "purlins", "type"], "framing", "Purlins", {
     group: "Purlins",
     kind: "choice",
     options: purlinTypeOptions,
-    description: "Timbers across the trusses, under the roofing. Tile battens are smaller and closer.",
+    description: "Timbers across the trusses, under the roofing.",
     builtIn: () => ({ name: "Timber" }),
   }),
   field(["roof", "framing", "purlins", "centreSpacing"], "framing", "Purlin centres", {
     group: "Purlins",
-    description: "The most they are apart down the slope; they're spaced evenly from the eaves to the ridge.",
+    description: "The most they're apart; they're spaced evenly from eaves to ridge.",
     builtIn: () => ({ value: BUILT_IN_PURLINS.centreSpacing }),
   }),
   field(["roof", "framing", "purlins", "width"], "framing", "Purlin width", {
@@ -834,7 +824,7 @@ export const defaultsFields: readonly DefaultsField[] = [
   // Without a ceiling height, what fits within the level's total height, or 2400, is used
   field(["ceiling", "height"], "ceiling", "Ceiling height", {
     room: true,
-    description: "From the structural floor surface, before any floor covering, to the ceiling surface.",
+    description: "From the structural floor, under any covering, to the ceiling's surface.",
     builtIn: () => ({ value: 2400, name: "what fits in the total height, or 2400" }),
   }),
   field(["ceiling", "lining", "type"], "ceiling", "Lining", {
@@ -853,13 +843,13 @@ export const defaultsFields: readonly DefaultsField[] = [
     kind: "colour",
     room: true,
     overrideLabel: "Ceiling plasterboard colour",
-    description: "Seen where the plasterboard isn't painted.",
+    description: "Seen where it isn't painted.",
     builtIn: () => ({ colour: BUILT_IN_CEILING_LINING_COLOUR.plasterboard }),
   }),
   {
     ...colour("ceiling", "Paint", true, "ceiling"),
     overrideLabel: "Ceiling colour",
-    description: "The paint on the lining, or on the joists above where there's none.",
+    description: "On the lining, or on the joists above where there's none.",
   },
   field(["floor", "offset"], "floor", "Lowered by", {
     group: "Room floor",
@@ -867,8 +857,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     room: true,
     roomOnly: true,
     overrideLabel: "Floor lowered by",
-    description:
-      "How far this room's floor is below the level's, as for a garage. Heights in the room are still measured from the level's floor.",
+    description: "Below the level's floor. Heights in the room are still from the level's floor.",
     builtIn: () => ({ value: 0 }),
   }),
   field(["floor", "covering", "type"], "floor", "Type", {
@@ -878,7 +867,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     room: true,
     indoorRoom: true,
     overrideLabel: "Floor covering",
-    description: "Laid on the floor of indoor rooms. It hides the foot of the skirting and moves nothing else.",
+    description: "For indoor rooms. It hides the foot of the skirting.",
     builtIn: () => ({ name: "None" }),
   }),
   ...(["carpet", "vinyl"] as const).flatMap((type) => {
@@ -888,14 +877,14 @@ export const defaultsFields: readonly DefaultsField[] = [
         group: "Covering",
         room: true,
         indoorRoom: true,
-        description: "Up from the structural floor surface, including any underlay.",
+        description: "Including any underlay.",
         builtIn: () => ({ value: BUILT_IN_FLOOR_COVERING_THICKNESS_MM[type] }),
       }),
       field(["floor", "covering", type, "colour"], "floor", `${name} look`, {
         group: "Covering",
         kind: "colour" as const,
         materialType: type,
-        description: "A plain colour, or a material made from a photo of it.",
+        description: "A plain colour, or a material made from a photo.",
         room: true,
         indoorRoom: true,
         builtIn: () => ({ colour: BUILT_IN_FLOOR_COVERING_COLOUR[type] }),
@@ -908,21 +897,20 @@ export const defaultsFields: readonly DefaultsField[] = [
     options: floorStructureTypeOptions,
     room: true,
     overrideLabel: "Floor structure",
-    description: "What holds up the floor, below its surface, down to the ceiling of the level below or the ground.",
+    description: "Between the floor's surface and the ceiling below, or the ground.",
     builtIn: () => ({ name: "None" }),
   }),
   ...(
     [
-      ["depth", "Depth", "Joist depth", undefined],
-      ["width", "Width", "Joist width", undefined],
-      ["centreSpacing", "Centre spacing", "Joist centre spacing", "From one joist's centre to the next."],
+      ["depth", "Depth", "Joist depth"],
+      ["width", "Width", "Joist width"],
+      ["centreSpacing", "Centre spacing", "Joist centre spacing"],
     ] as const
-  ).map(([key, label, overrideLabel, description]) =>
+  ).map(([key, label, overrideLabel]) =>
     field(["floor", "structure", "joists", key], "floor", label, {
       group: "Joists",
       room: true,
       overrideLabel,
-      ...(description ? { description } : {}),
       builtIn: () => ({ value: BUILT_IN_JOISTS[key] }),
     }),
   ),
@@ -932,7 +920,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     minimum: "zero",
     room: true,
     overrideLabel: "Joist direction",
-    description: "Degrees anticlockwise from the plan's x axis, which points right.",
+    description: "0 runs left to right on the plan, turning anticlockwise.",
     builtIn: () => ({ value: BUILT_IN_JOISTS.direction }),
   }),
   field(["floor", "structure", "joists", "colour"], "floor", "Colour", {
@@ -948,7 +936,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     options: deckingTypeOptions,
     room: true,
     overrideLabel: "Decking",
-    description: "On the joists; its top is the floor surface. None leaves the joists bare, as in an attic.",
+    description: "Its top is the floor's surface. None leaves the joists bare.",
     builtIn: () => ({ name: "Particleboard" }),
   }),
   ...(["particleboard", "plywood"] as const).flatMap((type) => {
@@ -971,7 +959,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     group: "Concrete slab",
     room: true,
     overrideLabel: "Slab thickness",
-    description: "Down from the floor surface.",
+    description: "Down from the floor's surface.",
     builtIn: () => ({ value: BUILT_IN_SLAB.thickness }),
   }),
   field(["floor", "structure", "slab", "colour"], "floor", "Colour", {
@@ -985,32 +973,32 @@ export const defaultsFields: readonly DefaultsField[] = [
     group: "Concrete slab",
     room: true,
     overrideLabel: "Slab footing width",
-    description: "Inwards from the slab's edge, under walls with no floor beyond them.",
+    description: "In from the slab's edge, under walls with no floor beyond them.",
     builtIn: () => ({ name: "no footing" }),
   }),
   field(["floor", "structure", "slab", "footing", "depth"], "floor", "Footing depth", {
     group: "Concrete slab",
     room: true,
     overrideLabel: "Slab footing depth",
-    description: "Down from the floor surface. A footing needs a width and a depth more than the slab's thickness.",
+    description: "Down from the floor's surface. It needs a width, and to be deeper than the slab.",
     builtIn: () => ({ name: "no footing" }),
   }),
   {
     ...colour("interiorTrim", "Interior trim colour", true, "trim", WHITE),
     group: "Colours",
     overrideLabel: "Interior trim colour",
-    description: "Skirting, cornices and opening linings inside, unless they set their own.",
+    description: "For skirting, cornices and opening linings inside, unless they set their own.",
   },
   {
     ...colour("exteriorTrim", "Exterior trim colour", false, "trim", WHITE),
     group: "Colours",
     overrideLabel: "Exterior trim colour",
-    description: "Opening linings outside, fascias, soffits and gutters, unless they set their own.",
+    description: "For opening linings outside, fascias, soffits and gutters, unless they set their own.",
   },
   ...(
     [
-      ["skirting", "Skirting", "thickness", "Thickness", "Up the wall from the floor.", "Out from the wall."],
-      ["cornice", "Cornice", "depth", "Depth", "Down the wall from the ceiling.", "Out across the ceiling."],
+      ["skirting", "Skirting", "thickness", "Thickness", undefined, undefined],
+      ["cornice", "Cornice", "depth", "Depth", "Down the wall.", "Across the ceiling."],
     ] as const
   ).flatMap(([element, name, outKey, outLabel, heightDescription, outDescription]) => {
     const builtIn = element === "skirting" ? BUILT_IN_SKIRTING_MM : BUILT_IN_CORNICE_MM;
@@ -1021,7 +1009,7 @@ export const defaultsFields: readonly DefaultsField[] = [
         kind: "choice",
         options: trimProfileTypeOptions,
         overrideLabel: name,
-        description: `The shape of its section. Bevelled is a rectangle with a bevel along its exposed edge. Only in rooms with ${element === "skirting" ? "a wall lining" : "wall and ceiling linings"}.`,
+        description: `Only in rooms with ${element === "skirting" ? "a wall lining" : "wall and ceiling linings"}.`,
         builtIn: () => ({ name: "None" }),
       }),
       field(["interiorTrim", element, "height"], "trim", "Height", {
@@ -1040,8 +1028,7 @@ export const defaultsFields: readonly DefaultsField[] = [
         ...options,
         minimum: "zero",
         overrideLabel: `${name} bevel width`,
-        description:
-          element === "skirting" ? "Down the front face from the top." : "Up the front face from the bottom.",
+        description: element === "skirting" ? "Down the front from the top." : "Up the front from the bottom.",
         builtIn: () => ({ value: 0 }),
       }),
       field(["interiorTrim", element, "bevelled", "bevelDepth"], "trim", "Bevel depth", {
@@ -1049,7 +1036,7 @@ export const defaultsFields: readonly DefaultsField[] = [
         minimum: "zero",
         overrideLabel: `${name} bevel depth`,
         description:
-          element === "skirting" ? "Back across the top towards the wall." : "Back across the bottom towards the wall.",
+          element === "skirting" ? "Back along the top, towards the wall." : "Back along the bottom, towards the wall.",
         builtIn: () => ({ value: 0 }),
       }),
       field(["interiorTrim", element, "colour"], "trim", "Colour", {
@@ -1058,7 +1045,6 @@ export const defaultsFields: readonly DefaultsField[] = [
         overrideLabel: `${name} colour`,
         allSides: ["interiorTrim", "colour"],
         allSidesName: "interior trim",
-        description: "By default, the interior trim colour.",
         builtIn: () => ({ colour: WHITE, name: "interior trim colour" }),
       }),
     ];
@@ -1068,7 +1054,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     ...colour("door", "Door", false, "doors", WHITE),
     label: "Colour",
     group: "Colours",
-    description: "Both faces and the edges, except exterior faces when the exterior face colour is set.",
+    description: "For both faces and the edges, except an exterior face with its own.",
   },
   {
     ...colour("door.exterior", "Exterior door face", false, "doors", WHITE),
@@ -1081,7 +1067,6 @@ export const defaultsFields: readonly DefaultsField[] = [
     kind: "choice",
     options: doorGlazingTypeOptions,
     overrideLabel: "Door glazing",
-    description: "Whether doors have glass in them, framed by their stiles and rails.",
     builtIn: () => ({ name: "None (solid)" }),
   }),
   ...doorGlazingSettings.filter((setting) => setting.storage.kind === "doorGlazing").map(windowField),
@@ -1118,7 +1103,6 @@ export const defaultsFields: readonly DefaultsField[] = [
     kind: "lumens",
     room: true,
     overrideLabel: "Light brightness",
-    description: "How much light each light gives out.",
     builtIn: () => ({ value: BUILT_IN_LIGHT_LUMENS }),
   }),
   field(["light", "colourTemperature"], "lights", "Colour temperature", {
@@ -1126,7 +1110,7 @@ export const defaultsFields: readonly DefaultsField[] = [
     range: COLOUR_TEMPERATURE_RANGE,
     room: true,
     overrideLabel: "Light colour temperature",
-    description: "From warm (low) to cool (high): 2700 K is warm white, 4000 K cool white.",
+    description: "2700 K is warm white, 4000 K cool white.",
     builtIn: () => ({ value: BUILT_IN_COLOUR_TEMPERATURE }),
   }),
   field(["defaultLighting"], "lights", "Default lighting", {
@@ -1134,18 +1118,18 @@ export const defaultsFields: readonly DefaultsField[] = [
     options: booleanOptions,
     room: true,
     overrideLabel: "Default lighting",
-    description: "Lights an indoor room that has no lights of its own as if it had one, for about 150 lux.",
+    description: "Lights an indoor room that has none of its own, to about 150 lux.",
     builtIn: () => ({ name: "On" }),
   }),
   { ...colour("fence", "Fence", false, "fences", BUILT_IN_FENCE_COLOUR), label: "Colour", planOnly: true },
   field(["measurement", "tape", "tolerance"], "measurements", "Tape tolerance", {
     minimum: "zero",
-    description: "How far out measurements could be, either way, unless they set their own.",
+    description: "How far out a measurement could be, either way, unless it sets its own.",
     builtIn: () => ({ value: BUILT_IN_TOLERANCE_MM.tape }),
   }),
   field(["measurement", "laser", "tolerance"], "measurements", "Laser tolerance", {
     minimum: "zero",
-    description: "How far out measurements could be, either way, unless they set their own.",
+    description: "How far out a measurement could be, either way, unless it sets its own.",
     builtIn: () => ({ value: BUILT_IN_TOLERANCE_MM.laser }),
   }),
 ];

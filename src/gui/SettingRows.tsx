@@ -27,6 +27,8 @@ export type SettingSpec = {
   materialType?: MaterialType;
   /** The heading it is under. */
   group?: string;
+  /** What its group's settings have in common, given once under the first heading it applies to. */
+  groupDescription?: string;
   /** The setting in the defaults that it inherits, when its id isn't the same. */
   defaultsField?: string;
 };
@@ -385,12 +387,15 @@ export const SettingRow = ({
 export const FieldGroup = ({
   title,
   source,
+  description,
   wide = false,
   children,
 }: {
   title?: string;
   /** Where its values come from, at the end of the heading. */
   source?: ReactNode;
+  /** What its fields have in common, under the heading. */
+  description?: string;
   /** Across both columns. */
   wide?: boolean;
   children?: ReactNode;
@@ -402,6 +407,7 @@ export const FieldGroup = ({
         {source && <span className="setting-group-source">{source}</span>}
       </h4>
     )}
+    {description && <p className="setting-description">{description}</p>}
     {children}
   </section>
 );
@@ -438,14 +444,22 @@ export const SettingGroups = ({
     if (groups.at(-1)?.name !== name) groups.push({ name, settings: [] });
     groups.at(-1)!.settings.push(setting);
   }
+  const groupDescription = (members: readonly SettingSpec[]) =>
+    members.find((setting) => setting.groupDescription && visible(setting))?.groupDescription;
   return (
     <>
       {groups.map(({ name, settings: members }, index) => {
         const common = commonSource(members.filter(visible), views);
+        const description = groupDescription(members);
         return (
           <FieldGroup
             key={`${name}-${index}`}
             title={name}
+            description={
+              groups.slice(0, index).some((earlier) => groupDescription(earlier.settings) === description)
+                ? undefined
+                : description
+            }
             wide={name === wideGroup}
             source={
               common && (
@@ -485,6 +499,7 @@ export const SettingGroups = ({
  */
 export const SettingTable = ({
   title,
+  description,
   settings,
   views,
   errors,
@@ -493,6 +508,8 @@ export const SettingTable = ({
   ...rows
 }: {
   title: string;
+  /** Its settings' `groupDescription` in terms of the columns, shown when a setting that has one is. */
+  description: string;
   settings: readonly SettingSpec[];
   /** Each column's heading, with whether a setting is in it. */
   columns: readonly { name: string; holds: (setting: SettingSpec) => boolean }[];
@@ -506,6 +523,7 @@ export const SettingTable = ({
   return (
     <FieldGroup
       title={title}
+      description={shown.some((setting) => setting.groupDescription) ? description : undefined}
       wide
       source={
         common && <SourceText source={common.source} field={common.setting.id} onOpenDefaults={rows.onOpenDefaults} />

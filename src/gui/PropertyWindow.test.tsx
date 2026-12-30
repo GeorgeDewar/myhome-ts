@@ -208,7 +208,6 @@ describe("property window", () => {
     const { plan, editor } = setup();
     const roof = plan.buildings[0].roofs[0];
     const { host, button, setValue, showSection } = await render(plan, editor, { kind: "roof", item: roof });
-    const floorAbove = roof.level.height.toJson();
     const chords = roof.level.framingHeight.toJson();
     await showSection("Framing");
     await setValue(host.querySelector<HTMLSelectElement>("#property-setting-roof-framing-type")!, "trusses");
@@ -221,8 +220,7 @@ describe("property window", () => {
     await showSection("Shape");
     const highest = chords - 6 - 15 + 10;
     expect(host.querySelector<HTMLInputElement>("#property-eavesHeight")!.placeholder).toBe(String(highest));
-    expect(host.textContent).toContain(`Blank is ${highest} mm, the highest that lets the soffit fit`);
-    expect(host.textContent).toContain(`The floor of the level above is at ${floorAbove} mm.`);
+    expect(host.textContent).toContain("Blank is the highest that fits the soffit under the trusses.");
     await act(async () => button("Apply")!.click());
     expect(roof.eavesHeight).toBeUndefined();
     expect(roof.effectiveEavesHeight.toJson()).toBe(highest);

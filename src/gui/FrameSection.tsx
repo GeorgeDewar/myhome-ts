@@ -323,12 +323,10 @@ const DoorFields = ({
               />
             )}
           </div>
-          <span className="property-hint">
-            The middle rail's height is from the bottom of the door to the rail's underside.
+          <span className="setting-description">
+            The middle rail's height is from the bottom of the door to its underside.
           </span>
-          {item.type === "SlidingDoor" && (
-            <span className="property-hint">Each of the door's two leaves is made this way.</span>
-          )}
+          {item.type === "SlidingDoor" && <span className="setting-description">For each of the two leaves.</span>}
         </>
       )}
     </>
@@ -410,7 +408,7 @@ const PartFields = ({
             aria-invalid={!!sizeError}
             onChange={(event) => setSize(event.target.value)}
           />
-          <span className="property-hint">
+          <span className="setting-description">
             {part.size === undefined && currentSize !== undefined
               ? `Currently ${currentSize} mm, clear of the members around it.`
               : "Clear of the members around it."}

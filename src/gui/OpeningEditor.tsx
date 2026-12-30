@@ -13,6 +13,7 @@ import {
   inheritedSettingValue,
   settingById,
   settingSectionNames,
+  sideName,
   type InheritedSetting,
   type SettingSection,
 } from "../model/openingSettings";
@@ -274,11 +275,7 @@ export const OpeningEditor = ({
         step="1"
         described={field === "liteColumns"}
       />
-      {field === "liteColumns" && (
-        <SettingDescription field={field}>
-          Panes the glass is divided into by glazing bars; one of each is a single pane.
-        </SettingDescription>
-      )}
+      {field === "liteColumns" && <SettingDescription field={field}>{LITES_DESCRIPTION}</SettingDescription>}
       {errors[field] && (
         <div className="setting-status">
           <FieldError field={field} error={errors[field]} />
@@ -315,8 +312,8 @@ export const OpeningEditor = ({
         />
         <SettingDescription field={field}>
           {field === "midRailHeight"
-            ? "From the bottom of the door to the underside of a rail across the glass; blank for no rail."
-            : "The top rail's width when blank."}
+            ? "From the bottom of the door to its underside; blank for no rail."
+            : "Blank matches the top rail."}
         </SettingDescription>
         {errors[field] && (
           <div className="setting-status">
@@ -461,6 +458,7 @@ export const OpeningEditor = ({
     kind: setting.kind,
     options: setting.options,
     group: setting.group,
+    groupDescription: setting.groupDescription,
   });
   const list = {
     views,
@@ -502,6 +500,10 @@ export const OpeningEditor = ({
               {id === "lining" && !phone ? (
                 <SettingTable
                   title={name}
+                  description={`${liningColumns(specs)
+                    .slice(2)
+                    .map((column) => column.name)
+                    .join(" and ")} are how far the lining stands out past the wall's finished faces.`}
                   settings={specs}
                   columns={liningColumns(specs)}
                   visible={visible}
@@ -748,6 +750,8 @@ const ItemList = ({
   );
 };
 
+const LITES_DESCRIPTION = "Panes, divided by glazing bars; one of each is a single pane.";
+
 /** What the opening or the selected items are, and their size and position, none of which is inherited. */
 const Essentials = ({
   opening,
@@ -810,18 +814,31 @@ const Essentials = ({
       {failure(field)}
     </div>
   );
-  const numbers = (fields: [field: string, label: string, unit?: string][], step: "1" | "any" = "1") =>
-    fields.map(([field, label, unit]) => (
+  const numbers = (
+    fields: [field: string, label: string, unit?: string, description?: string][],
+    step: "1" | "any" = "1",
+  ) =>
+    fields.map(([field, label, unit, description]) => (
       <div key={field} className="setting-row">
         <label htmlFor={fieldId(field)}>
           {label}
           {unit && <span className="setting-unit"> {unit}</span>}
         </label>
-        <NumberInput field={field} view={view(field)} error={errors[field]} setField={setField} step={step} />
+        <NumberInput
+          field={field}
+          view={view(field)}
+          error={errors[field]}
+          setField={setField}
+          step={step}
+          described={!!description}
+        />
+        {description && <SettingDescription field={field}>{description}</SettingDescription>}
         {failure(field)}
       </div>
     ));
 
+  // The drawing is of face A, which is also the side a door's hinges and swing are given from
+  const side = sideName(opening, "A");
   const windowType = view("windowType");
   const effectiveType = draft.windowType ?? (windowType.mixed ? undefined : windowType.value);
   const title =
@@ -847,7 +864,7 @@ const Essentials = ({
               [
                 ["openingWidth", "Width", "mm"],
                 ["openingHeight", "Height", "mm"],
-                ["distanceAlongWall", "Along the wall", "mm"],
+                ["distanceAlongWall", "Along the wall", "mm", "From the wall's start to the opening's centre."],
                 ["distanceFromFloor", "From the floor", "mm"],
               ],
               "any",
@@ -866,21 +883,31 @@ const Essentials = ({
               : undefined,
           )}
           {numbers([
-            ["liteColumns", "Lites across"],
+            ["liteColumns", "Lites across", undefined, LITES_DESCRIPTION],
             ["liteRows", "Lites up"],
           ])}
         </FieldGroup>
       )}
       {selection.kind === "door" && (
         <FieldGroup title={title}>
-          {choice("hingeSide", "Hinge side", [
-            ["left", "Left"],
-            ["right", "Right"],
-          ])}
-          {choice("swingDirection", "Swings", [
-            ["in", "In"],
-            ["out", "Out"],
-          ])}
+          {choice(
+            "hingeSide",
+            "Hinge side",
+            [
+              ["left", "Left"],
+              ["right", "Right"],
+            ],
+            `Seen from the ${side}, as in the drawing.`,
+          )}
+          {choice(
+            "swingDirection",
+            "Swings",
+            [
+              ["in", "In"],
+              ["out", "Out"],
+            ],
+            `In is towards the ${side}.`,
+          )}
           {numbers([["openAngle", "Open angle", "°"]])}
         </FieldGroup>
       )}
@@ -888,8 +915,8 @@ const Essentials = ({
         <FieldGroup title="Position and size">
           {numbers(
             [
-              ["x", "X", "mm"],
-              ["y", "Y", "mm"],
+              ["x", "X", "mm", "From the left of the opening, as in the drawing."],
+              ["y", "Y", "mm", "Down from the top of the opening."],
               ["width", "Width", "mm"],
               ["height", "Height", "mm"],
             ],

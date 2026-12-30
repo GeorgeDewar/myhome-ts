@@ -16,7 +16,6 @@ import {
   defaultsPageSections,
   glazedMaterialOptions,
   itemSectionNames,
-  WALL_WIDTH_DESCRIPTION,
 } from "../model/defaultsFields";
 import { resolveDefault } from "../model/defaults";
 import { hasNoValleys } from "../model/geom/roofFraming";
@@ -143,7 +142,11 @@ const Field = ({
         <ErrorText field={field} error={error} />
       </div>
     )}
-    {hint && <div className="property-hint">{hint}</div>}
+    {hint && (
+      <span className="setting-description" id={`${ID_PREFIX}-${field}-hint`}>
+        {hint}
+      </span>
+    )}
   </div>
 );
 
@@ -198,7 +201,11 @@ const NumberField = ({
       value={values[field] ?? ""}
       placeholder={placeholder}
       aria-invalid={!!errors[field]}
-      aria-describedby={errors[field] ? `${ID_PREFIX}-${field}-error` : undefined}
+      aria-describedby={
+        [errors[field] && `${ID_PREFIX}-${field}-error`, hint && `${ID_PREFIX}-${field}-hint`]
+          .filter(Boolean)
+          .join(" ") || undefined
+      }
       onChange={(event) => onChange({ [field]: event.target.value })}
     />
   </Field>
@@ -274,7 +281,7 @@ const CheckField = ({
       />
       <label htmlFor={id}>{label}</label>
       {hint && (
-        <span className="property-hint" id={`${id}-hint`}>
+        <span className="setting-description" id={`${id}-hint`}>
           {hint}
         </span>
       )}
@@ -329,7 +336,11 @@ const InheritedFields = ({
 }) => (
   <SettingGroups
     title={title}
-    settings={fields.map(({ setting }) => setting)}
+    // Described as in the defaults
+    settings={fields.map(({ setting }) => ({
+      ...setting,
+      description: setting.defaultsField && defaultsFieldById.get(setting.defaultsField)?.description,
+    }))}
     views={new Map(fields.map(({ setting, view }) => [setting.id, view]))}
     errors={errors}
     setField={(field, value) => onChange({ [field]: value })}
@@ -372,15 +383,10 @@ const WallFields = ({
   const glazed = type === "glazed";
   // Blank inherits the material
   const material = values.material || inheritedMaterial(target).value;
-  const framing = (
-    field: "studCentreSpacing" | "blockingRows" | "memberWidth",
-    label: string,
-    description?: string,
-  ) => ({
+  const framing = (field: "studCentreSpacing" | "blockingRows" | "memberWidth", label: string) => ({
     setting: {
       id: field,
       label,
-      description,
       kind: field === "blockingRows" ? ("count" as const) : ("length" as const),
       defaultsField: `wall.${type}.${field}`,
     },
@@ -391,7 +397,6 @@ const WallFields = ({
       id: "width",
       label: glazed ? "Depth" : "Width",
       fullLabel: glazed ? "Frame depth" : "Framing width",
-      ...(glazed ? {} : { description: WALL_WIDTH_DESCRIPTION }),
       defaultsField: `wall.${type}.width`,
     },
     view: inheritedView(values.width, inheritedWidth(target, type)),
@@ -420,14 +425,18 @@ const WallFields = ({
               <option value="glazed">Glazed</option>
             </select>
           </Field>
-          <div className="property-checks">
-            <CheckField
-              label="Virtual"
-              checked={values.virtual ?? false}
-              onChange={(virtual) => onChange({ virtual })}
-            />
-            <CheckField label="Attic" checked={values.attic ?? false} onChange={(attic) => onChange({ attic })} />
-          </div>
+          <CheckField
+            label="Virtual"
+            checked={values.virtual ?? false}
+            hint="Marks the edge of a room or roof, where nothing is built."
+            onChange={(virtual) => onChange({ virtual })}
+          />
+          <CheckField
+            label="Attic"
+            checked={values.attic ?? false}
+            hint="Left out of the 3D view, and hidden in 2D unless its layer is shown."
+            onChange={(attic) => onChange({ attic })}
+          />
           <AdvancedId {...fields} />
         </FieldGroup>
         <EndsFields {...fields} />
@@ -581,7 +590,12 @@ const LightFields = ({ light, plan, onOpenDefaults, autoFocus, ...fields }: OwnF
                 <option value="B">B{faceRoomName(light, "B")}</option>
               </select>
             </Field>
-            <NumberField label="Distance along wall" field="distanceAlongWall" {...fields} />
+            <NumberField
+              label="Distance along wall"
+              field="distanceAlongWall"
+              hint="From the wall's start."
+              {...fields}
+            />
             <NumberField
               label="Height of centre"
               field="distanceFromFloor"
@@ -607,7 +621,6 @@ const LightFields = ({ light, plan, onOpenDefaults, autoFocus, ...fields }: OwnF
             setting: {
               id: "colourTemperature",
               label: "Colour temperature",
-              description: "From warm (low) to cool (high): 2700 K is warm white, 4000 K cool white.",
               kind: "kelvin",
               defaultsField: "light.colourTemperature",
             },
@@ -628,9 +641,10 @@ const faceRoomName = (light: WallLight, face: WallFace) => {
 const RoomLabelFields = ({ room, autoFocus, ...fields }: FieldsProps & { room: Room; autoFocus: boolean }) => (
   <>
     <FieldGroup title="Text">
-      <Field field="labelText" label="Label text" wide hint="Leave it blank to show the room's name.">
+      <Field field="labelText" label="Label text" wide hint="Blank shows the room's name.">
         <textarea
           id={`${ID_PREFIX}-labelText`}
+          aria-describedby={`${ID_PREFIX}-labelText-hint`}
           rows={3}
           value={fields.values.labelText ?? ""}
           placeholder={room.name}
@@ -640,8 +654,14 @@ const RoomLabelFields = ({ room, autoFocus, ...fields }: FieldsProps & { room: R
       </Field>
     </FieldGroup>
     <FieldGroup title="Appearance">
-      <NumberField field="fontSize" label="Font size" placeholder="Automatic" {...fields} />
-      <NumberField field="rotation" label="Rotation" unit="°" placeholder="0" {...fields} />
+      <NumberField
+        field="fontSize"
+        label="Font size"
+        placeholder="Automatic"
+        hint="At the plan's scale, so it grows as you zoom in."
+        {...fields}
+      />
+      <NumberField field="rotation" label="Rotation" unit="°" placeholder="0" hint="Anticlockwise." {...fields} />
     </FieldGroup>
   </>
 );
@@ -670,11 +690,10 @@ const FloatingJoistsWarning = ({ room }: { room: Room }) => {
 
 /** What a roof's eaves height is when it is left blank, and why. */
 const blankEaves = (roof: Roof) => {
-  if (roof.soffit()?.height) return "Blank is worked out from the soffit's height, which is under Roofing and trim.";
-  const [placed, floorAbove] = [roof.placedEavesHeight, roof.level.height];
-  return placed.metres < floorAbove.metres
-    ? `Blank is ${placed.toJson()} mm, the highest that lets the soffit fit under the trusses' bottom chords. The floor of the level above is at ${floorAbove.toJson()} mm.`
-    : "Blank is the floor of the level above, as on joists carried out over the walls; set it for a lean-to lower than that.";
+  if (roof.soffit()?.height) return "Blank is worked out from the soffit height, in Roofing and trim.";
+  return roof.placedEavesHeight.metres < roof.level.height.metres
+    ? "Blank is the highest that fits the soffit under the trusses."
+    : "Blank is the floor of the level above.";
 };
 
 /** A roof's shape: its pitch, overhang and eaves height, and each edge's. */
@@ -701,7 +720,7 @@ const RoofShapeFields = ({ roof, edited, ...fields }: FieldsProps & { roof: Roof
           placeholder={
             inherited.eaves === inherited.gable ? String(inherited.eaves) : `${inherited.eaves} / ${inherited.gable}`
           }
-          hint="Blank uses the defaults, for the eaves and the gables."
+          hint="Out from the cladding's face. Blank uses the eaves / verge defaults."
           {...fields}
         />
       </FieldGroup>
@@ -714,7 +733,7 @@ const RoofShapeFields = ({ roof, edited, ...fields }: FieldsProps & { roof: Roof
           {...fields}
         />
         {lipDiffers && (
-          <p className="property-hint">
+          <p className="setting-description">
             The fascia's lip below the soffit is {eavesLip} mm, from the eaves and soffit heights.
           </p>
         )}
@@ -780,9 +799,7 @@ const RoofShapeFields = ({ roof, edited, ...fields }: FieldsProps & { roof: Roof
             })}
           </tbody>
         </table>
-        <p className="property-hint">
-          Edges in line, as a wall and the virtual wall carrying on from it, are one edge, set by the longest.
-        </p>
+        <p className="setting-description">Edges in line count as one, set by the longest.</p>
       </FieldGroup>
     </>
   );
@@ -1070,7 +1087,13 @@ export const PropertyWindow = ({
     details = (
       <FieldGroup>
         <TextField field="name" label="Name" autoFocus={autoFocus} {...fields} />
-        <NumberField field="heightAboveGround" label="Height above ground" placeholder="0" {...fields} />
+        <NumberField
+          field="heightAboveGround"
+          label="Height above ground"
+          placeholder="0"
+          hint="Up to the lowest level's structural floor."
+          {...fields}
+        />
         <AdvancedId {...fields} />
       </FieldGroup>
     );
@@ -1082,7 +1105,7 @@ export const PropertyWindow = ({
           field="totalHeight"
           label="Total height"
           placeholder={String(target.item.workedOutHeight.toJson())}
-          hint="From this level's structural floor surface to the next level's. Blank works it out from the ceiling height, the ceiling lining and the floor structure of the level above."
+          hint="From this level's structural floor to the next's. Blank works it out from the ceiling and the floor above."
           {...fields}
         />
         {onOpenDefaults && (
@@ -1101,13 +1124,13 @@ export const PropertyWindow = ({
           <CheckField
             label="Outdoors"
             checked={values.outdoor ?? false}
-            hint="Like a verandah or deck: the faces of walls against it count as exterior."
+            hint="Like a verandah or deck: walls against it are exterior."
             onChange={(outdoor) => updateValues({ outdoor })}
           />
           <CheckField
             label="Attic space"
             checked={values.attic ?? false}
-            hint="Inside the roof: the faces of walls against it count as exterior, as windows in them look out above the roof."
+            hint="Inside the roof: walls against it are exterior."
             onChange={(attic) => updateValues({ attic })}
           />
           {onChangeRoomOutline && (

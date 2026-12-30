@@ -92,6 +92,7 @@ const specOf = ({
   kind,
   options,
   group,
+  groupDescription,
   materialType,
 }: DefaultsField): SettingSpec => ({
   id,
@@ -101,6 +102,7 @@ const specOf = ({
   kind,
   options,
   group,
+  groupDescription,
   materialType,
 });
 
@@ -152,7 +154,14 @@ export const scopeSections = ({
           <>
             {notes[section]}
             {section === "lining" && tables ? (
-              <SettingTable title={name} settings={settings} columns={liningColumns} visible={visible} {...list} />
+              <SettingTable
+                title={name}
+                description="Inside and Outside are how far the lining stands out past the wall's finished faces."
+                settings={settings}
+                columns={liningColumns}
+                visible={visible}
+                {...list}
+              />
             ) : (
               <SettingGroups
                 title={name}

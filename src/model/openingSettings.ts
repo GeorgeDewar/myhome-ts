@@ -116,6 +116,8 @@ export type InheritedSetting = {
   section: SettingSection;
   /** A heading within the section that groups related settings. */
   group?: string;
+  /** What a group's settings have in common, given once under the first heading it applies to. */
+  groupDescription?: string;
   label: string;
   /** A label that depends on the opening, such as one naming the room on a face; `label` is used elsewhere. */
   labelFor?: (opening: Opening) => string;
@@ -175,6 +177,9 @@ const sashSetting = (
   builtIn: () => builtIn,
 });
 
+const BEVEL_DESCRIPTION = "A bevel's width is in across the face, from the edge; its depth is back from the face.";
+export const PROJECTION_DESCRIPTION = "Projections are how far the lining stands out past the wall's finished faces.";
+
 const bevelLabels: Record<BevelField, [string, string]> = {
   exteriorBevelWidth: ["Exterior bevel", "Width"],
   exteriorBevelDepth: ["Exterior bevel", "Depth"],
@@ -197,6 +202,7 @@ const sashBevelSetting = (field: BevelField): InheritedSetting => {
     kind: "length",
     section: "profiles",
     group: `Sash · ${group.toLowerCase()}`,
+    groupDescription: BEVEL_DESCRIPTION,
     label,
     overrideLabel: `Sash ${group.toLowerCase()} ${label.toLowerCase()}`,
     minimum: "zero",
@@ -216,7 +222,7 @@ const glazingBarSetting = (field: GlazingBarField): InheritedSetting => {
     itemKind: "window",
     kind: "length",
     section: bevel ? "profiles" : "glazingBars",
-    ...(bevel ? { group: `Glazing bar · ${group.toLowerCase()}` } : {}),
+    ...(bevel ? { group: `Glazing bar · ${group.toLowerCase()}`, groupDescription: BEVEL_DESCRIPTION } : {}),
     label,
     overrideLabel: bevel
       ? `Glazing bar ${group.toLowerCase()} ${label.toLowerCase()}`
@@ -241,7 +247,7 @@ const sashDimension = { value: DEFAULT_SASH_DIMENSION_MM };
 export const faceName = (opening: Opening, face: WallFace) =>
   opening.wall?.roomAgainst(face, opening.distanceAlongWall.metres)?.name ?? "Outside";
 
-const sideName = (opening: Opening, face: WallFace) => {
+export const sideName = (opening: Opening, face: WallFace) => {
   const name = faceName(opening, face);
   return name === "Outside" ? "outside" : `${name} side`;
 };
@@ -363,6 +369,7 @@ const doorGlazingBevelSetting = (field: BevelField): InheritedSetting => {
     kind: "length",
     section: "profiles",
     group: `Stiles and rails · ${group.toLowerCase()}`,
+    groupDescription: BEVEL_DESCRIPTION,
     label,
     overrideLabel: `Door glazing ${group.toLowerCase()} ${label.toLowerCase()}`,
     minimum: "zero",
@@ -412,6 +419,7 @@ const liningSettings = (side?: LiningSide): InheritedSetting[] => {
       labelFor: (opening) => `Projection, ${sideName(opening, face)}`,
       overrideLabel: `${subject} projection, face ${face}`,
       overrideLabelFor: (opening) => `${subject} projection, ${sideName(opening, face)}`,
+      groupDescription: PROJECTION_DESCRIPTION,
       minimum: "zero",
       storage: { kind: "openingLining", ...(side ? { side } : {}), property },
       own: (target) => stored(target, property) as number | undefined,

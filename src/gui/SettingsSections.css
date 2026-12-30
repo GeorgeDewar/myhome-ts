@@ -122,6 +122,11 @@
   column-span: all;
 }
 
+/* The columns above it end without their last margin */
+.settings-columns > .is-wide:not(:first-child) {
+  margin-top: 14px;
+}
+
 .settings-columns.is-single,
 .is-one-column .settings-columns {
   columns: 1;

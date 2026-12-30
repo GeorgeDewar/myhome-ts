@@ -22,7 +22,7 @@
 /* A room's and a roof's keep their height as their sections change */
 .property-window.has-sections {
   width: min(860px, calc(100vw - 24px));
-  height: 560px;
+  height: 600px;
 }
 
 /* A roof has more in each section */
@@ -100,11 +100,6 @@
   transform: translateY(-50%);
 }
 
-.property-checks {
-  display: flex;
-  gap: 24px;
-}
-
 .property-check {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -117,15 +112,8 @@
   margin: 0;
 }
 
-.property-check .property-hint {
+.property-check .setting-description {
   grid-column: 2;
-}
-
-.property-hint {
-  grid-column: 1 / -1;
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: var(--text-note);
 }
 
 .property-warning {

@@ -415,9 +415,9 @@ describe("property drafts", () => {
           onClose: () => {},
         }),
       );
-    expect(render()).toContain('<input id="property-virtual" type="checkbox"/>');
+    expect(render()).toMatch(/<input id="property-virtual" type="checkbox" aria-describedby="[^"]*"\/>/);
     wall.virtual = true;
-    expect(render()).toContain('<input id="property-virtual" type="checkbox" checked=""/>');
+    expect(render()).toMatch(/<input id="property-virtual" type="checkbox" aria-describedby="[^"]*" checked=""\/>/);
   });
 
   it("edits attic status atomically and preserves an untouched default", () => {
@@ -459,9 +459,9 @@ describe("property drafts", () => {
           onClose: () => {},
         }),
       );
-    expect(render()).toContain('<input id="property-attic" type="checkbox"/>');
+    expect(render()).toMatch(/<input id="property-attic" type="checkbox" aria-describedby="[^"]*"\/>/);
     wall.attic = true;
-    expect(render()).toContain('<input id="property-attic" type="checkbox" checked=""/>');
+    expect(render()).toMatch(/<input id="property-attic" type="checkbox" aria-describedby="[^"]*" checked=""\/>/);
   });
 
   it("renders room properties with a name field but no wall selection", () => {
