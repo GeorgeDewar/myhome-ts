@@ -1,5 +1,7 @@
 /** How far a dragged room label may be from where the plan puts it, in millimetres (agreed 2026-12-22). */
 export const LABEL_TOLERANCE_MM = 20;
+/** How far each end of a wall may be from where the plan puts it either way, as it is placed by measurements with error in them. */
+export const WALL_TOLERANCE_MM = 6;
 /** How far the location may differ in degrees, about 0.1mm on the ground, for rounding when it's worked out. */
 export const GEOREFERENCE_TOLERANCE_DEGREES = 1e-9;
 
@@ -40,6 +42,12 @@ export function planDifferences(expected: unknown, actual: unknown, path = ""): 
     const [ex, ey] = expected as number[];
     const [ax, ay] = actual as number[];
     return Math.hypot(ax - ex, ay - ey) <= LABEL_TOLERANCE_MM ? [] : differ();
+  }
+  if (/\.walls\[\d+\]\.(start|end)$/.test(path) && Array.isArray(expected) && Array.isArray(actual)) {
+    const near = (actual as number[]).every(
+      (value, axis) => Math.abs(value - (expected as number[])[axis]) <= WALL_TOLERANCE_MM,
+    );
+    return near ? [] : differ();
   }
   if (/^\.georeference\.(latitude|longitude|bearing)$/.test(path)) {
     return typeof expected === "number" &&

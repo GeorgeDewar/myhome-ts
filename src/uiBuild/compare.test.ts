@@ -22,7 +22,10 @@ describe("planDifferences", () => {
     expect(planDifferences(room("a", "b", "c", "d"), room("a", "c", "b", "d"))).toHaveLength(1);
   });
 
-  it("lets room labels be up to 20mm out, and the location differ by rounding", () => {
+  it("lets walls be up to 6mm out, room labels up to 20mm, and the location differ by rounding", () => {
+    const wall = (start: number[]) => ({ walls: [{ start }] });
+    expect(planDifferences({ level: wall([1000, 2000]) }, { level: wall([1006, 1994]) })).toEqual([]);
+    expect(planDifferences({ level: wall([1000, 2000]) }, { level: wall([1007, 2000]) })).toHaveLength(1);
     const label = (position: number[]) => ({ rooms: [{ label: { position } }] });
     expect(planDifferences(label([1000, 2000]), label([1012, 2016]))).toEqual([]);
     expect(planDifferences(label([1000, 2000]), label([1015, 2016]))).toHaveLength(1);

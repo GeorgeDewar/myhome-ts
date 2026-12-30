@@ -9,7 +9,9 @@ import type { JsonPlan } from "../model/json/Document";
 import planJson from "../testData/McKeefry.json";
 import { planDifferences } from "./compare";
 import { AppDriver } from "./driver";
+import { measurementHolds } from "../model/geom/measurements";
 import { Plan } from "../model/Plan";
+import { isMeasured, planMeasurements, roughPlan } from "./measuring";
 import {
   buildBuilding,
   buildFences,
@@ -18,6 +20,7 @@ import {
   buildPlanSettings,
   buildRooms,
   buildWalls,
+  measureLevel,
   planExtent,
 } from "./steps";
 
@@ -107,10 +110,15 @@ it("builds the test plan through the UI", async () => {
   fs.writeFileSync(path.join(os.tmpdir(), "myhome-ui-build-plan.json"), strFromU8(file["plan.json"]));
   // The app doesn't name the schema in the plans it saves
   const { $schema: _schema, ...expected } = plan as JsonPlan & { $schema?: string };
-  const differences = planDifferences(expected, saved);
+  // The measurements aren't part of the plan being built, but the plan has to agree with them
+  const { measurements: _measurements, ...built } = withoutStartCorners(saved);
+  const differences = planDifferences(withoutStartCorners(expected), built);
+  const taken = Plan.fromJson(saved).measurements;
+  const broken = taken.filter((measurement) => !measurementHolds(measurement)).map(({ id }) => id);
   fs.writeFileSync(path.join(os.tmpdir(), "myhome-ui-build-differences.txt"), differences.join("\n"));
   const report = [
     `Ends typed: ${app.typedEnds} of ${app.drawnEnds}`,
+    `Measurements: ${taken.length}, leaving walls up to ${furthestOut(expected, saved)} mm out`,
     "",
     "  total    busy  step",
     ...timings.map(
@@ -122,6 +130,27 @@ it("builds the test plan through the UI", async () => {
   console.log(report);
   expect(errors).toEqual([]);
   expect(differences).toEqual([]);
+  expect(taken.length).toBeGreaterThan(0);
+  expect(broken).toEqual([]);
+});
+
+/** The furthest any end of a wall is from where it should be, across or down the plan, in millimetres. */
+const furthestOut = (expected: JsonPlan, actual: JsonPlan) => {
+  const places = (json: JsonPlan) =>
+    (json.buildings ?? []).flatMap(({ levels }) =>
+      levels.flatMap(({ walls }) => (walls ?? []).flatMap(({ start, end }) => [...start, ...end])),
+    );
+  const wanted = places(expected);
+  return Math.max(...places(actual).map((value, index) => Math.abs(value - wanted[index])));
+};
+
+/** A plan without the corners that its levels are measured from. */
+const withoutStartCorners = (json: JsonPlan): JsonPlan => ({
+  ...json,
+  buildings: json.buildings?.map((building) => ({
+    ...building,
+    levels: building.levels.map(({ measurementStart: _corner, ...level }) => level),
+  })),
 });
 
 // While working on the test, UI_BUILD_SKIP=openings (for example) leaves out slow steps; the plans then differ
@@ -137,7 +166,10 @@ async function buildThroughUi(app: AppDriver) {
   await timed("Plan settings", () => buildPlanSettings(app, plan));
   const extent = planExtent(plan);
   const model = Plan.fromJson(planJson as JsonPlan);
-  for (const [index, building] of buildings.entries()) {
+  // Laid out roughly first, then measured
+  const rough = roughPlan(plan, model);
+  const roughModel = Plan.fromJson(rough);
+  for (const [index, building] of (rough.buildings ?? []).entries()) {
     await timed(`${building.name}: building and levels`, () => buildBuilding(app, building, index === 0));
     for (const level of building.levels) {
       const walls = level.walls;
@@ -151,10 +183,20 @@ async function buildThroughUi(app: AppDriver) {
     for (const [levelIndex, level] of building.levels.entries()) {
       const place = { building: building.name, level: level.name };
       const shown = model.buildings[buildingIndex].levels[levelIndex];
+      const roughLevel = roughModel.buildings[buildingIndex].levels[levelIndex];
       const where = `${building.name}, ${level.name}`;
       const openings = (level.walls ?? []).reduce((sum, wall) => sum + (wall.openings?.length ?? 0), 0);
       if (!skipped.has("rooms")) {
-        await timed(`${where}: ${level.rooms?.length ?? 0} rooms`, () => buildRooms(app, place, level, shown, extent));
+        await timed(`${where}: ${level.rooms?.length ?? 0} rooms`, () =>
+          buildRooms(app, place, level, roughLevel, extent),
+        );
+        // After the rooms, as a room's lining is part of what is measured
+        if (isMeasured(shown)) {
+          const measurements = planMeasurements(roughModel, roughLevel, shown);
+          await timed(`${where}: ${measurements.length} measurements`, () =>
+            measureLevel(app, place, measurements, extent),
+          );
+        }
       }
       if (!skipped.has("openings")) {
         await timed(`${where}: ${openings} openings`, () => buildOpenings(app, place, level, shown, extent));

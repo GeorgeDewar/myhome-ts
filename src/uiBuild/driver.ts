@@ -381,6 +381,43 @@ export class AppDriver {
     await this.page.locator("dialog.colours-dialog").getByRole("button", { name: "Close", exact: true }).click();
   }
 
+  /** The panel that a measurement is entered in. */
+  get measurementPanel(): Locator {
+    return this.page.getByRole("form", { name: "New measurement" });
+  }
+
+  /**
+   * Takes a measurement with the Measurement tool, which must be active: the one suggested, with Measure on the progress
+   * card, or one of the user's own by dragging along `swipe`. Checks that it is the one expected, types what it reads
+   * and saves it with what the panel chooses to move.
+   */
+  async measure(expected: { swipe?: [Position, Position]; name: string; before: number; distance: number }) {
+    const panel = this.measurementPanel;
+    if (expected.swipe) await this.dragPlan(...expected.swipe);
+    else await this.page.locator(".measurement-progress").getByRole("button", { name: "Measure", exact: true }).click();
+    await panel.waitFor();
+    const name = await panel.locator(".window-context").innerText();
+    const before = await panel.locator(".measurement-plan").innerText();
+    const wanted = `Plan ${Math.round(expected.before * 10) / 10}`;
+    if (name !== expected.name || before !== wanted) {
+      throw new Error(`Expected to measure ${expected.name} (${wanted}), but got ${name} (${before}).`);
+    }
+    await panel.getByRole("button", { name: "Laser", exact: true }).click();
+    await panel.locator("#measurement-distance").fill(String(expected.distance));
+    await panel.getByRole("button", { name: "Save", exact: true }).click();
+    if (await panel.isVisible()) {
+      throw new Error(`The measurement was refused: ${(await panel.getByRole("alert").allInnerTexts()).join("; ")}`);
+    }
+  }
+
+  /** How many lines of walls the Measurement tool says are measured, and out of how many. */
+  async measuredLines(): Promise<[number, number]> {
+    const text = await this.page.locator(".measurement-progress-count").innerText();
+    const count = /(\d+) of (\d+) measured/.exec(text);
+    if (!count) throw new Error(`The progress card doesn't say how much is measured: ${text}`);
+    return [Number(count[1]), Number(count[2])];
+  }
+
   /** The open defaults dialog. */
   get defaultsDialog(): Locator {
     return this.page.locator("dialog.defaults-dialog");

@@ -22,8 +22,9 @@ Roughly how someone would build the house:
 3. **Plan defaults:** Edit → Plan defaults…, page by page.
 4. **Buildings and levels:** rename House and set its height above ground. Add the levels it needs. Add the Shed with Add → Building…. Set each building's defaults.
 5. **For each level, ground floor first:**
-   - **Walls:** Add → Wall, clicking each start and end in the 2D plan. Then, in the wall's properties window, set its ID, Virtual or Attic, and the endpoints if the clicks missed.
+   - **Walls:** Add → Wall, clicking each start and end in the 2D plan, roughly laid out (see Measuring). Then, in the wall's properties window, set its ID, Virtual or Attic, and the endpoints if the clicks missed.
    - **Rooms:** Add → Room, clicking inside each space. Then set the room's name, Outdoors or Attic space, and its defaults. Set label text, size and rotation in the label's properties, and drag the label into place.
+   - **Measurements:** Add → Measurement, clicking Measure for each one suggested, or dragging from wall to wall, and typing what was measured, which moves the walls to where they really are.
    - **Openings:** Add → Opening, clicking the wall where the opening's centre is. In the opening editor, set position, size, shape and lining, and add the windows, doors and posts with their settings.
    - **Level defaults.**
 6. **Roofs:** Add → Roof, clicking the areas. In the roof's properties, set the name, pitch, overhang, eaves height and the edges table. Set the roof's defaults.
@@ -38,10 +39,23 @@ A user zooms in, clicks roughly where things go, and types exact positions where
 - Where a wall starts at the last one's end, it carries on from there as the tool does; otherwise it presses Escape first to start elsewhere.
 - It reports how many ends it typed at the top of the timings file: 87 of 158 on 2026-12-24. Those are the ends that don't meet a wall already drawn, or that snap to something else nearby. The plan is measured to the millimetre, and a pixel covers 5mm even zoomed right in.
 
+## Measuring
+
+Added on 2026-12-31. The House's floors are captured as a real house is: laid out roughly, then measured (`src/uiBuild/measuring.ts`).
+
+- **Laid out roughly:** each line of walls goes to the nearest 100 mm, so that walls that meet still do. The start corner is put where it should be, as measuring takes it as correct, and so are lines with only virtual walls along them, which there is nothing to measure to.
+- **What is measured:** what the app itself suggests, until it says the measurements are good enough: 30 on Floor 0 and 25 on Floor 1, including optional checks. Then one on each floor that it doesn't suggest, across a room between walls not measured between yet. The list isn't kept in a file. It is worked out when the test starts, by taking the measurements on a copy of the rough plan, so that it follows the plan when that is refreshed.
+- **What each one reads:** its distance in the finished plan, plus an error of 1, −2, 0, 2 and −1 mm in turn, within a laser's tolerance of 3 mm.
+- **In the app:** the test clicks Measure on the progress card for each suggestion, as a person would, and drags across the plan for its own. It checks that the panel names the walls expected and shows the distance expected in the plan, then types what was measured and saves it with what the panel chose to move.
+- **At the end,** every line of walls must be measured, and the plan must agree with every measurement to within its tolerance. The errors add up along chains of measurements, to 5 mm at most now.
+- **A drag that starts on the arrow of the measurement just taken** is taken as moving that one, so the test starts its own drags well away from it. The app was left as it is (2026-12-31): Measure isn't affected, and zooming in or dragging from the other end avoids it.
+- **Not measured:** the shed, which is out of square, is drawn exactly as before. Openings are typed, as measuring to them isn't built.
+
 ## What it compares, and what it allows
 
-- **Most things must match exactly:** IDs, coordinates, sizes, settings and defaults. Lists must also be in the same order: walls, rooms, openings, roofs and fences are created in the plan's order, so they come out in it.
+- **Most things must match exactly:** IDs, coordinates of fences, sizes, settings and defaults. Lists must also be in the same order: walls, rooms, openings, roofs and fences are created in the plan's order, so they come out in it.
 - **A room may start its list of walls at a different wall,** or go round the other way, because the Room tool chooses where to start. The test treats these as the same room.
+- **Ends of walls:** may be up to 6mm out across or down the plan, as measurements with error in them place them. The measurements themselves, and the corner each floor is measured from, are left out of the comparison.
 - **Room label positions:** may be up to 20mm out, as a dragged label can't land on the exact millimetre.
 
 ## Gaps, and how to fill them
@@ -106,7 +120,9 @@ much of it the page spent in long tasks):
 - **Fewer round trips to the page: 122–123s.** The view (scale, offset and the canvas's place) is read in one call
   before each click in the plan, and the opening editor's fields and sections in one call before setting them.
 
-What's left (122s): walls 29s, half of it the page busy; rooms 29s and openings 50s, the page busy for under 5s of each.
+- **With measurements (2026-12-31):** 57 of them add about 11s, 0.2s each.
+
+What's left without measurements (122s): walls 29s, half of it the page busy; rooms 29s and openings 50s, the page busy for under 5s of each.
 The rest is Playwright's own overhead of about 0.1–0.25s an action, as it waits for each element to be visible and
 stable before acting. An opening takes about 0.9s: choosing the tool and clicking 0.23s, opening the editor 0.26s,
 and adding and setting each item 0.25s.

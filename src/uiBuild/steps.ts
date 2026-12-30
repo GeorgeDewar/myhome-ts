@@ -8,6 +8,7 @@ import { areasWithin, wallAreas, type WallArea } from "../model/geom/enclosedSpa
 import type { Building } from "../model/Building";
 import { levelItemNames } from "../model/itemNames";
 import type { AppDriver, Position } from "./driver";
+import type { PlannedMeasurement } from "./measuring";
 
 /** The area that the plan's walls and fences cover, with a margin. */
 export const planExtent = (plan: JsonPlan): [Position, Position] => {
@@ -50,6 +51,28 @@ export async function buildWalls(
     await app.ok();
   }
   await app.leaveTool();
+}
+
+/**
+ * Measures a level laid out roughly with the Measurement tool, which moves its walls to where
+ * they really are.
+ */
+export async function measureLevel(
+  app: AppDriver,
+  place: Place,
+  measurements: readonly PlannedMeasurement[],
+  extent: readonly [Position, Position],
+) {
+  await app.chooseLevel(place.building, place.level);
+  await app.fitView(extent);
+  await app.menu("Add", /^Measurement/);
+  for (const measurement of measurements) {
+    if (measurement.swipe) await app.ensureVisible(measurement.swipe, extent);
+    await app.measure(measurement);
+  }
+  const [done, total] = await app.measuredLines();
+  if (done < total) throw new Error(`Only ${done} of ${total} lines of walls are measured on ${place.level}.`);
+  await app.page.keyboard.press("Escape");
 }
 
 /** The plan's own settings, set first while it's empty: its location, colours and defaults. */
