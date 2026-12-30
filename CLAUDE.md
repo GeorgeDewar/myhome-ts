@@ -18,6 +18,10 @@ Package manager is pnpm.
 
 Before finishing a change, run tests, lint, build and format check, and the visual tests if it could change what the 2D or 3D views look like. When reference images change, send the user each changed image, before and after, before committing.
 
+## Missing attachments
+
+If the user mentions a file, photo or screenshot as attached but it isn't there, stop and tell them straight away, without doing any further work, so that they can attach it.
+
 ## Parallel sessions
 
 - Only one session at a time should edit the main checkout. Use a git worktree for any other editing task; planning, review and questions can share the main checkout.

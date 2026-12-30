@@ -122,7 +122,7 @@ See `docs/floors.md`.
 
 - Beams, so joists can be carried other than by walls below, and the Unsupported joists check can count them. Joist ends are extended to the next wall below however far away it is (`extendJoists`), so a long extension, say over 1.2m, probably means a beam or a missing wall: once beams exist, the check could flag those in a softer colour than red, as "probably on a beam".
 - Ceilings face down, away from the light, so they look dark grey; the lighting may need to light them from below too.
-- **Floor covering textures:** next, AI to recognise a covering and suggest the area (floors.md). Other types, such as timber and tiles, and threshold strips in doorways may follow.
+- **Floor covering textures:** herringbone and parquet can't be laid from boards yet, only straight rows. A glare in the photo still shows in the boards. Next, AI to recognise a covering and suggest the area (floors.md). Other types, such as timber and tiles, and threshold strips in doorways may follow.
 - The user will correct their opening heights, which were measured from the finished floor.
 - **Partial decking above 0 (later):** decking laid on part of a level's floor, owned by the level it is on, such as boards added to part of an attic that had none. It sits above that level's 0 and doesn't move anything else up, whereas the decking of a floor structure is below 0.
 - Bearers, piles and a perimeter foundation wall for a timber ground floor; voids for stairwells.

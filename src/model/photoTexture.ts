@@ -111,11 +111,17 @@ export const areaAround = (points: readonly XY[]): FloorArea => {
 };
 
 /** The floor within `reach` of a place, as far as the photo's edges, leaving out what is so far off that it is blurred. */
-const floorInPhoto = (photo: Pixels, toPhoto: Homography, [cx, cy]: XY, reach: number): FloorArea => {
+const floorInPhoto = (
+  photo: Pixels,
+  toPhoto: Homography,
+  [cx, cy]: XY,
+  reach: number,
+  leastDepth = 0.02,
+): FloorArea => {
   const nearest = depthAt(toPhoto, cx, cy);
   let floor = cornersOf({ x: cx - reach, y: cy - reach, width: reach * 2, height: reach * 2 });
   // Depth is linear over the floor, and is less further from the camera
-  floor = clip(floor, ([x, y]) => depthAt(toPhoto, x, y) - nearest * 0.02);
+  floor = clip(floor, ([x, y]) => depthAt(toPhoto, x, y) - nearest * leastDepth);
   const [a, b, c, d, e, f, g, h] = toPhoto;
   floor = clip(floor, ([x, y]) => a * x + b * y + c);
   floor = clip(floor, ([x, y]) => d * x + e * y + f);
@@ -202,6 +208,18 @@ export const turnFloor = (straightened: StraightenedPhoto, degrees: number): Str
   };
 };
 
+// How far to go for what needs more of the floor, in millimetres, unless it is this much smaller in the photo there
+const WIDE_REACH_MM = 4000;
+const WIDE_LEAST_DEPTH = 0.4;
+
+/** The same floor with as much of it in view as is clear in the photo, for what is larger than tiles, such as boards. */
+export const withWideView = (straightened: StraightenedPhoto): StraightenedPhoto => {
+  const { photo, toPhoto, marked } = straightened;
+  const middle: XY = [marked.x + marked.width / 2, marked.y + marked.height / 2];
+  const reach = Math.max(WIDE_REACH_MM, REACH * Math.max(marked.width, marked.height));
+  return { ...straightened, view: floorInPhoto(photo, toPhoto, middle, reach, WIDE_LEAST_DEPTH) };
+};
+
 /** Whether places on the floor are in the photo, and in the part of it worth showing. */
 export const arePointsInPhoto = ({ photo, toPhoto, view }: StraightenedPhoto, points: readonly XY[]) =>
   points.every(([x, y]) => {
@@ -248,7 +266,7 @@ export const suggestedArea = (straightened: StraightenedPhoto): FloorArea => {
 };
 
 /** How many of the photo's pixels there are to a millimetre in the middle of an area. */
-const photoScale = (toPhoto: Homography, { x, y, width, height }: FloorArea) => {
+export const photoScale = (toPhoto: Homography, { x, y, width, height }: FloorArea) => {
   const [cx, cy] = [x + width / 2, y + height / 2];
   const [u, v] = project(toPhoto, cx, cy);
   const [ux, vx] = project(toPhoto, cx + 1, cy);
@@ -257,7 +275,7 @@ const photoScale = (toPhoto: Homography, { x, y, width, height }: FloorArea) => 
 };
 
 /** Samples an area of floor. Each pixel is averaged from enough places not to be speckled; outside the photo is clear. */
-const sample = (
+export const sampleFloor = (
   { photo, toPhoto }: StraightenedPhoto,
   area: FloorArea,
   { width, height }: Size,
@@ -318,7 +336,7 @@ export const floorPicture = (straightened: StraightenedPhoto, maximum: number): 
     width: Math.max(1, Math.round(view.width * scale)),
     height: Math.max(1, Math.round(view.height * scale)),
   };
-  return toPixels(sample(straightened, view, size, 2), size);
+  return toPixels(sampleFloor(straightened, view, size, 2), size);
 };
 
 // The terms of a gentle change in light across an area, given places from -1 to 1
@@ -574,7 +592,7 @@ export const makeTexture = (
     )!;
   const { beyond, before, outer, floor } = around;
   const inner = { ...before, ...size };
-  const values = sample(straightened, floor, outer, 4);
+  const values = sampleFloor(straightened, floor, outer, 4);
   evenLight(values, outer, inner);
   joinEdges(values, outer, inner, "x", beyond.x, margins.x);
   joinEdges(values, outer, inner, "y", beyond.y, margins.y);
