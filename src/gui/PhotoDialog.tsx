@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { findPaper } from "../model/findPaper";
+import { findTurn, type FoundTurn } from "../model/findTurn";
 import { nameId } from "../model/idText";
 import type { JsonMaterial, MaterialType } from "../model/json/Document";
 import {
@@ -387,17 +388,20 @@ const roundTurn = (degrees: number) => clamp(Math.round(degrees * 10) / 10, -MAX
  */
 const LineUpPicker = ({
   straightened,
+  start = [0.5, 0.5],
   turn,
   onTurn,
 }: {
   straightened: StraightenedPhoto;
+  /** The place to start with in the middle of the crosshair, as parts of the view. */
+  start?: XY;
   turn: number;
   onTurn: (degrees: number) => void;
 }) => {
   const { view } = straightened;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** The place on the floor in the middle of the crosshair, as parts of the view. */
-  const [middle, setMiddle] = useState<XY>([0.5, 0.5]);
+  const [middle, setMiddle] = useState<XY>(start);
   // Kept here too, as several moves can come before it is drawn again; the turn isn't rounded, so that none is lost
   const now = useRef<{ middle: XY; turn: number }>({ middle, turn });
   const pointers = useRef(new Map<number, XY>());
@@ -769,6 +773,9 @@ export const PhotoDialog = ({
   const [name, setName] = useState<string>();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [turn, setTurn] = useState(0);
+  /** What was found to line up with, or "none"; undefined when it hasn't been looked for since the corners moved. */
+  const [pattern, setPattern] = useState<FoundTurn | "none">();
+  const [liningUp, setLiningUp] = useState(false);
   const [area, setArea] = useState<FloorArea>();
   const [sizeText, setSizeText] = useState<{ width?: string; height?: string }>({});
   const [evenOut, setEvenOut] = useState(true);
@@ -847,9 +854,23 @@ export const PhotoDialog = ({
     corners.length > 0 && !orderCorners(corners) ? "The corners must make a shape with four sides." : undefined;
 
   const next = () => {
-    if (!photo || cornersProblem || !sized) return;
+    if (!photo || cornersProblem || !sized || liningUp) return;
     if (step === 1) {
-      setStep(2);
+      if (pattern) {
+        setStep(2);
+        return;
+      }
+      setLiningUp(true);
+      // After the button has been drawn saying so, as this can take a second or two on a phone
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          const found = findTurn(straightenPhoto(photo.pixels, corners, { width, height })!, isTileMarked);
+          if (found) setTurn(found.degrees);
+          setPattern(found ?? "none");
+          setLiningUp(false);
+          setStep(2);
+        }),
+      );
       return;
     }
     // The area is kept when coming back to it with nothing changed
@@ -861,16 +882,20 @@ export const PhotoDialog = ({
     setSizeText({});
     setStep(3);
   };
-  const remark = () => {
+  const forgetArea = () => {
     setArea(undefined);
     setTiles(undefined);
     setChanged(true);
+  };
+  const remark = () => {
+    setPattern(undefined);
+    forgetArea();
   };
 
   const changeTurn = (degrees: number) => {
     if (degrees === turn) return;
     setTurn(degrees);
-    remark();
+    forgetArea();
   };
   const changeArea = (nextArea: FloorArea) => {
     setArea(nextArea);
@@ -910,6 +935,7 @@ export const PhotoDialog = ({
       setTiles(undefined);
       setTileText({ width: "", height: "" });
       setTurn(0);
+      setPattern(undefined);
       setSource({ file: picked, hasPaper: marked !== "other" });
     }, camera);
 
@@ -1000,7 +1026,12 @@ export const PhotoDialog = ({
             ) : step === 3 && floor && area ? (
               <AreaPicker straightened={floor} area={area} onChange={changeArea} />
             ) : step === 2 && straightened ? (
-              <LineUpPicker straightened={straightened} turn={turn} onTurn={changeTurn} />
+              <LineUpPicker
+                straightened={straightened}
+                start={pattern && pattern !== "none" ? pattern.crossing : undefined}
+                turn={turn}
+                onTurn={changeTurn}
+              />
             ) : photo ? (
               <CornerPicker
                 photo={photo.pixels}
@@ -1073,11 +1104,17 @@ export const PhotoDialog = ({
               </>
             ) : step === 2 ? (
               <>
+                {(pattern === "none" || pattern?.degrees === turn) && (
+                  <p className="photo-found" role="status">
+                    {pattern === "none"
+                      ? "No pattern found to line up with. A plain floor needs no turning."
+                      : "Lined up with the pattern. Check it against the crosshair."}
+                  </p>
+                )}
                 <TurnDial turn={turn} onTurn={changeTurn} />
                 <p>
                   Drag the picture to put a line of the floor under the crosshair, such as a joint between tiles, and
-                  turn it until they line up{phone ? ", with the strip or two fingers" : ""}. A plain floor needs no
-                  turning.
+                  turn it if they don’t line up{phone ? ", with the strip or two fingers" : ""}.
                 </p>
                 <p>If one line of the crosshair fits but the other doesn’t, go back and check the corners.</p>
               </>
@@ -1200,9 +1237,19 @@ export const PhotoDialog = ({
           <button
             type="submit"
             className="button is-primary"
-            disabled={step < 3 ? !photo || !!cornersProblem || !sized : !!sizeProblem || saving}
+            disabled={step < 3 ? liningUp || !photo || !!cornersProblem || !sized : !!sizeProblem || saving}
           >
-            {step < 3 ? "Next" : saving ? "Saving…" : replacing ? "Replace" : requiredType ? "Save and use" : "Save"}
+            {liningUp
+              ? "Lining up…"
+              : step < 3
+                ? "Next"
+                : saving
+                  ? "Saving…"
+                  : replacing
+                    ? "Replace"
+                    : requiredType
+                      ? "Save and use"
+                      : "Save"}
           </button>
         </footer>
       </form>
