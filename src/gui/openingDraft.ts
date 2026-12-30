@@ -80,6 +80,8 @@ export type EssentialField =
   | "shape"
   | "openingId"
   | "openingName"
+  | "floorBoundaryPosition"
+  | "floorBoundarySetback"
   | "itemId"
   | (typeof geometryFields)[number]
   | (typeof openingFields)[number];
@@ -113,6 +115,10 @@ const essentialValues = (opening: Opening, item: OpeningItem | undefined, field:
       return { own: text(opening.height?.toJson()), value: text(size.height) };
     case "distanceFromFloor":
       return { own: text(opening.distanceFromFloor?.toPositionJson()), value: "0" };
+    case "floorBoundaryPosition":
+      return { own: opening.floorCoveringBoundary?.position, value: "" };
+    case "floorBoundarySetback":
+      return { own: text(opening.floorCoveringBoundary?.setback), value: "0" };
   }
   if (item === undefined) return { own: undefined, value: undefined };
   switch (field) {
@@ -372,6 +378,7 @@ const essentialMessages = {
   angle: "Enter an angle between 0 and 180 degrees.",
   position: "Enter a whole number of millimetres, or leave it blank.",
   size: "Enter a positive number of millimetres, or leave it blank.",
+  setback: "Enter zero or a positive number of millimetres, or leave it blank.",
   required: "Enter a positive number of millimetres.",
   requiredPosition: "Enter a whole number of millimetres.",
 };
@@ -434,6 +441,9 @@ export const validateOpeningDraft = (
       case "midRailHeight":
       case "midRailWidth":
         if (number !== null && !(Number.isFinite(number) && number > 0)) errors[field] = essentialMessages.size;
+        break;
+      case "floorBoundarySetback":
+        if (number !== null && !(Number.isFinite(number) && number >= 0)) errors[field] = essentialMessages.setback;
         break;
       case "openingWidth":
         if (number === null || !(Number.isFinite(number) && number > 0)) errors[field] = essentialMessages.required;
@@ -498,6 +508,7 @@ export const applyOpeningDraft = (
   if (selection.kind === "opening") {
     const number = (field: string) => (has(field) ? optionalNumber(value(field)) : undefined);
     const shape = draft.shape;
+    const boundary = draft.floorBoundaryPosition;
     const lining: OpeningLiningUpdate = {};
     const trim: Partial<Record<WallFace, string | null>> = {};
     for (const setting of applicableSettings(opening, selection, draft).filter((setting) => has(setting.id))) {
@@ -520,6 +531,15 @@ export const applyOpeningDraft = (
         distanceAlongWall: number("distanceAlongWall") ?? undefined,
         height: number("openingHeight"),
         distanceFromFloor: number("distanceFromFloor"),
+        floorBoundary: {
+          position:
+            boundary === "faceA" || boundary === "middle" || boundary === "faceB"
+              ? boundary
+              : boundary === ""
+                ? null
+                : undefined,
+          setback: number("floorBoundarySetback"),
+        },
       }),
     );
     return errors;

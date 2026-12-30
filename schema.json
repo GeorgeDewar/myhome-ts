@@ -237,6 +237,23 @@
                 "description": "Overrides for the face B side of the opening, as for the wall it is in"
               },
               "lining": { "$ref": "#/$defs/openingLining" },
+              "floorCoveringBoundary": {
+                "type": "object",
+                "description": "Where in the opening the floor covering of the room on one side changes to that of the room on the other. It has no effect if the opening doesn't come down to the floor.",
+                "unevaluatedProperties": false,
+                "properties": {
+                  "position": {
+                    "enum": ["faceA", "middle", "faceB"],
+                    "description": "The finished face of the wall where the covering changes, or the middle of the wall. Missing means the face that the opening's closed hinged doors are flush with, if they all swing to the same side, and otherwise the middle."
+                  },
+                  "setback": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "How far into the wall from that face the covering changes, in millimetres, up to the wall's other face. It has no effect in the middle of the wall.",
+                    "default": 0
+                  }
+                }
+              },
               "contents": {
                 "type": "array",
                 "items": {

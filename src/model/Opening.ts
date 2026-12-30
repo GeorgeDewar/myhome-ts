@@ -10,6 +10,7 @@ import type {
   JsonDoorGlazing,
   JsonDoorGlazingProperties,
   JsonDoorProperties,
+  JsonFloorCoveringBoundary,
   JsonBevel,
   JsonGlazingBars,
   JsonItemGeometry,
@@ -443,6 +444,7 @@ export class Opening {
   public faceA?: JsonOpeningFace;
   public faceB?: JsonOpeningFace;
   public lining?: JsonOpeningLining;
+  public floorCoveringBoundary?: JsonFloorCoveringBoundary;
   /**
    * For an opening standing in for a part of a glazed wall's frame, the frame's colour, which its doors and sashes take
    * unless they set their own.
@@ -473,6 +475,7 @@ export class Opening {
     if (json.faceA) opening.faceA = copyFace(json.faceA);
     if (json.faceB) opening.faceB = copyFace(json.faceB);
     if (json.lining) opening.lining = copyLining(json.lining);
+    if (json.floorCoveringBoundary) opening.floorCoveringBoundary = { ...json.floorCoveringBoundary };
     opening.contents = (json.contents ?? []).map((content) => {
       switch (content.type) {
         case "StandardDoor":
@@ -502,6 +505,7 @@ export class Opening {
       ...(this.faceA ? { faceA: copyFace(this.faceA) } : {}),
       ...(this.faceB ? { faceB: copyFace(this.faceB) } : {}),
       ...(this.lining ? { lining: copyLining(this.lining) } : {}),
+      ...(this.floorCoveringBoundary ? { floorCoveringBoundary: { ...this.floorCoveringBoundary } } : {}),
       ...(this.contents.length > 0
         ? {
             contents: this.contents
@@ -746,6 +750,41 @@ export class Opening {
    */
   faceOffset(face: WallFace) {
     return this.wall?.finishedOffset(face, this.distanceAlongWall.metres) ?? 0;
+  }
+
+  /**
+   * Whether the opening is a doorway between two indoor rooms whose floors meet in it, so that it has a floor covering
+   * boundary: it comes down to the floor, or below the top of a covering there. A door to outside has none, as the
+   * covering ends at its sill.
+   */
+  get joinsFloors() {
+    const rooms = (["A", "B"] as const).map((face) => this.wall?.roomAgainst(face, this.distanceAlongWall.metres));
+    const [a, b] = rooms;
+    if (!a || !b || a === b || a.makesFacesExterior || b.makesFacesExterior) return false;
+    const tops = [a, b].map((room) => (room.floorCovering?.thickness.metres ?? 0) - room.floorOffset.metres);
+    const bottom = this.distanceFromFloor?.metres ?? 0;
+    return bottom <= 0 || bottom < Math.max(...tops);
+  }
+
+  /** The face that the opening's closed hinged doors are flush with, if they all swing to the same side, or the middle. */
+  automaticFloorBoundary(): NonNullable<JsonFloorCoveringBoundary["position"]> {
+    const swings = new Set(
+      this.contents.flatMap((item) => (item.type === "StandardDoor" ? [item.swingDirection] : [])),
+    );
+    if (swings.size !== 1) return "middle";
+    return swings.has("in") ? "faceA" : "faceB";
+  }
+
+  /**
+   * How far from the wall's line the floor covering changes in a doorway between two rooms, in metres, positive towards
+   * face A. It is no further than the wall's finished faces.
+   */
+  floorBoundaryOffset() {
+    const position = this.floorCoveringBoundary?.position ?? this.automaticFloorBoundary();
+    if (position === "middle" || !this.joinsFloors) return 0;
+    const [faceA, faceB] = [this.faceOffset("A"), this.faceOffset("B")];
+    const setback = (this.floorCoveringBoundary?.setback ?? 0) / 1000;
+    return position === "faceA" ? Math.max(faceA - setback, -faceB) : Math.min(setback - faceB, faceA);
   }
 
   // The colour's six-digit hex value (without #) if the id names a plan or built-in colour

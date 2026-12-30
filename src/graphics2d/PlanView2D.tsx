@@ -6,6 +6,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { PlanContext } from "../context/PlanContext";
 import { wallCladdingPieces } from "../model/geom/wallCladding";
 import { wallLiningPieces } from "../model/geom/wallLinings";
+import { carpetEdgings, edgingOutline } from "../model/geom/carpetEdging";
 import { floorCoveringPieces } from "../model/geom/floorCoverings";
 import { floorCoveringAppearance } from "../model/materials";
 import { floorStructurePieces } from "../model/geom/floorStructures";
@@ -34,6 +35,7 @@ import { Point2D } from "../model/geom/Point2D";
 import {
   doubleClickSelection,
   drawFences,
+  drawCarpetEdgings,
   drawFloorCoverings,
   drawFloatingJoists,
   drawJoistEnds,
@@ -357,7 +359,7 @@ export const PlanView2D = ({
     [plan, level, version, checkJoists, showJoists],
   );
 
-  // The floor coverings of the level shown, likewise, each with its colour's hex value
+  // The floor coverings of the level shown and the edging of its carpets, likewise, each covering with its colour's hex value
   const showCoverings = layerVisibility.floorCoverings;
   const coverings = useMemo(
     () =>
@@ -365,13 +367,17 @@ export const PlanView2D = ({
         ? plan.buildings.flatMap((building) =>
             building.levels
               .filter((candidate) => candidate.number === level)
-              .flatMap((candidate) =>
-                floorCoveringPieces(candidate).map(({ polygons, covering }) => ({
+              .map((candidate) => {
+                const pieces = floorCoveringPieces(candidate);
+                return {
                   level: candidate,
-                  polygons,
-                  colour: `#${floorCoveringAppearance(plan, covering).hex ?? "cccccc"}`,
-                })),
-              ),
+                  pieces: pieces.map(({ polygons, covering }) => ({
+                    polygons,
+                    colour: `#${floorCoveringAppearance(plan, covering).hex ?? "cccccc"}`,
+                  })),
+                  edgings: carpetEdgings(pieces).map(edgingOutline),
+                };
+              }),
           )
         : [],
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -810,7 +816,17 @@ export const PlanView2D = ({
       drawWithMove(
         coverings,
         (covering) => covering.level,
-        (shown) => drawFloorCoverings(context, shown),
+        (shown) => {
+          drawFloorCoverings(
+            context,
+            shown.flatMap(({ pieces }) => pieces),
+          );
+          drawCarpetEdgings(
+            context,
+            shown.flatMap(({ edgings }) => edgings),
+            viewport.scale,
+          );
+        },
       );
       drawFences(context, fences, viewport.scale);
       if (ghostWalls.length > 0) {

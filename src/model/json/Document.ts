@@ -398,8 +398,12 @@ export type JsonOpening = {
   faceA?: JsonOpeningFace;
   faceB?: JsonOpeningFace;
   lining?: JsonOpeningLining;
+  floorCoveringBoundary?: JsonFloorCoveringBoundary;
   contents?: JsonOpeningItem[];
 };
+
+/** Where in an opening the floor covering changes: at a finished face of the wall, or set back from it, or its middle. */
+export type JsonFloorCoveringBoundary = { position?: "faceA" | "middle" | "faceB"; setback?: number };
 
 /** A part of a glazed wall's frame: split into rows or columns, filled with an item, or else plain glass. */
 export type JsonFramePart = { size?: number; rows?: JsonFramePart[]; columns?: JsonFramePart[]; item?: JsonFrameItem };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { JsonPlan, JsonRoom, JsonRoomDefaults } from "../json/Document";
+import type { JsonOpening, JsonPlan, JsonRoom, JsonRoomDefaults } from "../json/Document";
 import { Plan } from "../Plan";
 import { floorCoveringPieces } from "./floorCoverings";
 
@@ -9,7 +9,13 @@ const level = ({
   west = {},
   east = {},
   eastRoom = {},
-}: { west?: JsonRoomDefaults; east?: JsonRoomDefaults; eastRoom?: Partial<JsonRoom> } = {}) => {
+  door = {},
+}: {
+  west?: JsonRoomDefaults;
+  east?: JsonRoomDefaults;
+  eastRoom?: Partial<JsonRoom>;
+  door?: Partial<JsonOpening>;
+} = {}) => {
   const wall = (id: string, start: [number, number], end: [number, number], openings: object[] = []) => ({
     id,
     type: "timberFramed",
@@ -50,7 +56,7 @@ const level = ({
               wall("southEast", [8000, 3000], [4000, 3000]),
               wall("southWest", [4000, 3000], [0, 3000]),
               wall("west", [0, 3000], [0, 0]),
-              wall("between", [4000, 0], [4000, 3000], [{ id: "door", width: 900, distanceAlongWall: 1500 }]),
+              wall("between", [4000, 0], [4000, 3000], [{ id: "door", width: 900, distanceAlongWall: 1500, ...door }]),
             ],
             rooms: [
               room("West", ["northWest", "between", "southWest", "west"], west),
@@ -90,6 +96,29 @@ describe("floorCoveringPieces", () => {
     expect(names({ east: { floor: { covering: { type: "none" } } } })).toEqual(["West"]);
     expect(names({ eastRoom: { outdoor: true } })).toEqual(["West"]);
     expect(names({ eastRoom: { attic: true } })).toEqual(["West"]);
+  });
+
+  // Face A of the wall between is the west room's side, and its finished faces are 55mm from its line
+  const hinged = (swingDirection: "in" | "out") => ({
+    id: swingDirection,
+    type: "StandardDoor" as const,
+    hingeSide: "left" as const,
+    swingDirection,
+  });
+  it.each<[string, Partial<JsonOpening>, number]>([
+    ["at the face its door closes flush with", { contents: [hinged("in")] }, 3.945],
+    ["at the other face, for a door the other way", { contents: [hinged("out")] }, 4.055],
+    ["on the wall's line if its doors differ", { contents: [hinged("out"), hinged("in")] }, 4],
+    ["at a chosen face", { floorCoveringBoundary: { position: "faceA" }, contents: [hinged("out")] }, 3.945],
+    ["set back from a chosen face", { floorCoveringBoundary: { position: "faceA", setback: 10 } }, 3.955],
+    ["set back past the wall's line", { floorCoveringBoundary: { position: "faceB", setback: 80 } }, 3.975],
+    ["set back from the door's face", { floorCoveringBoundary: { setback: 10 }, contents: [hinged("out")] }, 4.045],
+    ["no further than the other face", { floorCoveringBoundary: { position: "faceB", setback: 500 } }, 3.945],
+    ["in the middle, whatever the setback", { floorCoveringBoundary: { position: "middle", setback: 10 } }, 4],
+  ])("changes in a doorway %s", (_, door, x) => {
+    const [west, east] = floorCoveringPieces(level({ door }));
+    expect([extent(west.polygons)[1], extent(east.polygons)[0]]).toEqual([x, x]);
+    expect([west.polygons.length, east.polygons.length]).toEqual([1, 1]);
   });
 
   it("lies on a lowered floor, stopping at the step up to a doorway", () => {

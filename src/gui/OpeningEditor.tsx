@@ -839,6 +839,7 @@ const Essentials = ({
 
   // The drawing is of face A, which is also the side a door's hinges and swing are given from
   const side = sideName(opening, "A");
+  const boundaryNames = { faceA: side, middle: "middle of the wall", faceB: sideName(opening, "B") };
   const windowType = view("windowType");
   const effectiveType = draft.windowType ?? (windowType.mixed ? undefined : windowType.value);
   const title =
@@ -870,6 +871,18 @@ const Essentials = ({
               "any",
             )}
           </FieldGroup>
+          {opening.joinsFloors && (
+            <FieldGroup title="Floor covering">
+              {choice("floorBoundaryPosition", "Changes at", [
+                ["", `Automatic (${boundaryNames[opening.automaticFloorBoundary()]})`],
+                ["middle", capitalise(boundaryNames.middle)],
+                ["faceA", capitalise(boundaryNames.faceA)],
+                ["faceB", capitalise(boundaryNames.faceB)],
+              ])}
+              {(view("floorBoundaryPosition").value || opening.automaticFloorBoundary()) !== "middle" &&
+                numbers([["floorBoundarySetback", "Set back", "mm", "From that side's wall surface."]], "any")}
+            </FieldGroup>
+          )}
         </>
       )}
       {selection.kind === "window" && (

@@ -12,6 +12,7 @@ import { pointInPolygon, roomPolygon } from "../model/geom/roomPolygon";
 import type { Polygon } from "polygon-clipping";
 import { ceilingPieces } from "../model/geom/ceilings";
 import { floatingJoists, type FloatingJoist } from "../model/geom/joistSupport";
+import { carpetEdgings, edgingProfile, type CarpetEdging } from "../model/geom/carpetEdging";
 import { floorCoveringPieces } from "../model/geom/floorCoverings";
 import { floorCoveringAppearance } from "../model/materials";
 import { deckingUnderWalls, floorStructurePieces } from "../model/geom/floorStructures";
@@ -1373,6 +1374,45 @@ const trimMesh = (runs: readonly TrimRun[], plan: Plan, elevation: number) => {
   return mesh;
 };
 
+/** The brushed aluminium of carpet edging. */
+const CARPET_EDGING_COLOUR = 0xcdd0d2;
+
+/** A strip of carpet edging, which selects the room with the carpet: its section carried along it. */
+const carpetEdgingMesh = (edging: CarpetEdging, elevation: number) => {
+  const { room, from, to, carpetLeft } = edging;
+  const profile = edgingProfile(edging);
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  // Away from the carpet
+  const side = carpetLeft ? -1 : 1;
+  const across = [(-(to[1] - from[1]) / length) * side, ((to[0] - from[0]) / length) * side];
+  const positions: number[] = [];
+  const add = (...corners: [end: readonly [number, number], corner: readonly [number, number]][]) => {
+    for (const [[x, y], [out, height]] of corners) {
+      positions.push(x + across[0] * out, elevation + height, y + across[1] * out);
+    }
+  };
+  profile.forEach((p, index) => {
+    const q = profile[(index + 1) % profile.length];
+    // Each side faces out, as the light on it depends on that
+    const [start, end] = carpetLeft ? [from, to] : [to, from];
+    add([start, p], [end, p], [end, q], [start, p], [end, q], [start, q]);
+  });
+  const section = profile.map(([x, y]) => new THREE.Vector2(x, y));
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(section, [])) {
+    for (const end of [from, to]) add([end, profile[a]], [end, profile[b]], [end, profile[c]]);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({ color: CARPET_EDGING_COLOUR, side: THREE.DoubleSide }),
+  );
+  mesh.userData.item = room;
+  mesh.userData.target = { kind: "room", item: room } satisfies SelectionTarget;
+  return mesh;
+};
+
 /**
  * A flat slab of plan outlines, from `bottom` to `top` metres above the level's elevation, which selects its room. The
  * outlines may have holes.
@@ -1911,13 +1951,15 @@ export const createPlanGeometry = (
       }
       if (showFloorCoverings) {
         // Hidden linings still set where the coverings end
-        for (const piece of floorCoveringPieces(level, showWallLinings ? linings : undefined)) {
+        const coverings = floorCoveringPieces(level, showWallLinings ? linings : undefined);
+        for (const piece of coverings) {
           const { hex, material } = floorCoveringAppearance(plan, piece.covering);
           const colour = { value: hexColour(hex, FALLBACK_COLOUR) };
           const mesh = slabMesh(piece.polygons, piece, colour, piece.room, plan, elevation);
           if (material) layTexture(mesh, material.texture);
           group.add(mesh);
         }
+        for (const edging of carpetEdgings(coverings)) group.add(carpetEdgingMesh(edging, elevation));
       }
       const structures = showFloorStructures ? floorStructurePieces(level) : [];
       // Joists with a floating end are drawn in warning red

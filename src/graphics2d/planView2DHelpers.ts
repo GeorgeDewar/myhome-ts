@@ -318,6 +318,19 @@ export const drawFloorCoverings = (
   context.restore();
 };
 
+/** The metal edging of carpets, as strips at their real width, outlined so that they show when zoomed out. */
+export const drawCarpetEdgings = (context: CanvasRenderingContext2D, outlines: Polygon[], scale: number) => {
+  if (outlines.length === 0) return;
+  context.fillStyle = CARPET_EDGING_FILL;
+  context.strokeStyle = CARPET_EDGING_STROKE;
+  context.lineWidth = 1 / scale;
+  drawMultiPolygon(context, outlines);
+  context.fill("evenodd");
+  context.stroke();
+};
+const CARPET_EDGING_FILL = "#d5d8da";
+const CARPET_EDGING_STROKE = "#8d9296";
+
 // Weatherboards and other cladding, outside the framing
 const CLADDING_FILL = "#e2d4bc";
 const CLADDING_STROKE = "#8c7b5e";

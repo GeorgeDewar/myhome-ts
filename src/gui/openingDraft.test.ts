@@ -363,6 +363,21 @@ describe("opening drafts", () => {
     });
   });
 
+  it("sets where the floor covering changes, and returns it to automatic", () => {
+    const { opening, editor } = setup();
+    const selection: OpeningSelection = { kind: "opening" };
+    const apply = (draft: Record<string, string>) => applyOpeningDraft(opening, selection, draft, editor);
+    expect(apply({ floorBoundaryPosition: "faceB", floorBoundarySetback: "10" })).toEqual({});
+    expect(opening.toJson().floorCoveringBoundary).toEqual({ position: "faceB", setback: 10 });
+    expect(apply({ floorBoundarySetback: "-1" })).toEqual({
+      floorBoundarySetback: "Enter zero or a positive number of millimetres, or leave it blank.",
+    });
+    expect(apply({ floorBoundaryPosition: "" })).toEqual({});
+    expect(opening.toJson().floorCoveringBoundary).toEqual({ setback: 10 });
+    expect(apply({ floorBoundarySetback: "" })).toEqual({});
+    expect(opening.toJson()).not.toHaveProperty("floorCoveringBoundary");
+  });
+
   it("reports items removed from the plan", () => {
     const { opening, door, editor } = setup();
     const selection = selectItems([door]);

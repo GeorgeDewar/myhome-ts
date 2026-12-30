@@ -23,7 +23,14 @@ import {
 } from "./geom/lineMove";
 import { Fence } from "./Fence";
 import { CeilingLight, COLOUR_TEMPERATURE_RANGE, WallLight, type FixedLight } from "./Light";
-import type { CeilingLightMount, GlazedMaterial, JsonFramePart, MeasurementMethod, WallType } from "./json/Document";
+import type {
+  CeilingLightMount,
+  GlazedMaterial,
+  JsonFloorCoveringBoundary,
+  JsonFramePart,
+  MeasurementMethod,
+  WallType,
+} from "./json/Document";
 import { FramePart } from "./glazedFrame";
 import type {
   DoorGlazingType,
@@ -163,6 +170,8 @@ type OpeningUpdate = {
   lining?: OpeningLiningUpdate;
   /** The trim colour on each face; null removes it. */
   trim?: Partial<Record<WallFace, string | null>>;
+  /** Where the floor covering changes; null returns the position to automatic, or the setback to none. */
+  floorBoundary?: { position?: JsonFloorCoveringBoundary["position"] | null; setback?: number | null };
 };
 type DoorUpdate = {
   hingeSide?: StandardDoor["hingeSide"];
@@ -1880,6 +1889,15 @@ export class PlanEditor {
       }
     }
 
+    const setback = update.floorBoundary?.setback;
+    if (setback != null && !(Number.isFinite(setback) && setback >= 0)) {
+      return {
+        ok: false,
+        field: "floorBoundarySetback",
+        error: "Enter zero or a positive, finite number of millimetres.",
+      };
+    }
+
     const idProblem = this.#idUpdateError("opening", opening, update.id);
     if (idProblem) return idProblem;
     if (update.shape !== undefined && update.shape !== "rectangle" && update.shape !== "halfCircleArch") {
@@ -1976,6 +1994,19 @@ export class PlanEditor {
         const next = colour === null ? rest : { ...rest, trim: { ...opening[key]?.trim, colour } };
         opening[key] = Object.keys(next).length === 0 ? undefined : next;
         fields.push(`face ${face} trim`);
+      }
+    }
+    if (update.floorBoundary) {
+      const { position: oldPosition, setback: oldSetback } = opening.floorCoveringBoundary ?? {};
+      const position = update.floorBoundary.position === undefined ? oldPosition : update.floorBoundary.position;
+      const newSetback = setback === undefined ? oldSetback : setback;
+      if ((position ?? undefined) !== oldPosition || (newSetback ?? undefined) !== oldSetback) {
+        const next = {
+          ...(position == null ? {} : { position }),
+          ...(newSetback == null ? {} : { setback: newSetback }),
+        };
+        opening.floorCoveringBoundary = Object.keys(next).length === 0 ? undefined : next;
+        fields.push("floor covering boundary");
       }
     }
     if (rename || fields.length > 0)
