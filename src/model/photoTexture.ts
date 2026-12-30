@@ -326,7 +326,7 @@ const lightTerms = (x: number, y: number) => [1, x, y, x * x, y * y];
 const BLOCKS = 12;
 
 /** Solves a set of linear equations, each a row ending with its constant. */
-const solve = (rows: number[][]) => {
+export const solve = (rows: number[][]) => {
   const size = rows.length;
   for (let column = 0; column < size; column++) {
     let pivot = column;

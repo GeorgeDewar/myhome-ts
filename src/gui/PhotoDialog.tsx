@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { findPaper } from "../model/findPaper";
+import { findTiles } from "../model/findTiles";
 import { findTurn, type FoundTurn } from "../model/findTurn";
 import { nameId } from "../model/idText";
 import type { JsonMaterial, MaterialType } from "../model/json/Document";
@@ -775,12 +776,15 @@ export const PhotoDialog = ({
   const [turn, setTurn] = useState(0);
   /** What was found to line up with, or "none"; undefined when it hasn't been looked for since the corners moved. */
   const [pattern, setPattern] = useState<FoundTurn | "none">();
-  const [liningUp, setLiningUp] = useState(false);
+  /** What is being looked for in the photo, for the button to say. */
+  const [looking, setLooking] = useState<string>();
   const [area, setArea] = useState<FloorArea>();
   const [sizeText, setSizeText] = useState<{ width?: string; height?: string }>({});
   const [evenOut, setEvenOut] = useState(true);
   const [chosenTiled, setChosenTiled] = useState<boolean>();
   const [tiles, setTiles] = useState<TileGrid>();
+  /** The grid as it was first put, and whether that was on tiles found in the photo. */
+  const [firstTiles, setFirstTiles] = useState<{ grid: TileGrid; isFound: boolean }>();
   const [tileText, setTileText] = useState({ width: "", height: "" });
   const [changed, setChanged] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -818,7 +822,8 @@ export const PhotoDialog = ({
   const requiredType = replacing?.type ?? requestedType;
   const type = requiredType ?? chosenType;
   const typeName = materialTypeNames[type];
-  const tiled = chosenTiled ?? type === "vinyl";
+  // Vinyl with a pattern but no tiles found may have some that weren't clear enough
+  const tiled = chosenTiled ?? (firstTiles?.isFound || (type === "vinyl" && pattern !== "none"));
   // This would take out a pattern
   const evenOutMarks = evenOut && !tiled;
   const suggestedName = place ? `${place} ${typeName.toLowerCase()}` : typeName;
@@ -853,34 +858,51 @@ export const PhotoDialog = ({
   const cornersProblem =
     corners.length > 0 && !orderCorners(corners) ? "The corners must make a shape with four sides." : undefined;
 
+  /** Looks for something in the photo once the button has been drawn saying so, as it can take a second or two on a phone. */
+  const look = (what: string, find: () => void) => {
+    setLooking(what);
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        find();
+        setLooking(undefined);
+      }),
+    );
+  };
   const next = () => {
-    if (!photo || cornersProblem || !sized || liningUp) return;
+    if (!photo || cornersProblem || !sized || looking) return;
     if (step === 1) {
       if (pattern) {
         setStep(2);
         return;
       }
-      setLiningUp(true);
-      // After the button has been drawn saying so, as this can take a second or two on a phone
-      requestAnimationFrame(() =>
-        setTimeout(() => {
-          const found = findTurn(straightenPhoto(photo.pixels, corners, { width, height })!, isTileMarked);
-          if (found) setTurn(found.degrees);
-          setPattern(found ?? "none");
-          setLiningUp(false);
-          setStep(2);
-        }),
-      );
+      look("Lining up…", () => {
+        const found = findTurn(straightenPhoto(photo.pixels, corners, { width, height })!, isTileMarked);
+        if (found) setTurn(found.degrees);
+        setPattern(found ?? "none");
+        setStep(2);
+      });
       return;
     }
+    const choose = () => {
+      setSizeText({});
+      setStep(3);
+    };
     // The area is kept when coming back to it with nothing changed
-    if (straightened) {
+    if (!straightened || (area && tiles)) {
+      choose();
+      return;
+    }
+    look("Finding tiles…", () => {
       const turned = turnFloor(straightened, turn);
       if (!area) setArea(suggestedArea(turned));
-      if (!tiles) setTiles(startingGrid(turned, isTileMarked));
-    }
-    setSizeText({});
-    setStep(3);
+      if (!tiles) {
+        const found = findTiles(turned, isTileMarked);
+        const grid = found ?? startingGrid(turned, isTileMarked);
+        setTiles(grid);
+        setFirstTiles(grid && { grid, isFound: !!found });
+      }
+      choose();
+    });
   };
   const forgetArea = () => {
     setArea(undefined);
@@ -1133,6 +1155,13 @@ export const PhotoDialog = ({
                   />
                   {tiled && tiles && (
                     <>
+                      {firstTiles && firstTiles.grid === tiles && (
+                        <p className="photo-found" role="status">
+                          {firstTiles.isFound
+                            ? "Tiles found. Check the corners."
+                            : "No tiles found. Put the corners in place by hand."}
+                        </p>
+                      )}
                       <p>
                         Put the corners where the joints meet, around {tiles.across} × {tiles.down} tiles. Use + and −
                         to take in more or fewer.
@@ -1237,10 +1266,10 @@ export const PhotoDialog = ({
           <button
             type="submit"
             className="button is-primary"
-            disabled={step < 3 ? liningUp || !photo || !!cornersProblem || !sized : !!sizeProblem || saving}
+            disabled={step < 3 ? !!looking || !photo || !!cornersProblem || !sized : !!sizeProblem || saving}
           >
-            {liningUp
-              ? "Lining up…"
+            {looking
+              ? looking
               : step < 3
                 ? "Next"
                 : saving

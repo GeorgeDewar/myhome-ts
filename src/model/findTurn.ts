@@ -2,7 +2,8 @@
  * Finding how far to turn a straightened floor for the lines of its pattern, such as the joints between tiles, to lie
  * square. Along the direction of the joints, the average lightness of each line across the floor varies the most.
  */
-import { floorPicture, overlaps, type StraightenedPhoto, type XY } from "./photoTexture";
+import { floorDetail } from "./floorDetail";
+import type { StraightenedPhoto, XY } from "./photoTexture";
 
 export type FoundTurn = {
   /** How far to turn the floor clockwise, to a tenth of a degree. */
@@ -26,60 +27,17 @@ const AGREEING_DEGREES = 3;
 // has faint lines one way, and joints can be fainter one way than the other
 const LEAST_CLEAR = 1.2;
 const LEAST_CLEAR_TOGETHER = 3;
-// How much lighter or darker a place can count as, so that a glare or a shadow doesn't count more than the joints
-const MOST_VALUE = 14;
 
-/** Leaves out the paper, and what isn't in the photo. */
 const samplesOf = (straightened: StraightenedPhoto, maximum: number, isTileMarked: boolean): Samples => {
-  const { view, marked } = straightened;
-  const { width, height, data } = floorPicture(straightened, maximum);
-  const scale = view.width / width;
-  const isFloor = new Uint8Array(width * height);
-  const lightness = new Float32Array(width * height);
-  const margin = Math.max(marked.width, marked.height) / 25;
-  for (let row = 0; row < height; row++) {
-    for (let column = 0; column < width; column++) {
-      const at = row * width + column;
-      const place = { x: view.x + column * scale, y: view.y + row * scale, width: scale, height: scale };
-      if (data[at * 4 + 3] === 0 || (!isTileMarked && overlaps(place, marked, margin))) continue;
-      isFloor[at] = 1;
-      lightness[at] = (data[at * 4] + data[at * 4 + 1] + data[at * 4 + 2]) / 3;
-    }
-  }
-  // Sums of all that is above and to the left, which give the average around each place
-  const sums = new Float64Array((width + 1) * (height + 1));
-  const counts = new Float64Array((width + 1) * (height + 1));
-  for (let row = 0; row < height; row++) {
-    for (let column = 0; column < width; column++) {
-      const at = row * width + column;
-      const to = (row + 1) * (width + 1) + column + 1;
-      for (const [totals, value] of [
-        [sums, lightness[at]],
-        [counts, isFloor[at]],
-      ] as const) {
-        // prettier-ignore
-        totals[to] = value + totals[to - 1] + totals[to - width - 1] - totals[to - width - 2];
-      }
-    }
-  }
-  const around = Math.max(3, Math.round(maximum / 80));
-  const [x, y, value]: number[][] = [[], [], []];
-  for (let row = around; row < height - around; row++) {
-    for (let column = around; column < width - around; column++) {
-      const at = row * width + column;
-      const [top, left] = [(row - around) * (width + 1), column - around];
-      const [bottom, right] = [(row + around + 1) * (width + 1), column + around + 1];
-      const inBox = (totals: Float64Array) =>
-        totals[bottom + right] - totals[bottom + left] - totals[top + right] + totals[top + left];
-      // Not beside an edge, which would look like a line
-      if (inBox(counts) < (2 * around + 1) ** 2) continue;
-      const difference = lightness[at] - inBox(sums) / inBox(counts);
-      x.push(column - width / 2);
-      y.push(row - height / 2);
-      value.push(Math.min(MOST_VALUE, Math.max(-MOST_VALUE, difference)));
-    }
-  }
-  return { width, height, x: Float32Array.from(x), y: Float32Array.from(y), value: Float32Array.from(value) };
+  const { width, height, values, isFloor } = floorDetail(straightened, maximum, isTileMarked);
+  const places = [...isFloor.keys()].filter((at) => isFloor[at]);
+  return {
+    width,
+    height,
+    x: Float32Array.from(places, (at) => (at % width) - width / 2),
+    y: Float32Array.from(places, (at) => Math.floor(at / width) - height / 2),
+    value: Float32Array.from(places, (at) => values[at]),
+  };
 };
 
 /**
