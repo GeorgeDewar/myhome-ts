@@ -41,6 +41,15 @@ Fifteen so far:
 
 More are added as features are, for example cladding and trim close up. A view is worth adding when it shows something no other view does. Another view of a configuration is cheap, about a second locally against 20 for one that needs its own light (measured 2026-12-19, when sharing the light took the suite from 2 min 2 s to 51 s), so realistic views are kept to the layers their file shows: hiding or showing a layer works out the light again. Views with layers hidden go in `simple`, where that costs little. A new file is for something that needs its own light, and adds a job to CI.
 
+## Floor photos
+
+`floor-photos.visual.tsx` makes materials from five of the user's photos of floors in the real `PhotoDialog` (requested 2026-12-30), as the unit tests use only generated pictures. The photos are in `src/testData/`, with feet cropped out and nothing in the files about where they were taken, as the repository is public. For each photo:
+
+- **Found by itself:** nothing is touched but Next and Save. The corners of the paper, the turn, and the joints and ends of boards or the corners of the tiles are checked against positions read off the photo by eye, not taken from what the app found, so that a benchmark can't make a wrong answer right. What was found, and the saved texture repeated two by two, are then compared with reference images.
+- **Corrected by hand:** each step is first put wrong with real mouse input, checked to be wrong, then put right with the mouse and arrow keys, and checked against the same positions. That covers dragging the corners, turning the dial, dragging and resizing the area, moving the grid and changing how many tiles it has, taking away and putting back the end of a board, moving a joint, and including parts of boards. The result has reference images of its own.
+
+Another test zooms and moves the photo with two fingers and with the hand button, on a phone-sized screen. Input is sent through Chromium's own protocol (`Input.dispatchMouseEvent` and `dispatchTouchEvent`), as made-up events can't capture the pointer. Colours have to match exactly, as in the views; the results are the same in every run. The size written on the area is hidden, as its font depends on the machine.
+
 ## Changing what the views look like
 
 - A change that is meant to alter the views updates the references (`pnpm test:visual -u`) in the same commit.
@@ -57,5 +66,5 @@ CI's machines are slower at software rendering: one after another, the tests too
 ## Limits
 
 - Reference images add to the repository each time they change; small sizes keep this modest.
-- Only what the chosen views show is checked; the phone layout, dialogs and panels are not, though DOM screenshots could be added later.
+- Only what the chosen views show is checked; the phone layout, dialogs (but for the photo dialog) and panels are not, though DOM screenshots could be added later.
 - A change affecting only a few pixels, such as a shadow's offset at contact, can pass.

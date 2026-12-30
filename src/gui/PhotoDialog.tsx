@@ -247,7 +247,6 @@ const ZoomPane = ({ children }: { children: ReactNode }) => {
   const startDrag = (event: PointerEvent) => {
     if (event.button !== 0 || dragged.current) return;
     dragged.current = { id: event.pointerId, at: [event.clientX, event.clientY] };
-    event.currentTarget.setPointerCapture(event.pointerId);
   };
   const release = (event: PointerEvent) => {
     fingers.current.delete(event.pointerId);
@@ -266,6 +265,7 @@ const ZoomPane = ({ children }: { children: ReactNode }) => {
           if (!isPanning || isOnHand) return;
           event.stopPropagation();
           startDrag(event);
+          event.currentTarget.setPointerCapture(event.pointerId);
         };
         if (event.pointerType !== "touch") return pan();
         // One that was lifted without it being told
@@ -307,6 +307,11 @@ const ZoomPane = ({ children }: { children: ReactNode }) => {
         const from = dragged.current;
         if (from?.id !== event.pointerId) return;
         const to: XY = [event.clientX, event.clientY];
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+          // Only once it is a drag, as the picture wouldn't be told of a click
+          if (Math.hypot(to[0] - from.at[0], to[1] - from.at[1]) <= TAP_PX) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }
         change(1, to, [to[0] - from.at[0], to[1] - from.at[1]]);
         dragged.current = { id: from.id, at: to };
       }}
@@ -409,7 +414,8 @@ const PointPicker = ({
       className="photo-marking"
       onPointerDownCapture={(event) => {
         clearLoupe(event, true);
-        if (event.button === 0 && !pressed.current) {
+        // One before it that was dragged may not have been seen to end
+        if (event.button === 0 && (event.isPrimary || !pressed.current)) {
           pressed.current = { id: event.pointerId, x: event.clientX, y: event.clientY, isDrag: !onTap };
         }
         setPictureWidth(pictureRef.current!.getBoundingClientRect().width);
