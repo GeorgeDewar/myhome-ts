@@ -131,12 +131,23 @@
   width: 1px;
 }
 
+.photo-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.photo-count output {
+  font-weight: 600;
+}
+
 .photo-turn {
   display: flex;
   align-items: stretch;
   gap: 6px;
 }
 
+.photo-count .button,
 .photo-turn .button {
   display: grid;
   flex: none;
@@ -145,7 +156,7 @@
   place-items: center;
 }
 
-.is-phone .photo-turn .button {
+.is-phone :is(.photo-count, .photo-turn) .button {
   min-width: 44px;
 }
 
@@ -199,6 +210,13 @@
   vector-effect: non-scaling-stroke;
 }
 
+.photo-picture path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
 .photo-corner,
 .photo-area,
 .photo-area button {
@@ -216,6 +234,15 @@
   background: radial-gradient(var(--accent) 0 1.5px, rgb(255 255 255 / 45%) 2px);
   transform: translate(-50%, -50%);
   cursor: grab;
+}
+
+/* The one that moves the others */
+.photo-corner:has(svg) {
+  display: grid;
+  place-items: center;
+  border-width: 2px;
+  color: var(--accent);
+  background: rgb(255 255 255 / 85%);
 }
 
 .photo-corner.is-held {
@@ -260,16 +287,16 @@
 
 .photo-loupe::before {
   top: calc(50% - 0.5px);
-  left: 35%;
-  width: 30%;
+  right: 0;
+  left: 0;
   height: 1px;
 }
 
 .photo-loupe::after {
-  top: 35%;
+  top: 0;
+  bottom: 0;
   left: calc(50% - 0.5px);
   width: 1px;
-  height: 30%;
 }
 
 .photo-picture:has(.photo-area) {

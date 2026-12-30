@@ -55,7 +55,7 @@ export const orderCorners = (corners: readonly XY[]): XY[] | undefined => {
 };
 
 /** Takes the corners of a unit square, clockwise from the origin, to the given points. */
-const fromUnitSquare = ([[x0, y0], [x1, y1], [x2, y2], [x3, y3]]: readonly XY[]): Homography => {
+export const unitSquareTo = ([[x0, y0], [x1, y1], [x2, y2], [x3, y3]]: readonly XY[]): Homography => {
   const [dx1, dy1, dx2, dy2] = [x1 - x2, y1 - y2, x3 - x2, y3 - y2];
   const [sx, sy] = [x0 - x1 + x2 - x3, y0 - y1 + y2 - y3];
   const determinant = dx1 * dy2 - dx2 * dy1;
@@ -65,7 +65,8 @@ const fromUnitSquare = ([[x0, y0], [x1, y1], [x2, y2], [x3, y3]]: readonly XY[])
 };
 
 const depthAt = (m: Homography, x: number, y: number) => m[6] * x + m[7] * y + 1;
-const project = (m: Homography, x: number, y: number): XY => {
+/** Where a homography takes a place. */
+export const project = (m: Homography, x: number, y: number): XY => {
   const depth = depthAt(m, x, y);
   return [(m[0] * x + m[1] * y + m[2]) / depth, (m[3] * x + m[4] * y + m[5]) / depth];
 };
@@ -99,7 +100,8 @@ const cornersOf = ({ x, y, width, height }: FloorArea): XY[] => [
   [x, y + height],
 ];
 
-const areaAround = (points: readonly XY[]): FloorArea => {
+/** The smallest area that holds the given places. */
+export const areaAround = (points: readonly XY[]): FloorArea => {
   const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
   const [x, y] = [Math.min(...xs), Math.min(...ys)];
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
@@ -122,7 +124,7 @@ const floorInPhoto = (photo: Pixels, toPhoto: Homography, [cx, cy]: XY, reach: n
 };
 
 // How far from what was marked to go, in lengths of its longer side
-const REACH = 2.5;
+const REACH = 3.5;
 
 /**
  * Finds the floor in a photo from four corners marked on it, which are of something of the given size, whichever way
@@ -131,7 +133,7 @@ const REACH = 2.5;
 export const straightenPhoto = (photo: Pixels, corners: readonly XY[], size: Size): StraightenedPhoto | undefined => {
   const ordered = orderCorners(corners);
   if (!ordered) return undefined;
-  const square = fromUnitSquare(ordered);
+  const square = unitSquareTo(ordered);
   const [short, long] = [Math.min(size.width, size.height), Math.max(size.width, size.height)];
   const across = aspectOf(square, photo) > 1;
   const marked = { x: 0, y: 0, width: across ? long : short, height: across ? short : long };
@@ -140,6 +142,39 @@ export const straightenPhoto = (photo: Pixels, corners: readonly XY[], size: Siz
   );
   const view = floorInPhoto(photo, toPhoto, [marked.width / 2, marked.height / 2], REACH * long);
   return { photo, toPhoto, marked, view };
+};
+
+/** The homography that does `first` and then `second`. */
+const compose = (second: Homography, first: Homography): Homography => {
+  const product = [0, 3, 6].flatMap((row) =>
+    [0, 1, 2].map(
+      (column) =>
+        second[row] * first[column] + second[row + 1] * first[column + 3] + second[row + 2] * first[column + 6],
+    ),
+  );
+  return product.map((value) => value / product[8]);
+};
+
+const inverse = ([a, b, c, d, e, f, g, h, i]: Homography): Homography => {
+  const adjugate = [e * i - f * h, c * h - b * i, b * f - c * e, f * g - d * i, a * i - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d]; // prettier-ignore
+  return adjugate.map((value) => value / adjugate[8]);
+};
+
+/** The floor straightened again, so that a shape on it with the given corners becomes a rectangle at 0, 0. */
+export const throughSquare = (
+  { photo, toPhoto, marked }: StraightenedPhoto,
+  corners: readonly XY[],
+  { width, height }: Size,
+): StraightenedPhoto => {
+  const back = compose(unitSquareTo(corners), [1 / width, 0, 0, 0, 1 / height, 0, 0, 0, 1]);
+  const forward = inverse(back);
+  const straightToPhoto = compose(toPhoto, back);
+  return {
+    photo,
+    toPhoto: straightToPhoto,
+    marked: areaAround(cornersOf(marked).map(([x, y]) => project(forward, x, y))),
+    view: floorInPhoto(photo, straightToPhoto, [width / 2, height / 2], REACH * Math.max(width, height)),
+  };
 };
 
 /**
@@ -152,12 +187,8 @@ export const turnFloor = (straightened: StraightenedPhoto, degrees: number): Str
   const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
   const [cx, cy] = [marked.x + marked.width / 2, marked.y + marked.height / 2];
   // From a place on the turned floor back to where it was
-  const back = [cos, sin, cx - cos * cx - sin * cy, -sin, cos, cy + sin * cx - cos * cy];
-  const turned = [0, 3, 6].flatMap((row) => {
-    const [a, b, c] = toPhoto.slice(row, row + 3);
-    return [a * back[0] + b * back[3], a * back[1] + b * back[4], a * back[2] + b * back[5] + c];
-  });
-  const turnedToPhoto = turned.map((value) => value / turned[8]);
+  const back = [cos, sin, cx - cos * cx - sin * cy, -sin, cos, cy + sin * cx - cos * cy, 0, 0, 1];
+  const turnedToPhoto = compose(toPhoto, back);
   return {
     photo,
     toPhoto: turnedToPhoto,
@@ -168,15 +199,21 @@ export const turnFloor = (straightened: StraightenedPhoto, degrees: number): Str
   };
 };
 
-/** Whether all of an area is in the photo. */
-export const isInPhoto = ({ photo, toPhoto }: StraightenedPhoto, area: FloorArea) =>
-  cornersOf(area).every(([px, py]) => {
-    if (depthAt(toPhoto, px, py) <= 0) return false;
-    const [u, v] = project(toPhoto, px, py);
+/** Whether places on the floor are in the photo, and in the part of it worth showing. */
+export const arePointsInPhoto = ({ photo, toPhoto, view }: StraightenedPhoto, points: readonly XY[]) =>
+  points.every(([x, y]) => {
+    if (x < view.x || y < view.y || x > view.x + view.width || y > view.y + view.height) return false;
+    if (depthAt(toPhoto, x, y) <= 0) return false;
+    const [u, v] = project(toPhoto, x, y);
     return u >= 0 && v >= 0 && u <= photo.width && v <= photo.height;
   });
 
-const overlaps = (area: FloorArea, other: FloorArea, gap = 0) =>
+/** Whether all of an area is in the photo. */
+export const isInPhoto = (straightened: StraightenedPhoto, area: FloorArea) =>
+  arePointsInPhoto(straightened, cornersOf(area));
+
+/** Whether areas overlap, or are closer than `gap`. */
+export const overlaps = (area: FloorArea, other: FloorArea, gap = 0) =>
   area.x < other.x + other.width + gap &&
   area.x + area.width > other.x - gap &&
   area.y < other.y + other.height + gap &&

@@ -35,7 +35,17 @@ const canvasOf = (pixels: Pixels) => {
   return canvas;
 };
 
-export const pictureUrl = (pixels: Pixels) => canvasOf(pixels).toDataURL("image/jpeg", 0.9);
+/** A picture to show, with a colour where it is clear if it is anywhere. */
+export const pictureUrl = (pixels: Pixels, background?: string) => {
+  const canvas = canvasOf(pixels);
+  if (background) {
+    const context = canvas.getContext("2d")!;
+    context.globalCompositeOperation = "destination-over";
+    context.fillStyle = background;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  return canvas.toDataURL("image/jpeg", 0.9);
+};
 
 /** The contents of a JPEG file of a texture, which has nothing in it about the photo. */
 export const encodeTexture = async (pixels: Pixels) => {

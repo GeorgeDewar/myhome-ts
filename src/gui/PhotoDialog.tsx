@@ -1,4 +1,4 @@
-import { Check, RotateCcw, RotateCw } from "lucide-react";
+import { Check, Minus, Move, Plus, RotateCcw, RotateCw } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -24,11 +24,23 @@ import {
   turnFloor,
   type FloorArea,
   type Pixels,
+  type Size,
   type StraightenedPhoto,
   type XY,
 } from "../model/photoTexture";
 import type { Plan } from "../model/Plan";
 import type { PlanEditor } from "../model/PlanEditor";
+import {
+  canPlaceTiles,
+  measuredTile,
+  startingGrid,
+  straightenByTiles,
+  tileLines,
+  withFewerTiles,
+  withMoreTiles,
+  type TileAxis,
+  type TileGrid,
+} from "../model/tileFit";
 import { textureFiles } from "../model/textureFiles";
 import { materialTypeNames, pickPhoto } from "./newMaterial";
 import { drawPixels, encodeTexture, pictureUrl, readPhoto } from "./photoImages";
@@ -43,6 +55,8 @@ const sheets = {
 type Marked = keyof typeof sheets | "other";
 
 const HANDLES = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y] as const)).filter(([x, y]) => x || y);
+// As in PhotoDialog.css
+const PANE_COLOUR = "#1c2733";
 const PREVIEW_PX = 256;
 const LOUPE_PX = 140;
 const LOUPE_ZOOM = 5;
@@ -117,36 +131,35 @@ const Draggable = <T,>({
 };
 
 /**
- * The photo, with four corners to put on something whose size is known. A finger anywhere on it moves the nearest corner,
- * so that it needn't cover it, and moves it less far than it goes unless it goes quickly.
+ * A picture with points on it to drag into place, which are given in units of the picture's own `size`. A finger anywhere
+ * on it moves the nearest point, so that it needn't cover it, and moves it less far than it goes unless it goes quickly.
  */
-const CornerPicker = ({
-  photo,
+const PointPicker = ({
+  size,
   url,
-  corners,
-  onChange,
+  points,
+  onMove,
+  children,
 }: {
-  photo: Pixels;
-  url: string;
-  corners: readonly XY[];
-  onChange: (corners: XY[]) => void;
+  size: Size;
+  /** The picture, for a closer look at it. */
+  url: string | undefined;
+  /** `look` is where to look closer while a point is dragged, if that isn't the point itself. */
+  points: readonly { at: XY; look?: XY; label: string; content?: ReactNode }[];
+  /** Moves a point to a place if it can go there, and returns where it is then. */
+  onMove: (index: number, to: XY) => XY;
+  children: ReactNode;
 }) => {
   const paneRef = useRef<HTMLDivElement>(null);
   const pictureRef = useRef<HTMLDivElement>(null);
   const [held, setHeld] = useState<number>();
   const [loupeSide, setLoupeSide] = useState<"left" | "right">("left");
   const [pictureWidth, setPictureWidth] = useState(0);
-  const finger = useRef<{ id: number; x: number; y: number; time: number; speed: number; corner: number; at: XY }>(
+  const finger = useRef<{ id: number; x: number; y: number; time: number; speed: number; point: number; at: XY }>(
     undefined,
   );
-  const outline = orderCorners(corners) ?? corners;
-  const heldCorner = held === undefined ? undefined : corners[held];
+  const heldPoint = held === undefined ? undefined : points[held];
 
-  const moveCorner = (index: number, [x, y]: XY): XY => {
-    const moved: XY = [clamp(x, 0, photo.width), clamp(y, 0, photo.height)];
-    onChange(corners.map((corner, at) => (at === index ? moved : corner)));
-    return moved;
-  };
   // Keeps the loupe where it can be seen, away from the finger or pointer
   const clearLoupe = (event: PointerEvent, starting: boolean) => {
     const pane = paneRef.current!.getBoundingClientRect();
@@ -173,10 +186,10 @@ const CornerPicker = ({
         event.stopPropagation();
         if (finger.current) return;
         const picture = pictureRef.current!.getBoundingClientRect();
-        const scale = photo.width / picture.width;
+        const scale = size.width / picture.width;
         const [x, y] = [(event.clientX - picture.left) * scale, (event.clientY - picture.top) * scale];
-        const distances = corners.map((corner) => Math.hypot(corner[0] - x, corner[1] - y));
-        const corner = distances.indexOf(Math.min(...distances));
+        const distances = points.map(({ at }) => Math.hypot(at[0] - x, at[1] - y));
+        const point = distances.indexOf(Math.min(...distances));
         event.currentTarget.setPointerCapture(event.pointerId);
         finger.current = {
           id: event.pointerId,
@@ -184,10 +197,10 @@ const CornerPicker = ({
           y: event.clientY,
           time: event.timeStamp,
           speed: 0,
-          corner,
-          at: corners[corner],
+          point,
+          at: points[point].at,
         };
-        setHeld(corner);
+        setHeld(point);
       }}
       onPointerMoveCapture={(event) => {
         const from = finger.current;
@@ -204,62 +217,149 @@ const CornerPicker = ({
         const speed = from.speed + (Math.hypot(dx, dy) / elapsed - from.speed) * recent;
         const quickness = clamp((speed - FINE_SPEED) / (FULL_SPEED - FINE_SPEED), 0, 1);
         const rate = FINE_RATE + (1 - FINE_RATE) * quickness;
-        const scale = (photo.width / pictureRef.current!.getBoundingClientRect().width) * rate;
+        const scale = (size.width / pictureRef.current!.getBoundingClientRect().width) * rate;
         finger.current = {
           ...from,
           x: event.clientX,
           y: event.clientY,
           time: event.timeStamp,
           speed,
-          at: moveCorner(from.corner, [from.at[0] + dx * scale, from.at[1] + dy * scale]),
+          at: onMove(from.point, [from.at[0] + dx * scale, from.at[1] + dy * scale]),
         };
       }}
       onPointerUp={release}
       onLostPointerCapture={release}
     >
-      <div
-        ref={pictureRef}
-        className="photo-picture"
-        style={{ "--aspect": photo.width / photo.height } as CSSProperties}
-      >
-        <img src={url} alt="Your photo" draggable={false} />
-        <svg viewBox={`0 0 ${photo.width} ${photo.height}`} aria-hidden="true">
-          <polygon points={outline.map((corner) => corner.join()).join(" ")} />
-        </svg>
-        {corners.map(([x, y], index) => (
+      <div ref={pictureRef} className="photo-picture" style={{ "--aspect": size.width / size.height } as CSSProperties}>
+        {children}
+        {points.map(({ at, label, content }, index) => (
           <Draggable
-            key={index}
+            key={label}
             as="button"
             className={`photo-corner${held === index ? " is-held" : ""}`}
-            aria-label={`Corner ${index + 1}`}
-            style={{ left: percent(x, photo.width), top: percent(y, photo.height) }}
-            value={corners[index]}
-            across={photo.width}
-            onMove={([fromX, fromY], dx, dy) => moveCorner(index, [fromX + dx, fromY + dy])}
+            aria-label={label}
+            title={content ? label : undefined}
+            style={{ left: percent(at[0], size.width), top: percent(at[1], size.height) }}
+            value={at}
+            across={size.width}
+            onMove={([fromX, fromY], dx, dy) => onMove(index, [fromX + dx, fromY + dy])}
             onHold={(holding) => setHeld(holding ? index : undefined)}
-          />
+          >
+            {content}
+          </Draggable>
         ))}
       </div>
-      {heldCorner && <Loupe photo={photo} url={url} at={heldCorner} side={loupeSide} width={pictureWidth} />}
+      {heldPoint && url && (
+        <Loupe size={size} url={url} at={heldPoint.look ?? heldPoint.at} side={loupeSide} width={pictureWidth} />
+      )}
     </div>
   );
 };
 
-/** A closer look at the corner being dragged, of a photo shown at the given width. */
-const Loupe = ({
+/** The photo, with four corners to put on something whose size is known. */
+const CornerPicker = ({
   photo,
+  url,
+  corners,
+  onChange,
+}: {
+  photo: Pixels;
+  url: string;
+  corners: readonly XY[];
+  onChange: (corners: XY[]) => void;
+}) => (
+  <PointPicker
+    size={photo}
+    url={url}
+    points={corners.map((at, index) => ({ at, label: `Corner ${index + 1}` }))}
+    onMove={(index, [x, y]) => {
+      const moved: XY = [clamp(x, 0, photo.width), clamp(y, 0, photo.height)];
+      onChange(corners.map((corner, at) => (at === index ? moved : corner)));
+      return moved;
+    }}
+  >
+    <img src={url} alt="Your photo" draggable={false} />
+    <svg viewBox={`0 0 ${photo.width} ${photo.height}`} aria-hidden="true">
+      <polygon points={(orderCorners(corners) ?? corners).map((corner) => corner.join()).join(" ")} />
+    </svg>
+  </PointPicker>
+);
+
+const TILE_CORNERS = ["Top left corner", "Top right corner", "Bottom right corner", "Bottom left corner"];
+
+/** The straightened floor, with the corners of a grid to put on its tiles, and a handle that moves all of the grid. */
+const TilePicker = ({
+  floor,
+  tiles,
+  onChange,
+}: {
+  floor: StraightenedPhoto;
+  tiles: TileGrid;
+  onChange: (tiles: TileGrid) => void;
+}) => {
+  const { view } = floor;
+  const { corners } = tiles;
+  const url = useMemo(() => pictureUrl(floorPicture(floor, 1400), PANE_COLOUR), [floor]);
+  const inView = ([x, y]: XY): XY => [x - view.x, y - view.y];
+  const middle = [0, 1].map((axis) => corners.reduce((sum, corner) => sum + corner[axis], 0) / 4) as [number, number];
+
+  const move = (index: number, to: XY): XY => {
+    const from = index < 4 ? corners[index] : middle;
+    const [dx, dy] = [to[0] + view.x - from[0], to[1] + view.y - from[1]];
+    // Along the edge of the photo, rather than stopping where it is reached
+    for (const [x, y] of [
+      [dx, dy],
+      [dx, 0],
+      [0, dy],
+    ]) {
+      // prettier-ignore
+      const moved = corners.map((corner, at): XY =>
+        index === 4 || at === index ? [corner[0] + x, corner[1] + y] : corner,
+      );
+      if (!canPlaceTiles(floor, moved)) continue;
+      onChange({ ...tiles, corners: moved });
+      return inView([from[0] + x, from[1] + y]);
+    }
+    return inView(from);
+  };
+
+  return (
+    <PointPicker
+      size={view}
+      url={url}
+      points={[
+        ...corners.map((corner, index) => ({ at: inView(corner), label: TILE_CORNERS[index] })),
+        { at: inView(middle), look: inView(corners[0]), label: "Move the grid", content: <Move size={14} /> },
+      ]}
+      onMove={move}
+    >
+      <img src={url} alt="The straightened floor" draggable={false} />
+      <svg viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} aria-hidden="true">
+        <path
+          d={tileLines(tiles)
+            .map(([from, to]) => `M${from.join()}L${to.join()}`)
+            .join("")}
+        />
+      </svg>
+    </PointPicker>
+  );
+};
+
+/** A closer look at a place in a picture, which is shown at the given width. */
+const Loupe = ({
+  size,
   url,
   at: [x, y],
   side,
   width,
 }: {
-  photo: Pixels;
+  size: Size;
   url: string;
   at: XY;
   side: "left" | "right";
   width: number;
 }) => {
-  const scale = (width / photo.width) * LOUPE_ZOOM;
+  const scale = (width / size.width) * LOUPE_ZOOM;
   // Within its border
   const middle = LOUPE_PX / 2;
   return (
@@ -270,7 +370,7 @@ const Loupe = ({
         width: LOUPE_PX,
         height: LOUPE_PX,
         backgroundImage: `url(${url})`,
-        backgroundSize: `${photo.width * scale}px ${photo.height * scale}px`,
+        backgroundSize: `${size.width * scale}px ${size.height * scale}px`,
         backgroundPosition: `${middle - x * scale}px ${middle - y * scale}px`,
       }}
       aria-hidden="true"
@@ -518,12 +618,14 @@ const Segments = <T extends string>({
 const NumberField = ({
   label,
   value,
+  placeholder,
   readOnly,
   invalid,
   onChange,
 }: {
   label: string;
   value: string;
+  placeholder?: string;
   readOnly?: boolean;
   invalid?: boolean;
   onChange: (value: string) => void;
@@ -536,11 +638,53 @@ const NumberField = ({
       type="number"
       step="any"
       value={value}
+      placeholder={placeholder}
       readOnly={readOnly}
       aria-invalid={invalid}
       onChange={(event) => onChange(event.target.value)}
     />
   </label>
+);
+
+/** How many tiles there are one way, with buttons to add and take away one. */
+const TileCount = ({
+  label,
+  count,
+  more,
+  fewer,
+  onChange,
+}: {
+  label: string;
+  count: number;
+  /** What each button would make it, or undefined if it can't. */
+  more: TileGrid | undefined;
+  fewer: TileGrid | undefined;
+  onChange: (tiles: TileGrid) => void;
+}) => (
+  <div className="photo-field" role="group" aria-label={label}>
+    <span>{label}</span>
+    <div className="photo-count">
+      <button
+        type="button"
+        className="button"
+        aria-label="One fewer"
+        disabled={!fewer}
+        onClick={() => fewer && onChange(fewer)}
+      >
+        <Minus size={16} />
+      </button>
+      <output>{count}</output>
+      <button
+        type="button"
+        className="button"
+        aria-label="One more"
+        disabled={!more}
+        onClick={() => more && onChange(more)}
+      >
+        <Plus size={16} />
+      </button>
+    </div>
+  </div>
 );
 
 /** How the texture looks repeated over a floor. */
@@ -625,7 +769,10 @@ export const PhotoDialog = ({
   const [turn, setTurn] = useState(0);
   const [area, setArea] = useState<FloorArea>();
   const [sizeText, setSizeText] = useState<{ width?: string; height?: string }>({});
-  const [chosenEvenOut, setChosenEvenOut] = useState<boolean>();
+  const [evenOut, setEvenOut] = useState(true);
+  const [chosenTiled, setChosenTiled] = useState<boolean>();
+  const [tiles, setTiles] = useState<TileGrid>();
+  const [tileText, setTileText] = useState({ width: "", height: "" });
   const [changed, setChanged] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
@@ -660,8 +807,9 @@ export const PhotoDialog = ({
   const requiredType = replacing?.type ?? requestedType;
   const type = requiredType ?? chosenType;
   const typeName = materialTypeNames[type];
-  // Vinyl usually has a pattern, which this would take out
-  const evenOutMarks = chosenEvenOut ?? type === "carpet";
+  const tiled = chosenTiled ?? type === "vinyl";
+  // This would take out a pattern
+  const evenOutMarks = evenOut && !tiled;
   const suggestedName = place ? `${place} ${typeName.toLowerCase()}` : typeName;
   const shownName = name ?? suggestedName;
   const { width: markedWidth, height: markedHeight } = marked === "other" ? other : sheets[marked];
@@ -676,6 +824,21 @@ export const PhotoDialog = ({
     [step, straightened, turn],
   );
 
+  const isTileMarked = marked === "other";
+  const measured = tiles && measuredTile(tiles);
+  // What is typed is more exact than what is measured, and may have come from the packet
+  const tileWidth = tileText.width === "" ? measured?.width : Number(tileText.width);
+  const tileHeight = tileText.height === "" ? measured?.height : Number(tileText.height);
+  /** What the texture is made of: the area chosen, or the grid of tiles once that has straightened the floor. */
+  const chosen = useMemo(() => {
+    if (!floor) return undefined;
+    if (!tiled) return area && { straightened: floor, area };
+    if (!tiles || !tileWidth || !tileHeight) return undefined;
+    const size = { width: tileWidth * tiles.across, height: tileHeight * tiles.down };
+    if (!(Math.min(size.width, size.height) >= MINIMUM_AREA_MM)) return undefined;
+    return { straightened: straightenByTiles(floor, tiles, size), area: { x: 0, y: 0, ...size } };
+  }, [floor, tiled, area, tiles, tileWidth, tileHeight]);
+
   const cornersProblem =
     corners.length > 0 && !orderCorners(corners) ? "The corners must make a shape with four sides." : undefined;
 
@@ -686,12 +849,17 @@ export const PhotoDialog = ({
       return;
     }
     // The area is kept when coming back to it with nothing changed
-    if (!area && straightened) setArea(suggestedArea(turnFloor(straightened, turn)));
+    if (straightened) {
+      const turned = turnFloor(straightened, turn);
+      if (!area) setArea(suggestedArea(turned));
+      if (!tiles) setTiles(startingGrid(turned, isTileMarked));
+    }
     setSizeText({});
     setStep(3);
   };
   const remark = () => {
     setArea(undefined);
+    setTiles(undefined);
     setChanged(true);
   };
 
@@ -703,6 +871,10 @@ export const PhotoDialog = ({
   const changeArea = (nextArea: FloorArea) => {
     setArea(nextArea);
     setSizeText({});
+    setChanged(true);
+  };
+  const changeTiles = (nextTiles: TileGrid) => {
+    setTiles(nextTiles);
     setChanged(true);
   };
   const withSize = (side: "width" | "height", text: string): FloorArea | undefined => {
@@ -720,8 +892,9 @@ export const PhotoDialog = ({
     const text = sizeText[side];
     return text !== undefined && !withSize(side, text);
   };
-  const sizeProblem =
-    badSize("width") || badSize("height")
+  const sizeProblem = tiled
+    ? !chosen && `What is repeated must be at least ${MINIMUM_AREA_MM} mm each way.`
+    : badSize("width") || badSize("height")
       ? `The area must be at least ${MINIMUM_AREA_MM} mm each way, and stay within the photo.`
       : undefined;
 
@@ -730,6 +903,8 @@ export const PhotoDialog = ({
       setPhoto(undefined);
       setError(undefined);
       setArea(undefined);
+      setTiles(undefined);
+      setTileText({ width: "", height: "" });
       setTurn(0);
       setFile(picked);
     }, camera);
@@ -739,16 +914,16 @@ export const PhotoDialog = ({
   };
 
   const save = async () => {
-    if (!floor || !area || sizeProblem || saving) return;
+    if (!chosen || sizeProblem || saving) return;
     setSaving(true);
     try {
-      const pixels = makeTexture(floor, area, { evenOutMarks });
+      const pixels = makeTexture(chosen.straightened, chosen.area, { evenOutMarks });
       const texture = textureFiles.add(type, await encodeTexture(pixels));
       const ids = plan.materials.map(({ id }) => id);
       const material: JsonMaterial = {
         ...(replacing ?? { id: nameId(shownName, ids) || nameId(type, ids), name: shownName.trim(), type }),
         plainColour: averageColour(pixels),
-        texture: { file: texture, width: area.width, height: area.height },
+        texture: { file: texture, width: chosen.area.width, height: chosen.area.height },
       };
       const result = editor.saveMaterial(material, replacing);
       if (!result.ok) {
@@ -765,7 +940,7 @@ export const PhotoDialog = ({
     }
   };
 
-  const message = (text: string | undefined): ReactNode =>
+  const message = (text: string | false | undefined): ReactNode =>
     text && (
       <p className="setting-error" role="alert">
         {text}
@@ -816,7 +991,9 @@ export const PhotoDialog = ({
       >
         <div className="photo-body">
           <div className="photo-pane">
-            {step === 3 && floor && area ? (
+            {step === 3 && tiled && floor && tiles ? (
+              <TilePicker floor={floor} tiles={tiles} onChange={changeTiles} />
+            ) : step === 3 && floor && area ? (
               <AreaPicker straightened={floor} area={area} onChange={changeArea} />
             ) : step === 2 && straightened ? (
               <LineUpPicker straightened={straightened} turn={turn} onTurn={changeTurn} />
@@ -897,31 +1074,76 @@ export const PhotoDialog = ({
               floor &&
               area && (
                 <>
-                  <RepeatPreview straightened={floor} area={area} evenOutMarks={evenOutMarks} />
-                  <div className="photo-field">
-                    <label className="photo-check">
-                      <input
-                        type="checkbox"
-                        checked={evenOutMarks}
-                        onChange={(event) => {
-                          setChosenEvenOut(event.target.checked);
-                          setChanged(true);
-                        }}
-                      />
-                      Even out marks
-                    </label>
-                    <p>Hides stains and patches on a plain floor. Turn it off for a pattern.</p>
-                  </div>
+                  <Segments
+                    label="Floor"
+                    options={[["plain", "Plain"], ["tiled", "Tiled"]]} // prettier-ignore
+                    value={tiled ? "tiled" : "plain"}
+                    onChange={(value) => {
+                      setChosenTiled(value === "tiled");
+                      setChanged(true);
+                    }}
+                  />
+                  {tiled && tiles && (
+                    <>
+                      <p>
+                        Put the corners where the joints meet, around {tiles.across} × {tiles.down} tiles. Use + and −
+                        to take in more or fewer.
+                      </p>
+                      <div className="photo-pair">
+                        {(["across", "down"] as TileAxis[]).map((axis) => (
+                          <TileCount
+                            key={axis}
+                            label={axis === "across" ? "Tiles across" : "Tiles down"}
+                            count={tiles[axis]}
+                            more={withMoreTiles(floor, tiles, axis, isTileMarked)}
+                            fewer={withFewerTiles(tiles, axis)}
+                            onChange={changeTiles}
+                          />
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  {chosen && <RepeatPreview {...chosen} evenOutMarks={evenOutMarks} />}
+                  {!tiled && (
+                    <div className="photo-field">
+                      <label className="photo-check">
+                        <input
+                          type="checkbox"
+                          checked={evenOut}
+                          onChange={(event) => {
+                            setEvenOut(event.target.checked);
+                            setChanged(true);
+                          }}
+                        />
+                        Even out marks
+                      </label>
+                      <p>Hides stains and patches. Turn it off for a floor with any pattern.</p>
+                    </div>
+                  )}
                   <div className="photo-pair">
-                    {(["width", "height"] as const).map((side) => (
-                      <NumberField
-                        key={side}
-                        label={side === "width" ? "Width" : "Length"}
-                        value={sizeText[side] ?? String(area[side])}
-                        invalid={badSize(side)}
-                        onChange={(value) => typeSize(side, value)}
-                      />
-                    ))}
+                    {(["width", "height"] as const).map((side) =>
+                      tiled ? (
+                        <NumberField
+                          key={`tile ${side}`}
+                          label={side === "width" ? "Tile width" : "Tile length"}
+                          value={tileText[side]}
+                          placeholder={String(measured?.[side] ?? "")}
+                          invalid={!!sizeProblem}
+                          onChange={(value) => {
+                            setTileText({ ...tileText, [side]: value });
+                            setChanged(true);
+                          }}
+                        />
+                      ) : (
+                        <NumberField
+                          key={side}
+                          label={side === "width" ? "Width" : "Length"}
+                          value={sizeText[side] ?? String(area[side])}
+                          invalid={badSize(side)}
+                          onChange={(value) => typeSize(side, value)}
+                        />
+                      ),
+                    )}
                   </div>
                   {message(sizeProblem)}
                   {!replacing && (
@@ -937,11 +1159,17 @@ export const PhotoDialog = ({
                     </label>
                   )}
                   {message(error)}
-                  <p>
-                    Use as large an area as fits well, so that it repeats less often, but keep{" "}
-                    {marked === "other" ? "anything on the floor" : "the paper"} and any shadows out of it. For a
-                    pattern, fit it to whole repeats.
-                  </p>
+                  {tiled ? (
+                    <p>
+                      Use as many tiles as fit well, so that they repeat less often. If you know a tile’s real size,
+                      type it in. Where the pattern takes several tiles to repeat, put the corners around all of them.
+                    </p>
+                  ) : (
+                    <p>
+                      Use as large an area as fits well, so that it repeats less often, but keep{" "}
+                      {marked === "other" ? "anything on the floor" : "the paper"} and any shadows out of it.
+                    </p>
+                  )}
                 </>
               )
             )}
