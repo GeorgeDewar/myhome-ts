@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { patchHighlight } from "./highlight";
 import { spreadLight, type SpreadGrid } from "./bounceSpread";
+import { MOUNTED_CLEARANCE_METRES } from "./planLights";
 import type { RoomLightShadowLookup } from "./roomLightShadows";
 import { MAX_LEVELS, MAX_ROOMS, mapRooms, type MappedOpening, type MappedRoom } from "./roomMap";
 import { replaceInShader } from "../shaderPatch";
@@ -36,6 +37,8 @@ export const shadowPictures = (light: ShownRoomLight) => (light.upward ? 6 : 5);
 const PROBE_METRES = 0.15;
 // Light also gets this far past an opening's sides and top, fading out, where a wall is solid and so hides where it ends
 const OPEN_FADE_METRES = 0.05;
+// How much further back than what a light is on counts as in front of it, for rounding
+const FACING_MARGIN_METRES = 0.001;
 const WHITE = new THREE.Color(1, 1, 1);
 // Bounce light falls off over about this far through an opening
 const SPREAD_METRES = 1.5;
@@ -203,12 +206,11 @@ const LIT_GLSL = (extra: string) => `{
     bool lampShadowed = i <= lampShadowCount;
     float lampReach = lampShadowed ? lamp.w : lampInfo.g;
     if (lampSquared >= lampReach * lampReach || dot(toLamp, surfaceNormal) <= 0.0) continue;
-    // A light on a ceiling or wall lights only what is in front of it, with an edge too narrow to see
+    // A light on a ceiling or wall lights only what is in front of that. It shines from a little way off it, so the wall
+    // itself is left out by facing the same way, as a wall it meets in a corner is lit right up to the corner.
     vec4 lampFacing = texelFetch(roomInfo, ivec2(i, 4), 0);
-    float lampFront = lampFacing.w > 0.5
-      ? smoothstep(-0.01, 0.01, dot(-toLamp, lampFacing.xyz) * inversesqrt(max(lampSquared, 1e-6)))
-      : 1.0;
-    if (lampFront <= 0.0) continue;
+    float lampBehind = dot(surfaceNormal, lampFacing.xyz) > 0.9 ? 0.0 : lampFacing.w;
+    if (lampFacing.w > 0.0 && dot(-toLamp, lampFacing.xyz) < -lampBehind) continue;
     float lampShare = 1.0;
     if (lampShadowed) {
       lampShare = lampSeen(int(lampInfo.b + 0.5), lampInfo.a > 0.5, -toLamp, surfaceNormal, lamp.w);
@@ -216,7 +218,7 @@ const LIT_GLSL = (extra: string) => `{
     }
     float lampFade = 1.0 - pow2(lampSquared / (lampReach * lampReach));
     IncidentLight lampLight;
-    lampLight.color = texelFetch(roomInfo, ivec2(i, 3), 0).rgb * lampInfo.r * lampFront * lampShare * lampFade *
+    lampLight.color = texelFetch(roomInfo, ivec2(i, 3), 0).rgb * lampInfo.r * lampShare * lampFade *
       lampFade / max(lampSquared, 0.01);
     lampLight.direction = normalize((viewMatrix * vec4(toLamp, 0.0)).xyz);
     lampLight.visible = true;
@@ -271,7 +273,7 @@ export const createSurfaceLight = (extra: ExtraLight, lampShadows: RoomLightShad
     // Each room's bounce light from daylight in lux, its floor and ceiling heights, and how much brighter it is shown, by
     // its index from 1. The next four rows are the lights, by their index from 1: where each is and how far it reaches;
     // its intensity, its reach without shadows, its first shadow picture and whether it has one looking up; its colour;
-    // and the way it faces and whether it does. The last row is each room's bounce light from its lights, as a colour
+    // and the way it faces and how far behind it what it is on is, or 0 if it shines all ways. The last row is each room's bounce light from its lights, as a colour
     // and lux. They share a texture as some devices only allow 16 in a shader
     roomInfo: {
       value: (() => {
@@ -445,7 +447,10 @@ ${lampShadows.declarations}`,
         info.set([position.x, position.y, position.z, reach], row(1));
         info.set([candela, shadowlessReach, picture, upward ? 1 : 0], row(2));
         info.set([colour.r, colour.g, colour.b, 0], row(3));
-        info.set(facing ? [facing.x, facing.y, facing.z, 1] : [0, 0, 0, 0], row(4));
+        info.set(
+          facing ? [facing.x, facing.y, facing.z, MOUNTED_CLEARANCE_METRES + FACING_MARGIN_METRES] : [0, 0, 0, 0],
+          row(4),
+        );
         picture += shadowPictures(lamp);
       });
       uniforms.lampCount.value = shown.length;

@@ -9,7 +9,7 @@ const timeText = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes(
 const openedDay = dayText(new Date());
 
 const switches = ["lightsOn", "autoExposure", "sun", "sky", "bounce"] as const;
-const amounts = ["exposureStops", "manualStops", "bounceStrength"] as const;
+const amounts = ["exposureStops", "manualStops", "bounceStrength", "lampCoolerMireds"] as const;
 
 /** The lighting settings last used on this device, with the usual ones for any that are missing or invalid. */
 export const loadLightingSettings = (): LightingSettings => {

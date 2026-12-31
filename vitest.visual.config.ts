@@ -7,6 +7,8 @@ import base from "./vite.config.ts";
 export default mergeConfig(
   base,
   defineConfig({
+    // Found only once a test is running otherwise, which reloads the page in the middle of it
+    optimizeDeps: { include: ["@radix-ui/react-tabs"] },
     test: {
       include: ["src/visual/**/*.visual.tsx"],
       testTimeout: 600_000,

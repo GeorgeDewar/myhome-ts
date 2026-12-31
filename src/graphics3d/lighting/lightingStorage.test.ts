@@ -34,6 +34,7 @@ describe("saved lighting settings", () => {
       sky: false,
       bounce: false,
       bounceStrength: 0.8,
+      lampCoolerMireds: 60,
     };
     saveLightingSettings(settings, "2026-06-10");
     expect(loadLightingSettings()).toEqual(settings);

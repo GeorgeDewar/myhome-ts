@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { SelectionTarget } from "../gui/selection";
 import { CeilingLight } from "../model/Light";
 import type { Plan } from "../model/Plan";
+import { drawnLampColour } from "./lighting/colourTemperature";
 import { MOUNTED_CLEARANCE_METRES, planLights } from "./lighting/planLights";
 
 /**
@@ -100,6 +101,19 @@ export const switchMarkers = (root: THREE.Object3D, on: boolean) =>
   root.traverse((object) => {
     const materials = markerMaterialsOf(object);
     if (materials && object instanceof THREE.Mesh) object.material = on ? materials.on : materials.off;
+  });
+
+/** Has the markers glow in the colours their lights are drawn in, cooler than their own by a number of mireds. */
+export const colourMarkers = (root: THREE.Object3D, coolerMireds: number) =>
+  root.traverse((object) => {
+    const target = object.userData.target as SelectionTarget | undefined;
+    const on = markerMaterialsOf(object)?.on;
+    if (!on || target?.kind !== "light") return;
+    const colour = glow(drawnLampColour(target.item.colourTemperature, coolerMireds));
+    // One that is highlighted stays so, and gets its new colour afterwards
+    const usual = on.userData.colour as THREE.Color | undefined;
+    if (!usual || on.color.equals(usual)) on.color.copy(colour);
+    on.userData.colour = colour;
   });
 
 /** The materials of a glowing part of a marker that aren't in use: to be lit, or thrown away, as the others are. */

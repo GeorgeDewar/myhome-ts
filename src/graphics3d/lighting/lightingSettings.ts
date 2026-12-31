@@ -1,3 +1,5 @@
+import { LAMP_ADAPTATION_MIREDS } from "./colourTemperature";
+
 export type LightingMode = "simple" | "realistic";
 
 export type LightingSettings = {
@@ -18,6 +20,8 @@ export type LightingSettings = {
   bounce: boolean;
   /** How strong bounce light is, as a fraction of the estimate, which assumes nothing in rooms absorbs light. */
   bounceStrength: number;
+  /** How much cooler the plan's lights are drawn than their colour temperature, in mireds. */
+  lampCoolerMireds: number;
 };
 
 /** What each amount can be set to in the lighting panel. Manual exposure is from a sunny garden to a room at night. */
@@ -25,6 +29,7 @@ export const LIGHTING_RANGES = {
   exposureStops: { min: -3, max: 3, step: 0.5 },
   manualStops: { min: -7, max: 8, step: 0.1 },
   bounceStrength: { min: 0, max: 1.5, step: 0.05 },
+  lampCoolerMireds: { min: 0, max: 150, step: 5 },
 };
 /** The choices of how many seconds exposure takes to adapt, from slow to fast. */
 export const ADAPT_SECONDS = [30, 20, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1];
@@ -45,6 +50,7 @@ export const initialLightingSettings = (): LightingSettings => {
     sky: true,
     bounce: true,
     bounceStrength: 0.3,
+    lampCoolerMireds: LAMP_ADAPTATION_MIREDS,
   };
 };
 

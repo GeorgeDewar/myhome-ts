@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { isLightMarker, switchMarkers, unusedMarkerMaterials } from "../lightMarkers";
+import { colourMarkers, isLightMarker, switchMarkers, unusedMarkerMaterials } from "../lightMarkers";
 import type { Plan } from "../../model/Plan";
 import { createBounce } from "./bounce";
+import { drawnLampColour } from "./colourTemperature";
 import { daylightAt } from "./daylight";
 import { LIVING_ROOM_EXPOSURE, createAdaptation, createMeter } from "./exposure";
 import { createGround } from "./ground";
@@ -91,6 +92,8 @@ export const createLighting = (
   let lights: Lamp[] = [];
   // The colour of each room's lights together, weighted by their lumens
   let roomLampColours: THREE.Color[] = [];
+  // How much cooler than their own colour the lights were last given theirs, if they have been since the plan was set
+  let lampsColouredCooler: number | undefined;
   let translucent: THREE.MeshBasicMaterial[] = [];
   // How bright translucent sheets are, as the light through them, by their colour
   let sheetLux = 1;
@@ -191,6 +194,15 @@ export const createLighting = (
     if (plan && geometry && roomsWorkedOutFor !== geometry) {
       roomsWorkedOutFor = geometry;
       ({ rooms, lamps: lights } = planLights(plan));
+      lampsColouredCooler = undefined;
+      bounce.setPlan(rooms, geometry);
+      surfaceLight.setPlan(rooms, planOpenings(plan));
+    }
+    if (geometry && lampsColouredCooler !== settings.lampCoolerMireds) {
+      lampsColouredCooler = settings.lampCoolerMireds;
+      for (const lamp of lights)
+        if (lamp.light) lamp.colour = drawnLampColour(lamp.light.colourTemperature, lampsColouredCooler);
+      colourMarkers(geometry, lampsColouredCooler);
       roomLampColours = rooms.map((_, index) => {
         const colour = new THREE.Color(0, 0, 0);
         for (const lamp of lights)
@@ -198,8 +210,6 @@ export const createLighting = (
         const luminance = 0.2126 * colour.r + 0.7152 * colour.g + 0.0722 * colour.b;
         return luminance > 0 ? colour.multiplyScalar(1 / luminance) : new THREE.Color(1, 1, 1);
       });
-      bounce.setPlan(rooms, geometry);
-      surfaceLight.setPlan(rooms, planOpenings(plan));
     }
     showLamps();
     if (geometry && skyWorkedOutFor !== geometry) {

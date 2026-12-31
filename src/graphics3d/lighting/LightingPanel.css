@@ -49,6 +49,47 @@
 .lighting-panel-body > * {
   flex-shrink: 0;
 }
+.lighting-panel-tabs {
+  display: flex;
+  margin: -4px -12px 0;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+.lighting-panel-tab {
+  position: relative;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.lighting-panel-tab[data-state="active"] {
+  color: var(--ink-strong);
+  font-weight: 600;
+}
+.lighting-panel-tab[data-state="active"]::after {
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 2px;
+  background: var(--accent);
+  content: "";
+}
+.lighting-panel-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lighting-panel-settings[data-state="inactive"] {
+  display: none;
+}
+.lighting-panel-note {
+  color: #627d98;
+  font-size: 11px;
+}
 .lighting-panel-body label {
   display: flex;
   flex-direction: column;
