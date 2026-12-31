@@ -133,6 +133,7 @@
 
 .measurement-reason {
   display: block;
+  margin: 0;
   color: var(--muted);
   font-size: var(--text-note);
 }

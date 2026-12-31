@@ -399,11 +399,11 @@ export const PlanView2D = ({
     const allWalls = plan.getWallsOnLevel(level);
     const walls = visibleWalls(allWalls, layerVisibility);
     const fences = layerVisibility.fences ? plan.fences : [];
-    // Not hit or selected, but snapped to
+    // Not hit or selected, but snapped to, and measured to
+    const ghostNumber =
+      ghostLevel && ghostLevel.level !== "none" ? level + (ghostLevel.level === "above" ? 1 : -1) : undefined;
     const ghostWalls =
-      ghostLevel && ghostLevel.level !== "none"
-        ? visibleWalls(plan.getWallsOnLevel(level + (ghostLevel.level === "above" ? 1 : -1)), layerVisibility)
-        : [];
+      ghostNumber === undefined ? [] : visibleWalls(plan.getWallsOnLevel(ghostNumber), layerVisibility);
     const rooms = plan.getRoomsOnLevel(level);
     const lights =
       layerVisibility.lights || tool === "light"
@@ -418,9 +418,18 @@ export const PlanView2D = ({
     // Always shown while measuring, so that nothing is measured twice
     const measurements =
       layerVisibility.measurements || tool === "measure"
-        ? plan.buildings.flatMap((building) =>
-            building.levels.filter((candidate) => candidate.number === level).flatMap((item) => item.measurements),
-          )
+        ? [
+            ...plan.buildings.flatMap((building) =>
+              building.levels.filter((candidate) => candidate.number === level).flatMap((item) => item.measurements),
+            ),
+            // Those to another level only while it shows too, as otherwise they would end at nothing
+            ...plan.buildings
+              .flatMap((building) => building.measurementsBetweenLevels)
+              .filter(({ from, to }) => {
+                const numbers = [from.wall.level!.number, to.wall.level!.number];
+                return numbers.includes(level) && ghostNumber !== undefined && numbers.includes(ghostNumber);
+              }),
+          ]
         : [];
     // Roofs on this level or below it, as they are over it or seen from it
     // Always shown while adding roofs, so that each is seen once added
@@ -627,7 +636,7 @@ export const PlanView2D = ({
     const measurePick = (point: Point) => {
       if (onChooseStartCorner) return undefined;
       const start = measureStartRef.current;
-      return measurePickAt(walls, point, start ? hoverTolerance() : 6 / viewport.scale, start);
+      return measurePickAt(walls, point, start ? hoverTolerance() : 6 / viewport.scale, start, ghostWalls);
     };
     /** What a swipe or drag up to the given event measures, once it has moved too far to be a tap. */
     const measureSwipe = (event: MouseEvent) => {
@@ -638,7 +647,8 @@ export const PlanView2D = ({
         x: (dragStart.x - bounds.left - viewport.offsetX) / viewport.scale,
         y: (dragStart.y - bounds.top - viewport.offsetY) / viewport.scale,
       };
-      return measurePickAlong(walls, start, worldPoint(event));
+      const tolerance = (isTouch(event) ? 10 : 6) / viewport.scale;
+      return measurePickAlong(walls, start, worldPoint(event), { ghostWalls, tolerance });
     };
     const handleRadius = (event: MouseEvent) => (isTouch(event) ? TOUCH_HIT_RADIUS : undefined);
     // Extra pixels around a room label's handles

@@ -304,6 +304,8 @@ export type FitChoice = "from" | "to" | "width" | "spread";
 /** What a span's distance can be changed by, the default first. */
 export const fitChoices = (level: Level, span: MeasuredSpan, except?: Measurement): FitChoice[] => {
   if (span.from.wall === span.to.wall) return ["width"];
+  // Lining up one level with another isn't built, so a measurement between them only compares them
+  if (span.from.wall.level !== span.to.wall.level) return [];
   if (!canMeasureBetween(span.from.wall, span.to.wall)) return [];
   const tied = tiedWalls(level, except);
   const from = tied(span.from.wall);
@@ -629,12 +631,27 @@ export const doorwayAt = (wall: Wall, point: Point) => {
   );
 };
 
+/** The face of a wall that is outside beside a point, if just one is. */
+const outsideFace = (wall: Wall, point: Point): WallFace | undefined => {
+  const along = alongWall(wall, point) / 1000;
+  const [a, b] = (["A", "B"] as const).map((face) => wall.isFaceExterior(face, along));
+  return a === b ? undefined : a ? "A" : "B";
+};
+
 /**
  * What to measure along a swipe: from the wall nearest its start to the wall nearest its end, whatever is between them, so
  * that it can go from room to room, and going a little beyond the walls does no harm. One that crosses no wall, or stays
  * beside one, measures between the walls either side of its middle.
+ *
+ * `onOther` is a wall of another level that the swipe starts or ends on, which it then measures from or to. Two outside
+ * walls are measured between their outside faces, as that is where both can be reached.
  */
-export const spanAlongSwipe = (walls: readonly Wall[], start: Point, end: Point): MeasuredSpan | undefined => {
+export const spanAlongSwipe = (
+  walls: readonly Wall[],
+  start: Point,
+  end: Point,
+  onOther: { start?: Wall; end?: Wall } = {},
+): MeasuredSpan | undefined => {
   const length = Math.hypot(end.x - start.x, end.y - start.y);
   if (length === 0) return undefined;
   const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
@@ -671,6 +688,17 @@ export const spanAlongSwipe = (walls: readonly Wall[], start: Point, end: Point)
   };
   const first = nearestEnd(start, back, onwards);
   const last = nearestEnd(end, onwards, back);
+  if (onOther.start || onOther.end) {
+    const [from, to] = [onOther.start ?? first.wall, onOther.end ?? last.wall];
+    if (!from || !to || from === to || !canMeasureBetween(from, to)) return undefined;
+    const [outsideFrom, outsideTo] = [outsideFace(from, start), outsideFace(to, end)];
+    const isOutside = outsideFrom !== undefined && outsideTo !== undefined;
+    return {
+      from: { wall: from, face: isOutside ? outsideFrom : faceTowards(from, end), surface: "finished" },
+      to: { wall: to, face: isOutside ? outsideTo : faceTowards(to, start), surface: "finished" },
+      distanceAlongWall: alongWall(from, start),
+    };
+  }
   // Their faces look towards each other
   const across = (first.crossed || last.crossed) && between(first.wall, last.wall, start, [end, start]);
   if (across) return across;

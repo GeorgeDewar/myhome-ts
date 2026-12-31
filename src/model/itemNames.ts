@@ -79,6 +79,10 @@ const describeLight = (light: FixedLight) => {
  */
 export const spanName = ({ from, to }: MeasuredSpan): string => {
   if (from.wall === to.wall) return `Thickness of ${itemPhrase(from.wall)}`;
+  if (from.wall.level !== to.wall.level) {
+    const [first, second] = [from, to].map(({ wall }) => `${itemPhrase(wall)} (${wall.level?.name})`);
+    return `${first} to ${second}`;
+  }
   const room = roomBeside(from.wall, from.face);
   const shared = room && room === roomBeside(to.wall, to.face) ? room : undefined;
   const wallName = ({ wall, face }: MeasuredSpan["from"]) => {
@@ -123,6 +127,10 @@ export const levelItemNames = (level: Level): ReadonlyMap<object, string> =>
     ...namesOf(level.measurements),
   ]);
 
+/** The names of the measurements between a building's levels. */
+export const measurementNames = (measurements: readonly Measurement[]): ReadonlyMap<object, string> =>
+  namesOf(measurements);
+
 export const fenceNames = (fences: readonly Fence[]): ReadonlyMap<object, string> => namesOf(fences);
 
 // Those an item is numbered among
@@ -130,7 +138,8 @@ const siblingsOf = (item: DescribedItem): readonly DescribedItem[] => {
   if (item instanceof Fence) return item.plan?.fences ?? [];
   if (item instanceof Wall) return item.level?.walls ?? [];
   if (item instanceof Opening) return item.wall?.level?.walls.flatMap((wall) => wall.openings) ?? [];
-  if (item instanceof Measurement) return item.level?.measurements ?? [];
+  if (item instanceof Measurement)
+    return item.level?.measurements ?? item.from.wall.level?.building?.measurementsBetweenLevels ?? [];
   const level = item instanceof WallLight ? item.wall?.level : item.level;
   return level ? [...level.ceilingLights, ...level.walls.flatMap((wall) => wall.lights)] : [];
 };

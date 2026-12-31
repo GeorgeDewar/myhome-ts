@@ -12,7 +12,7 @@ import { fitMeasurement } from "../model/geom/crossChecks";
 import type { JsonPosition, MeasuredSurface, MeasurementMethod } from "../model/json/Document";
 import type { Level } from "../model/Level";
 import { itemPhrase, spanName } from "../model/itemNames";
-import { defaultTolerance, type MeasuredSpan, type Measurement } from "../model/Measurement";
+import { defaultTolerance, measuringScope, type MeasuredSpan, type Measurement } from "../model/Measurement";
 import type { MeasurementField, PlanEditor } from "../model/PlanEditor";
 import { Advanced } from "./Advanced";
 import { NumberKeypad } from "./NumberKeypad";
@@ -119,8 +119,10 @@ export const MeasurementPanel = ({
   const [keypadField, setKeypadField] = useState<"distance" | "tolerance" | undefined>("distance");
 
   const measured = numberFrom(distance);
+  const isBetweenLevels = span.from.wall.level !== span.to.wall.level;
+  const usualTolerance = defaultTolerance(measuringScope(span), method);
   const valid = Number.isInteger(measured) && measured > 0;
-  const allowed = tolerance.trim() === "" ? defaultTolerance(level, method) : numberFrom(tolerance);
+  const allowed = tolerance.trim() === "" ? usualTolerance : numberFrom(tolerance);
   const drawn = useMemo(
     () => ({
       from: { ...span.from, surface: surfaces.from },
@@ -295,7 +297,7 @@ export const MeasurementPanel = ({
                 onFocus={() => setKeypadField("tolerance")}
                 aria-label="Tolerance in millimetres"
                 value={tolerance}
-                placeholder={String(defaultTolerance(level, method))}
+                placeholder={String(usualTolerance)}
                 aria-invalid={error?.field === "tolerance"}
                 onChange={(event) => {
                   setTolerance(event.target.value);
@@ -354,7 +356,13 @@ export const MeasurementPanel = ({
               </div>
             </Advanced>
           )}
-          {difference !== 0 && !typing && plan !== undefined && (
+          {isBetweenLevels && (
+            <p className="measurement-reason">
+              These walls are on different levels, so neither moves to fit. The measurement is only compared with the
+              plan.
+            </p>
+          )}
+          {difference !== 0 && !typing && plan !== undefined && !isBetweenLevels && (
             <fieldset className="measurement-fit">
               <legend>{choices[0] === "spread" ? "This checks other measurements" : "To fit the plan to it"}</legend>
               {fits.map(({ choice: value, fit: result }) => (

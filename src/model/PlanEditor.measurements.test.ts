@@ -17,6 +17,8 @@ import { roomPolygon } from "./geom/roomPolygon";
 import type { JsonLevel, JsonMeasuredFace, JsonPlan } from "./json/Document";
 import { validatePlanJson } from "./json/validatePlan";
 import { Point2D } from "./geom/Point2D";
+import { measurePickAlong, measurePickAt } from "../graphics2d/measurementLines";
+import { itemName } from "./itemNames";
 import type { Level } from "./Level";
 import type { MeasuredSpan } from "./Measurement";
 import { losesDataOnSaving, Plan } from "./Plan";
@@ -512,4 +514,88 @@ describe("fitting the test plan", () => {
       expect(fitted).toBeGreaterThan(80);
     },
   );
+});
+
+describe("measuring between levels", () => {
+  // The storey above is set in from the south, so its south wall is over the rooms below
+  const twoLevels = () => {
+    const { plan: ground } = setup();
+    const json = ground.toJson();
+    json.buildings![0].levels.push({
+      id: "upper",
+      number: 1,
+      name: "Upper",
+      walls: [
+        wall("upNorth", [0, 0], [9000, 0]),
+        wall("upEast", [9000, 0], [9000, 1800]),
+        wall("upSouth", [9000, 1800], [0, 1800]),
+        wall("upWest", [0, 1800], [0, 0]),
+      ],
+      rooms: [room("Bedroom", "upNorth", "upEast", "upSouth", "upWest")],
+    });
+    const plan = Plan.fromJson(json);
+    const [lower, upper] = plan.buildings[0].levels;
+    const find = (id: string) => plan.buildings[0].levels.flatMap(({ walls }) => walls).find((item) => item.id === id)!;
+    return { plan, lower, upper, find, editor: new PlanEditor(plan, () => {}) };
+  };
+  const pick = ({ lower, upper }: ReturnType<typeof twoLevels>, start: [number, number], end: [number, number]) =>
+    measurePickAlong(
+      lower.walls,
+      { x: start[0], y: start[1] },
+      { x: end[0], y: end[1] },
+      { ghostWalls: upper.walls, tolerance: 0.05 },
+    );
+
+  it("measures to the outside of a wall of the ghost level only when a drag ends on it", () => {
+    const levels = twoLevels();
+    expect(pick(levels, [2, 2.98], [2, 1.8])).toMatchObject({
+      kind: "span",
+      span: { from: { wall: { id: "south" }, face: "B" }, to: { wall: { id: "upSouth" }, face: "B" } },
+    });
+    expect(pick(levels, [2, 2.98], [2, 1.5])).toMatchObject({
+      kind: "span",
+      span: { from: { wall: { id: "south" } }, to: { wall: { id: "north1" } } },
+    });
+    // It would belong to the other level
+    expect(pick(levels, [2, 1.8], [2, 0.3]).kind).toBe("span");
+    expect(pick({ ...levels, lower: { walls: [] } as unknown as Level }, [2, 1.8], [2, 0]).kind).toBe("refused");
+  });
+
+  it("picks faces of both levels by clicking", () => {
+    const { lower, upper } = twoLevels();
+    const first = measurePickAt(lower.walls, { x: 2, y: 3.04 }, 0.05, undefined, upper.walls);
+    if (first?.kind !== "start") throw new Error("Expected a start");
+    const second = measurePickAt(lower.walls, { x: 2, y: 1.84 }, 0.05, first.start, upper.walls);
+    if (second?.kind !== "span") throw new Error("Expected a span");
+    expect(second.span).toMatchObject({ from: { face: "B" }, to: { wall: { id: "upSouth" }, face: "B" } });
+    expect(planDistance(second.span)).toBe(1200);
+  });
+
+  it("records one, moving nothing and leaving each level's own measurements as they are", () => {
+    const { plan, lower, upper, find, editor } = twoLevels();
+    const span: MeasuredSpan = {
+      from: { wall: find("south"), face: "B", surface: "finished" },
+      to: { wall: find("upSouth"), face: "B", surface: "finished" },
+      distanceAlongWall: 4000,
+    };
+    expect(fitChoices(lower, span)).toEqual([]);
+    expect(editor.addMeasurement(lower, span, { distance: 1210 }, "to").ok).toBe(false);
+    plan.buildings[0].defaults = { measurement: { tape: { tolerance: 7 } } };
+    lower.defaults = { measurement: { tape: { tolerance: 20 } } };
+    const added = editor.addMeasurement(lower, span, { distance: 1210 });
+    if (!added.ok) throw new Error(added.error);
+    expect(find("upSouth").from.toJson()).toEqual([9000, 1800]);
+    expect(added.item.tolerance).toBe(7);
+    expect(measurementHolds(added.item)).toBe(false);
+    expect([lower.measurements, upper.measurements, lower.measurementStart]).toEqual([[], [], undefined]);
+    expect(plan.buildings[0].measurementsBetweenLevels).toEqual([added.item]);
+    expect(editor.updateMeasurement(added.item, { distance: 1201 })).toEqual({ ok: true });
+    expect(itemName(added.item)).toMatch(/\(Ground\) to .*\(Upper\)$/);
+
+    const { document, warnings } = validatePlanJson(plan.toJson());
+    expect(warnings).toEqual([]);
+    expect(Plan.fromJson(document!).toJson()).toEqual(plan.toJson());
+    editor.deleteWall(find("upSouth"));
+    expect(plan.measurements).toEqual([]);
+  });
 });

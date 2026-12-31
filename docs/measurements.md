@@ -147,7 +147,7 @@ Marks on defaults come with stage 2, and measurements between levels and of open
 
 ## Measurements in the plan
 
-The user approved the schema on 2026-12-29. **Built (2026-12-29):** the storage, with format 7. The app still only makes and reads measurements straight between walls on one level. A plan with any other kind opens without it, with a warning, and can't be saved from there, so that nothing is lost. Measurements are in one `measurements` array at the top of the plan, where they were in each level before, beside `fences`, so that they can be between buildings, to fences, between levels, and later to other outdoor structures.
+The user approved the schema on 2026-12-29. **Built (2026-12-29):** the storage, with format 7. The app only makes and reads measurements straight between walls, on one level or, since 2026-12-31, on two levels of one building (see Between levels). A plan with any other kind opens without it, with a warning, and can't be saved from there, so that nothing is lost. Measurements are in one `measurements` array at the top of the plan, where they were in each level before, beside `fences`, so that they can be between buildings, to fences, between levels, and later to other outdoor structures.
 
 ```json
 "measurements": [
@@ -209,6 +209,17 @@ Another structure later only needs another kind of end, which is an addition to 
 **In the app,** `Plan.measurements` holds them, and `Level.measurements` works out those between the level's own walls.
 
 **Next, in order:** record and show measurements to other buildings and fences, moving nothing; then move buildings and fences to fit; then accuracy, progress and suggestions for the site. The first also needs `planDistance` to go by the ends as above: it is now always square to the `from` wall, which differs by up to 0.06% where walls aren't quite parallel.
+
+### Between levels
+
+Built on 2026-12-31, at the user's request, to measure from the outside wall downstairs to the one upstairs that is set in from it.
+
+- **Only walls that show can be measured to:** those of the level being shown and of the ghost level, in one building. Where walls of both are in the same place, a click takes the shown level's.
+- **Clicking two walls** measures between the faces on the sides clicked. **Dragging** takes a wall of the ghost level only when it starts or ends on it and on no wall of the shown level, so that showing the ghost level doesn't change other measurements. Two outside walls are measured between their outside faces, where both can be reached; other walls between the faces towards each other.
+- **Two walls of the ghost level** can't be measured between, as that measurement would belong to the other level.
+- **Nothing moves to fit one:** it is only compared with the plan, until lining up levels is designed. A level can be moved as a whole by hand.
+- **It isn't part of either level's progress or accuracy.** Its tolerance comes from the building's defaults, or the plan's.
+- **It shows on either of its levels while the other is the ghost level,** and is listed under its building in the hierarchy, in Measurements between levels.
 
 ## Stages
 

@@ -170,8 +170,11 @@ const targetLevel = (target: SelectionTarget | undefined, number: number): Level
       return target.item.wall?.level;
     case "light":
       return target.item instanceof CeilingLight ? target.item.level : target.item.wall?.level;
-    case "measurement":
-      return target.item.level;
+    case "measurement": {
+      // One between levels shows on either
+      const levels = [target.item.from, target.item.to].map(({ wall }) => wall.level);
+      return levels.find((level) => level?.number === number) ?? levels[0];
+    }
     default:
       return target.opening.wall?.level;
   }

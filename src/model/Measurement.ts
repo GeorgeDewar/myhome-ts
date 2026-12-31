@@ -1,4 +1,4 @@
-import { resolveDefaultPath } from "./defaults";
+import { resolveDefaultPath, type DefaultsScopes } from "./defaults";
 import type {
   JsonMeasuredFace,
   JsonMeasuredPlace,
@@ -13,11 +13,14 @@ import type { Wall, WallFace } from "./Wall";
 export const BUILT_IN_TOLERANCE_MM: Record<MeasurementMethod, number> = { tape: 5, laser: 3 };
 
 /**
- * The tolerance that measurements on a level have when they don't set their own; one with no method recorded is taken as
- * by tape.
+ * The tolerance that measurements on a level, or between a building's levels, have when they don't set their own; one
+ * with no method recorded is taken as by tape.
  */
-export const defaultTolerance = (level: Level | undefined, method: MeasurementMethod = "tape") =>
-  (resolveDefaultPath(level?.defaultsScopes() ?? [], ["measurement", method, "tolerance"]) as number | undefined) ??
+export const defaultTolerance = (
+  scope: { defaultsScopes(): DefaultsScopes } | undefined,
+  method: MeasurementMethod = "tape",
+) =>
+  (resolveDefaultPath(scope?.defaultsScopes() ?? [], ["measurement", method, "tolerance"]) as number | undefined) ??
   BUILT_IN_TOLERANCE_MM[method];
 
 /** A face of a wall that is measured to. */
@@ -25,6 +28,10 @@ export type MeasuredFace = { wall: Wall; face: WallFace; surface: MeasuredSurfac
 
 /** What a measurement is between, and where: millimetres along the `from` wall, or midway along where they face. */
 export type MeasuredSpan = { from: MeasuredFace; to: MeasuredFace; distanceAlongWall?: number };
+
+/** What sets the defaults for measuring between two walls: their level or, on different levels, their building. */
+export const measuringScope = ({ from, to }: MeasuredSpan) =>
+  from.wall.level === to.wall.level ? from.wall.level : from.wall.level?.building;
 
 const faceToJson = ({ wall, face, surface }: MeasuredFace, distanceAlong?: number): JsonMeasuredFace => ({
   wall: wall.id,
@@ -54,7 +61,7 @@ export class Measurement implements MeasuredSpan {
     public distance: number,
   ) {}
 
-  /** The level it is in: the one that both its walls are on, while they are in the plan. */
+  /** The level it is in: the one that both its walls are on, while they are in the plan. None between levels. */
   get level(): Level | undefined {
     const { level } = this.from.wall;
     return level === this.to.wall.level ? level : undefined;
@@ -62,7 +69,7 @@ export class Measurement implements MeasuredSpan {
 
   /** How far out it could be, either way, in millimetres. */
   get tolerance() {
-    return this.explicitTolerance ?? defaultTolerance(this.level, this.method);
+    return this.explicitTolerance ?? defaultTolerance(measuringScope(this), this.method);
   }
 
   static fromJson(json: JsonMeasurement, walls: ReadonlyMap<string, Wall>): Measurement {

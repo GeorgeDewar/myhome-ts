@@ -48,16 +48,21 @@ export type MeasurePreview = {
 
 /**
  * What the Measure tool picks at a point. On a wall, it is the face on that side of it, the second of which completes a
- * span; elsewhere it is straight across the room, even after a first face, which may have been picked by mistake.
+ * span; elsewhere it is straight across the room, even after a first face, which may have been picked by mistake. Walls of
+ * the ghost level can be picked where none of this one's are.
  */
 export const measurePickAt = (
   walls: Wall[],
   point: Point,
   tolerance: number,
-  start?: MeasureStart,
+  picked?: MeasureStart,
+  ghostWalls: readonly Wall[] = [],
 ): MeasurePick | undefined => {
   const solid = walls.filter((wall) => !wall.virtual);
-  const hit = wallPositionAtPoint(solid, point, tolerance);
+  const solidGhosts = ghostWalls.filter((wall) => !wall.virtual);
+  const hit = wallPositionAtPoint(solid, point, tolerance) ?? wallPositionAtPoint(solidGhosts, point, tolerance);
+  // One picked before going to another level, or hiding the ghost level, may no longer show
+  const start = picked && [...solid, ...solidGhosts].includes(picked.face.wall) ? picked : undefined;
   if (!hit) {
     const span = spanAcross(solid, point);
     return span && { kind: "span", span };
@@ -66,18 +71,37 @@ export const measurePickAt = (
   if (!start) return { kind: "start", start: { face, distanceAlongWall: alongWall(hit.wall, point) } };
   const from = start.face;
   if (from.wall === face.wall && from.face === face.face) return undefined;
-  if (from.wall.level !== face.wall.level) {
-    return { kind: "refused", reason: "Measure between walls on one level of one building." };
-  }
-  if (!canMeasureBetween(from.wall, face.wall)) {
-    return { kind: "refused", reason: "Measure between walls that are parallel." };
-  }
+  const reason = whyNotMeasured(from.wall, face.wall, solidGhosts);
+  if (reason) return { kind: "refused", reason };
   return { kind: "span", span: { from, to: face, distanceAlongWall: start.distanceAlongWall } };
 };
 
-/** What the Measure tool picks by swiping or dragging from one point to another. */
-export const measurePickAlong = (walls: Wall[], start: Point, end: Point): MeasurePick => {
-  const span = spanAlongSwipe(walls, start, end);
+/** Why two walls can't be measured between, or undefined if they can. */
+const whyNotMeasured = (from: Wall, to: Wall, ghostWalls: readonly Wall[]) => {
+  if (from.level?.building !== to.level?.building) return "Measure between walls of one building.";
+  // It would belong to the other level, and so not show on this one
+  if (ghostWalls.includes(from) && ghostWalls.includes(to)) {
+    return `Both walls are on ${to.level?.name}. Go to that level to measure between them.`;
+  }
+  if (!canMeasureBetween(from, to)) return "Measure between walls that are parallel.";
+};
+
+/**
+ * What the Measure tool picks by swiping or dragging from one point to another. A wall of the ghost level is measured to
+ * only when an end is on it and on none of this level's, so that showing that level doesn't change other measurements.
+ */
+export const measurePickAlong = (
+  walls: Wall[],
+  start: Point,
+  end: Point,
+  { ghostWalls, tolerance }: { ghostWalls: readonly Wall[]; tolerance: number } = { ghostWalls: [], tolerance: 0 },
+): MeasurePick => {
+  const [solid, solidGhosts] = [walls, ghostWalls].map((all) => all.filter((wall) => !wall.virtual));
+  const ghostAt = (point: Point) =>
+    wallPositionAtPoint(solid, point, tolerance) ? undefined : wallPositionAtPoint(solidGhosts, point, tolerance)?.wall;
+  const span = spanAlongSwipe(walls, start, end, { start: ghostAt(start), end: ghostAt(end) });
+  const reason = span && whyNotMeasured(span.from.wall, span.to.wall, solidGhosts);
+  if (reason) return { kind: "refused", reason };
   return span
     ? { kind: "span", span }
     : { kind: "refused", reason: "Nothing measured, as that didn't go between two parallel walls." };

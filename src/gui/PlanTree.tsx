@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MouseEvent } from "react";
 import type { Level } from "../model/Level";
+import type { Measurement } from "../model/Measurement";
 import type { Plan } from "../model/Plan";
 import {
   selectionTargetForOpeningItem,
@@ -9,7 +10,7 @@ import {
 } from "./selection";
 import { PressTracker } from "./touchGestures";
 import type { FixedLight } from "../model/Light";
-import { fenceNames, levelItemNames } from "../model/itemNames";
+import { fenceNames, measurementNames, levelItemNames } from "../model/itemNames";
 
 /** A level's lights: those on its ceilings, then those on its walls. */
 const lightsOf = (level: Level): FixedLight[] => [
@@ -105,6 +106,27 @@ export const PlanTree = ({
       nav.removeEventListener("click", click, true);
     };
   }, []);
+
+  const measurementGroup = (title: string, measurements: readonly Measurement[], names: ReadonlyMap<object, string>) =>
+    measurements.length > 0 && (
+      <details className="tree-group tree-category">
+        <summary className="tree-row">
+          <span>{title}</span>
+          <span className="tree-count">{measurements.length}</span>
+        </summary>
+        {measurements.map((measurement) => (
+          <div
+            className={`${rowClassName({ kind: "measurement", item: measurement })} tree-room`}
+            key={measurement.id}
+            onClick={() => select({ kind: "measurement", item: measurement })}
+            onDoubleClick={() => edit({ kind: "measurement", item: measurement })}
+            onContextMenu={(event) => contextMenu(event, { kind: "measurement", item: measurement })}
+          >
+            <span>{`${measurement.distance} mm, ${names.get(measurement)}`}</span>
+          </div>
+        ))}
+      </details>
+    );
 
   const fences = fenceNames(plan.fences);
   return (
@@ -231,25 +253,7 @@ export const PlanTree = ({
                     ))}
                   </details>
                 )}
-                {level.measurements.length > 0 && (
-                  <details className="tree-group tree-category">
-                    <summary className="tree-row">
-                      <span>Measurements</span>
-                      <span className="tree-count">{level.measurements.length}</span>
-                    </summary>
-                    {level.measurements.map((measurement) => (
-                      <div
-                        className={`${rowClassName({ kind: "measurement", item: measurement })} tree-room`}
-                        key={measurement.id}
-                        onClick={() => select({ kind: "measurement", item: measurement })}
-                        onDoubleClick={() => edit({ kind: "measurement", item: measurement })}
-                        onContextMenu={(event) => contextMenu(event, { kind: "measurement", item: measurement })}
-                      >
-                        <span>{`${measurement.distance} mm, ${names.get(measurement)}`}</span>
-                      </div>
-                    ))}
-                  </details>
-                )}
+                {measurementGroup("Measurements", level.measurements, names)}
                 {building.roofs.some((roof) => roof.level === level) && (
                   <details className="tree-group tree-category">
                     <summary className="tree-row">
@@ -274,6 +278,11 @@ export const PlanTree = ({
               </details>
             );
           })}
+          {measurementGroup(
+            "Measurements between levels",
+            building.measurementsBetweenLevels,
+            measurementNames(building.measurementsBetweenLevels),
+          )}
         </details>
       ))}
     </nav>

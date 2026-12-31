@@ -618,8 +618,10 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
     );
   });
 
-  const levelOfWall = new Map(
-    buildings.flatMap(({ levels }) => levels.flatMap((level) => (level.walls ?? []).map(({ id }) => [id, level]))),
+  const buildingOfWall = new Map(
+    buildings.flatMap((building) =>
+      building.levels.flatMap((level) => (level.walls ?? []).map(({ id }) => [id, building] as const)),
+    ),
   );
   const measurements: JsonMeasurement[] = [];
   (input.measurements ?? []).forEach((value, index) => {
@@ -633,13 +635,13 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
       warnings.push(`${path}: this version of the app can only read measurements straight between walls; ignored.`);
       return;
     }
-    const missing = [from, to].find(({ wall }) => !levelOfWall.has(wall));
+    const missing = [from, to].find(({ wall }) => !buildingOfWall.has(wall));
     if (missing) {
       warnings.push(`${path}: references unknown wall '${missing.wall}'; ignored.`);
       return;
     }
-    if (levelOfWall.get(from.wall) !== levelOfWall.get(to.wall)) {
-      warnings.push(`${path}: this version of the app can only read measurements within a level; ignored.`);
+    if (buildingOfWall.get(from.wall) !== buildingOfWall.get(to.wall)) {
+      warnings.push(`${path}: this version of the app can only read measurements within a building; ignored.`);
       return;
     }
     if (from.wall === to.wall && from.face === to.face) {

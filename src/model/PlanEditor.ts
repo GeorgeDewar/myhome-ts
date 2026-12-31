@@ -1147,7 +1147,8 @@ export class PlanEditor {
 
   /**
    * Records a measurement on a level and, with `fit`, moves the walls at that end of it, or changes the wall's width, so
-   * that the plan matches it exactly. Both are one change.
+   * that the plan matches it exactly. Both are one change. One of its walls can be on another level of the building, and
+   * then nothing moves to fit it.
    */
   addMeasurement(
     level: Level,
@@ -1155,7 +1156,7 @@ export class PlanEditor {
     values: MeasurementUpdate & { distance: number },
     fit?: FitChoice,
   ): AddResult<Measurement> | { ok: false; error: string; field: MeasurementField } {
-    if (!this.levels.includes(level) || ![span.from, span.to].every(({ wall }) => level.walls.includes(wall))) {
+    if (!this.levels.includes(level) || !this.#canMeasure(level, span)) {
       return { ok: false, error: "These walls are no longer in the plan." };
     }
     const measurement = new Measurement(
@@ -1165,12 +1166,12 @@ export class PlanEditor {
       values.distance,
     );
     measurement.distanceAlongWall = span.distanceAlongWall;
-    const start = startCorner(level);
+    const start = measurement.level && startCorner(level);
     const result = this.#setMeasurement(level, measurement, values, fit);
     if (!result.ok) return result;
     this.plan.measurements.push(measurement);
     // Saved so that adding or moving walls doesn't change which corner is the top left
-    level.measurementStart = start?.walls;
+    if (measurement.level) level.measurementStart = start?.walls;
     this.onChange(change("Add measurement", `Add ${measurementName(measurement)}${result.moved}`));
     return { ok: true, item: measurement };
   }
@@ -1180,8 +1181,8 @@ export class PlanEditor {
     update: MeasurementUpdate,
     fit?: FitChoice,
   ): EditResult<MeasurementField> {
-    const { level } = measurement;
-    if (!level || !this.contains(measurement)) {
+    const { level } = measurement.from.wall;
+    if (!level || !this.contains(measurement) || !this.#canMeasure(level, measurement)) {
       return { ok: false, error: "This measurement is no longer in the plan." };
     }
     const before = JSON.stringify(measurement.toJson());
@@ -1191,6 +1192,15 @@ export class PlanEditor {
       this.onChange(change("Edit measurement", `Edit ${measurementName(measurement)}${result.moved}`));
     }
     return { ok: true };
+  }
+
+  /** Whether both walls of a span are in the plan, one on the level given and the other on it or another in its building. */
+  #canMeasure(level: Level, { from, to }: MeasuredSpan) {
+    const levels = [from, to].map(({ wall }) => (wall.level?.walls.includes(wall) ? wall.level : undefined));
+    return (
+      levels.includes(level) &&
+      levels.every((other) => other?.building === level.building && this.levels.includes(other!))
+    );
   }
 
   /** Sets a measurement's values and fits the plan to it, or changes nothing if either can't be done. */
@@ -1211,6 +1221,7 @@ export class PlanEditor {
     const surfaces = update.surfaces ?? { from: measurement.from.surface, to: measurement.to.surface };
     let moved = "";
     if (fit) {
+      if (!measurement.level) return { ok: false, error: "Walls on different levels don't move to fit a measurement." };
       const span = {
         from: { ...measurement.from, surface: surfaces.from },
         to: { ...measurement.to, surface: surfaces.to },

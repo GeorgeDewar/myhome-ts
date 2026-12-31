@@ -3,6 +3,7 @@ import { generatedId } from "./idText";
 import { Distance } from "./geom/Distance";
 import type { JsonBuilding, JsonDefaults } from "./json/Document";
 import { Level } from "./Level";
+import type { Measurement } from "./Measurement";
 import type { Plan } from "./Plan";
 import { Roof } from "./Roof";
 
@@ -51,6 +52,13 @@ export class Building {
         (lowest, level) => (!lowest || level.number < lowest.number ? level : lowest),
         undefined,
       )
+    );
+  }
+
+  /** The plan's measurements between walls on different levels of this building. */
+  get measurementsBetweenLevels(): readonly Measurement[] {
+    return (this.plan?.measurements ?? []).filter(
+      ({ level, from, to }) => !level && from.wall.level?.building === this && to.wall.level?.building === this,
     );
   }
 
