@@ -1,5 +1,8 @@
 import type { Locator, Page } from "playwright";
-import { defaultsFields, type DefaultsField } from "../model/defaultsFields";
+import { defaultsFields, materialValue, type DefaultsField } from "../model/defaultsFields";
+import type { JsonFrameItem, JsonFramePart, JsonMaterial } from "../model/json/Document";
+import { fillingNames, fillingOf, partName } from "../gui/frameDraft";
+import { materialTypeNames } from "../gui/newMaterial";
 import { fieldId } from "../gui/openingFields";
 
 /** Plan coordinates in millimetres, as in plan JSON. */
@@ -115,7 +118,7 @@ export class AppDriver {
     }
   }
 
-  /** Opens the property window of the wall or fence just drawn, which is selected. */
+  /** Opens the property window of the wall, fence or light just added, which is selected. */
   async editDrawn() {
     await this.page.keyboard.press("Enter");
     await this.properties.waitFor();
@@ -213,7 +216,7 @@ export class AppDriver {
 
   /** Presses OK in the property window, failing with the window's errors if it stays open. */
   async ok() {
-    await this.properties.getByRole("button", { name: "OK" }).click();
+    await this.properties.getByRole("button", { name: "OK", exact: true }).click();
     if (await this.properties.isVisible()) {
       const errors = await this.properties.getByRole("alert").allInnerTexts();
       throw new Error(`The property window refused the changes: ${errors.join("; ") || "(no message)"}`);
@@ -381,6 +384,100 @@ export class AppDriver {
     await this.page.locator("dialog.colours-dialog").getByRole("button", { name: "Close", exact: true }).click();
   }
 
+  /**
+   * Makes a material in Edit → Materials… from a picture of its texture, used as a photo of the floor whose size is known,
+   * then gives it its own name, description and size. The texture made is near the picture, but not the same.
+   */
+  async addMaterial({ name, id, type, description, texture }: JsonMaterial, picture: string) {
+    const dialog = this.page.locator("dialog.materials-dialog");
+    if (!(await dialog.isVisible())) await this.menu("Edit", /^Materials/);
+    const chooser = this.page.waitForEvent("filechooser");
+    await dialog.getByRole("button", { name: "+ New from photo…" }).click();
+    await (await chooser).setFiles(picture);
+    const photo = this.page.locator("dialog.photo-dialog");
+    await photo.locator(".photo-corner").first().waitFor();
+    await photo.getByRole("button", { name: materialTypeNames[type], exact: true }).click();
+    await photo.getByRole("button", { name: "Other", exact: true }).click();
+    // Without paper in the photo, the corners start at 0.35 and 0.65 of the way across it, and 0.3 and 0.7 down
+    await photo.getByLabel("Width").fill(String(texture.width * 0.3));
+    await photo.getByLabel("Length").fill(String(texture.height * 0.4));
+    const next = photo.getByRole("button", { name: "Next", exact: true });
+    await next.click();
+    await photo.locator(".photo-line-up").waitFor();
+    await next.click();
+    // Without looking for tiles or boards in it, as the picture is of a pattern's repeat already
+    await photo.getByRole("button", { name: "Plain", exact: true }).click();
+    // The ID comes from the name, and stays when that is changed later
+    const words = id.replace(/-\d+$/, "");
+    await photo.getByLabel("Name", { exact: true }).fill(words[0].toUpperCase() + words.slice(1).replaceAll("-", " "));
+    const save = photo.getByRole("button", { name: "Save", exact: true });
+    await save.click();
+    await photo.waitFor({ state: "detached" });
+    await dialog.getByLabel("Name", { exact: true }).fill(name);
+    await dialog.getByLabel("Repeat width", { exact: true }).fill(String(texture.width));
+    await dialog.getByLabel("Repeat length", { exact: true }).fill(String(texture.height));
+    await dialog.getByLabel("Description", { exact: true }).fill(description ?? "");
+    const apply = dialog.getByRole("button", { name: "Apply" });
+    if (await apply.isEnabled()) await apply.click();
+  }
+
+  async closeMaterials() {
+    await this.page.locator("dialog.materials-dialog").getByRole("button", { name: "Close", exact: true }).click();
+  }
+
+  /** Makes the wall in the open property window a glazed one, with its depth and what its frame holds. */
+  async makeGlazed({ width, frame }: { width?: number; frame?: JsonFramePart }) {
+    await this.properties.getByLabel("Type", { exact: true }).selectOption("glazed");
+    if (width !== undefined) await this.properties.locator(`#${fieldId("width", "property")}`).fill(String(width));
+    if (frame) await this.setFrame(frame);
+  }
+
+  /**
+   * Lays out a glazed wall's frame in its open property window: splits it into rows and columns as `frame` is, from the
+   * whole down, with their sizes, and fills the parts that aren't split.
+   */
+  async setFrame(frame: JsonFramePart) {
+    const section = this.properties.getByRole("region", { name: "What the frame holds" });
+    // As it is so far, which the parts are named by
+    const built: JsonFramePart = {};
+    const lay = async (wanted: JsonFramePart, now: JsonFramePart, path: string) => {
+      if (path !== "")
+        await section.getByRole("button", { name: `${partName(built, path)}: Glass`, exact: true }).click();
+      if (wanted.size !== undefined) await section.getByLabel(/^(Height|Width) \(mm\)/).fill(String(wanted.size));
+      const direction = wanted.rows ? "rows" : "columns";
+      const parts = wanted[direction];
+      if (!parts) {
+        if (wanted.item) await this.#fillPart(section, wanted.item);
+        return;
+      }
+      await section.getByLabel("Split into").fill(String(parts.length));
+      await section.getByRole("button", { name: wanted.rows ? "Rows" : "Columns", exact: true }).click();
+      const children: JsonFramePart[] = parts.map(() => ({}));
+      now[direction] = children;
+      for (const [index, part] of parts.entries()) {
+        await lay(part, children[index], path === "" ? `${index}` : `${path}.${index}`);
+      }
+    };
+    await lay(frame, built, "");
+  }
+
+  /** Fills the selected part of a frame with a window or door, and sets it. */
+  async #fillPart(section: Locator, item: JsonFrameItem) {
+    // A drop-down's label has its choices in it too, so only how it starts is matched
+    const choose = (label: string) =>
+      section.locator("select").and(section.getByLabel(new RegExp(`^${escape(label)}`)));
+    await choose("Fill").selectOption({ label: fillingNames[fillingOf({ item })] });
+    const { type: _type, ...settings } = item;
+    for (const [path, value] of leaves(settings)) {
+      const name = path.join(".");
+      if (name === "windowType") continue;
+      const label = frameItemLabels[name];
+      if (!label) throw new Error(`No step sets ${name} on a ${item.type} in a frame.`);
+      if (typeof value === "number") await section.getByLabel(label, { exact: true }).fill(String(value));
+      else await choose(label).selectOption(String(value));
+    }
+  }
+
   /** The panel that a measurement is entered in. */
   get measurementPanel(): Locator {
     return this.page.getByRole("form", { name: "New measurement" });
@@ -397,7 +494,8 @@ export class AppDriver {
     else await this.page.locator(".measurement-progress").getByRole("button", { name: "Measure", exact: true }).click();
     await panel.waitFor();
     const name = await panel.locator(".window-context").innerText();
-    const before = await panel.locator(".measurement-plan").innerText();
+    // Without how far off the measured distance is, which starts as the plan's to a whole millimetre
+    const before = (await panel.locator(".measurement-plan").innerText()).replace(/ \([+−][\d.]+\)$/, "");
     const wanted = `Plan ${Math.round(expected.before * 10) / 10}`;
     if (name !== expected.name || before !== wanted) {
       throw new Error(`Expected to measure ${expected.name} (${wanted}), but got ${name} (${before}).`);
@@ -430,11 +528,7 @@ export class AppDriver {
   async setDefaults(defaults: object, scope?: { names: string[]; nth?: number }) {
     const dialog = this.defaultsDialog;
     if (scope) await this.#chooseScope(scope.names, scope.nth ?? 0);
-    const settings = leaves(defaults).map(([path, value]) => {
-      const field = defaultsFields.find((candidate) => candidate.path.join(".") === path.join("."));
-      if (!field) throw new Error(`The defaults dialog has no setting for ${path.join(".")}.`);
-      return [field, value] as const;
-    });
+    const settings = leaves(defaults).map(([path, value]) => settingFor(path, value));
     for (const [field, value] of settings) await this.#setSetting(dialog, field, value, "defaults-field");
     await dialog.getByRole("button", { name: "Apply", exact: true }).click();
     const errors = await dialog.getByRole("alert").allInnerTexts();
@@ -443,11 +537,7 @@ export class AppDriver {
 
   /** Sets a room's or roof's own settings in its open property window. */
   async setItemSettings(settings: object) {
-    const fields = leaves(settings).map(([path, value]) => {
-      const field = defaultsFields.find((candidate) => candidate.path.join(".") === path.join("."));
-      if (!field) throw new Error(`The property window has no setting for ${path.join(".")}.`);
-      return [field, value] as const;
-    });
+    const fields = leaves(settings).map(([path, value]) => settingFor(path, value));
     // Types first, as a type's settings show only once it's chosen, but "none" last, as it hides those not yet set
     const order = ([field, value]: readonly [DefaultsField, unknown]) =>
       field.path.at(-1) !== "type" ? 1 : value === "none" ? 2 : 0;
@@ -580,6 +670,37 @@ export class AppDriver {
     return new Uint8Array(Buffer.concat(chunks));
   }
 }
+
+/** What the frame editor calls each setting of a window or door in a frame. */
+const frameItemLabels: Record<string, string> = {
+  hingeSide: "Hinges",
+  swingDirection: "Opens",
+  thickness: "Door thickness (mm)",
+  "lites.columns": "Lite columns",
+  "lites.rows": "Lite rows",
+  "glazing.type": "Glass",
+  "glazing.lites.columns": "Lite columns",
+  "glazing.lites.rows": "Lite rows",
+  "glazing.widthTop": "Top rail (mm)",
+  "glazing.widthBottom": "Bottom rail (mm)",
+  "glazing.widthLeft": "Left stile (mm)",
+  "glazing.widthRight": "Right stile (mm)",
+  "glazing.midRail.height": "Middle rail height (mm)",
+  "glazing.midRail.width": "Middle rail width (mm)",
+};
+
+/** The setting at a path in some defaults, and its value. A covering's material is chosen in the same field as its colour. */
+const settingFor = (path: string[], value: unknown): readonly [DefaultsField, unknown] => {
+  const isMaterial = path.at(-1) === "material";
+  const wanted = path.join(".");
+  const field = defaultsFields.find((candidate) =>
+    isMaterial && candidate.materialType
+      ? [...candidate.path.slice(0, -1), "material"].join(".") === wanted
+      : candidate.path.join(".") === wanted,
+  );
+  if (!field) throw new Error(`There is no setting for ${wanted}.`);
+  return [field, field.materialType && isMaterial ? materialValue(String(value)) : value];
+};
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

@@ -1,7 +1,7 @@
 # Building the test plan through the UI (proposal)
 
 **Status:** agreed on 2026-12-22. Adding, renaming and deleting levels are built. The test (`pnpm test:ui-build`) builds
-the whole plan and passes. It takes about 2 minutes. `UI_BUILD_SKIP=rooms,openings,roofs,fences` leaves out steps while
+the whole plan and passes. It takes about 2½ minutes. `UI_BUILD_SKIP=rooms,lights,openings,roofs,fences` leaves out steps while
 working on it. Building it needed corrections to the plan: two walls that didn't quite meet (Master Bedroom, Lower
 Attic), and the hallway's walls, now with a room for the under-stair storage (the stairs aren't a room yet). It isn't run in CI yet.
 
@@ -19,16 +19,18 @@ Roughly how someone would build the house:
 
 1. **Location:** Layers panel → basemap alignment: type the latitude and longitude, then the bearing.
 2. **Colours:** Edit → Colours…: add each colour with its name, ID, value and description.
-3. **Plan defaults:** Edit → Plan defaults…, page by page.
-4. **Buildings and levels:** rename House and set its height above ground. Add the levels it needs. Add the Shed with Add → Building…. Set each building's defaults.
-5. **For each level, ground floor first:**
-   - **Walls:** Add → Wall, clicking each start and end in the 2D plan, roughly laid out (see Measuring). Then, in the wall's properties window, set its ID, Virtual or Attic, and the endpoints if the clicks missed.
+3. **Materials:** Edit → Materials…, then New from photo with the picture of each one's texture in `src/testData/textures`, marked as a size that is known, and Plain chosen, as the picture is one repeat of any pattern already. Then its name, repeat size and description. Its ID comes from the name it is first given.
+4. **Plan defaults:** Edit → Plan defaults…, page by page.
+5. **Buildings and levels:** rename House and set its height above ground. Add the levels it needs. Add the Shed with Add → Building…. Set each building's defaults.
+6. **For each level, ground floor first:**
+   - **Walls:** Add → Wall, clicking each start and end in the 2D plan, roughly laid out (see Measuring). Then, in the wall's properties window, set its ID, Virtual or Attic, and the endpoints if the clicks missed. For a glazed wall, also its type, depth and what its frame holds, split from the whole frame down.
    - **Rooms:** Add → Room, clicking inside each space. Then set the room's name, Outdoors or Attic space, and its defaults. Set label text, size and rotation in the label's properties, and drag the label into place.
    - **Measurements:** Add → Measurement, clicking Measure for each one suggested, or dragging from wall to wall, and typing what was measured, which moves the walls to where they really are.
+   - **Lights:** Add → Light, clicking in a room for one on the ceiling and beside a wall for one on its face, then its ID and exact place in its properties. They come after measuring, so that the walls are where they should be.
    - **Openings:** Add → Opening, clicking the wall where the opening's centre is. In the opening editor, set position, size, shape and lining, and add the windows, doors and posts with their settings.
    - **Level defaults.**
-6. **Roofs:** Add → Roof, clicking the areas. In the roof's properties, set the name, pitch, overhang, eaves height and the edges table. Set the roof's defaults.
-7. **Fences:** Add → Fence, then the fence's properties.
+7. **Roofs:** Add → Roof, clicking the areas. In the roof's properties, set the name, pitch, overhang, eaves height and the edges table. Set the roof's defaults.
+8. **Fences:** Add → Fence, then the fence's properties.
 
 ### Clicking in the right place
 
@@ -44,7 +46,7 @@ A user zooms in, clicks roughly where things go, and types exact positions where
 Added on 2026-12-31. The House's floors are captured as a real house is: laid out roughly, then measured (`src/uiBuild/measuring.ts`).
 
 - **Laid out roughly:** each line of walls goes to the nearest 100 mm, so that walls that meet still do. The start corner is put where it should be, as measuring takes it as correct, and so are lines with only virtual walls along them, which there is nothing to measure to.
-- **What is measured:** what the app itself suggests, until it says the measurements are good enough: 30 on Floor 0 and 25 on Floor 1, including optional checks. Then one on each floor that it doesn't suggest, across a room between walls not measured between yet. The list isn't kept in a file. It is worked out when the test starts, by taking the measurements on a copy of the rough plan, so that it follows the plan when that is refreshed.
+- **What is measured:** what the app itself suggests, until it says the measurements are good enough: 30 on Downstairs and 25 on Upstairs, including one on each floor that it doesn't suggest, across a room between walls not measured between yet. The list isn't kept in a file. It is worked out when the test starts, by taking the measurements on a copy of the rough plan, so that it follows the plan when that is refreshed.
 - **What each one reads:** its distance in the finished plan, plus an error of 1, −2, 0, 2 and −1 mm in turn, within a laser's tolerance of 3 mm.
 - **In the app:** the test clicks Measure on the progress card for each suggestion, as a person would, and drags across the plan for its own. It checks that the panel names the walls expected and shows the distance expected in the plan, then types what was measured and saves it with what the panel chose to move.
 - **At the end,** every line of walls must be measured, and the plan must agree with every measurement to within its tolerance. The errors add up along chains of measurements, to 5 mm at most now.
@@ -55,7 +57,8 @@ Added on 2026-12-31. The House's floors are captured as a real house is: laid ou
 
 - **Most things must match exactly:** IDs, coordinates of fences, sizes, settings and defaults. Lists must also be in the same order: walls, rooms, openings, roofs and fences are created in the plan's order, so they come out in it.
 - **A room may start its list of walls at a different wall,** or go round the other way, because the Room tool chooses where to start. The test treats these as the same room.
-- **Ends of walls:** may be up to 6mm out across or down the plan, as measurements with error in them place them. The measurements themselves, and the corner each floor is measured from, are left out of the comparison.
+- **Ends of walls:** may be up to 6mm out across or down the plan, as measurements with error in them place them. The measurements themselves, and the corner each floor is measured from, are left out of the comparison, as the test takes its own rather than the ones in the plan.
+- **Materials:** the photo steps make each texture again from its picture, so its file has another name, and its plain colour may be up to 8 out of 255 in red, green or blue.
 - **Room label positions:** may be up to 20mm out, as a dragged label can't land on the exact millimetre.
 
 ## Gaps, and how to fill them
@@ -121,6 +124,8 @@ much of it the page spent in long tasks):
   before each click in the plan, and the opening editor's fields and sections in one call before setting them.
 
 - **With measurements (2026-12-31):** 57 of them add about 11s, 0.2s each.
+
+- **With materials, glazed walls and lights (2026-12-31):** 145s in one run. Plan settings, with three materials to make, take 8s, and 21 lights 7s.
 
 What's left without measurements (122s): walls 29s, half of it the page busy; rooms 29s and openings 50s, the page busy for under 5s of each.
 The rest is Playwright's own overhead of about 0.1–0.25s an action, as it waits for each element to be visible and

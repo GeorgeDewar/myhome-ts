@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { JsonBuilding, JsonLevel, JsonOpening, JsonPlan, JsonWall } from "../model/json/Document";
 import { itemRectangle } from "../model/geom/openingArrangement";
 import { inheritedSettings } from "../model/openingSettings";
@@ -9,6 +10,12 @@ import type { Building } from "../model/Building";
 import { levelItemNames } from "../model/itemNames";
 import type { AppDriver, Position } from "./driver";
 import type { PlannedMeasurement } from "./measuring";
+
+/** Fails when an item has something set that no step sets, which would only show as a difference at the end. */
+const failOnUnknown = (item: object, known: ReadonlySet<string>, what: string) => {
+  const unknown = Object.entries(item).filter(([key, value]) => value !== undefined && !known.has(key));
+  if (unknown.length > 0) throw new Error(`No step sets ${unknown.map(([key]) => key).join(", ")} on ${what}.`);
+};
 
 /** The area that the plan's walls and fences cover, with a margin. */
 export const planExtent = (plan: JsonPlan): [Position, Position] => {
@@ -28,8 +35,8 @@ type Place = { building: string; level: string };
 
 /**
  * Draws a level's walls with the Wall tool, roughly where they go, putting each right in its property window before
- * drawing the next: its ID, whether it's virtual or an attic wall, and its ends where they aren't exact. The walls drawn
- * after it then snap to where it really is.
+ * drawing the next: its ID, whether it's virtual or an attic wall, its frame if it's glazed, and its ends where they
+ * aren't exact. The walls drawn after it then snap to where it really is.
  */
 export async function buildWalls(
   app: AppDriver,
@@ -42,11 +49,15 @@ export async function buildWalls(
   await app.fitView(extent);
   await app.menu("Add", /^Wall/);
   for (const wall of walls) {
+    const known = new Set(["id", "name", "type", "start", "end", "virtual", "attic", "openings", "lights"]);
+    if (wall.type === "glazed") ["width", "frame"].forEach((key) => known.add(key));
+    failOnUnknown(wall, known, "a wall");
     await app.drawLine(wall.start, wall.end, extent);
     await app.editDrawn();
     await app.fill({ Name: wall.name ?? "", ID: wall.id });
     await app.check("Virtual", !!wall.virtual);
     await app.check("Attic", !!wall.attic);
+    if (wall.type === "glazed") await app.makeGlazed(wall);
     await app.fixEnds(wall.start, wall.end);
     await app.ok();
   }
@@ -75,7 +86,10 @@ export async function measureLevel(
   await app.page.keyboard.press("Escape");
 }
 
-/** The plan's own settings, set first while it's empty: its location, colours and defaults. */
+/** Where the pictures of the test plan's textures are. */
+const TEXTURES = path.resolve("src/testData/textures");
+
+/** The plan's own settings, set first while it's empty: its location, colours, materials and defaults. */
 export async function buildPlanSettings(app: AppDriver, plan: JsonPlan) {
   if (plan.georeference) {
     const { latitude, longitude, bearing } = plan.georeference;
@@ -87,6 +101,10 @@ export async function buildPlanSettings(app: AppDriver, plan: JsonPlan) {
   if (plan.colours?.length) {
     for (const colour of plan.colours) await app.addColour(colour);
     await app.closeColours();
+  }
+  if (plan.materials?.length) {
+    for (const material of plan.materials) await app.addMaterial(material, path.join(TEXTURES, material.texture.file));
+    await app.closeMaterials();
   }
   if (plan.defaults) {
     await app.menu("Edit", /^Plan defaults/);
@@ -214,6 +232,53 @@ export async function buildRooms(
     await app.editInTree(place, "Rooms", room.name, nth);
     await app.setItemSettings(room.defaults);
     await app.ok();
+  }
+}
+
+/**
+ * Adds a level's lights with the Light tool, clicking in a room for one on its ceiling and beside a wall for one on the
+ * wall's face, then sets each one's ID and exact place in its property window.
+ */
+export async function buildLights(
+  app: AppDriver,
+  place: Place,
+  json: JsonLevel,
+  level: Level,
+  extent: readonly [Position, Position],
+) {
+  await app.chooseLevel(place.building, place.level);
+  const add = async (point: Position, fields: Record<string, string>) => {
+    await app.ensureVisible([point], extent);
+    await app.menu("Add", /^Light/);
+    await app.clickPlan(point);
+    await app.page.keyboard.press("Escape");
+    await app.editDrawn();
+    await app.fill(fields);
+    await app.ok();
+  };
+  for (const light of json.ceilingLights ?? []) {
+    failOnUnknown(light, new Set(["id", "name", "position"]), "a ceiling light");
+    const [x, y] = light.position;
+    await add([x, y], { Name: light.name ?? "", ID: light.id, "X (mm)": String(x), "Y (mm)": String(y) });
+  }
+  for (const [index, wall] of (json.walls ?? []).entries()) {
+    for (const light of wall.lights ?? []) {
+      failOnUnknown(light, new Set(["id", "name", "face", "distanceAlongWall"]), "a wall light");
+      const model = level.walls[index];
+      const [sx, sy] = model.from.toJson();
+      const [ex, ey] = model.to.toJson();
+      const length = Math.hypot(ex - sx, ey - sy);
+      const [dx, dy] = [(ex - sx) / length, (ey - sy) / length];
+      // Just clear of the face; face A is on the side of the wall's normal
+      const out =
+        (light.face === "A" ? 1 : -1) * (model.finishedOffset(light.face, light.distanceAlongWall / 1000) * 1000 + 50);
+      const along = light.distanceAlongWall;
+      await add([Math.round(sx + dx * along - dy * out), Math.round(sy + dy * along + dx * out)], {
+        Name: light.name ?? "",
+        ID: light.id,
+        "Distance along wall mm": String(along),
+      });
+    }
   }
 }
 

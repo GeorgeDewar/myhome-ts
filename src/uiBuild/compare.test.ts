@@ -22,6 +22,17 @@ describe("planDifferences", () => {
     expect(planDifferences(room("a", "b", "c", "d"), room("a", "c", "b", "d"))).toHaveLength(1);
   });
 
+  it("lets a material's texture be made again, with another file name and a plain colour near the plan's", () => {
+    const material = (file: string, plainColour: string, width = 500) => ({
+      materials: [{ plainColour, texture: { file, width } }],
+    });
+    const wanted = material("vinyl-214632c7.jpg", "A19283");
+    expect(planDifferences(wanted, material("vinyl-3b546766.jpg", "9D8E80"))).toEqual([]);
+    expect(planDifferences(wanted, material("carpet-3b546766.jpg", "9D8E80"))).toHaveLength(1);
+    expect(planDifferences(wanted, material("vinyl-3b546766.jpg", "9D8E70"))).toHaveLength(1);
+    expect(planDifferences(wanted, material("vinyl-3b546766.jpg", "9D8E80", 510))).toHaveLength(1);
+  });
+
   it("lets walls be up to 6mm out, room labels up to 20mm, and the location differ by rounding", () => {
     const wall = (start: number[]) => ({ walls: [{ start }] });
     expect(planDifferences({ level: wall([1000, 2000]) }, { level: wall([1006, 1994]) })).toEqual([]);

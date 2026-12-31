@@ -15,6 +15,7 @@ import { isMeasured, planMeasurements, roughPlan } from "./measuring";
 import {
   buildBuilding,
   buildFences,
+  buildLights,
   buildOpenings,
   buildRoofs,
   buildPlanSettings,
@@ -109,8 +110,8 @@ it("builds the test plan through the UI", async () => {
   const saved = JSON.parse(strFromU8(file["plan.json"]));
   fs.writeFileSync(path.join(os.tmpdir(), "myhome-ui-build-plan.json"), strFromU8(file["plan.json"]));
   // The app doesn't name the schema in the plans it saves
-  const { $schema: _schema, ...expected } = plan as JsonPlan & { $schema?: string };
-  // The measurements aren't part of the plan being built, but the plan has to agree with them
+  const { $schema: _schema, measurements: _own, ...expected } = plan as JsonPlan & { $schema?: string };
+  // Nor are measurements part of the plan being built: the test takes its own, which the plan has to agree with
   const { measurements: _measurements, ...built } = withoutStartCorners(saved);
   const differences = planDifferences(withoutStartCorners(expected), built);
   const taken = Plan.fromJson(saved).measurements;
@@ -197,6 +198,10 @@ async function buildThroughUi(app: AppDriver) {
             measureLevel(app, place, measurements, extent),
           );
         }
+      }
+      const lights = [...(level.ceilingLights ?? []), ...(level.walls ?? []).flatMap((wall) => wall.lights ?? [])];
+      if (!skipped.has("lights") && lights.length > 0) {
+        await timed(`${where}: ${lights.length} lights`, () => buildLights(app, place, level, shown, extent));
       }
       if (!skipped.has("openings")) {
         await timed(`${where}: ${openings} openings`, () => buildOpenings(app, place, level, shown, extent));
