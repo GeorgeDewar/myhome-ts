@@ -64,7 +64,7 @@ import { useScopeSettings } from "./useScopeSettings";
 import { usePhoneLayout } from "./usePhoneLayout";
 import { useSections } from "./useSections";
 import { WindowFooter, WindowHeader } from "./WindowFrame";
-import { placeWindow, type ScreenArea } from "./windowPlacement";
+import { MARGIN, placeWindow, type ScreenArea } from "./windowPlacement";
 import { Advanced } from "./Advanced";
 import { itemName, levelItemNames, nameWithoutOwn } from "../model/itemNames";
 import "./PropertyWindow.css";
@@ -1080,6 +1080,13 @@ export const PropertyWindow = ({
   const fields = { values, errors, onChange: updateValues };
   const autoFocus = !phone && initialField === undefined;
   const glazed = target.kind === "wall" && values.wallType === "glazed";
+  // A glazed wall's window is wider, so one that becomes glazed moves back in from the right of the screen
+  useLayoutEffect(() => {
+    const width = sheetRef.current?.offsetWidth;
+    if (phone || !glazed || !width) return;
+    const furthest = Math.max(MARGIN, document.documentElement.clientWidth - MARGIN - width);
+    setPosition((from) => (from.x > furthest ? { ...from, x: furthest } : from));
+  }, [phone, glazed]);
 
   let details: ReactNode;
   const sections: SettingsSection[] = [];

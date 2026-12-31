@@ -1,7 +1,8 @@
 /** A rectangle on the screen, in pixels. */
 export type ScreenArea = { left: number; top: number; right: number; bottom: number };
 
-const MARGIN = 12;
+/** The space kept between a window and the edges of the screen, in pixels. */
+export const MARGIN = 12;
 
 const overlap = (a: ScreenArea, b: ScreenArea) =>
   Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
