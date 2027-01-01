@@ -1,5 +1,5 @@
 import { difference, intersection, type Polygon, type Ring } from "polygon-clipping";
-import type { RoofFraming, RoofTrusses } from "../Roof";
+import type { Roof, RoofFraming, RoofTrusses } from "../Roof";
 import { eavesSoffitHeight, faceSpansAlong, facePlane, outlineAt, SOFFIT_THICKNESS_METRES } from "./roofFinishes";
 import type { Linear } from "./roofFinishes";
 import { faceHeight, type RoofFace, type RoofGeometry, type RoofOutlineLine } from "./roofGeometry";
@@ -210,6 +210,31 @@ const trussFor = (
     }
   }
   return { kind, members, outline: stripPolygon(origin, along, start.along, end.along, thickness / 2) };
+};
+
+/**
+ * The members of a truss where it reaches a roof's eaves, for a section through them: under a plane that rises by
+ * `slope` for each metre in from the face of the fascia, as far in as `reach`.
+ */
+export const eavesTruss = (roof: Roof, framing: RoofFraming, slope: number, reach: number): TrussMember[] => {
+  const purlinDepth = framing.purlins?.depth.metres ?? 0;
+  const top = { at0: roof.effectiveEavesHeight.metres - purlinDepth * Math.hypot(1, slope), slope };
+  const soffit = roof.soffitHeight;
+  return trussFor(
+    {
+      kind: "truss",
+      origin: { x: 0, y: 0 },
+      along: { x: 1, y: 0 },
+      chords: [{ top, joint: reach }],
+      ends: [
+        { along: roof.fascia().thickness.metres, kind: "eaves" },
+        { along: reach, kind: "hip" },
+      ],
+    },
+    framing.trusses,
+    roof.level.framingHeight.metres,
+    soffit && soffit.metres + SOFFIT_THICKNESS_METRES,
+  ).members;
 };
 
 /** Whether a roof is free of valleys, under which trusses aren't worked out yet. */

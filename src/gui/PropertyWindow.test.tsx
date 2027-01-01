@@ -226,6 +226,36 @@ describe("property window", () => {
     expect(roof.effectiveEavesHeight.toJson()).toBe(highest);
   });
 
+  it("draws a section through a roof's eaves that follows the edits and leads to their settings", async () => {
+    vi.useFakeTimers();
+    const { plan, editor } = setup();
+    const roof = plan.buildings[0].roofs[0];
+    const { host, setValue, showSection } = await render(plan, editor, { kind: "roof", item: roof });
+    const diagram = () => host.querySelector(".property-roof-diagram")!;
+    const eaves = host.querySelector<HTMLInputElement>("#property-eavesHeight")!;
+    await setValue(eaves, "2300");
+    expect(diagram().textContent).toContain("2300 eaves − 200 fascia + 20 lip = 2120 soffit");
+    expect(diagram().querySelector(".is-wrong")).toBeNull();
+    // Too high for trusses' chords, on the plates
+    const highest = roof.level.framingHeight.toJson() - 6;
+    await showSection("Framing");
+    await setValue(host.querySelector<HTMLSelectElement>("#property-setting-roof-framing-type")!, "trusses");
+    await showSection("Shape");
+    await setValue(host.querySelector<HTMLInputElement>("#property-eavesHeight")!, String(highest + 200));
+    expect(diagram().querySelector(".roof-section-soffit.is-wrong")).not.toBeNull();
+    expect(diagram().textContent).toContain(`= ${highest} highest soffit`);
+    // Clicking the soffit shows and focuses its height, which highlights it
+    await act(async () => {
+      diagram()
+        .querySelector(".roof-section-soffit")!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => vi.runAllTimers());
+    expect(document.activeElement?.id).toBe("property-setting-roof-soffit-height");
+    expect(diagram().querySelector(".roof-section-soffit")!.classList).toContain("is-highlighted");
+    vi.useRealTimers();
+  });
+
   it("renames a level and sets its total height", async () => {
     const { plan, editor, notify } = setup();
     const level = plan.buildings[0].levels[0];

@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -38,7 +39,11 @@ import {
   BUILT_IN_GABLE_OVERHANG_MM,
   BUILT_IN_ROOF_PITCH_DEGREES,
   Roof,
+  RoofEdge,
 } from "../model/Roof";
+import { ActiveSettingContext, useActiveSetting } from "./activeSetting";
+import { roofHeightSums } from "./roofHeights";
+import { RoofSection } from "./RoofSection";
 import type { FieldView } from "./openingDraft";
 import {
   applyPropertyDraft,
@@ -130,25 +135,34 @@ const Field = ({
   /** Whether it holds text or a choice, rather than a number. */
   wide?: boolean;
   children: ReactNode;
-}) => (
-  <div className={`setting-row${wide ? " has-select" : ""}`}>
-    <label htmlFor={`${ID_PREFIX}-${field}`}>
-      {label}
-      {unit && <span className="setting-unit"> {unit}</span>}
-    </label>
-    {children}
-    {error && (
-      <div className="setting-status">
-        <ErrorText field={field} error={error} />
-      </div>
-    )}
-    {hint && (
-      <span className="setting-description" id={`${ID_PREFIX}-${field}-hint`}>
-        {hint}
-      </span>
-    )}
-  </div>
-);
+}) => {
+  const { hover, focus, blur } = useContext(ActiveSettingContext);
+  return (
+    <div
+      className={`setting-row${wide ? " has-select" : ""}`}
+      onPointerEnter={(event) => event.pointerType === "mouse" && hover(field)}
+      onPointerLeave={(event) => event.pointerType === "mouse" && hover(undefined)}
+      onFocus={() => focus(field)}
+      onBlur={blur}
+    >
+      <label htmlFor={`${ID_PREFIX}-${field}`}>
+        {label}
+        {unit && <span className="setting-unit"> {unit}</span>}
+      </label>
+      {children}
+      {error && (
+        <div className="setting-status">
+          <ErrorText field={field} error={error} />
+        </div>
+      )}
+      {hint && (
+        <span className="setting-description" id={`${ID_PREFIX}-${field}-hint`}>
+          {hint}
+        </span>
+      )}
+    </div>
+  );
+};
 
 /** A field of text, such as a name or an ID. */
 const TextField = ({
@@ -807,17 +821,29 @@ const RoofShapeFields = ({ roof, edited, ...fields }: FieldsProps & { roof: Roof
 
 const SOFFIT_HEIGHT = "roof.soffit.height";
 
-/** A roof as the edits to its settings and eaves height would leave it, to show the heights worked out from them. */
-const editedRoof = (roof: Roof, eavesHeight: string | undefined, { pending }: ReturnType<typeof useScopeSettings>) => {
-  const eaves = eavesHeight?.trim() ? Number(eavesHeight) : NaN;
+/** A roof as the edits to its settings and shape would leave it, to show the heights worked out from them. */
+const editedRoof = (roof: Roof, values: Values, { pending }: ReturnType<typeof useScopeSettings>) => {
+  // A number that can't be applied counts as blank
+  const number = (text: string | undefined, valid: (value: number) => boolean) => {
+    const value = text?.trim() ? Number(text) : NaN;
+    return Number.isFinite(value) && valid(value) ? value : undefined;
+  };
+  const pitch = (text: string | undefined) => number(text, (value) => value > 0 && value < 90);
+  const length = (text: string | undefined) => {
+    const value = number(text, (value) => value >= 0);
+    return value === undefined ? undefined : Distance.fromJson(value);
+  };
   return new Roof(
     roof.id,
     roof.name,
     roof.level,
-    roof.edges,
-    roof.explicitPitch,
-    roof.explicitOverhang,
-    Number.isFinite(eaves) ? Distance.fromJson(eaves) : undefined,
+    roof.edges.map((edge, index) => {
+      const own = values.edges?.[index];
+      return own ? new RoofEdge(edge.wall, own.type, pitch(own.pitch), length(own.overhang)) : edge;
+    }),
+    pitch(values.pitch),
+    length(values.overhang),
+    length(values.eavesHeight),
     pending as JsonRoofDefaults | undefined,
   );
 };
@@ -953,6 +979,7 @@ export const PropertyWindow = ({
   const phone = usePhoneLayout();
   const sheetRef = useRef<HTMLElement>(null);
   const [position, setPosition] = useState({ x: 288, y: 88 });
+  const activeSetting = useActiveSetting(initialField);
   const movedRef = useRef(false);
   const findPlaceRef = useRef(findPlace);
   useLayoutEffect(() => {
@@ -1087,6 +1114,24 @@ export const PropertyWindow = ({
     const furthest = Math.max(MARGIN, document.documentElement.clientWidth - MARGIN - width);
     setPosition((from) => (from.x > furthest ? { ...from, x: furthest } : from));
   }, [phone, glazed]);
+  const edited = target.kind === "roof" ? editedRoof(target.item, values, settings) : undefined;
+  // Shows and focuses the setting or field that a part of the roof's diagram stands for
+  const pick = (id: string) => {
+    const section = sectionOf(id);
+    show(section ?? "shape");
+    setTimeout(() => {
+      const element = document.getElementById(fieldId(id, section ? SETTING_ID_PREFIX : ID_PREFIX));
+      element?.focus();
+      element?.scrollIntoView?.({ block: "nearest" });
+    });
+  };
+  const roofDiagram = edited && (
+    <RoofDiagram
+      roof={edited}
+      highlight={activeSetting.highlighted === undefined ? [] : [activeSetting.highlighted]}
+      onPick={pick}
+    />
+  );
 
   let details: ReactNode;
   const sections: SettingsSection[] = [];
@@ -1188,11 +1233,10 @@ export const PropertyWindow = ({
         summary: roofShapeSummary(target.item, values),
         columns: true,
         content: (
-          <RoofShapeFields
-            roof={target.item}
-            edited={editedRoof(target.item, values.eavesHeight, settings)}
-            {...fields}
-          />
+          <>
+            {phone && roofDiagram}
+            <RoofShapeFields roof={target.item} edited={edited!} {...fields} />
+          </>
         ),
       },
     );
@@ -1216,10 +1260,7 @@ export const PropertyWindow = ({
         sectionNames: itemSectionNames,
         fields: settings.applyingFields,
         notes: { trim: settings.trimNote, framing: target.kind === "roof" ? valleyNote(target.item) : undefined },
-        views:
-          target.kind === "roof"
-            ? withPlacedSoffit(editedRoof(target.item, values.eavesHeight, settings), settings.views)
-            : settings.views,
+        views: edited ? withPlacedSoffit(edited, settings.views) : settings.views,
         errors: settings.errors,
         setField: settings.setField,
         onOpenDefaults,
@@ -1237,7 +1278,7 @@ export const PropertyWindow = ({
   const layout = glazed
     ? "has-frame"
     : section
-      ? `has-sections${target.kind === "roof" ? " is-tall" : ""}`
+      ? `has-sections${target.kind === "roof" && !phone ? " has-diagram" : ""}`
       : target.kind === "building" || target.kind === "level"
         ? "is-small is-one-column"
         : "";
@@ -1276,26 +1317,29 @@ export const PropertyWindow = ({
         }}
       >
         <FieldIdPrefix value={ID_PREFIX}>
-          {phone ? (
-            <div className="property-window-main">
-              {details}
-              <SectionAccordion
-                sections={sections.filter(({ id }) => id !== "details")}
-                open={open}
-                onToggle={toggle}
-              />
-              {glazed && <WallFrame target={target} {...fields} />}
-            </div>
-          ) : (
-            <div className="property-window-main">
-              {section && <SectionNav label="Sections" sections={sections} active={section.id} onSelect={show} />}
-              <SectionPane name={section?.name ?? "Details"} columns={section ? !!section.columns : true}>
-                {section?.content ?? details}
-              </SectionPane>
-              {/* Beside the other fields */}
-              {glazed && <WallFrame target={target} {...fields} />}
-            </div>
-          )}
+          <ActiveSettingContext value={activeSetting.active}>
+            {phone ? (
+              <div className="property-window-main">
+                {details}
+                <SectionAccordion
+                  sections={sections.filter(({ id }) => id !== "details")}
+                  open={open}
+                  onToggle={toggle}
+                />
+                {glazed && <WallFrame target={target} {...fields} />}
+              </div>
+            ) : (
+              <div className="property-window-main">
+                {section && <SectionNav label="Sections" sections={sections} active={section.id} onSelect={show} />}
+                <SectionPane name={section?.name ?? "Details"} columns={section ? !!section.columns : true}>
+                  {section?.content ?? details}
+                </SectionPane>
+                {roofDiagram}
+                {/* Beside the other fields */}
+                {glazed && <WallFrame target={target} {...fields} />}
+              </div>
+            )}
+          </ActiveSettingContext>
         </FieldIdPrefix>
         {formError && (
           <p className="setting-error property-form-error" role="alert">
@@ -1307,6 +1351,18 @@ export const PropertyWindow = ({
     </section>
   );
 };
+
+/** A section through a roof's eaves, with the sums that give its heights. */
+const RoofDiagram = (props: { roof: Roof; highlight: readonly string[]; onPick: (id: string) => void }) => (
+  <section className="property-roof-diagram" aria-label="Diagram">
+    <h4>Section · eaves</h4>
+    <RoofSection {...props} />
+    {roofHeightSums(props.roof).map((sum) => (
+      <p key={sum}>{sum}</p>
+    ))}
+    <p className="setting-description">Millimetres above the level's floor, to scale.</p>
+  </section>
+);
 
 /** What a glazed wall's frame holds. */
 const WallFrame = ({
