@@ -10,3 +10,9 @@ Cameras
 WiFi
 Services
 Outdoor structure, items
+Website - promotion, documentation
+Google Drive
+Home Designer import
+Sweet Home 3D import
+Test on other houses
+Add more visual tests
