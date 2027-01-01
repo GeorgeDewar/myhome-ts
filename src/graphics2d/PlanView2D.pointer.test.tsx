@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlanContext } from "../context/PlanContext";
 import type { SelectionState } from "../gui/selection";
+import { Opening } from "../model/Opening";
 import { Plan } from "../model/Plan";
 import { PlanEditor } from "../model/PlanEditor";
 import type { JsonWall } from "../model/json/Document";
@@ -272,6 +273,40 @@ describe("plan pointer gestures", () => {
     expect(wall.to.toJson()).toEqual([4990, 0]);
     await act(() => key("keydown", { key: "ArrowUp", ctrlKey: true }));
     expect(wall.to.toJson()).toEqual([4990, -1]);
+    await act(() => root.unmount());
+  });
+
+  it("resizes a selected opening about its middle with Alt, then from one end, and cancels with Escape", async () => {
+    const { wall, pointer, key, root } = await mount();
+    wall.openings.push(Opening.fromJson({ id: "opening", width: 1000, distanceAlongWall: 2000 }));
+    const [opening] = wall.openings;
+    opening.wall = wall;
+    const size = () => [opening.distanceAlongWall.toJson(), opening.width.toJson()];
+    await act(() => {
+      pointer("pointerdown", 200, 200);
+      pointer("pointerup", 200, 200);
+    });
+    // About 58.5 pixels to the metre, so its right end is at 229
+    await act(() => {
+      pointer("pointerdown", 230, 200);
+      pointer("pointermove", 242, 200);
+      key("keydown", { key: "Alt" });
+      pointer("pointerup", 242, 200);
+    });
+    expect(size()).toEqual([2000, 1410]);
+    await act(() => {
+      pointer("pointerdown", 242, 200);
+      pointer("pointermove", 254, 200);
+      key("keydown", { key: "Escape" });
+      pointer("pointerup", 254, 200);
+    });
+    expect(size()).toEqual([2000, 1410]);
+    await act(() => {
+      pointer("pointerdown", 242, 200);
+      pointer("pointermove", 254, 200);
+      pointer("pointerup", 254, 200);
+    });
+    expect(size()).toEqual([2105, 1620]);
     await act(() => root.unmount());
   });
 

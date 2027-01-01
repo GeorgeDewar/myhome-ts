@@ -4,8 +4,8 @@ import { roofFraming } from "../model/geom/roofFraming";
 import { roofGeometry } from "../model/geom/roofGeometry";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { PlanContext } from "../context/PlanContext";
-import { wallCladdingPieces } from "../model/geom/wallCladding";
-import { wallLiningPieces } from "../model/geom/wallLinings";
+import { wallCladdingPieces, type WallCladdingPiece } from "../model/geom/wallCladding";
+import { cutPieceOpenings, wallLiningPieces, type WallLiningPiece } from "../model/geom/wallLinings";
 import { carpetEdgings, edgingOutline } from "../model/geom/carpetEdging";
 import { floorCoveringPieces } from "../model/geom/floorCoverings";
 import { floorCoveringAppearance } from "../model/materials";
@@ -80,6 +80,7 @@ import { DEFAULT_HORIZONTAL_FOV, yawForPlanDirection } from "../graphics3d/camer
 import { PressTracker, TOUCH_SLOP, TouchTracker, type TouchChange } from "../gui/touchGestures";
 import { planToGeographic, referenceAt } from "./georeference";
 import { applyLineChanges, type LineItem } from "../model/geom/lineMove";
+import { applyOpeningMove } from "../model/geom/openingMove";
 import { applyLevelsMove } from "../model/geom/levelsMove";
 import type { PlanView2DPosition } from "../gui/viewLocation";
 import {
@@ -107,6 +108,16 @@ import {
   type LineHandle,
   type SnapTargets,
 } from "./lineHandles";
+import {
+  drawOpeningHandles,
+  openingDragMove,
+  openingHandleAt,
+  openingNudgeMove,
+  openingSnapTargets,
+  type OpeningDragResult,
+  type OpeningHandle,
+  type OpeningSnapTargets,
+} from "./openingHandles";
 import type { FixedLight } from "../model/Light";
 import type { LightUpdate } from "../model/PlanEditor";
 import {
@@ -299,6 +310,8 @@ export const PlanView2D = ({
   const doubleClickStartRef = useRef<SelectionState>(undefined);
   // The handle last dragged on the selected wall or fence, which the arrow keys then nudge
   const lastLineHandleRef = useRef<{ item: LineItem; handle: LineHandle }>(undefined);
+  // The same for the selected opening
+  const lastOpeningHandleRef = useRef<{ opening: Opening; handle: OpeningHandle }>(undefined);
   const alignmentRef = useRef(alignment);
   const cameraRef = useRef(camera);
   // Kept in refs as they change with each key typed in the measurement's panel
@@ -513,16 +526,14 @@ export const PlanView2D = ({
       });
     };
     // Worked out once here rather than on every frame, as panning redraws often
-    const liningPieces = layerVisibility.wallLinings
-      ? wallLiningPieces({ walls: allWalls, rooms }, { cutOpenings: true }).filter((piece) =>
-          walls.includes(piece.wall),
-        )
-      : [];
-    const claddingPieces = layerVisibility.wallCladding
-      ? wallCladdingPieces({ walls: allWalls, rooms }, { cutOpenings: true }).filter((piece) =>
-          walls.includes(piece.wall),
-        )
-      : [];
+    const faceLayers = (outlined: { walls: Wall[]; rooms: Room[] }, cutOpenings: boolean) => {
+      const isShown = (piece: { wall: Wall }) => walls.includes(piece.wall);
+      return {
+        linings: layerVisibility.wallLinings ? wallLiningPieces(outlined, { cutOpenings }).filter(isShown) : [],
+        cladding: layerVisibility.wallCladding ? wallCladdingPieces(outlined, { cutOpenings }).filter(isShown) : [],
+      };
+    };
+    const { linings: liningPieces, cladding: claddingPieces } = faceLayers({ walls: allWalls, rooms }, true);
     const viewport = viewportRef.current;
     const active = selection.targets[selection.activeIndex];
     selectedLabelRef.current =
@@ -543,6 +554,27 @@ export const PlanView2D = ({
         (active?.kind === "fence" && fences.includes(active.item)))
         ? active.item
         : undefined;
+    // The selected opening, when its wall is shown and its handles can be dragged
+    const activeOpening =
+      !tool && active?.kind === "opening" && active.item.wall && walls.includes(active.item.wall)
+        ? { opening: active.item, wall: active.item.wall }
+        : undefined;
+    let openingDrag:
+      | {
+          opening: Opening;
+          wall: Wall;
+          handle: OpeningHandle;
+          start: Point;
+          startClient: Point;
+          targets: OpeningSnapTargets;
+          moved: boolean;
+          free: boolean;
+          centred: boolean;
+          /** The linings and cladding of its wall, before its openings are cut out of them. */
+          uncut?: ReturnType<typeof faceLayers>;
+          result?: OpeningDragResult;
+        }
+      | undefined;
     // The selected building, or level when it is shown, whose walls on the level shown can be dragged to move it
     const activeGroup: { levels: readonly Level[]; move: (delta: JsonPosition) => EditResult } | undefined = tool
       ? undefined
@@ -745,7 +777,9 @@ export const PlanView2D = ({
             ? applyLightMove(lightDrag.light, lightDrag.update)
             : measurementMove?.result
               ? applyMeasurementMove(measurementMove.measurement, measurementMove.result.distanceAlongWall)
-              : undefined;
+              : openingDrag?.moved && openingDrag.result
+                ? applyOpeningMove(openingDrag.opening, openingDrag.result.move)
+                : undefined;
       try {
         renderScene();
       } finally {
@@ -766,6 +800,25 @@ export const PlanView2D = ({
         lineDrag.detach,
       );
       lineDrag.preview = editPlan.previewLineMove(lineDrag.result.move, { detach: lineDrag.detach });
+    };
+
+    /** The handle being dragged, which Alt makes resize about the middle. */
+    const openingDragHandle = ({ handle, centred }: NonNullable<typeof openingDrag>): OpeningHandle =>
+      handle.kind === "end" ? { ...handle, centred } : handle;
+
+    const uncutFaceLayers = (wall: Wall) => {
+      const isOnLevel = (item: Wall | Room) => item.level === wall.level;
+      const level = { walls: allWalls.filter(isOnLevel), rooms: rooms.filter(isOnLevel) };
+      const { linings, cladding } = faceLayers(level, false);
+      const isOwn = (piece: { wall: Wall }) => piece.wall === wall;
+      return { linings: linings.filter(isOwn), cladding: cladding.filter(isOwn) };
+    };
+
+    const updateOpeningDrag = () => {
+      if (!openingDrag) return;
+      const { wall, opening, start, targets, free } = openingDrag;
+      const handle = openingDragHandle(openingDrag);
+      openingDrag.result = openingDragMove(wall, opening, handle, start, cursor, targets, viewport.scale, free);
     };
 
     const updateMeasurementMove = () => {
@@ -884,13 +937,21 @@ export const PlanView2D = ({
           },
         );
       }
+      // The linings and cladding beside an opening being moved have it cut out where it is now
+      const withMoved = <T extends WallLiningPiece | WallCladdingPiece>(pieces: T[], uncut: T[] | undefined) =>
+        uncut && openingDrag?.moved
+          ? [
+              ...pieces.filter((piece) => piece.wall !== openingDrag?.wall),
+              ...uncut.flatMap((piece) => cutPieceOpenings(piece)),
+            ]
+          : pieces;
       drawWithMove(
-        liningPieces,
+        withMoved(liningPieces, openingDrag?.uncut?.linings),
         (piece) => piece.wall.level,
         (pieces) => drawWallLinings(context, pieces, viewport.scale),
       );
       drawWithMove(
-        claddingPieces,
+        withMoved(claddingPieces, openingDrag?.uncut?.cladding),
         (piece) => piece.wall.level,
         (pieces) => drawWallCladding(context, pieces, viewport.scale),
       );
@@ -938,6 +999,9 @@ export const PlanView2D = ({
         roofs,
       );
       if (activeLine && !alignmentRef.current) drawLineHandles(context, activeLine, viewport.scale);
+      if (activeOpening && !alignmentRef.current) {
+        drawOpeningHandles(context, activeOpening.wall, activeOpening.opening, viewport.scale);
+      }
       if (activeGroup) drawGroupOutline(context, groupWalls, viewport.scale);
       if (layerVisibility.roomLabels) {
         for (const room of rooms) {
@@ -1104,6 +1168,13 @@ export const PlanView2D = ({
           undefined,
           canvas,
         );
+      }
+      if (openingDrag?.moved && openingDrag.result) {
+        const { guides, readout } = openingDrag.result;
+        drawSnapGuides(context, guides, viewport.scale);
+        context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        const at = { x: cursor.x * viewport.scale + viewport.offsetX, y: cursor.y * viewport.scale + viewport.offsetY };
+        drawReadout(context, at, readout, undefined, canvas);
       }
       if (lineDrag?.moved && lineDrag.result && lineDrag.preview) {
         drawSnapGuides(context, lineDrag.result.guides, viewport.scale);
@@ -1287,6 +1358,31 @@ export const PlanView2D = ({
           return;
         }
       }
+      if (activeOpening && !event.metaKey) {
+        const { opening, wall } = activeOpening;
+        const point = worldPoint(event);
+        const handle = openingHandleAt(wall, opening, point, viewport.scale, handleRadius(event));
+        // Ctrl-clicking the opening still toggles the selection
+        if (handle && !(handle.kind === "move" && event.ctrlKey)) {
+          openingDrag = {
+            opening,
+            wall,
+            handle,
+            start: point,
+            startClient: { x: event.clientX, y: event.clientY },
+            targets: openingSnapTargets(wall, opening, [...walls, ...ghostWalls]),
+            moved: false,
+            free: event.ctrlKey,
+            centred: event.altKey,
+          };
+          // A press that doesn't move is a click, handled as usual on release
+          dragOrigin = { x: event.clientX, y: event.clientY };
+          dragStart = dragOrigin;
+          hasPanned = false;
+          canvas.setPointerCapture(event.pointerId);
+          return;
+        }
+      }
       if (!tool && layerVisibility.roomLabels && !event.metaKey) {
         const point = worldPoint(event);
         const selected = selectedLabelRef.current;
@@ -1445,9 +1541,29 @@ export const PlanView2D = ({
         reportStatus();
         return;
       }
+      if (openingDrag) {
+        const { startClient } = openingDrag;
+        if (
+          !openingDrag.moved &&
+          Math.hypot(event.clientX - startClient.x, event.clientY - startClient.y) <= dragSlop(event)
+        ) {
+          reportStatus();
+          return;
+        }
+        openingDrag.moved = true;
+        openingDrag.uncut ??= uncutFaceLayers(openingDrag.wall);
+        openingDrag.free = event.ctrlKey;
+        openingDrag.centred = event.altKey;
+        canvas.style.cursor = "grabbing";
+        updateOpeningDrag();
+        render();
+        reportStatus();
+        return;
+      }
       if (!tool && !currentAlignment && !dragOrigin && !labelDrag) {
         canvas.style.cursor =
           (activeLine && lineHandleAt(activeLine, cursor, viewport.scale)) ||
+          (activeOpening && openingHandleAt(activeOpening.wall, activeOpening.opening, cursor, viewport.scale)) ||
           (activeGroup && isOnLines(groupWalls, cursor, viewport.scale)) ||
           isOnActiveMeasurement(cursor, false) ||
           (activeLight && lightAtPoint([activeLight], cursor, viewport.scale))
@@ -1641,6 +1757,23 @@ export const PlanView2D = ({
           return;
         }
       }
+      if (openingDrag) {
+        const { opening, moved, result } = openingDrag;
+        const handle = openingDragHandle(openingDrag);
+        openingDrag = undefined;
+        if (moved) {
+          canvas.style.cursor = "move";
+          dragOrigin = undefined;
+          dragStart = undefined;
+          lastOpeningHandleRef.current = { opening, handle };
+          if (result) {
+            const outcome = editPlan.moveOpening(opening, result.move);
+            if (!outcome.ok) window.alert(outcome.error);
+          }
+          render();
+          return;
+        }
+      }
       if (labelDrag) {
         const { room, update } = labelDrag;
         labelDrag = undefined;
@@ -1762,6 +1895,7 @@ export const PlanView2D = ({
       lightDrag = undefined;
       measurementMove = undefined;
       lineDrag = undefined;
+      openingDrag = undefined;
       groupDrag = undefined;
       dragOrigin = undefined;
       dragStart = undefined;
@@ -1816,11 +1950,30 @@ export const PlanView2D = ({
         }
         return;
       }
+      if (openingDrag) {
+        // As for a line, with Alt resizing about the middle
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelLineDrag();
+        } else if (event.key === "Alt" || event.key === "Control") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.key === "Alt") openingDrag.centred = true;
+          else openingDrag.free = true;
+          if (openingDrag.moved) {
+            updateOpeningDrag();
+            render();
+          }
+        }
+        return;
+      }
       const key = arrowKeys[event.key];
       if (
         !key ||
         !(
           activeLine ||
+          activeOpening ||
           activeGroup ||
           activeLight ||
           activeLabel ||
@@ -1870,6 +2023,16 @@ export const PlanView2D = ({
         if (!outcome.ok) window.alert(outcome.error);
         return;
       }
+      if (activeOpening) {
+        const { opening, wall } = activeOpening;
+        const last = lastOpeningHandleRef.current;
+        const handle: OpeningHandle = last?.opening === opening ? last.handle : { kind: "move" };
+        const move = openingNudgeMove(wall, opening, handle, key, step);
+        if (!move) return;
+        const outcome = editPlan.moveOpening(opening, move);
+        if (!outcome.ok) window.alert(outcome.error);
+        return;
+      }
       if (!activeLine) return;
       const last = lastLineHandleRef.current;
       const handle: LineHandle = last?.item === activeLine ? last.handle : { kind: "body" };
@@ -1892,6 +2055,16 @@ export const PlanView2D = ({
         }
         return;
       }
+      if (openingDrag && (event.key === "Alt" || event.key === "Control")) {
+        event.preventDefault();
+        if (event.key === "Alt") openingDrag.centred = false;
+        else openingDrag.free = false;
+        if (openingDrag.moved) {
+          updateOpeningDrag();
+          render();
+        }
+        return;
+      }
       if (!lineDrag || (event.key !== "Alt" && event.key !== "Control")) return;
       event.preventDefault();
       if (event.key === "Alt") lineDrag.detach = false;
@@ -1910,7 +2083,7 @@ export const PlanView2D = ({
       pointerCancel();
     };
     const pointerCancel = () => {
-      if (lineDrag || groupDrag || lightDrag || measurementMove) {
+      if (lineDrag || openingDrag || groupDrag || lightDrag || measurementMove) {
         cancelLineDrag();
         return;
       }

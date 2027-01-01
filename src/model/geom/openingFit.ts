@@ -14,6 +14,8 @@ export type OpeningFit = { opening: Opening; shift: number; width: number };
 const TOUCHING_MM = 1;
 // An opening made narrower than this much of its width is taken as a mistake in what was measured
 const LEAST_WIDTH = 0.5;
+// The narrowest that resizing an opening makes it, or a door or window in it, in millimetres
+const LEAST_ITEM_WIDTH_MM = 50;
 
 type Placed = { opening: Opening; centre: number; width: number; least: number; high: number; low: number };
 
@@ -113,14 +115,9 @@ export const fitOpenings = (openings: readonly Opening[], obstacles: readonly Ob
   });
 };
 
-/**
- * Changes an opening's width and fits its items to it, returning a function that undoes it. Posts keep their widths, and
- * the doors and windows between them share the difference in proportion to theirs.
- */
-export const resizeOpening = (opening: Opening, width: number) => {
+/** An opening's items, and it split at each of their edges into strips that are wholly post or wholly not. */
+const openingStrips = (opening: Opening) => {
   const old = opening.width.toJson();
-  const before = opening.contents.map((item) => ({ item, x: item.x, width: item.width }));
-  const previous = opening.width;
   const items = opening.contents.map((item) => ({ item, ...itemRectangle(opening, item) }));
   const edges = [...new Set([0, old, ...items.flatMap((item) => [item.x, item.x + item.width])])]
     .filter((edge) => edge >= 0 && edge <= old)
@@ -129,6 +126,25 @@ export const resizeOpening = (opening: Opening, width: number) => {
     items.some(({ item, x, width: size }) => item.type === "Post" && x <= from && x + size >= to);
   const strips = edges.slice(1).map((to, index) => ({ to, size: to - edges[index], post: isPost(edges[index], to) }));
   const posts = strips.reduce((sum, { size, post }) => sum + (post ? size : 0), 0);
+  return { old, items, strips, posts };
+};
+
+/** How narrow an opening can be made, in millimetres, for its posts to keep their widths and its doors and windows some. */
+export const leastOpeningWidth = (opening: Opening) => {
+  const { old, items, posts } = openingStrips(opening);
+  const shared = items.filter(({ item }) => item.type !== "Post").map(({ width }) => width);
+  const narrowest = Math.min(old - posts, ...shared);
+  return narrowest <= 0 ? old : posts + (old - posts) * Math.min(1, LEAST_ITEM_WIDTH_MM / narrowest);
+};
+
+/**
+ * Changes an opening's width and fits its items to it, returning a function that undoes it. Posts keep their widths, and
+ * the doors and windows between them share the difference in proportion to theirs.
+ */
+export const resizeOpening = (opening: Opening, width: number) => {
+  const before = opening.contents.map((item) => ({ item, x: item.x, width: item.width }));
+  const previous = opening.width;
+  const { old, items, strips, posts } = openingStrips(opening);
   const scale = posts < old ? Math.max(0, width - posts) / (old - posts) : 1;
   const moved = new Map([[0, 0]]);
   let at = 0;

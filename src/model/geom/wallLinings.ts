@@ -100,6 +100,19 @@ const minus = (polygons: Polygon[], cuts: Polygon[]) => {
   return near.length > 0 ? difference(polygons, ...near) : polygons;
 };
 
+/** Lining or cladding worked out without `cutOpenings`, with its wall's openings as they are now cut out of it. */
+export const cutPieceOpenings = <T extends Pick<WallLiningPiece, "wall" | "face" | "polygon" | "near" | "far">>(
+  piece: T,
+): T[] => {
+  const { wall, face, polygon, near, far } = piece;
+  if (face === "start" || face === "end" || wall.openings.length === 0) return [piece];
+  const holes = wall.openings.map((opening): Polygon => {
+    const { left, right } = openingRectangle(opening);
+    return [strip(wall, Math.min(near, far) - 0.001, Math.max(near, far) + 0.001, 0, left, right)];
+  });
+  return difference(polygon, ...holes).map((part) => ({ ...piece, polygon: part }));
+};
+
 export const wallLiningPieces = (
   level: { walls: readonly Wall[]; rooms: readonly Room[] },
   { cutOpenings = false } = {},

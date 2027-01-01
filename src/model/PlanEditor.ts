@@ -72,6 +72,7 @@ import {
 import { fitMeasurement, fitWalls } from "./geom/crossChecks";
 import { startCorner, type FitChoice, type StartCorner } from "./geom/measurements";
 import { defaultTolerance, Measurement, type MeasuredSpan } from "./Measurement";
+import { applyOpeningMove, openingMoveError, type OpeningMove } from "./geom/openingMove";
 import { placeOpeningOnWall } from "./geom/openingPlacement";
 import {
   defaultItemRectangle,
@@ -814,6 +815,27 @@ export class PlanEditor {
     const placement = placeOpeningOnWall(wall, distanceAlongWall);
     if (!placement) return { ok: false, error: "There is no room for an opening there." };
     return this.addOpening(wall, placement.width, placement.distanceAlongWall);
+  }
+
+  /** Moves an opening along its wall or changes its width, fitting its doors, windows and posts to it. */
+  moveOpening(opening: Opening, move: OpeningMove): EditResult {
+    const { wall } = opening;
+    if (!wall || !this.ownsOpening(opening)) return { ok: false, error: "This opening is no longer in the plan." };
+    const error = positiveDistanceError(move.width, "Opening width");
+    if (error) return { ok: false, error };
+    if (!isValidPositionInMillimetres(move.distanceAlongWall)) {
+      return { ok: false, error: "Openings are placed in whole millimetres along a wall." };
+    }
+    const resized = move.width !== opening.width.toJson();
+    if (!resized && move.distanceAlongWall === opening.distanceAlongWall.toJson()) return { ok: true };
+    const problem = openingMoveError(wall, opening, move);
+    if (problem) return { ok: false, error: problem };
+    const verb = resized ? "Resize" : "Move";
+    // Named before it moves, as its name can depend on where it is
+    const summary = change(`${verb} ${itemPhrase(opening)}`, `${verb} ${openingName(opening)}`);
+    applyOpeningMove(opening, move);
+    this.onChange(summary);
+    return { ok: true };
   }
 
   addOpeningItem(opening: Opening, type: OpeningItem["type"], geometry?: ItemRectangle): AddResult<OpeningItem> {

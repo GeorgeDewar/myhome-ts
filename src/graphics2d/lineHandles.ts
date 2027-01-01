@@ -133,10 +133,22 @@ export const drawMoveArrow = (context: CanvasRenderingContext2D, centre: Point, 
   context.restore();
 };
 
+/** Draws a handle that moves an end of something. */
+export const drawHandleDot = (context: CanvasRenderingContext2D, position: Point, scale: number) => {
+  context.save();
+  context.beginPath();
+  context.arc(position.x, position.y, DOT_RADIUS / scale, 0, Math.PI * 2);
+  context.fillStyle = "#fff";
+  context.fill();
+  context.strokeStyle = HANDLE_COLOUR;
+  context.lineWidth = 2 / scale;
+  context.stroke();
+  context.restore();
+};
+
 export const drawLineHandles = (context: CanvasRenderingContext2D, item: LineItem, scale: number) => {
   const positions = handlePositions(item, scale);
   const { direction, normal } = lineFrame(item);
-  context.save();
   for (const [position, arrowDirection] of [
     [positions.startArrow, direction],
     [positions.endArrow, direction],
@@ -144,16 +156,7 @@ export const drawLineHandles = (context: CanvasRenderingContext2D, item: LineIte
   ] as const) {
     drawMoveArrow(context, position, arrowDirection, scale);
   }
-  for (const position of [positions.startDot, positions.endDot]) {
-    context.beginPath();
-    context.arc(position.x, position.y, DOT_RADIUS / scale, 0, Math.PI * 2);
-    context.fillStyle = "#fff";
-    context.fill();
-    context.strokeStyle = HANDLE_COLOUR;
-    context.lineWidth = 2 / scale;
-    context.stroke();
-  }
-  context.restore();
+  for (const position of [positions.startDot, positions.endDot]) drawHandleDot(context, position, scale);
 };
 
 /** Marks where a wall or fence being drawn starts, with a solid dot ringed in white to show over anything. */
@@ -425,7 +428,7 @@ export type LineDragResult = {
 
 export const formatMillimetres = (value: number) =>
   `${value < 0 ? "−" : ""}${Math.abs(Math.round(value)).toLocaleString("en-NZ")}`;
-const formatChange = (value: number) => `${value > 0 ? "+" : ""}${formatMillimetres(value)}`;
+export const formatChange = (value: number) => `${value > 0 ? "+" : ""}${formatMillimetres(value)}`;
 /** A line's angle in whole degrees, anticlockwise from the x axis. */
 const lineAngle = (start: JsonPosition, end: JsonPosition) => {
   const angle = (Math.atan2(-(end[1] - start[1]), end[0] - start[0]) * 180) / Math.PI;

@@ -47,7 +47,7 @@ The desktop layout and mouse behaviour stay as they are; this is one responsive 
 
 - **Selection bar:** the item's name, Edit, Delete and More, with Next for overlapping items (instead of Alt) and a Select several toggle with Merge (instead of Ctrl-click).
 - **Drawing bar:** Undo point beside Done (which is built); dragging places a point, with a magnifier beside the finger.
-- **Move options:** Snap and Detach toggles (instead of Ctrl and Alt) and nudge arrows.
+- **Move options:** Snap and Detach toggles (instead of Ctrl and Alt), one for resizing an opening about its middle, and nudge arrows.
 
 ## Storage, history and sync
 
