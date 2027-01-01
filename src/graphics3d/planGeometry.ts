@@ -990,6 +990,9 @@ const addOpeningContents = (
   }
 };
 
+// How far past a glazed wall's ends the cut along its top carries on
+const CUT_PAST_METRES = 0.01;
+
 /**
  * A glazed wall (docs/glazed-walls.md) from `from` to `to` along it: its frame, as a slab with a hole for each cell of
  * its parts, and the glass, windows and doors in them, all cut off at its top, with the head carried along the cut.
@@ -1023,11 +1026,20 @@ const glazedWallGroup = (
     if (cell.right <= cell.left || cell.top <= cell.bottom) continue;
     addOpeningContents(contentGroup, cellOpening(wall, cell), cell, environment, target);
   }
-  // The frame is cut at the top, and what is in it a member's width below, under the head carried along the cut
-  clipWallMeshes(frameGroup, { height: Infinity, raised: [top.points] });
+  // The frame is cut at the top, and what is in it a member's width below, under the head carried along the cut. The
+  // cut carries on level past the ends, as meshes hold positions in single precision, which can put an end's face just
+  // past the wall's end, where it would be left uncut.
+  const [, startHeight] = top.points[0];
+  const [, endHeight] = top.points[top.points.length - 1];
+  const cut: [number, number][] = [
+    [from - CUT_PAST_METRES, startHeight],
+    ...top.points,
+    [to + CUT_PAST_METRES, endHeight],
+  ];
+  clipWallMeshes(frameGroup, { height: Infinity, raised: [cut] });
   clipWallMeshes(contentGroup, {
     height: Infinity,
-    raised: [top.points.map(([along, height]): [number, number] => [along, height - member])],
+    raised: [cut.map(([along, height]): [number, number] => [along, height - member])],
   });
   const heads = top.points.slice(1).flatMap(([x1, y1], index): [number, number][][] => {
     const [x0, y0] = top.points[index];
