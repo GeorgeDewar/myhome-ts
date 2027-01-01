@@ -38,6 +38,7 @@ export const allLayers: LayerVisibility = {
   wallCladding: true,
   roomLabels: true,
   measurements: true,
+  angles: false,
   lights: true,
   doors: true,
   compass: true,

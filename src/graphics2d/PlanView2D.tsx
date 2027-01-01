@@ -31,6 +31,8 @@ import type { Room } from "../model/Room";
 import type { Opening } from "../model/Opening";
 import { Wall } from "../model/Wall";
 import { Fence } from "../model/Fence";
+import { lineAngles } from "../model/geom/lineAngles";
+import { drawAngles } from "./angleMarks";
 import { Point2D } from "../model/geom/Point2D";
 import {
   doubleClickSelection,
@@ -1030,6 +1032,8 @@ export const PlanView2D = ({
           drawLightSelection(context, target.item, viewport.scale);
         }
       }
+      // Worked out each time, to follow a wall or fence as it is dragged
+      if (layerVisibility.angles) drawAngles(context, lineAngles([...walls, ...fences]), viewport.scale);
       const entered = measurePreviewRef.current;
       if (measureProgress) drawMeasuredWalls(context, measureProgress, viewport.scale);
       if (measurements.length > 0) {

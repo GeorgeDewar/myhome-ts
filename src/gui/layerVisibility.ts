@@ -29,6 +29,7 @@ export const layers = [
   { id: "lights", label: "Lights", group: "Electrical", views: ["2d", "3d"] },
   { id: "roomLabels", label: "Room labels", group: "Annotations", views: ["2d"] },
   { id: "measurements", label: "Measurements", group: "Annotations", views: ["2d"] },
+  { id: "angles", label: "Angles", group: "Annotations", views: ["2d"] },
   { id: "compass", label: "Compass", group: "Annotations", views: ["2d"] },
   { id: "camera", label: "Camera", group: "Annotations", views: ["2d"] },
 ] as const satisfies readonly {
@@ -72,6 +73,7 @@ export const defaultLayerVisibility: LayerVisibility = {
   roofFraming: true,
   roomLabels: true,
   measurements: true,
+  angles: false,
   lights: true,
   doors: true,
   compass: true,
