@@ -1,6 +1,7 @@
 import type { JsonPosition } from "../model/json/Document";
 import type { LineEnd, LineItem, LineMove } from "../model/geom/lineMove";
 import { measuredPositions, type MeasuredPosition } from "../model/geom/measurements";
+import { draggedDirectionSnap, drawnDirectionSnap, type DirectionGuide } from "./lineDirections";
 import { toPoint } from "./renderPolygons";
 
 type Point = { x: number; y: number };
@@ -168,13 +169,20 @@ export const drawLineStart = (context: CanvasRenderingContext2D, start: Point, s
   context.restore();
 };
 
-export type SnapGuide = { kind: "point"; at: Point } | { kind: "line"; from: Point; to: Point };
+export type SnapGuide = { kind: "point"; at: Point } | { kind: "line"; from: Point; to: Point } | DirectionGuide;
 
 /**
- * What a drag can snap to: the ends and centrelines of the other walls and fences that are shown, and for a whole wall,
- * where it would fit measurements that the plan doesn't agree with.
+ * What a drag can snap to: the ends and centrelines of the other walls and fences that are shown, for a whole wall,
+ * where it would fit measurements that the plan doesn't agree with, and for an end, the `lines` that its line can go
+ * parallel or square to, with those `joined` to the end.
  */
-export type SnapTargets = { points: Point[]; segments: { from: Point; to: Point }[]; measured?: MeasuredPosition[] };
+export type SnapTargets = {
+  points: Point[];
+  segments: { from: Point; to: Point }[];
+  measured?: MeasuredPosition[];
+  lines?: readonly LineItem[];
+  joined?: readonly LineItem[];
+};
 
 /**
  * The ends and centrelines of the given lines, leaving out the line being dragged and the lines joined to the ends
@@ -193,7 +201,16 @@ export const snapTargets = (
       : [endPoint(item, "start"), endPoint(item, "end")];
   const isMoving = (point: Point) => moving.some((candidate) => distance(candidate, point) < 1e-7);
   const others = lines.filter((line) => line !== item && !isMoving(toPoint(line.from)) && !isMoving(toPoint(line.to)));
+  const isWall = "openings" in item;
   return {
+    lines: lines.filter((line) => line !== item),
+    // As planLineMove joins them: walls on the same level, or other fences
+    joined: lines.filter(
+      (line) =>
+        line !== item &&
+        (isWall ? "openings" in line && line.level === item.level : !("openings" in line)) &&
+        (isMoving(toPoint(line.from)) || isMoving(toPoint(line.to))),
+    ),
     points: others.flatMap((line) => [toPoint(line.from), toPoint(line.to)]),
     segments: others.map((line) => ({ from: toPoint(line.from), to: toPoint(line.to) })),
     measured:
@@ -337,8 +354,9 @@ export const drawnLineStart = (
 
 /**
  * Where a wall or fence being drawn from `start` ends, for the cursor at `cursor`, both in plan metres. Unless `free`,
- * it goes to another line's end within a few pixels, at any angle; otherwise it keeps to a multiple of 15° from the
- * start, as dragging an end does, and along that snaps to the targets, or else to 10mm steps. Within a few pixels of
+ * it goes to another line's end within a few pixels, at any angle; otherwise it goes parallel or square to another line
+ * nearby, or else at a multiple of 15°, as dragging an end does, and along that snaps to the targets, or else to 10mm
+ * steps. Within a few pixels of
  * its start it has no end, so that a second click there doesn't make a tiny line.
  */
 export const drawnLineEnd = (
@@ -347,7 +365,7 @@ export const drawnLineEnd = (
   targets: SnapTargets,
   scale: number,
   free: boolean,
-): { end: JsonPosition; guides: SnapGuide[] } | undefined => {
+): { end: JsonPosition; guides: SnapGuide[]; note?: string } | undefined => {
   const offset = subtract(cursor, start);
   const fromStart = Math.hypot(offset.x, offset.y);
   if (free) return fromStart < 0.001 ? undefined : { end: toMillimetres(cursor), guides: [] };
@@ -357,7 +375,8 @@ export const drawnLineEnd = (
   if (point) return { end: toMillimetres(point), guides: [{ kind: "point", at: point }] };
   if (fromStart <= tolerance) return undefined;
   const angle = roundTo(Math.atan2(offset.y, offset.x), ANGLE_STEP);
-  const direction = { x: Math.cos(angle), y: Math.sin(angle) };
+  const related = drawnDirectionSnap(start, cursor, targets.lines ?? [], tolerance);
+  const direction = related?.direction ?? { x: Math.cos(angle), y: Math.sin(angle) };
   const { t, guides } = snapAlongLine(
     start,
     direction,
@@ -367,7 +386,11 @@ export const drawnLineEnd = (
     (value) => roundTo(value, STEP_METRES),
     STEP_METRES,
   );
-  return { end: toMillimetres(add(start, direction, t)), guides };
+  return {
+    end: toMillimetres(add(start, direction, t)),
+    guides: [...(related?.guides ?? []), ...guides],
+    ...(related && { note: related.note }),
+  };
 };
 
 /** Whether a point is on another line's centreline, ends included, to the millimetre that positions are rounded to. */
@@ -379,11 +402,16 @@ export const meetsLine = (position: JsonPosition, lines: readonly LineItem[]) =>
 };
 
 /** What the readout shows while a line is being drawn: where it starts and, once it has one, its end and length. */
-export const drawnLineReadout = (start: JsonPosition, end?: JsonPosition) => {
+export const drawnLineReadout = (start: JsonPosition, end?: JsonPosition, note?: string) => {
   const from = `Start ${start[0]}, ${start[1]}`;
   if (!end) return [from];
   const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
-  return [`Length ${formatMillimetres(length)} mm · ${lineAngle(start, end)}°`, from, `End ${end[0]}, ${end[1]}`];
+  return [
+    `Length ${formatMillimetres(length)} mm · ${lineAngle(start, end)}°`,
+    ...(note ? [note] : []),
+    from,
+    `End ${end[0]}, ${end[1]}`,
+  ];
 };
 
 export type LineDragResult = {
@@ -391,6 +419,8 @@ export type LineDragResult = {
   guides: SnapGuide[];
   /** A short description of the change, such as "Length 4,850 mm (+250)". */
   readout: string;
+  /** What the line has been made parallel or square to, for under the readout. */
+  note?: string;
 };
 
 export const formatMillimetres = (value: number) =>
@@ -408,7 +438,8 @@ const lengthReadout = (start: JsonPosition, end: JsonPosition, previous: number)
 
 /**
  * Works out the move for dragging a handle from `start` to `cursor`, in plan metres. Unless `free`, it snaps to the
- * targets, to 15° angles and to 10mm steps; positions are always whole millimetres.
+ * targets, to being parallel or square to other lines, to 15° angles and to 10mm steps; positions are always whole
+ * millimetres. With `detach`, the lines joined to an end stay behind.
  */
 export const lineDragMove = (
   item: LineItem,
@@ -418,6 +449,7 @@ export const lineDragMove = (
   targets: SnapTargets,
   scale: number,
   free: boolean,
+  detach = false,
 ): LineDragResult => {
   const tolerance = SNAP_PIXELS / scale;
   const frame = lineFrame(item);
@@ -429,6 +461,7 @@ export const lineDragMove = (
     const origin = endPoint(item, handle.end);
     let point: Point;
     let guides: SnapGuide[] = [];
+    let note: string | undefined;
     if (handle.kind === "endArrow") {
       const direction = outward(item, handle.end);
       const t = dot(offset, direction);
@@ -448,6 +481,38 @@ export const lineDragMove = (
       const anchor = endPoint(item, handle.end === "start" ? "end" : "start");
       const raw = add(origin, offset);
       ({ point, guides } = free ? { point: raw, guides } : snapFreePoint(raw, targets, tolerance, anchor));
+      // Only another line's end comes before being parallel or square
+      const atEnd = targets.points.some((candidate) => distance(candidate, raw) <= tolerance);
+      const related =
+        free || atEnd
+          ? undefined
+          : draggedDirectionSnap(
+              item,
+              anchor,
+              origin,
+              raw,
+              targets.lines ?? [],
+              detach ? [] : (targets.joined ?? []),
+              tolerance,
+            );
+      if (related) {
+        const { pivot, direction } = related;
+        const along =
+          related.along === undefined
+            ? snapAlongLine(
+                pivot,
+                direction,
+                dot(subtract(raw, pivot), direction),
+                targets,
+                tolerance,
+                (value) => roundTo(value, STEP_METRES),
+                STEP_METRES,
+              )
+            : { t: related.along, guides: [] };
+        point = add(pivot, direction, along.t);
+        guides = [...related.guides, ...along.guides];
+        note = related.note;
+      }
     }
     const position = toMillimetres(point);
     const next = { ...positions, [handle.end]: position };
@@ -457,6 +522,7 @@ export const lineDragMove = (
       readout:
         lengthReadout(next.start, next.end, lengthMillimetres) +
         (handle.kind === "endDot" ? ` · ${lineAngle(next.start, next.end)}°` : ""),
+      ...(note && { note }),
     };
   }
 
@@ -554,6 +620,7 @@ const snapTranslation = (
 
 /** The ends and centrelines of the given lines, for snapping to. */
 export const lineSnapTargets = (lines: readonly LineItem[]): SnapTargets => ({
+  lines,
   points: lines.flatMap((line) => [toPoint(line.from), toPoint(line.to)]),
   segments: lines.map((line) => ({ from: toPoint(line.from), to: toPoint(line.to) })),
 });
@@ -639,6 +706,17 @@ export const drawSnapGuides = (context: CanvasRenderingContext2D, guides: readon
     if (guide.kind === "point") {
       const size = 6 / scale;
       context.rect(guide.at.x - size, guide.at.y - size, size * 2, size * 2);
+    } else if (guide.kind === "reference") {
+      context.moveTo(guide.from.x, guide.from.y);
+      context.lineTo(guide.to.x, guide.to.y);
+    } else if (guide.kind === "square") {
+      const size = 14 / scale;
+      const along = add(guide.at, guide.along, size);
+      const across = add(guide.at, guide.across, size);
+      const corner = add(along, guide.across, size);
+      context.moveTo(along.x, along.y);
+      context.lineTo(corner.x, corner.y);
+      context.lineTo(across.x, across.y);
     } else {
       context.setLineDash([4 / scale, 3 / scale]);
       context.moveTo(guide.from.x, guide.from.y);

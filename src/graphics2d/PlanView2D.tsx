@@ -763,6 +763,7 @@ export const PlanView2D = ({
         lineDrag.targets,
         viewport.scale,
         lineDrag.free,
+        lineDrag.detach,
       );
       lineDrag.preview = editPlan.previewLineMove(lineDrag.result.move, { detach: lineDrag.detach });
     };
@@ -991,7 +992,7 @@ export const PlanView2D = ({
       if (drawingLine && wallStartRef.current) {
         const start = wallStartRef.current;
         const drawn = lineCursor && drawnEnd(lineCursor, lineFree);
-        drawnReadout = drawnLineReadout(start, drawn?.end);
+        drawnReadout = drawnLineReadout(start, drawn?.end, drawn?.note);
         if (drawn) {
           context.save();
           context.globalAlpha = 0.5;
@@ -1111,7 +1112,7 @@ export const PlanView2D = ({
         drawReadout(
           context,
           { x: cursor.x * viewport.scale + viewport.offsetX, y: cursor.y * viewport.scale + viewport.offsetY },
-          lineDrag.result.readout,
+          [lineDrag.result.readout, lineDrag.result.note ?? []].flat(),
           lineDrag.preview.ok ? undefined : lineDrag.preview.error,
           canvas,
         );
