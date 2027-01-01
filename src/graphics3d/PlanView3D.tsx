@@ -170,7 +170,12 @@ export const PlanView3D = ({
     cameraRef.current = camera;
 
     const pressedKeys = new Set<string>();
-    const movementSpeed = 6;
+    // Metres per second with the keys, slow enough to place the camera precisely, and with Shift held
+    const keySpeed = 2;
+    const fastKeySpeed = 6;
+    // With the on-screen controls pushed all the way
+    const touchSpeed = 6;
+    let shiftHeld = false;
     const reportStatus = () => {
       const state = cameraState(camera);
       reportedCamerasRef.current.add(state);
@@ -417,6 +422,7 @@ export const PlanView3D = ({
       roofHandles.cancel();
       look = undefined;
       pressedKeys.clear();
+      shiftHeld = false;
       canvas.classList.remove("is-looking");
     };
     const pointerCancel = (event: PointerEvent) => {
@@ -455,12 +461,14 @@ export const PlanView3D = ({
       event.stopImmediatePropagation();
     };
     const updatePressedKeys = (event: KeyboardEvent) => {
+      shiftHeld = event.shiftKey;
       if ((look || captured()) && moveKeys.includes(event.code)) {
         pressedKeys.add(event.code);
         event.preventDefault();
       }
     };
     const clearPressedKey = (event: KeyboardEvent) => {
+      shiftHeld = event.shiftKey;
       pressedKeys.delete(event.code);
     };
     const wheel = (event: WheelEvent) => {
@@ -573,7 +581,7 @@ export const PlanView3D = ({
     let drawnMode = lightingSettingsRef.current.mode;
     function animate(time: number) {
       const drewLast = previousFrame === previousTime;
-      const distance = previousTime === 0 ? 0 : movementSpeed * Math.min((time - previousTime) / 1000, 0.1);
+      const elapsed = previousTime === 0 ? 0 : Math.min((time - previousTime) / 1000, 0.1);
       previousTime = time;
 
       const keys = (look || captured()) && pressedKeys.size > 0;
@@ -582,11 +590,14 @@ export const PlanView3D = ({
         // Forward and sideways movement stays level, whichever way the camera is pitched
         const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
         const forward = new THREE.Vector3().crossVectors(camera.up, right);
-        const axis = (positive: string, negative: string) =>
-          keys ? (pressedKeys.has(positive) ? 1 : 0) - (pressedKeys.has(negative) ? 1 : 0) : 0;
-        camera.position.addScaledVector(forward, (axis("KeyW", "KeyS") + touch.forward) * distance);
-        camera.position.addScaledVector(right, (axis("KeyD", "KeyA") + touch.right) * distance);
-        camera.position.y += (axis("KeyE", "KeyQ") + touch.up) * distance;
+        const speed = shiftHeld ? fastKeySpeed : keySpeed;
+        const distance = (positive: string, negative: string, touched: number) => {
+          const key = keys ? (pressedKeys.has(positive) ? 1 : 0) - (pressedKeys.has(negative) ? 1 : 0) : 0;
+          return (key * speed + touched * touchSpeed) * elapsed;
+        };
+        camera.position.addScaledVector(forward, distance("KeyW", "KeyS", touch.forward));
+        camera.position.addScaledVector(right, distance("KeyD", "KeyA", touch.right));
+        camera.position.y += distance("KeyE", "KeyQ", touch.up);
         reportStatus();
       }
 

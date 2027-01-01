@@ -19,13 +19,9 @@
 .touch-joystick {
   position: absolute;
   bottom: 24px;
-  left: 24px;
   display: grid;
-  width: 128px;
-  height: 128px;
   place-items: center;
   border: 2px solid #102a4340;
-  border-radius: 50%;
   background: #ffffff80;
 }
 .touch-joystick-knob {
@@ -34,27 +30,27 @@
   border-radius: 50%;
   background: #102a4380;
 }
-.touch-vertical {
-  position: absolute;
-  right: 24px;
-  bottom: 24px;
-  display: grid;
-  gap: 12px;
-}
-.touch-vertical button {
-  display: grid;
-  width: 56px;
-  height: 56px;
-  place-items: center;
-  padding: 0;
-  border: 2px solid #102a4340;
+.touch-level {
+  left: 24px;
+  width: 128px;
+  height: 128px;
   border-radius: 50%;
-  color: #102a43;
-  background: #ffffff80;
-  touch-action: none;
 }
-.touch-vertical button:active {
-  background: #cfe7fbcc;
+.touch-vertical {
+  right: 24px;
+  width: 64px;
+  height: 160px;
+  border-radius: 32px;
+  color: #102a43;
+}
+.touch-vertical > svg {
+  position: absolute;
+}
+.touch-vertical-up {
+  top: 10px;
+}
+.touch-vertical-down {
+  bottom: 10px;
 }
 /* The selected roof's handles, drawn over the 3D view; the view takes the pointer */
 .plan-view-3d-handles {
