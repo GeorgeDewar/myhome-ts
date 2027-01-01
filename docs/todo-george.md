@@ -16,3 +16,4 @@ Home Designer import
 Sweet Home 3D import
 Test on other houses
 Add more visual tests
+Heating and cooling calculations
