@@ -13,3 +13,13 @@ The app is hosted at https://myhome.dewar.co.nz, on Cloudflare's free plan (deci
   - in the GitHub Worker's `ALLOWED_ORIGINS` secret, as `https://myhome.dewar.co.nz`;
   - a callback URL of the GitHub App, as `https://myhome.dewar.co.nz/`.
 - **Old tabs** keep the version they loaded until reloaded; asset names are hashed, so a deployment doesn't break them mid-session. Reloading after a deployment, before saving, is planned (plan-storage.md).
+
+## Worktrees on the local network
+
+Each worktree's build is at `https://<worktree>.myhome.int.dewar.co.nz`, and the main checkout's at `https://myhome.int.dewar.co.nz` and port 5174 (decided 2027-01-01, so that port numbers needn't be remembered).
+
+- **How:** DNS points both names at the home server, where nginx handles HTTPS and passes every request to port 5174 on the PC with its `Host` header. `pnpm serve` in the main checkout (`scripts/serve.mjs`) picks the worktree from that name. `pnpm serve` in a worktree only builds. New worktrees need no setup.
+- **Names** are those of the folders in `.claude/worktrees`. Part of a name redirects to the whole one if only one worktree matches, so `lighting` finds `basic-lighting`. Any other name lists the worktrees, and when each was last built.
+- **Why nginx on the server:** it already had HTTPS certificates for the local network, so nothing had to be installed on the PC. The wildcard certificate is separate from that of `*.int.dewar.co.nz`, as a wildcard covers one level only.
+- **For GitHub sign-in,** `ALLOWED_ORIGINS` has `https://myhome.int.dewar.co.nz` and `https://*.myhome.int.dewar.co.nz`, and the GitHub App has the callback URL `https://myhome.int.dewar.co.nz/` with wildcard matching on.
+- **Browser storage** is separate for each address, so plans and settings kept in the browser at one aren't at the others.

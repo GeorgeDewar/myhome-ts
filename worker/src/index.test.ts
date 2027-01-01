@@ -77,6 +77,24 @@ it("tolerates spaces, quotes and trailing slashes in the allowed origins", async
   }
 });
 
+it("allows subdomains where an allowed origin has a wildcard", async () => {
+  const { upstream } = fakeGitHub(() => new Response());
+  const wildcard = { ...env, ALLOWED_ORIGINS: "https://*.app.example" };
+  const statusFrom = async (origin: string) =>
+    (await handle(request("/github/token", { method: "OPTIONS", origin }), wildcard, upstream)).status;
+  expect(await statusFrom("https://lighting.app.example")).toBe(204);
+  for (const origin of [
+    "https://app.example",
+    "http://lighting.app.example",
+    "https://a.b.app.example",
+    "https://evilapp.example",
+    "https://lighting.app.example.evil.example",
+    "https://lighting.app.example:8443",
+  ]) {
+    expect(await statusFrom(origin), origin).toBe(403);
+  }
+});
+
 describe("sign-in", () => {
   it("exchanges a code for tokens, adding the client secret", async () => {
     const tokens = { access_token: "ghu_a", expires_in: 28800, refresh_token: "ghr_b", other: "dropped" };

@@ -5,7 +5,10 @@
 export interface Env {
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
-  /** The app's origins, separated by commas, such as `http://localhost:5174`. */
+  /**
+   * The app's origins, separated by commas, such as `http://localhost:5174`. `https://*.app.example` allows every
+   * single-label subdomain of app.example, but not app.example itself.
+   */
   ALLOWED_ORIGINS: string;
 }
 
@@ -31,6 +34,16 @@ export default {
   },
 };
 
+function originMatches(origin: string, allowed: string): boolean {
+  const [start, end, ...rest] = allowed.split("://*.");
+  if (end === undefined) return origin === allowed;
+  if (!start || !end || rest.length > 0) return false;
+  const prefix = `${start}://`;
+  const suffix = `.${end}`;
+  if (!origin.startsWith(prefix) || !origin.endsWith(suffix)) return false;
+  return /^[a-z0-9-]+$/.test(origin.slice(prefix.length, -suffix.length));
+}
+
 export async function handle(request: Request, env: Env, upstream: Fetch): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/") {
@@ -42,7 +55,7 @@ export async function handle(request: Request, env: Env, upstream: Fetch): Promi
   const allowed = (env.ALLOWED_ORIGINS ?? "")
     .split(/[,\s]+/)
     .map((o) => o.replace(/^["']|["']$/g, "").replace(/\/+$/, ""));
-  if (!origin || !allowed.includes(origin)) return text(403, "Origin not allowed");
+  if (!origin || !allowed.some((a) => originMatches(origin, a))) return text(403, "Origin not allowed");
   const cors = corsHeaders(origin);
 
   if (request.method === "OPTIONS") {

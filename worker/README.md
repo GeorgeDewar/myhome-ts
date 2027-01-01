@@ -6,7 +6,7 @@ A Cloudflare Worker that lets the app, running in a browser, use GitHub. It's ne
 - `POST /github/refresh` with `{ refreshToken }` refreshes them.
 - `/github.com/<owner>/<repository>/(info/refs|git-upload-pack|git-receive-pack)` forwards git's requests to github.com, as isomorphic-git's `corsProxy` option builds them. The user's `Authorization` header is passed through.
 
-Everything except `GET /` requires an `Origin` listed in `ALLOWED_ORIGINS`. Other origins and requests without one are refused. Only git's endpoints on github.com are forwarded.
+Everything except `GET /` requires an `Origin` listed in `ALLOWED_ORIGINS`, separated by commas. `https://*.example.com` there allows any one-level subdomain of example.com, but not example.com itself. Other origins and requests without one are refused. Only git's endpoints on github.com are forwarded.
 
 The tests (`src/index.test.ts`) run with the app's tests (`pnpm test` in the project root).
 
@@ -24,7 +24,7 @@ pnpm dev
 
 On GitHub: Settings → Developer settings → GitHub Apps → New GitHub App.
 
-- **Callback URLs:** the app's addresses, such as `http://localhost:5174/` and `https://myhome.dewar.co.nz/` (see `docs/hosting.md`). Up to 10 are allowed.
+- **Callback URLs:** the app's addresses, such as `http://localhost:5174/` and `https://myhome.dewar.co.nz/` (see `docs/hosting.md`). Up to 10 are allowed. With wildcard matching on for one, its subdomains are accepted too: use it only for the local address of the worktrees.
 - **Expire user authorization tokens:** on.
 - **Request user authorization (OAuth) during installation:** on, so that installing also signs in.
 - **Device flow:** off.
