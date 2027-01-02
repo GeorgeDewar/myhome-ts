@@ -43,7 +43,8 @@ export const isMeasured = (level: Level) =>
 /**
  * A level's walls as first laid out: each line of walls to the nearest 100 mm, so that walls that meet still do. The start
  * corner is where it should be, as measuring takes it as correct, and so are lines with only virtual walls along them,
- * which there is nothing to measure to.
+ * which there is nothing to measure to, and lines with only attic walls, which nothing encloses a space beside until the
+ * roof is there.
  */
 const roughWalls = (json: JsonLevel, level: Level): JsonLevel["walls"] => {
   const walls = json.walls ?? [];
@@ -55,7 +56,9 @@ const roughWalls = (json: JsonLevel, level: Level): JsonLevel["walls"] => {
     for (const from of [...new Set(walls.flatMap((wall) => [wall.start[axis], wall.end[axis]]))].sort(
       (a, b) => a - b,
     )) {
-      const solid = walls.some((wall) => !wall.virtual && wall.start[axis] === from && wall.end[axis] === from);
+      const solid = walls.some(
+        (wall) => !wall.virtual && !wall.attic && wall.start[axis] === from && wall.end[axis] === from,
+      );
       let to = from === start || !solid ? from : Math.round(from / ROUGH_STEP_MM) * ROUGH_STEP_MM;
       // Lines close together stay apart and in order, as in a sketch
       const apart = last && Math.min(from - last.from, ROUGH_STEP_MM / 2);
@@ -155,7 +158,7 @@ export const planMeasurements = (rough: Plan, level: Level, target: Level): Plan
       take(next.span);
       continue;
     }
-    if (progress && progress.done < progress.total) {
+    if (progress?.remaining.some((wall) => !wall.attic)) {
       throw new Error(`Only ${progress.done} of ${level.name}'s ${progress.total} lines of walls can be measured.`);
     }
     const { start, end } = spanInPlan(taken.at(-1)!)!;

@@ -1,11 +1,13 @@
 import path from "node:path";
-import type { JsonBuilding, JsonLevel, JsonOpening, JsonPlan, JsonWall } from "../model/json/Document";
+import type { JsonBuilding, JsonLevel, JsonOpening, JsonPlan, JsonRoom, JsonWall } from "../model/json/Document";
 import { itemRectangle } from "../model/geom/openingArrangement";
 import { inheritedSettings } from "../model/openingSettings";
 import type { Level } from "../model/Level";
 import { defaultLabelPosition } from "../model/geom/labelPosition";
 import { roomPolygon, wallsPolygon } from "../model/geom/roomPolygon";
 import { areasWithin, wallAreas, type WallArea } from "../model/geom/enclosedSpaces";
+import { isRoofEdgeId } from "../model/roofEdgeIds";
+import type { Wall } from "../model/Wall";
 import type { Building } from "../model/Building";
 import { levelItemNames } from "../model/itemNames";
 import type { AppDriver, Position } from "./driver";
@@ -49,8 +51,8 @@ export async function buildWalls(
   await app.fitView(extent);
   await app.menu("Add", /^Wall/);
   for (const wall of walls) {
-    const known = new Set(["id", "name", "type", "start", "end", "virtual", "attic", "openings", "lights"]);
-    if (wall.type === "glazed") ["width", "frame"].forEach((key) => known.add(key));
+    const known = new Set(["id", "name", "type", "start", "end", "virtual", "attic", "width", "openings", "lights"]);
+    if (wall.type === "glazed") known.add("frame");
     failOnUnknown(wall, known, "a wall");
     await app.drawLine(wall.start, wall.end, extent);
     await app.editDrawn();
@@ -58,6 +60,7 @@ export async function buildWalls(
     await app.check("Virtual", !!wall.virtual);
     await app.check("Attic", !!wall.attic);
     if (wall.type === "glazed") await app.makeGlazed(wall);
+    else if (wall.width !== undefined) await app.setWallWidth(wall.width);
     await app.fixEnds(wall.start, wall.end);
     await app.ok();
   }
@@ -73,6 +76,8 @@ export async function measureLevel(
   place: Place,
   measurements: readonly PlannedMeasurement[],
   extent: readonly [Position, Position],
+  /** How many lines can't be measured yet, as they have only attic walls, and the roof isn't there. */
+  unmeasured = 0,
 ) {
   await app.chooseLevel(place.building, place.level);
   await app.fitView(extent);
@@ -82,7 +87,8 @@ export async function measureLevel(
     await app.measure(measurement);
   }
   const [done, total] = await app.measuredLines();
-  if (done < total) throw new Error(`Only ${done} of ${total} lines of walls are measured on ${place.level}.`);
+  if (done < total - unmeasured)
+    throw new Error(`Only ${done} of ${total} lines of walls are measured on ${place.level}.`);
   await app.page.keyboard.press("Escape");
 }
 
@@ -163,8 +169,8 @@ export async function buildBuilding(app: AppDriver, building: JsonBuilding, firs
 }
 
 /** Where a room's label goes unless placed: as far inside it as can be. */
-export const roomPoint = (level: Level, index: number): Position => {
-  const corners = roomPolygon(level.rooms[index]);
+export const roomPoint = (level: Level, id: string): Position => {
+  const corners = roomPolygon(level.rooms.find((room) => room.id === id)!);
   const { x, y } = defaultLabelPosition(corners);
   return [Math.round(x * 1000), Math.round(y * 1000)];
 };
@@ -172,7 +178,8 @@ export const roomPoint = (level: Level, index: number): Position => {
 /**
  * Adds a level's rooms with the Room tool, picking the areas each covers and naming it, then sets whether it's outdoors or
  * an attic space, and its label: text, size and rotation in the label's property window, and its place by dragging it.
- * Its own settings, such as its lining, are set afterwards, in its property window again.
+ * Its own settings, such as its lining, are set afterwards, in its property window again. Rooms bounded by the edges of
+ * roofs, as attics, are added with `overRoofs`, once the roofs are there.
  */
 export async function buildRooms(
   app: AppDriver,
@@ -180,30 +187,37 @@ export async function buildRooms(
   json: JsonLevel,
   level: Level,
   extent: readonly [Position, Position],
+  overRoofs = false,
 ) {
-  const rooms = json.rooms ?? [];
+  const all = json.rooms ?? [];
+  // Those not being added now are left out, but the rest keep their places in the plan
+  const rooms = [...all.entries()].filter(([, room]) => hasRoofEdge(room) === overRoofs);
   if (rooms.length === 0) return;
   await app.chooseLevel(place.building, place.level);
   await app.menu("Add", /^Room/);
-  for (const [index, room] of rooms.entries()) {
-    const { areas, wanted } = areasFor(level, roomPolygon(level.rooms[index]));
+  for (const [, room] of rooms) {
+    const { areas, wanted } = areasFor(
+      level,
+      roomPolygon(level.rooms.find(({ id }) => id === room.id)!),
+      overRoofs ? level.roomBoundaries : level.walls,
+    );
     await pickAreas(app, areas, new Set(), wanted, extent);
     await app.nameNew(room);
   }
   await app.page.keyboard.press("Escape");
-  for (const [index, room] of rooms.entries()) {
+  for (const [index, room] of rooms) {
     if (!room.outdoor && !room.attic) continue;
-    const nth = rooms.slice(0, index).filter((other) => other.name === room.name).length;
+    const nth = all.slice(0, index).filter((other) => other.name === room.name).length;
     await app.editInTree(place, "Rooms", room.name, nth);
     await app.check("Outdoors", !!room.outdoor);
     await app.check("Attic space", !!room.attic);
     await app.ok();
   }
-  for (const [index, room] of rooms.entries()) {
+  for (const [index, room] of rooms) {
     const label = room.label;
     if (!label) continue;
-    const nth = rooms.slice(0, index).filter((other) => other.name === room.name).length;
-    const at = roomPoint(level, index);
+    const nth = all.slice(0, index).filter((other) => other.name === room.name).length;
+    const at = roomPoint(level, room.id);
     await app.ensureVisible([at], extent);
     // Close enough to place a label within a few millimetres
     await app.zoomTo(at, 150);
@@ -226,9 +240,9 @@ export async function buildRooms(
     await app.page.keyboard.press("Escape");
   }
   // After Outdoors is applied, as it decides which settings a room has
-  for (const [index, room] of rooms.entries()) {
+  for (const [index, room] of rooms) {
     if (!room.defaults) continue;
-    const nth = rooms.slice(0, index).filter((other) => other.name === room.name).length;
+    const nth = all.slice(0, index).filter((other) => other.name === room.name).length;
     await app.editInTree(place, "Rooms", room.name, nth);
     await app.setItemSettings(room.defaults);
     await app.ok();
@@ -437,9 +451,12 @@ async function pickAreas(
   await app.page.keyboard.press("Enter");
 }
 
+/** Whether edges of roofs bound a room. */
+const hasRoofEdge = (room: JsonRoom) => room.walls.some(({ ref }) => isRoofEdgeId(ref));
+
 /** The areas a room's or roof's walls go round, as the Room and Roof tools offer them. */
-const areasFor = (level: Level, corners: { x: number; y: number }[]) => {
-  const { areas } = wallAreas(level);
+const areasFor = (level: Level, corners: { x: number; y: number }[], walls: readonly Wall[] = level.walls) => {
+  const { areas } = wallAreas(level, walls);
   return { areas, wanted: new Set(areasWithin(areas, corners)) };
 };
 

@@ -11,6 +11,7 @@ import { isSelectionTarget, type SelectionState, type SelectionTarget } from "..
 import type { Fence } from "../model/Fence";
 import { Opening, type OpeningItem, type SlidingDoor, type StandardDoor } from "../model/Opening";
 import type { Roof } from "../model/Roof";
+import { RoofEdgeWall } from "../model/RoofEdgeWall";
 import type { Room } from "../model/Room";
 import type { Wall } from "../model/Wall";
 import type { JsonGeoreference } from "../model/json/Document";
@@ -570,6 +571,7 @@ export const targetPoints = (target: SelectionTarget): Point[] => {
     lines.flatMap((line) => [toPoint(line.from), toPoint(line.to)]);
   switch (target.kind) {
     case "wall":
+    case "roofEdge":
     case "fence":
       return ends([target.item]);
     case "building":
@@ -617,6 +619,7 @@ const finishedPolygon = (wall: Wall): Point[] => {
 /** The roofs shown, and how near one of their lines, in metres, a point must be to pick a roof. */
 export type RoofHits = { geometries: readonly RoofGeometry[]; tolerance: number };
 
+/** What is at a point, the topmost last. `walls` can include the edges of roofs that bound rooms. */
 export const targetsAtPoint = (
   point: Point,
   walls: Wall[],
@@ -634,7 +637,7 @@ export const targetsAtPoint = (
   });
   walls.forEach((wall) => {
     if (!isInsidePolygon(point, finishedPolygon(wall))) return;
-    targets.push({ kind: "wall", item: wall });
+    targets.push(wall instanceof RoofEdgeWall ? { kind: "roofEdge", item: wall } : { kind: "wall", item: wall });
     wall.openings.forEach((opening) => {
       if (!isInsidePolygon(point, openingPolygon(wall, opening))) return;
       targets.push({ kind: "opening", item: opening });
@@ -718,7 +721,7 @@ export const isVisibleTarget = (
   if (target.kind === "room") return rooms.includes(target.item);
   if (target.kind === "roomLabel" || target.kind === "building" || target.kind === "level") return false;
   if (target.kind === "fence") return fences.includes(target.item);
-  if (target.kind === "wall") return walls.includes(target.item);
+  if (target.kind === "wall" || target.kind === "roofEdge") return walls.includes(target.item);
   if (target.kind === "roof") return roofs.includes(target.item);
   if (target.kind === "light") return lights.includes(target.item);
   // Drawn, with its own selection, by `measurementLines.ts`
@@ -755,7 +758,7 @@ export const drawSelection = (
       }
       return;
     }
-    if (target.kind === "wall" || target.kind === "fence") {
+    if (target.kind === "wall" || target.kind === "roofEdge" || target.kind === "fence") {
       drawPolygon(context, target.item.basicPolygon2D().map(toPoint));
       context.stroke();
       return;

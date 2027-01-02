@@ -4,6 +4,7 @@ import { Level } from "../model/Level";
 import { Plan } from "../model/Plan";
 import type { Roof } from "../model/Roof";
 import { Room } from "../model/Room";
+import { placeRoofEdgeWalls, roofEdgeWall } from "../model/RoofEdgeWall";
 import { selectionTargetForOpeningItem, type SelectionState, type SelectionTarget } from "./selection";
 
 // Paths find a plan's objects again in a replacement plan, such as the result of an undo, by their type and ID.
@@ -65,6 +66,14 @@ export function findTarget(plan: Plan, { kind, id }: TargetPath): SelectionTarge
     }
     case "roof": {
       const item = findRoof(plan, id);
+      return item && { kind, item };
+    }
+    case "roofEdge": {
+      const edges = plan.buildings.flatMap(({ roofs }) =>
+        roofs.flatMap((roof) => roof.edges.map((edge) => roofEdgeWall(roof, edge))),
+      );
+      placeRoofEdgeWalls(edges);
+      const item = withId(edges, id);
       return item && { kind, item };
     }
     case "opening": {

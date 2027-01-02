@@ -30,6 +30,7 @@ export class Building {
     building.levels.forEach((level) => (level.building = building));
     building.roofs = (json.roofs ?? []).map((roof) => Roof.fromJson(roof, building.levels));
     building.roofs.forEach((roof) => (roof.building = building));
+    building.levels.forEach((level, index) => level.readRooms(json.levels[index]));
     return building;
   }
 

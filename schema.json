@@ -415,7 +415,12 @@
             "type": "object",
             "required": ["ref"],
             "unevaluatedProperties": false,
-            "properties": { "ref": { "type": "string" } }
+            "properties": {
+              "ref": {
+                "type": "string",
+                "description": "The id of a wall of the room's level, or of an edge of a roof on a lower level of the building, which bounds the room as a wall does, as round an attic space. An edge's id is the roof's id, a dot and the id of the wall under it, such as lowerRoof.wall30, with .2 and so on added for a wall's later edges where it is in the roof's outline more than once. The room reaches out to the eaves at a sloped edge, and to the middle of the wall under a gable edge, and follows the roof when it changes. Edges in line with each other count as one, so only one of them is listed."
+              }
+            }
           }
         }
       }

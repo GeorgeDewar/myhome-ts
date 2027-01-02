@@ -8,6 +8,7 @@ import {
   type SelectionState,
   type SelectionTarget,
 } from "../gui/selection";
+import { gableWalls, gableWallTops, isOverGable, underGableWalls, type GableWall } from "../model/geom/gableWalls";
 import { pointInPolygon, roomPolygon } from "../model/geom/roomPolygon";
 import type { Polygon } from "polygon-clipping";
 import { ceilingPieces } from "../model/geom/ceilings";
@@ -1212,12 +1213,13 @@ const wallGroup = (
     const plates = lowered.flatMap((stretch) =>
       stretch.slice(1).flatMap(([x1, y1], index): [number, number][][] => {
         const [x0, y0] = stretch[index];
-        return x1 - x0 < 1e-6
+        // None where nothing of the wall is left under it
+        return x1 - x0 < 1e-6 || Math.max(y0, y1) < member
           ? []
           : [
               [
-                [x0, y0 - member],
-                [x1, y1 - member],
+                [x0, Math.max(0, y0 - member)],
+                [x1, Math.max(0, y1 - member)],
                 [x1, y1],
                 [x0, y0],
               ],
@@ -1500,7 +1502,7 @@ const claddingColour = ({ wall, room, cladding }: WallCladdingPiece, level: Leve
 /**
  * The stretches of a level's cladding, each with how far below the level's floor it starts, which depends on the
  * floor structure on the wall's other side: down over the joists, a little over a slab's edge, or to the floor. Each is
- * in its paint, or else the cladding's own colour. Attic walls aren't drawn, so the rest is clad as if they and their
+ * in its paint, or else the cladding's own colour. Attic walls are drawn only as gables' own walls (`gableWalls`), so the rest is clad as if they and their
  * rooms weren't there, which closes corners where one carries on from a wall of the storey.
  */
 const claddingStretches = (level: Level): CladdingStretch[] =>
@@ -1586,8 +1588,54 @@ const gableGapCladding = (geometry: RoofGeometry): (CladdingStretch & { top: Wal
       // On the soffit, which carries on under it
       bottom: soffit + SOFFIT_THICKNESS_METRES,
       colour: claddingColour(piece, level),
-      top: { height: soffit, raised: gableTop(geometry, piece, soffit, drop) },
+      top: {
+        height: soffit,
+        raised: underGableWalls(
+          geometry,
+          wall,
+          gableTop(geometry, piece, soffit, drop),
+          Math.max(soffit, level.framingHeight.metres),
+        ),
+      },
     };
+  });
+};
+
+/**
+ * The cladding of a gable's own wall, on its outside face: from the top of the framing of the level below, over the
+ * joists, up to the verge soffit, and along to the backs of the fascias.
+ */
+const gableWallCladding = ({ wall, geometry, stretches }: GableWall): (CladdingStretch & { top: WallTop })[] => {
+  const level = wall.level;
+  const cladding = level && resolveWallCladding(level.defaultsScopes());
+  const line = geometry.outlineLines.find((candidate) =>
+    candidate.edges.some((edge) => geometry.gables.includes(edge) && isOverGable(wall, edge.wall)),
+  );
+  if (!level || !cladding || !line) return [];
+  const { direction, length, at } = frame(wall);
+  // Face A is on the side of the wall's normal, and the line's normal is inwards
+  const sign = -direction.y * line.n.x + direction.x * line.n.y < 0 ? 1 : -1;
+  const near = (sign * wall.width.metres) / 2;
+  const far = near + sign * claddingDepth(cladding).metres;
+  const bottom = -floorStructureDepth(level.floorStructure).metres;
+  const drop = vergeSoffitDrop(geometry) ?? 0;
+  const thickness = geometry.roof.fascia().thickness.metres;
+  return stretches.flatMap((stretch) => {
+    const from = Math.max(0, stretch[0][0] + thickness);
+    const to = Math.min(length, stretch.at(-1)![0] - thickness);
+    if (to - from < 1e-6) return [];
+    const piece: WallCladdingPiece = {
+      wall,
+      face: sign > 0 ? "A" : "B",
+      cladding,
+      polygon: [[at(from, near), at(to, near), at(to, far), at(from, far), at(from, near)]],
+      from,
+      to,
+      near,
+      far,
+    };
+    const raised = [stretch.map(([along, height]): [number, number] => [along, Math.max(bottom, height - drop)])];
+    return [{ piece, bottom, colour: claddingColour(piece, level), top: { height: bottom, raised } }];
   });
 };
 
@@ -1629,7 +1677,7 @@ const fitCladdingToRoofs = (
       // Where a storey above cuts the roof away there is no soffit, and the cladding carries on up to the storey's
       const cut = geometry.cuts.length > 0;
       const raised = gable
-        ? gableTop(geometry, piece, height, drop ?? 0)
+        ? underGableWalls(geometry, piece.wall, gableTop(geometry, piece, height, drop ?? 0))
         : cut
           ? gableTop(geometry, piece, height, Infinity)
           : [];
@@ -1861,7 +1909,7 @@ export const createPlanGeometry = (
         // A glazed wall's top is worked out on its own (`glazedWallTop`)
         if (wall.virtual || wall.attic || wall.glazed) continue;
         if (geometry.gables.some((edge) => edge.wall === wall)) {
-          for (const stretch of roofProfileAlong(geometry, wall)) {
+          for (const stretch of underGableWalls(geometry, wall, roofProfileAlong(geometry, wall))) {
             if (stretch.some(([, height]) => height > plates + 1e-3))
               add(raisedWalls, wall, clampStretch(stretch, plates, 1));
           }
@@ -1873,6 +1921,7 @@ export const createPlanGeometry = (
         }
       }
     }
+    const ownGables = gableWalls(roofs);
     const soffitPlans = eavesSoffits(roofs);
     const claddings = new Map(
       building.levels.map((level) => [level, showWallCladding ? claddingStretches(level) : []] as const),
@@ -1936,6 +1985,30 @@ export const createPlanGeometry = (
             environment,
             raisedWalls.get(wall),
             loweredWalls.get(wall),
+          ),
+        );
+      }
+      // Gables' own walls are framed up past the roof and cut along its underside
+      for (const gable of ownGables) {
+        const { wall, geometry, stretches } = gable;
+        if (wall.level !== level) continue;
+        const peak = Math.max(...stretches.flat().map(([, y]) => y)) + FRAMING_MEMBER_METRES;
+        const depth = geometry.roof.undersideDepth().metres;
+        const clad = showWallCladding ? gableWallCladding(gable) : [];
+        group.add(
+          wallGroup(
+            wall,
+            [{ from: 0, to: frame(wall).length, drop: 0 }],
+            peak,
+            elevation,
+            linings.filter((piece) => piece.wall === wall),
+            () => peak,
+            { start: 0, end: 0 },
+            [],
+            clad.map((stretch) => ({ ...stretch, courses: firstCourse - elevation })),
+            environment,
+            [],
+            gableWallTops(gable, depth),
           ),
         );
       }

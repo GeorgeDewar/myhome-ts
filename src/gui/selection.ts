@@ -8,6 +8,7 @@ import type { Level } from "../model/Level";
 import type { Measurement } from "../model/Measurement";
 import { spanEnds } from "../model/geom/measurements";
 import type { Roof } from "../model/Roof";
+import type { RoofEdgeWall } from "../model/RoofEdgeWall";
 import type { Room } from "../model/Room";
 import type { Wall } from "../model/Wall";
 
@@ -19,6 +20,7 @@ export type SelectionTarget =
   | { kind: "wall"; item: Wall }
   | { kind: "fence"; item: Fence }
   | { kind: "roof"; item: Roof }
+  | { kind: "roofEdge"; item: RoofEdgeWall }
   | { kind: "light"; item: FixedLight }
   | { kind: "measurement"; item: Measurement }
   | { kind: "opening"; item: Opening }
@@ -37,6 +39,7 @@ export const selectionTargetNames: Record<SelectionTarget["kind"], string> = {
   wall: "Wall",
   fence: "Fence",
   roof: "Roof",
+  roofEdge: "Roof Edge",
   light: "Light",
   measurement: "Measurement",
   opening: "Opening",
@@ -67,6 +70,7 @@ export const targetPoints = (target: SelectionTarget): { x: number; y: number }[
     case "roomLabel":
       return roomPolygon(target.item);
     case "wall":
+    case "roofEdge":
     case "fence":
       return [metres(target.item.from), metres(target.item.to)];
     case "roof":

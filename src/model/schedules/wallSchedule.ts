@@ -1,6 +1,7 @@
 import { wallCladdingTypeOptions, wallLiningTypeOptions } from "../defaultsFields";
 import { compassPoint, faceBearing } from "../geom/compass";
 import { polygonsArea } from "../geom/polygonArea";
+import { gableWalls } from "../geom/gableWalls";
 import { roofGeometry } from "../geom/roofGeometry";
 import { wallElevation, withoutOpenings } from "../geom/wallElevation";
 import { frame } from "../geom/wallLinings";
@@ -72,7 +73,7 @@ export const wallSchedule: Schedule<WallRow> = {
   name: "Walls",
   one: "wall",
   many: "walls",
-  note: "Areas are of one side of each wall. Virtual walls and the outlines of attic spaces aren't listed.",
+  note: "Areas are of one side of each wall. Virtual walls and the outlines of attic spaces aren't listed, other than a gable's own wall.",
   columns: [
     { id: "name", label: "Name", value: ({ name }) => name },
     ...placeColumns,
@@ -161,12 +162,13 @@ export const wallSchedule: Schedule<WallRow> = {
   rows: (plan) =>
     plan.buildings.flatMap((building) => {
       const roofs = building.roofs.flatMap((roof) => roofGeometry(roof) ?? []);
+      const gables = new Set(gableWalls(roofs).map(({ wall }) => wall));
       return [...building.levels]
         .sort((a, b) => a.number - b.number)
         .flatMap((level) => {
           const names = levelItemNames(level);
           return level.walls
-            .filter((wall) => !wall.virtual && !wall.attic)
+            .filter((wall) => !wall.virtual && (!wall.attic || gables.has(wall)))
             .map((wall): WallRow => {
               const elevation = wallElevation(wall, roofs);
               const heights = elevation.flat(2).map(([, height]) => height);

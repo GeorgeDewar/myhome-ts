@@ -427,10 +427,15 @@ export class AppDriver {
     await this.page.locator("dialog.materials-dialog").getByRole("button", { name: "Close", exact: true }).click();
   }
 
+  /** Sets a wall's own width, of its framing or its frame, in its open property window. */
+  async setWallWidth(width: number) {
+    await this.properties.locator(`#${fieldId("width", "property")}`).fill(String(width));
+  }
+
   /** Makes the wall in the open property window a glazed one, with its depth and what its frame holds. */
   async makeGlazed({ width, frame }: { width?: number; frame?: JsonFramePart }) {
     await this.properties.getByLabel("Type", { exact: true }).selectOption("glazed");
-    if (width !== undefined) await this.properties.locator(`#${fieldId("width", "property")}`).fill(String(width));
+    if (width !== undefined) await this.setWallWidth(width);
     if (frame) await this.setFrame(frame);
   }
 

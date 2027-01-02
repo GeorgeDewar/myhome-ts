@@ -13,7 +13,7 @@ import type { SelectionTarget } from "./selection";
 /** The targets edited in the property window; openings and their items have the opening editor. */
 export type PropertyTarget = Extract<
   SelectionTarget,
-  { kind: "building" | "level" | "room" | "roomLabel" | "wall" | "fence" | "roof" | "light" }
+  { kind: "building" | "level" | "room" | "roomLabel" | "wall" | "fence" | "roof" | "roofEdge" | "light" }
 >;
 
 /** A roof edge's settings in the property window; blank pitch and overhang inherit. */
@@ -242,6 +242,10 @@ export const createPropertyDraft = (target: PropertyTarget): PropertyDraft => {
         outdoor: target.item.outdoor ?? false,
         attic: target.item.attic ?? false,
       };
+      break;
+    case "roofEdge":
+      // It follows its roof, so there is nothing of its own to edit
+      values = {};
       break;
     case "roomLabel":
       values = {

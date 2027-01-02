@@ -34,12 +34,14 @@ type Piece = { from: string; to: string; point: Point; wall: Wall };
  * group of joined walls each is in, for picking the areas a room or roof covers. Wall ends within 10mm of each other
  * meet, walls are split where others end on them (within 10mm) or cross them, and wall ends that lead nowhere are left
  * out. `outline` gives the walls round some of the areas, in order, or undefined unless they make one area without
- * holes, or if a room listing its walls wouldn't have its outline.
+ * holes, or if a room listing its walls wouldn't have its outline. For a room, `walls` is the level's `roomBoundaries`,
+ * which adds the edges of the roofs below.
  */
 export const wallAreas = (
   level: Level,
+  walls: readonly Wall[] = level.walls,
 ): { areas: WallArea[]; outline: (ids: ReadonlySet<string>) => EnclosedSpace | undefined } => {
-  const traced = tracedAreas(level);
+  const traced = tracedAreas(walls);
   // Groups of joined walls, by the vertices they share
   const parent = new Map<string, string>();
   const find = (key: string): string => {
@@ -125,10 +127,9 @@ const pointInside = (polygon: readonly Point[]) => {
     .find((point) => pointInPolygon(point, polygon));
 };
 
-// Each area that the level's walls trace out, with it on the left of every piece: enclosed spaces have positive areas,
+// Each area that walls trace out, with it on the left of every piece: enclosed spaces have positive areas,
 // in square metres, and the outsides of groups of joined walls negative ones
-const tracedAreas = (level: Level) => {
-  const walls = level.walls;
+const tracedAreas = (walls: readonly Wall[]) => {
   // Ends that nearly meet are taken as at the first of them
   const joined: Point[] = [];
   const join = (point: Point) => {

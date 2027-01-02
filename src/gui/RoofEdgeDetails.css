@@ -1,0 +1,21 @@
+.roof-edge-details {
+  margin: 6px 0 10px;
+}
+
+.roof-edge-details > div {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.roof-edge-details dt {
+  color: var(--muted);
+}
+
+.roof-edge-details dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

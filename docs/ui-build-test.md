@@ -29,7 +29,7 @@ Roughly how someone would build the house:
    - **Lights:** Add → Light, clicking in a room for one on the ceiling and beside a wall for one on its face, then its ID and exact place in its properties. They come after measuring, so that the walls are where they should be.
    - **Openings:** Add → Opening, clicking the wall where the opening's centre is. In the opening editor, set position, size, shape and lining, and add the windows, doors and posts with their settings.
    - **Level defaults.**
-7. **Roofs:** Add → Roof, clicking the areas. In the roof's properties, set the name, pitch, overhang, eaves height and the edges table. Set the roof's defaults.
+7. **Roofs:** Add → Roof, clicking the areas. In the roof's properties, set the name, pitch, overhang, eaves height and the edges table. Set the roof's defaults. Then the rooms bounded by roofs' edges, as attics, as in step 6.
 8. **Fences:** Add → Fence, then the fence's properties.
 
 ### Clicking in the right place
@@ -55,7 +55,7 @@ Added on 2026-12-31. The House's floors are captured as a real house is: laid ou
 
 ## What it compares, and what it allows
 
-- **Most things must match exactly:** IDs, coordinates of fences, sizes, settings and defaults. Lists must also be in the same order: walls, rooms, openings, roofs and fences are created in the plan's order, so they come out in it.
+- **Most things must match exactly:** IDs, coordinates of fences, sizes, settings and defaults. Lists must also be in the same order: walls, rooms, openings, roofs and fences are created in the plan's order, so they come out in it. Rooms are compared in order of ID, as those bounded by roofs' edges are added after the roofs.
 - **A room may start its list of walls at a different wall,** or go round the other way, because the Room tool chooses where to start. The test treats these as the same room.
 - **Ends of walls:** may be up to 6mm out across or down the plan, as measurements with error in them place them. The measurements themselves, and the corner each floor is measured from, are left out of the comparison, as the test takes its own rather than the ones in the plan.
 - **Materials:** the photo steps make each texture again from its picture, so its file has another name, and its plain colour may be up to 8 out of 255 in red, green or blue.

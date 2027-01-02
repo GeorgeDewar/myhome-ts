@@ -10,6 +10,7 @@ import planJson from "../testData/McKeefry.json";
 import { planDifferences } from "./compare";
 import { AppDriver } from "./driver";
 import { measurementHolds } from "../model/geom/measurements";
+import { measurementProgress } from "../model/geom/measurementProgress";
 import { Plan } from "../model/Plan";
 import { isMeasured, planMeasurements, roughPlan } from "./measuring";
 import {
@@ -145,12 +146,18 @@ const furthestOut = (expected: JsonPlan, actual: JsonPlan) => {
   return Math.max(...places(actual).map((value, index) => Math.abs(value - wanted[index])));
 };
 
-/** A plan without the corners that its levels are measured from. */
+/**
+ * A plan without the corners that its levels are measured from, and with its rooms in order of ID, as those over roofs are
+ * added last.
+ */
 const withoutStartCorners = (json: JsonPlan): JsonPlan => ({
   ...json,
   buildings: json.buildings?.map((building) => ({
     ...building,
-    levels: building.levels.map(({ measurementStart: _corner, ...level }) => level),
+    levels: building.levels.map(({ measurementStart: _corner, ...level }) => ({
+      ...level,
+      ...(level.rooms && { rooms: [...level.rooms].sort((a, b) => a.id.localeCompare(b.id)) }),
+    })),
   })),
 });
 
@@ -194,8 +201,10 @@ async function buildThroughUi(app: AppDriver) {
         // After the rooms, as a room's lining is part of what is measured
         if (isMeasured(shown)) {
           const measurements = planMeasurements(roughModel, roughLevel, shown);
+          const progress = measurementProgress(roughLevel);
+          const unmeasured = progress ? progress.total - progress.done : 0;
           await timed(`${where}: ${measurements.length} measurements`, () =>
-            measureLevel(app, place, measurements, extent),
+            measureLevel(app, place, measurements, extent, unmeasured),
           );
         }
       }
@@ -211,6 +220,14 @@ async function buildThroughUi(app: AppDriver) {
       await timed(`${building.name}: ${building.roofs?.length ?? 0} roofs`, () =>
         buildRoofs(app, building, model.buildings[buildingIndex], extent),
       );
+      if (!skipped.has("rooms")) {
+        await timed(`${building.name}: rooms over roofs`, async () => {
+          for (const [index, level] of building.levels.entries()) {
+            const shown = model.buildings[buildingIndex].levels[index];
+            await buildRooms(app, { building: building.name, level: level.name }, level, shown, extent, true);
+          }
+        });
+      }
     }
   }
   if (!skipped.has("fences")) await timed(`${plan.fences?.length ?? 0} fences`, () => buildFences(app, plan, extent));

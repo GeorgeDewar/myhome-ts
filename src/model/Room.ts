@@ -11,6 +11,7 @@ import {
 import type { JsonRoom, JsonRoomDefaults, JsonRoomLabel } from "./json/Document";
 import type { Level } from "./Level";
 import { resolveDefaultLighting, type FixedLight } from "./Light";
+import { placeRoofEdgeWalls } from "./RoofEdgeWall";
 import type { Wall } from "./Wall";
 
 export class Room {
@@ -23,13 +24,28 @@ export class Room {
    * window in such a wall looks out above the roof.
    */
   public attic?: boolean;
+  #walls: readonly Wall[];
+
   constructor(
     public name: string,
-    public walls: readonly Wall[],
+    walls: readonly Wall[],
     public label?: JsonRoomLabel,
     public id: string = generatedId("room"),
-  ) {}
+  ) {
+    this.#walls = walls;
+  }
 
+  /** The walls round the room, in order, which can include edges of roofs below (`RoofEdgeWall`), placed by them. */
+  get walls(): readonly Wall[] {
+    placeRoofEdgeWalls(this.#walls);
+    return this.#walls;
+  }
+
+  set walls(walls: readonly Wall[]) {
+    this.#walls = walls;
+  }
+
+  /** `wallsById` has the walls of the room's level, and the edges of roofs below it. */
   static fromJson(json: JsonRoom, wallsById: ReadonlyMap<string, Wall>): Room {
     if (json.walls === undefined) throw new Error(`Room '${json.name}' requires a walls array`);
     const walls = json.walls.map(({ ref }) => {

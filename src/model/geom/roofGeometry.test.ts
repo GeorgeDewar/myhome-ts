@@ -1,3 +1,4 @@
+import { Distance } from "./Distance";
 import { describe, expect, it } from "vitest";
 import { Plan } from "../Plan";
 import type { JsonPlan, JsonRoof, JsonWall } from "../json/Document";
@@ -214,6 +215,16 @@ describe("roofGeometry", () => {
     // The east end is still a full hip beyond the upper storey
     expect(lower.lines.some((line) => line.kind === "ridge")).toBe(true);
     expect(roofGeometry(building.roofs[1])!.cuts).toHaveLength(0);
+  });
+
+  it("is cut away right up to walls in line but with thinner framing, leaving nothing inside them to flash", () => {
+    const building = planWith([
+      { id: "lower", name: "Lower", level: "ground", edges: edges(["south", "east", "north", "west"], ["west"]) },
+      { id: "upper", name: "Upper", level: "upper", edges: edges(["uSouth", "uEast", "uNorth", "uWest"]) },
+    ]);
+    for (const wall of building.levels[1].walls) wall.explicitWidth = Distance.fromJson(88);
+    const lower = roofGeometry(building.roofs[0])!;
+    expect(lower.cuts).toHaveLength(1);
   });
 
   it("carries the cut out through the eaves only beside walls in line with the walls below, however wide the eaves", () => {

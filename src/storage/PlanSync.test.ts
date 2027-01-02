@@ -356,7 +356,16 @@ describe("PlanSync", () => {
     // levels by ID
     const { openingLining, ...otherDefaults } = testPlan.defaults;
     const { measurements: _measurements, ...unmeasured } = testPlan;
-    const buildings = testPlan.buildings.map(({ roofs: _roofs, ...building }) => building);
+    // Without roofs, there are no rooms bounded by their edges
+    const buildings = testPlan.buildings.map(({ roofs: _roofs, ...building }) => ({
+      ...building,
+      levels: building.levels.map((level) => ({
+        ...level,
+        ...("rooms" in level && {
+          rooms: level.rooms?.filter((room) => !room.walls.some(({ ref }) => ref.includes("."))),
+        }),
+      })),
+    }));
     const formatOne = {
       ...unmeasured,
       buildings,

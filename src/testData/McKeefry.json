@@ -2274,7 +2274,14 @@
               ]
             },
             { "id": "wall49", "type": "timberFramed", "start": [16995, 14794], "end": [16995, 11479] },
-            { "id": "wall50", "type": "timberFramed", "start": [25242, 6250], "end": [25242, 15433], "attic": true },
+            {
+              "id": "wall50",
+              "type": "timberFramed",
+              "start": [25218, 5738],
+              "end": [25218, 18057],
+              "width": 45,
+              "attic": true
+            },
             { "id": "wall51", "type": "timberFramed", "start": [19018, 12708], "end": [18105, 12708], "virtual": true },
             { "id": "wall52", "type": "timberFramed", "start": [13834, 11479], "end": [13834, 14794] },
             { "id": "wall53", "type": "timberFramed", "start": [18105, 11479], "end": [16995, 11479], "virtual": true },
@@ -2370,17 +2377,12 @@
               ]
             },
             { "id": "wall61", "type": "timberFramed", "start": [18105, 12708], "end": [18105, 11479], "virtual": true },
-            { "id": "wall62", "type": "timberFramed", "start": [10786, 6250], "end": [25242, 6250], "virtual": true },
-            { "id": "wall64", "type": "timberFramed", "start": [25242, 16599], "end": [10786, 16599], "virtual": true },
-            { "id": "wall65", "type": "timberFramed", "start": [25242, 15433], "end": [25242, 16599], "attic": true },
-            { "id": "wall66", "type": "timberFramed", "start": [10786, 7702], "end": [10786, 6250], "attic": true },
-            { "id": "wall67", "type": "timberFramed", "start": [10786, 16599], "end": [10786, 14794], "attic": true },
             {
               "id": "garageLowerAtticBoundary",
               "name": "Garage Lower Attic boundary",
               "type": "timberFramed",
               "start": [16995, 14794],
-              "end": [16995, 16599],
+              "end": [16995, 18057],
               "virtual": true
             }
           ],
@@ -2518,11 +2520,10 @@
                 "interiorWall": { "lining": { "type": "none" } }
               },
               "walls": [
-                { "ref": "wall66" },
-                { "ref": "wall62" },
+                { "ref": "lowerRoof.dsSouthExtWall" },
+                { "ref": "lowerRoof.dsWestExtWall1" },
                 { "ref": "wall50" },
-                { "ref": "wall65" },
-                { "ref": "wall64" },
+                { "ref": "lowerRoof.verandahVirtualWall1" },
                 { "ref": "garageLowerAtticBoundary" },
                 { "ref": "usEastExtWall" },
                 { "ref": "usNorthExtWall" },

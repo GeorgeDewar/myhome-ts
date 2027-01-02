@@ -86,6 +86,7 @@ import {
 } from "./geom/openingArrangement";
 import type { Plan } from "./Plan";
 import { Roof, RoofEdge, withSoffitHeight } from "./Roof";
+import { RoofEdgeWall } from "./RoofEdgeWall";
 import { Room } from "./Room";
 import { Wall, type WallFace } from "./Wall";
 import { isWindowType, windowTypes } from "./windowTypes";
@@ -333,6 +334,27 @@ const nameError = (name: string) => {
   if (name !== name.trim()) return "A name can't start or end with a space.";
 };
 
+/** Whether a wall can bound a room on a level: one of its walls, or an edge of a roof below it. */
+const canBound = (wall: Wall, level: Level) =>
+  wall instanceof RoofEdgeWall
+    ? wall.exists && wall.roof.building === level.building && wall.roof.level.number < level.number
+    : level.walls.includes(wall);
+
+/** A building's rooms bounded by edges its roofs no longer have. */
+const roomsWithoutEdges = (building: Building) =>
+  building.levels.flatMap((level) =>
+    level.rooms.filter((room) => room.walls.some((wall) => wall instanceof RoofEdgeWall && !wall.exists)),
+  );
+
+/** Removes the rooms bounded by edges of roofs that have gone, and gives their names. */
+const removeRoomsWithoutEdges = (building: Building): string[] =>
+  roomsWithoutEdges(building).map((room) => {
+    const level = room.level!;
+    level.rooms = level.rooms.filter((other) => other !== room);
+    room.level = undefined;
+    return room.name;
+  });
+
 export class PlanEditor {
   constructor(
     private plan: Plan,
@@ -578,6 +600,7 @@ export class PlanEditor {
     if (item instanceof Measurement) return this.plan.measurements.includes(item);
     if (item instanceof CeilingLight || item instanceof WallLight) return this.ownsLight(item);
     if (item instanceof Level) return this.levels.includes(item);
+    if (item instanceof RoofEdgeWall) return item.exists;
     if (this.plan.fences.some((fence) => fence === item)) return true;
     if (this.plan.buildings.some((building) => building.roofs.some((roof) => roof === item))) return true;
     if (this.plan.buildings.some((building) => building === item)) return true;
@@ -1365,6 +1388,7 @@ export class PlanEditor {
         removedRoofs.push(roof.name);
         return false;
       });
+      removedRooms.push(...removeRoomsWithoutEdges(building));
     }
     const rooms =
       removedRooms.length === 0 ? "" : `, and room${removedRooms.length === 1 ? "" : "s"} ${removedRooms.join(", ")}`;
@@ -1390,7 +1414,7 @@ export class PlanEditor {
   /** Adds a room bounded by the given walls of a level, in order, as from `enclosedSpaces`. */
   addRoom(level: Level, walls: readonly Wall[], identity: NewIdentity): AddNamedResult<Room> {
     if (!this.levels.includes(level)) return { ok: false, error: "This level is no longer in the plan." };
-    if (walls.some((wall) => !level.walls.includes(wall))) return { ok: false, error: "These walls have changed." };
+    if (walls.some((wall) => !canBound(wall, level))) return { ok: false, error: "These walls have changed." };
     const problem = this.#identityError("room", identity);
     if (problem) return problem;
     const { name, id = this.idForName("room", name) } = identity;
@@ -1414,7 +1438,7 @@ export class PlanEditor {
     if (!level || !this.levels.includes(level) || !level.rooms.includes(room)) {
       return { ok: false, error: "This room is no longer in the plan." };
     }
-    if (walls.some((wall) => !level.walls.includes(wall))) return { ok: false, error: "These walls have changed." };
+    if (walls.some((wall) => !canBound(wall, level))) return { ok: false, error: "These walls have changed." };
     const before = room.walls;
     room.walls = [...walls];
     const polygon = roomPolygon(room);
@@ -1474,6 +1498,14 @@ export class PlanEditor {
       roof.edges = before;
       return { ok: false, error: "These walls don't make a roof's outline." };
     }
+    const unbounded = roof.building && roomsWithoutEdges(roof.building)[0];
+    if (unbounded) {
+      roof.edges = before;
+      return {
+        ok: false,
+        error: `${unbounded.name} is bounded by an edge this would take away. Change its outline or delete it first.`,
+      };
+    }
     this.onChange(change(`Change ${roof.name} outline`, `Change the outline of ${roofName(roof)}`));
     return { ok: true };
   }
@@ -1483,7 +1515,9 @@ export class PlanEditor {
     if (!building) return { ok: false, error: "This roof is no longer in the plan." };
     const name = roofName(roof);
     building.roofs = building.roofs.filter((candidate) => candidate !== roof);
-    this.onChange(change(`Delete ${roof.name}`, `Delete ${name}`));
+    const rooms = removeRoomsWithoutEdges(building);
+    const also = rooms.length === 0 ? "" : `, and room${rooms.length === 1 ? "" : "s"} ${rooms.join(", ")}`;
+    this.onChange(change(`Delete ${listNames([roof.name, ...rooms])}`, `Delete ${name}${also}`));
     return { ok: true };
   }
 
@@ -1590,7 +1624,7 @@ export class PlanEditor {
   private mergedRoomWalls(rooms: readonly Room[]) {
     if (rooms.length < 2 || new Set(rooms).size !== rooms.length) return;
     const level = this.levels.find((candidate) => rooms.every((room) => candidate.rooms.includes(room)));
-    if (!level || rooms.some((room) => room.walls.some((wall) => !level.walls.includes(wall)))) return;
+    if (!level || rooms.some((room) => room.walls.some((wall) => !canBound(wall, level)))) return;
     return mergeRoomWalls(rooms);
   }
 

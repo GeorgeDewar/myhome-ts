@@ -28,6 +28,7 @@ import {
 import type { JsonPosition } from "../model/json/Document";
 import type { EditResult, PlanEditor } from "../model/PlanEditor";
 import type { Room } from "../model/Room";
+import { RoofEdgeWall } from "../model/RoofEdgeWall";
 import type { Opening } from "../model/Opening";
 import { Wall } from "../model/Wall";
 import { Fence } from "../model/Fence";
@@ -413,6 +414,15 @@ export const PlanView2D = ({
     if (!context) return;
     const allWalls = plan.getWallsOnLevel(level);
     const walls = visibleWalls(allWalls, layerVisibility);
+    // The edges of roofs below that bound rooms here. They follow their roofs, so they can be selected but not moved
+    const roofEdges = visibleWalls(
+      [...new Set(plan.getRoomsOnLevel(level).flatMap((room) => room.walls))].filter(
+        (wall) => wall instanceof RoofEdgeWall,
+      ),
+      layerVisibility,
+    );
+    // What can be clicked, with the walls over the edges
+    const selectable = [...roofEdges, ...walls];
     const fences = layerVisibility.fences ? plan.fences : [];
     // Not hit or selected, but snapped to, and measured to
     const ghostNumber =
@@ -474,7 +484,10 @@ export const PlanView2D = ({
           building.levels
             .filter((candidate) => candidate.number === level)
             .map((candidate) => {
-              const { areas, outline } = wallAreas(candidate);
+              const { areas, outline } = wallAreas(
+                candidate,
+                tool === "roof" ? candidate.walls : candidate.roomBoundaries,
+              );
               return {
                 level: candidate,
                 areas: tool === "room" ? areasWithoutRooms(candidate, areas) : areas,
@@ -962,12 +975,7 @@ export const PlanView2D = ({
         walls.filter((wall) => !wall.virtual && !wall.attic),
         viewport.scale,
       );
-      drawWalls(
-        context,
-        walls.filter((wall) => wall.virtual || wall.attic),
-        viewport.scale,
-        true,
-      );
+      drawWalls(context, [...walls.filter((wall) => wall.virtual || wall.attic), ...roofEdges], viewport.scale, true);
       drawOpenings(context, walls, viewport.scale, layerVisibility.doors);
       drawWithMove(
         trusses,
@@ -989,7 +997,7 @@ export const PlanView2D = ({
         selectedTargets(selection).filter((target) =>
           isVisibleTarget(
             target,
-            walls,
+            selectable,
             rooms,
             fences,
             layerVisibility.doors,
@@ -1395,7 +1403,8 @@ export const PlanView2D = ({
           const layout = labelLayout(context, room);
           const mode = layout && labelHit(layout, point, viewport.scale, selected === room, labelExtra(event));
           const hits =
-            mode && selectionAtPoint(context, point, walls, rooms, fences, layerVisibility.roomLabels, viewport.scale);
+            mode &&
+            selectionAtPoint(context, point, selectable, rooms, fences, layerVisibility.roomLabels, viewport.scale);
           const top = hits && hits.targets[hits.activeIndex];
           const otherLabelHasPriority = top?.kind === "roomLabel" && top.item !== room;
           if (layout && mode && !otherLabelHasPriority && (!event.ctrlKey || mode !== "move")) {
@@ -1647,10 +1656,18 @@ export const PlanView2D = ({
       if (gesture === "doubleTap") doubleClick(event);
     };
     // A finger is less precise than a mouse, so a tap just beside a wall or fence is taken as being on it
-    const touchPoint = (point: Point) => nearestOnLines([...walls, ...fences], point, 8 / viewport.scale) ?? point;
+    const touchPoint = (point: Point) => nearestOnLines([...selectable, ...fences], point, 8 / viewport.scale) ?? point;
     const selectionPoint = (event: MouseEvent, point: Point) => {
       if (!isTouch(event)) return point;
-      const hits = selectionAtPoint(context, point, walls, rooms, fences, layerVisibility.roomLabels, viewport.scale);
+      const hits = selectionAtPoint(
+        context,
+        point,
+        selectable,
+        rooms,
+        fences,
+        layerVisibility.roomLabels,
+        viewport.scale,
+      );
       return hits.targets[hits.activeIndex]?.kind === "roomLabel" ? point : touchPoint(point);
     };
     const placeCamera = (event: PointerEvent) => {
@@ -1788,7 +1805,7 @@ export const PlanView2D = ({
         const next = selectionAtPoint(
           context,
           worldPoint(event),
-          walls,
+          selectable,
           rooms,
           fences,
           layerVisibility.roomLabels,
@@ -1871,7 +1888,7 @@ export const PlanView2D = ({
           const next = selectionAtPoint(
             context,
             selectionPoint(event, point),
-            walls,
+            selectable,
             rooms,
             fences,
             layerVisibility.roomLabels,
@@ -2124,7 +2141,7 @@ export const PlanView2D = ({
       const hits = selectionAtPoint(
         context,
         selectionPoint(event, point),
-        walls,
+        selectable,
         rooms,
         fences,
         layerVisibility.roomLabels,
@@ -2167,8 +2184,8 @@ export const PlanView2D = ({
       const hits: SelectionTarget[] = [
         ...(light ? [{ kind: "light" as const, item: light }] : []),
         ...(measurement ? [{ kind: "measurement" as const, item: measurement }] : []),
-        ...(touch ? targetsAtPoint(touchPoint(point), walls, rooms, fences, roofHits) : []),
-        ...targetsAtPoint(point, walls, rooms, fences, roofHits),
+        ...(touch ? targetsAtPoint(touchPoint(point), selectable, rooms, fences, roofHits) : []),
+        ...targetsAtPoint(point, selectable, rooms, fences, roofHits),
       ];
       const target =
         hits.find((candidate) => activeTarget && isSelectionTarget(activeTarget, candidate)) ??

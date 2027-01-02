@@ -19,6 +19,7 @@ import type {
 import type { Building } from "./Building";
 import type { Level } from "./Level";
 import { resolveProfiledMetalSheet, type ProfiledMetalSheet } from "./profiledMetal";
+import type { RoofEdgeWall } from "./RoofEdgeWall";
 import type { Wall } from "./Wall";
 
 /** Roof values when no scope of defaults sets them. */
@@ -213,6 +214,9 @@ export const resolveRoofing = (scopes: DefaultsScopes): Roofing | undefined => {
 
 /** One edge of a roof's outline, over a wall of the roof's level. */
 export class RoofEdge {
+  /** The edge as a wall on the levels above, once something has asked for it (`roofEdgeWall`). */
+  public wallAbove?: RoofEdgeWall;
+
   constructor(
     public wall: Wall,
     public type: RoofEdgeType = "sloped",

@@ -145,8 +145,9 @@ import { MeasurementPanel } from "./gui/MeasurementPanel";
 import { CeilingLight } from "./model/Light";
 import type { LightPlacement } from "./graphics2d/lightSymbols";
 
-// Room labels go with their rooms, buildings can't be deleted yet, and levels only when empty (`levelDeleteError`)
-const canDelete = (target: SelectionTarget) => target.kind !== "roomLabel" && target.kind !== "building";
+// Room labels go with their rooms and roofs' edges with their roofs, buildings can't be deleted yet, and levels only when empty (`levelDeleteError`)
+const canDelete = (target: SelectionTarget) =>
+  target.kind !== "roomLabel" && target.kind !== "building" && target.kind !== "roofEdge";
 
 /** Every target has properties to edit: a level has its name. */
 type EditableTarget = SelectionTarget;
@@ -165,6 +166,7 @@ const targetLevel = (target: SelectionTarget | undefined, number: number): Level
     case "room":
     case "roomLabel":
     case "wall":
+    case "roofEdge":
       return target.item.level;
     case "roof":
       return target.item.level;
@@ -657,7 +659,11 @@ function Workspace({
   );
 
   // The outline the areas picked with the room or roof tool make, if they join up
-  const roofPickOutline = roofPick && wallAreas(roofPick.level).outline(new Set(roofPick.ids));
+  const roofPickOutline =
+    roofPick &&
+    wallAreas(roofPick.level, tool === "roof" ? undefined : roofPick.level.roomBoundaries).outline(
+      new Set(roofPick.ids),
+    );
   const confirmRoofPick = () => {
     if (!roofPick || !roofPickOutline) return;
     const { roof, room } = roofPick;
@@ -709,7 +715,8 @@ function Workspace({
     setCurrentLevel(room.level);
     setActiveViewId("plan-2d");
     chooseTool("outline");
-    setRoofPick({ level: room.level, ids: areasWithin(wallAreas(room.level).areas, roomPolygon(room)), room });
+    const { areas } = wallAreas(room.level, room.level.roomBoundaries);
+    setRoofPick({ level: room.level, ids: areasWithin(areas, roomPolygon(room)), room });
   };
 
   /** Picks a roof's areas with the roof tool in the 2D plan, to change its outline. */
@@ -1699,7 +1706,7 @@ function Workspace({
                     setContextMenu(undefined);
                   }}
                 >
-                  Edit
+                  {contextMenu.target.kind === "roofEdge" ? "Information" : "Edit"}
                 </button>
               )}
               {menuTarget && canDelete(menuTarget) && (
@@ -1777,6 +1784,10 @@ function Workspace({
                 onOpenDefaults={openDefaults}
                 onChangeRoofOutline={changeRoofOutline}
                 onChangeRoomOutline={changeRoomOutline}
+                onEditRoof={(roof) => {
+                  selectTarget({ kind: "roof", item: roof });
+                  editAnother({ kind: "roof", item: roof });
+                }}
                 leaveRef={leavePropertiesRef}
                 findPlace={findWindowPlace}
                 checkJoists={integrityChecks.unsupportedJoists}

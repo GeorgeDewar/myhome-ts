@@ -79,6 +79,8 @@ const area = (points: readonly Vec[]) =>
 
 type EdgeLine = {
   edges: RoofEdge[];
+  /** The longest of the edges, which gives the line its type, pitch and overhang. */
+  main: RoofEdge;
   n: Vec;
   c: number;
   speed: number;
@@ -119,7 +121,14 @@ const edgeLines = (roof: Roof): EdgeLine[] | undefined => {
     const n = { x: -dy / length, y: dx / length };
     const face = n.x * edge.wall.from.x.metres + n.y * edge.wall.from.y.metres - edge.wall.width.metres / 2;
     const reach = cladding + roof.overhang(edge).metres;
-    const common = { edges: [edge], n, joint: from, face, length: Math.hypot(to.x - from.x, to.y - from.y) };
+    const common = {
+      edges: [edge],
+      main: edge,
+      n,
+      joint: from,
+      face,
+      length: Math.hypot(to.x - from.x, to.y - from.y),
+    };
     // At the eaves or verge to start with
     const speed = edge.type === "gable" ? 0 : 1 / Math.tan((roof.pitch(edge) * Math.PI) / 180);
     return { ...common, c: face - reach, speed };
@@ -181,6 +190,38 @@ export const polygonOf = (lines: readonly { n: Vec; c: number; joint: Vec }[]) =
     return [onto(previous), onto(line)];
   });
 
+/** A side of a space inside a roof, as an attic: the edges along it, the longest first taken as `main`, and its ends. */
+export type RoofEdgeSide = { edges: RoofEdge[]; main: RoofEdge; from: Vec; to: Vec };
+
+/**
+ * The sides of the space inside a roof, as the levels above see it: along the eaves at sloped edges, and along the middle
+ * of the wall at gables, as the space under a verge is outside. `ownWall` gives the wall that a gable has of its own over
+ * the one below, whose middle it's along instead. Empty for a roof whose edges don't make an outline.
+ */
+export const roofEdgeSides = (roof: Roof, ownWall: (edge: RoofEdge) => Wall | undefined): RoofEdgeSide[] => {
+  const lines = edgeLines(roof)?.map((line) => {
+    if (line.speed !== 0) return line;
+    const own = ownWall(line.main);
+    const middle = own && {
+      x: (own.from.x.metres + own.to.x.metres) / 2,
+      y: (own.from.y.metres + own.to.y.metres) / 2,
+    };
+    const c = middle ? line.n.x * middle.x + line.n.y * middle.y : line.face + line.main.wall.width.metres / 2;
+    return { ...line, c };
+  });
+  return (lines ?? []).map((line, index) => {
+    const previous = lines!.at(index - 1)!;
+    const next = lines![(index + 1) % lines!.length];
+    // Where it meets its neighbours, or steps across to a parallel one at their joint, as in `polygonOf`
+    const onto = ({ x, y }: Vec): Vec => {
+      const offset = line.c - (line.n.x * x + line.n.y * y);
+      return { x: x + line.n.x * offset, y: y + line.n.y * offset };
+    };
+    const from = meet(previous, line) ?? onto(line.joint);
+    return { edges: line.edges, main: line.main, from, to: meet(line, next) ?? onto(next.joint) };
+  });
+};
+
 /** The outline of a roof's walls' outside framing faces. */
 const facePolygon = (lines: readonly EdgeLine[]) =>
   polygonOf(lines.map((line) => ({ n: line.n, c: line.face, joint: line.joint })));
@@ -224,25 +265,29 @@ const cutsFor = (roof: Roof, lines: readonly EdgeLine[]): Vec[][] => {
         [a, b, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }].every(
           (point) => distanceToOutline(point, footprint) < EDGE_METRES || !pointInPolygon(point, footprint),
         );
-      const bands = polygon.flatMap((a, index): Polygon[] => {
-        const b = polygon[(index + 1) % polygon.length];
-        if (!atEdge(a, b)) return [];
-        const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        const out = { x: (sign * (b.y - a.y)) / length, y: (sign * -(b.x - a.x)) / length };
-        return [
-          [
-            toRing([
-              a,
-              b,
-              { x: b.x + out.x * reach, y: b.y + out.y * reach },
-              { x: a.x + out.x * reach, y: a.y + out.y * reach },
-            ]),
-          ],
-        ];
-      });
+      const bands = (distance: number) =>
+        polygon.flatMap((a, index): Polygon[] => {
+          const b = polygon[(index + 1) % polygon.length];
+          if (!atEdge(a, b)) return [];
+          const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+          const out = { x: (sign * (b.y - a.y)) / length, y: (sign * -(b.x - a.x)) / length };
+          return [
+            [
+              toRing([
+                a,
+                b,
+                { x: b.x + out.x * distance, y: b.y + out.y * distance },
+                { x: a.x + out.x * distance, y: a.y + out.y * distance },
+              ]),
+            ],
+          ];
+        });
+      const [first, ...rest] = bands(reach);
+      if (!first) return [polygon];
       try {
-        if (bands.length === 0) return [polygon];
-        const beyond = difference(union(bands[0], ...bands.slice(1)), [toRing(footprint)]);
+        // The walls' faces can be a little in from this roof's walls', as with thinner framing, and the cut carries on
+        // across the gap: a sliver of roof left there would be flashed inside the storey above
+        const beyond = [...difference(union(first, ...rest), [toRing(footprint)]), ...bands(EDGE_METRES)];
         const kept = union([toRing(polygon)], ...beyond);
         return kept.map((part) => fromRing(part[0]));
       } catch {

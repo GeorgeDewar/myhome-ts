@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Plan } from "../model/Plan";
 import { PlanEditor } from "../model/PlanEditor";
+import { placeRoofEdgeWalls, roofEdgeWall } from "../model/RoofEdgeWall";
 import { PropertyWindow } from "./PropertyWindow";
 import type { PropertyTarget } from "./propertyDraft";
 
@@ -295,5 +296,18 @@ describe("property window", () => {
     await escape();
     expect(confirm).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("shows what an edge of a roof is, with nothing to edit", async () => {
+    const { plan, editor } = setup();
+    const roof = plan.buildings[0].roofs[0];
+    const edge = roofEdgeWall(roof, roof.edges[0]);
+    placeRoofEdgeWalls([edge]);
+    const { host } = await render(plan, editor, { kind: "roofEdge", item: edge });
+    const details = Object.fromEntries(
+      [...host.querySelectorAll("dl > div")].map((row) => [...row.children].map(({ textContent }) => textContent)),
+    );
+    expect(details).toMatchObject({ Type: "Sloped", "Wall below": "A", ID: "roof.a" });
+    expect(host.querySelectorAll("input, select")).toHaveLength(0);
   });
 });

@@ -1,5 +1,6 @@
 import { difference, intersection, union, type Polygon, type Ring } from "polygon-clipping";
 import type { Wall } from "../Wall";
+import { gableWalls, gableWallTops, underGableWalls } from "./gableWalls";
 import { glazedWallLayout } from "./glazedWalls";
 import { archPoints, openingArch, openingRectangle } from "./openingLining";
 import { roofProfileAlong, type RoofGeometry } from "./roofGeometry";
@@ -18,8 +19,8 @@ const between = (points: readonly [number, number][], height: number): Polygon =
 /**
  * A wall seen square on, from one end of its line to the other, before its openings are cut out: points [along the
  * wall, height above the level's floor] in metres. As in the 3D view, it stands on the floors beside it, reaches the
- * level's framing height, rises to the roof under a gable, and is cut down under a roof lower than that. `roofs` are
- * those of its building.
+ * level's framing height, rises to the roof under a gable, and is cut down under a roof lower than that. Where a gable
+ * has a wall of its own (`gableWalls`), that rises to the roof instead. `roofs` are those of its building.
  */
 export const wallElevation = (wall: Wall, roofs: readonly RoofGeometry[]): Polygon[] => {
   const level = wall.level;
@@ -37,6 +38,12 @@ export const wallElevation = (wall: Wall, roofs: readonly RoofGeometry[]): Polyg
       ]),
     );
   }
+  const own = wall.attic ? gableWalls(roofs).filter((gable) => gable.wall === wall) : [];
+  if (own.length > 0) {
+    const tops = own.flatMap((gable) => gableWallTops(gable, gable.geometry.roof.undersideDepth().metres));
+    const under = tops.filter((points) => points.some(([, height]) => height > 0)).map((points) => between(points, 0));
+    return under.length > 0 ? union(under[0], ...under.slice(1)) : [];
+  }
   const plates = level.framingHeight.metres;
   const parts = level.wallDrops(wall).map(({ from, to, drop }) =>
     closed([
@@ -51,9 +58,11 @@ export const wallElevation = (wall: Wall, roofs: readonly RoofGeometry[]): Polyg
     if (geometry.roof.level !== level) continue;
     const isGable = geometry.gables.some((edge) => edge.wall === wall);
     const depth = geometry.roof.undersideDepth().metres;
-    for (const stretch of roofProfileAlong(geometry, wall)) {
-      if (isGable && stretch.some(([, height]) => height > plates + MIN_DIFFERENCE_METRES))
-        parts.push(between(stretch, 0));
+    const profile = roofProfileAlong(geometry, wall);
+    for (const stretch of isGable ? underGableWalls(geometry, wall, profile) : []) {
+      if (stretch.some(([, height]) => height > plates + MIN_DIFFERENCE_METRES)) parts.push(between(stretch, 0));
+    }
+    for (const stretch of profile) {
       const under = stretch.map(([along, height]): [number, number] => [along, height - depth]);
       if (under.some(([, height]) => height < plates - MIN_DIFFERENCE_METRES)) cuts.push(between(under, ABOVE_METRES));
     }

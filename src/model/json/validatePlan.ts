@@ -2,6 +2,7 @@ import { BUILT_IN_COLOURS } from "../builtInColours";
 import Ajv2020 from "ajv/dist/2020.js";
 import type { ErrorObject, ValidateFunction } from "ajv";
 import schema from "../../../schema.json";
+import { isRoofEdgeId, roofEdgeIds } from "../roofEdgeIds";
 import { isValidPositiveDistance, isValidPositionInMillimetres } from "../geom/Distance";
 import { Point2D } from "../geom/Point2D";
 import { DEFAULT_OPENING_HEIGHT_METRES, doorGlazingFields, positiveSashFields } from "../Opening";
@@ -381,6 +382,7 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
   const buildingIds = new Set<string>();
   const levelIds = new Set<string>();
   const roomIds = new Set<string>();
+  const roomPaths = new Map<JsonRoom, string>();
   const roofIds = new Set<string>();
   const wallIds = new Set<string>();
   const openingIds = new Set<string>();
@@ -553,18 +555,19 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
           );
           return;
         }
-        const missing = roomValue.walls.find(({ ref }) => !isOnLevel(ref));
+        // Roofs' edges are checked once the roofs are read
+        const missing = roomValue.walls.find(({ ref }) => !isOnLevel(ref) && !isRoofEdgeId(ref));
         if (missing) {
           warnings.push(`${roomPath}: references unknown wall '${missing.ref}'; ignored.`);
           return;
         }
         if (duplicate(roomIds, roomValue.id, "room id", roomPath, warnings)) return;
-        rooms.push(
-          withDefaults(
-            roomValue,
-            validDefaults(validateRoomDefaults, roomValue.defaults, `${roomPath}.defaults`, known, warnings),
-          ),
+        const room = withDefaults(
+          roomValue,
+          validDefaults(validateRoomDefaults, roomValue.defaults, `${roomPath}.defaults`, known, warnings),
         );
+        roomPaths.set(room, roomPath);
+        rooms.push(room);
       });
       const ceilingLights: JsonCeilingLight[] = [];
       (levelValue.ceilingLights ?? []).forEach((lightValue, lightIndex) => {
@@ -621,6 +624,23 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
         ),
       );
     });
+    for (const level of levels) {
+      const edges = new Set(
+        roofs
+          .filter((roof) => levels.some(({ id, number }) => id === roof.level && number < level.number))
+          .flatMap((roof) =>
+            roofEdgeIds(
+              roof.id,
+              roof.edges.map(({ ref }) => ref),
+            ),
+          ),
+      );
+      level.rooms = level.rooms?.filter((room) => {
+        const missing = room.walls.find(({ ref }) => isRoofEdgeId(ref) && !edges.has(ref));
+        if (missing) warnings.push(`${roomPaths.get(room)}: references unknown roof edge '${missing.ref}'; ignored.`);
+        return !missing;
+      });
+    }
     buildings.push(
       withDefaults(
         { ...withoutRoofs(buildingValue), levels, ...(buildingValue.roofs === undefined ? {} : { roofs }) },

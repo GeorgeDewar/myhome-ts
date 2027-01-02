@@ -43,6 +43,7 @@ import {
 } from "../model/Roof";
 import { ActiveSettingContext, useActiveSetting } from "./activeSetting";
 import { roofHeightSums } from "./roofHeights";
+import { RoofEdgeDetails } from "./RoofEdgeDetails";
 import { RoofSection } from "./RoofSection";
 import type { FieldView } from "./openingDraft";
 import {
@@ -93,6 +94,8 @@ type PropertyWindowProps = {
   leaveRef?: MutableRefObject<(() => boolean) | undefined>;
   /** Picks a room's areas again with the outline tool, closing this window. */
   onChangeRoomOutline?: (room: Room) => void;
+  /** Selects and edits a roof, from one of its edges. */
+  onEditRoof?: (roof: Roof) => void;
   /** Where the plan is on the screen and, if it can be seen, the item in it, to open the window where it covers least. */
   findPlace?: () => { view: ScreenArea; item?: ScreenArea } | undefined;
   /** Whether to say how many of a room's joists float: the Unsupported joists plan integrity check. */
@@ -416,8 +419,8 @@ const WallFields = ({
     view: inheritedView(values.width, inheritedWidth(target, type)),
   };
   const materialNames = new Map<string, string>(glazedMaterialOptions);
-  // Virtual and attic walls have no framing
-  const framed = !values.virtual && !values.attic;
+  // An attic wall is framed where it stands over a roof's gable (`gableWalls`)
+  const framed = !values.virtual;
   return (
     <>
       <div className="setting-column">
@@ -448,7 +451,7 @@ const WallFields = ({
           <CheckField
             label="Attic"
             checked={values.attic ?? false}
-            hint="Left out of the 3D view, and hidden in 2D unless its layer is shown."
+            hint="Drawn in 3D only as a gable's own wall, over the wall below. Hidden in 2D unless its layer is shown."
             onChange={(attic) => onChange({ attic })}
           />
           <AdvancedId {...fields} />
@@ -908,6 +911,8 @@ const describe = (target: PropertyTarget): { title: string; kind: string; place:
       return { title: target.item.name, kind: "Room label", place: placeOf(target.item.level) };
     case "roof":
       return { title: target.item.name, kind: "Roof", place: placeOf(target.item.level) };
+    case "roofEdge":
+      return { title: `Edge of ${target.item.roof.name}`, kind: "Roof edge", place: placeOf(target.item.level) };
     case "wall":
       return { title: itemName(target.item), kind: "Wall", place: placeOf(target.item.level) };
     case "fence":
@@ -932,6 +937,7 @@ export const PropertyWindow = ({
   onOpenDefaults,
   onChangeRoofOutline,
   onChangeRoomOutline,
+  onEditRoof,
   leaveRef,
   findPlace,
   checkJoists = false,
@@ -1240,6 +1246,20 @@ export const PropertyWindow = ({
         ),
       },
     );
+  } else if (target.kind === "roofEdge") {
+    details = (
+      <RoofEdgeDetails
+        edge={target.item}
+        onEditRoof={
+          onEditRoof &&
+          ((roof) => {
+            // Where its overhangs are, which place its edges
+            show("shape");
+            onEditRoof(roof);
+          })
+        }
+      />
+    );
   } else if (target.kind === "roomLabel") {
     details = <RoomLabelFields room={target.item} autoFocus={autoFocus} {...fields} />;
   } else {
@@ -1279,7 +1299,7 @@ export const PropertyWindow = ({
     ? "has-frame"
     : section
       ? `has-sections${target.kind === "roof" && !phone ? " has-diagram" : ""}`
-      : target.kind === "building" || target.kind === "level"
+      : target.kind === "building" || target.kind === "level" || target.kind === "roofEdge"
         ? "is-small is-one-column"
         : "";
 
@@ -1346,7 +1366,16 @@ export const PropertyWindow = ({
             {formError}
           </p>
         )}
-        <WindowFooter changes={changes} onRevert={revert} onApply={() => apply(false)} />
+        {target.kind === "roofEdge" ? (
+          <footer className="window-footer">
+            <span />
+            <button type="submit" className="button is-primary">
+              Close
+            </button>
+          </footer>
+        ) : (
+          <WindowFooter changes={changes} onRevert={revert} onApply={() => apply(false)} />
+        )}
       </form>
     </section>
   );

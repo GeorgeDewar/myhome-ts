@@ -17,9 +17,11 @@ import { CeilingLight } from "./Light";
 import type { Measurement } from "./Measurement";
 import { liningOuterRectangle } from "./geom/openingLining";
 import { faceSpansAlong } from "./geom/roofFinishes";
-import { faceHeight, roofGeometry } from "./geom/roofGeometry";
+import { ownGableWall } from "./geom/gableWalls";
+import { faceHeight, roofEdgeSides, roofGeometry } from "./geom/roofGeometry";
 import { polygonsOverlap, roomPolygon } from "./geom/roomPolygon";
 import { Room } from "./Room";
+import { placeRoofEdgeWalls, roofEdgeWall, type RoofEdgeWall } from "./RoofEdgeWall";
 import { Wall } from "./Wall";
 
 export class Level {
@@ -41,6 +43,7 @@ export class Level {
     this.rooms = [];
   }
 
+  /** Everything but the level's rooms, which can refer to roofs and so are read after them (`readRooms`). */
   static fromJson(json: JsonLevel): Level {
     const level = new Level(
       json.number,
@@ -52,15 +55,24 @@ export class Level {
     level.walls = (json.walls ?? []).map(Wall.fromJson);
     level.walls.forEach((wall) => (wall.level = level));
     const wallsById = new Map(level.walls.map((wall) => [wall.id, wall]));
-    level.rooms = (json.rooms ?? []).map((room) => Room.fromJson(room, wallsById));
-    level.rooms.forEach((room) => {
-      room.level = level;
-    });
     level.ceilingLights = (json.ceilingLights ?? []).map(CeilingLight.fromJson);
     level.ceilingLights.forEach((light) => (light.level = level));
     const [first, second] = (json.measurementStart?.walls ?? []).map((id) => wallsById.get(id));
     if (first && second) level.measurementStart = [first, second];
     return level;
+  }
+
+  /** Reads the level's rooms, once its building's roofs are read. */
+  readRooms(json: JsonLevel) {
+    const walls = new Map(this.walls.map((wall) => [wall.id, wall]));
+    for (const roof of this.building?.roofs ?? []) {
+      if (roof.level.number >= this.number) continue;
+      const edges = roof.edges.map((edge) => roofEdgeWall(roof, edge));
+      placeRoofEdgeWalls(edges);
+      for (const edge of edges) walls.set(edge.id, edge);
+    }
+    this.rooms = (json.rooms ?? []).map((room) => Room.fromJson(room, walls));
+    this.rooms.forEach((room) => (room.level = this));
   }
 
   toJson(): JsonLevel {
@@ -77,6 +89,27 @@ export class Level {
         ? {}
         : { measurementStart: { walls: [this.measurementStart[0].id, this.measurementStart[1].id] } }),
     };
+  }
+
+  /** What can bound a room here: the level's walls, and the edges of the roofs below it. */
+  get roomBoundaries(): Wall[] {
+    return [...this.walls, ...this.roofEdgeWalls];
+  }
+
+  /**
+   * The edges of the roofs on the level below that can bound a room here, one for each side of each roof. A gable with
+   * an attic wall of this level standing over it, out of line with the wall below, is left to that wall.
+   */
+  get roofEdgeWalls(): RoofEdgeWall[] {
+    const edges = (this.building?.roofs ?? [])
+      .filter((roof) => roof.level.levelAbove === this)
+      .flatMap((roof) =>
+        roofEdgeSides(roof, (edge) => ownGableWall(edge, roof))
+          .filter(({ main }) => !ownGableWall(main, roof))
+          .map(({ main }) => roofEdgeWall(roof, main)),
+      );
+    placeRoofEdgeWalls(edges);
+    return edges;
   }
 
   /** The plan's measurements between walls on this level. */
