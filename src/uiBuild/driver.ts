@@ -40,6 +40,8 @@ export class AppDriver {
     await this.page.getByLabel("Name").fill(name);
     await this.page.getByRole("button", { name: "Create" }).click();
     await this.canvas.waitFor();
+    // Suggestions would cover a corner of the plan
+    await this.page.getByRole("button", { name: "Hide suggestions" }).click();
   }
 
   /** Ticks or unticks a layer in the Layers panel. */

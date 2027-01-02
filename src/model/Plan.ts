@@ -1,7 +1,14 @@
 import { Building } from "./Building";
 import { Fence } from "./Fence";
 import type { DefaultsOwner, DefaultsScopes } from "./defaults";
-import type { JsonColour, JsonDefaults, JsonGeoreference, JsonMaterial, JsonPlan } from "./json/Document";
+import type {
+  JsonColour,
+  JsonDefaults,
+  JsonGeoreference,
+  JsonMaterial,
+  JsonPlan,
+  JsonSuggestion,
+} from "./json/Document";
 import { PLAN_FORMAT_VERSION, upgradePlanJson } from "./json/upgrades";
 import { Measurement } from "./Measurement";
 import { validatePlanJson } from "./json/validatePlan";
@@ -58,6 +65,8 @@ export class Plan {
   public materials: JsonMaterial[];
   public defaults?: JsonDefaults;
   public georeference?: JsonGeoreference;
+  /** Suggestions of what to add next that aren't to be made again. */
+  public skippedSuggestions: JsonSuggestion[] = [];
   /** Set for a plan read from a file. */
   public format?: PlanFormat;
 
@@ -93,6 +102,7 @@ export class Plan {
     plan.measurements = (document.measurements ?? []).map((item) => Measurement.fromJson(item, wallsById));
     plan.colours = (document.colours ?? []).map((colour) => ({ ...colour }));
     plan.materials = structuredClone(document.materials ?? []);
+    plan.skippedSuggestions = [...(document.skippedSuggestions ?? [])];
     if (document.defaults) plan.defaults = structuredClone(document.defaults);
     plan.buildings.forEach((building) => (building.plan = plan));
     plan.fences.forEach((fence) => (fence.plan = plan));
@@ -138,6 +148,7 @@ export class Plan {
       ...(this.colours.length > 0 ? { colours: this.colours.map((colour) => ({ ...colour })) } : {}),
       ...(this.materials.length > 0 ? { materials: structuredClone(this.materials) } : {}),
       ...(this.defaults === undefined ? {} : { defaults: structuredClone(this.defaults) }),
+      ...(this.skippedSuggestions.length > 0 ? { skippedSuggestions: [...this.skippedSuggestions] } : {}),
       ...(this.fences.length > 0 ? { fences: this.fences.map((fence) => fence.toJson()) } : {}),
       ...(this.measurements.length > 0 ? { measurements: this.measurements.map((item) => item.toJson()) } : {}),
       ...(this.buildings.length > 0 ? { buildings: this.buildings.map((building) => building.toJson()) } : {}),

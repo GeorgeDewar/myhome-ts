@@ -4,6 +4,9 @@ import type { BaseMapSettings } from "../graphics2d/BaseMap";
 import { mercatorLimit } from "../graphics2d/georeference";
 import type { JsonGeoreference } from "../model/json/Document";
 
+/** The id of the field for setting a location by hand, to focus it from elsewhere. */
+export const latitudeFieldId = "basemap-latitude";
+
 export const BaseMapControls = ({
   settings,
   onSettingsChange,
@@ -130,7 +133,13 @@ export const BaseMapControls = ({
         <>
           <label>
             Latitude
-            <input type="number" step="any" value={latitude} onChange={(event) => setLatitude(event.target.value)} />
+            <input
+              id={latitudeFieldId}
+              type="number"
+              step="any"
+              value={latitude}
+              onChange={(event) => setLatitude(event.target.value)}
+            />
           </label>
           <label>
             Longitude

@@ -1,3 +1,4 @@
+import { suggestionNames } from "./suggestions";
 import { idError, idForName, idWithoutName, type Identified, type IdType } from "./ids";
 import { itemPhrase, type NameableItem } from "./itemNames";
 import { knownColourIds } from "./builtInColours";
@@ -43,6 +44,7 @@ import type {
   JsonOpeningLiningSide,
   JsonPosition,
   JsonRoomLabel,
+  JsonSuggestion,
   RoofEdgeType,
   LiningSide,
 } from "./json/Document";
@@ -482,6 +484,15 @@ export class PlanEditor {
       this.plan.georeference = { ...reference };
       this.onChange(change("Set map location", "Set the plan's location on the map"));
     }
+    return { ok: true };
+  }
+
+  /** Stops something being suggested for this plan. */
+  skipSuggestion(id: JsonSuggestion): EditResult {
+    if (this.plan.skippedSuggestions.includes(id)) return { ok: true };
+    this.plan.skippedSuggestions.push(id);
+    // Named in the summary too, as changes with the same one in quick succession are undone together
+    this.onChange(change(`Skip: ${suggestionNames[id]}`, `Skip suggestion: ${suggestionNames[id]}`));
     return { ok: true };
   }
 

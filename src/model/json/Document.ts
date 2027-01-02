@@ -1,5 +1,17 @@
 export type JsonGeoreference = { latitude: number; longitude: number; bearing: number };
 export type JsonColour = { id: string; name: string; description?: string; value: string };
+/** What the app can suggest adding to a plan next (`src/model/suggestions.ts`). */
+export type JsonSuggestion =
+  | "walls"
+  | "rooms"
+  | "openings"
+  | "roof"
+  | "cladding"
+  | "linings"
+  | "floorStructure"
+  | "floorCoverings"
+  | "lights"
+  | "location";
 export type JsonPlan = {
   $schema?: string;
   /** See `PLAN_FORMAT_VERSION`. Missing means 1. */
@@ -8,6 +20,7 @@ export type JsonPlan = {
   colours?: JsonColour[];
   materials?: JsonMaterial[];
   defaults?: JsonDefaults;
+  skippedSuggestions?: JsonSuggestion[];
   fences?: JsonFence[];
   measurements?: JsonMeasurement[];
   buildings?: JsonBuilding[];

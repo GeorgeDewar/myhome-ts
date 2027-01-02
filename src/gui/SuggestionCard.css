@@ -1,0 +1,44 @@
+/* Looks like the measuring progress card, whose corner it takes while no tool is in use */
+.suggestion-card .measurement-progress-count {
+  align-items: center;
+}
+.suggestion-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.measurement-progress button.suggestion-card-hide {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-height: 28px;
+  margin: -4px -6px -4px 0;
+  padding: 0;
+  color: #ffffff;
+  background: transparent;
+}
+.is-phone .measurement-progress button.suggestion-card-hide {
+  width: 38px;
+  min-height: 38px;
+  margin: -8px -8px -8px 0;
+}
+/* Clear of the basemap's attribution */
+.suggestion-card.is-2d {
+  bottom: 28px;
+}
+/* Under the lighting panel */
+.suggestion-card.is-3d {
+  z-index: 1;
+}
+/* The touch controls are along the bottom, and the button for the lighting panel is at the top */
+.is-phone .suggestion-card.is-3d {
+  top: 60px;
+  bottom: auto;
+}
+@media (pointer: coarse) {
+  .suggestion-card.is-3d {
+    top: 60px;
+    bottom: auto;
+  }
+}

@@ -27,5 +27,5 @@ If the user mentions a file, photo or screenshot as attached but it isn't there,
 - Only one session at a time should edit the main checkout. Use a git worktree for any other editing task; planning, review and questions can share the main checkout.
 - In a worktree, first run `pnpm install`, and copy `.env.local` from the main checkout if it's missing, as GitHub sign-in needs it with the dev server (`.worktreeinclude` copies it into worktrees that Claude Code creates). Commit on its branch when asked to commit. Merge into `main` only when the user approves, after rebasing and rerunning the checks.
 - Leave changes you didn't make alone, and don't include them in commits.
-- Before starting, check whether other branches or worktrees are changing the same files. Make changes to `schema.json` in one session at a time.
+- Before starting, check whether other branches or worktrees are changing the same files.
 - Record lasting decisions and their reasons in `docs/`, and planned work in `docs/todo.md`, so that new sessions don't depend on chat history.

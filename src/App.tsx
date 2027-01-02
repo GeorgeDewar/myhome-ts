@@ -32,7 +32,7 @@ import { PlanTree } from "./gui/PlanTree";
 import { MenuBar } from "./gui/MenuBar";
 import { Sidebar } from "./gui/Sidebar";
 import { loadPanelLayout, savePanelLayout } from "./gui/panelLayout";
-import { BaseMapControls } from "./gui/BaseMapControls";
+import { BaseMapControls, latitudeFieldId } from "./gui/BaseMapControls";
 import { trackVisualViewport } from "./gui/visualViewport";
 import { usePhoneLayout } from "./gui/usePhoneLayout";
 import { formatViewLocation, parseViewLocation, type PlanView2DPosition, type ViewLocation } from "./gui/viewLocation";
@@ -66,7 +66,7 @@ import {
 import type { NewIdentity } from "./model/PlanEditor";
 import { itemPhrase } from "./model/itemNames";
 import { findLevel, retarget, retargetOwner, retargetSelection } from "./gui/targetPaths";
-import type { JsonGeoreference, JsonPlan, JsonPosition } from "./model/json/Document";
+import type { JsonGeoreference, JsonPlan, JsonPosition, JsonSuggestion } from "./model/json/Document";
 import { Plan, PLAN_FORMAT_VERSION } from "./model/Plan";
 import { PlanDocument } from "./model/PlanDocument";
 import { GitHubDialog } from "./gui/GitHubDialog";
@@ -136,6 +136,8 @@ import type { MeasurePick, MeasurePreview, MeasureStart } from "./graphics2d/mea
 import { AccuracyPanel } from "./gui/AccuracyPanel";
 import { ScheduleWindow } from "./gui/ScheduleWindow";
 import { defaultScheduleView } from "./gui/scheduleView";
+import { hasWallLining, planCompleteness } from "./model/suggestions";
+import { SuggestionCard } from "./gui/SuggestionCard";
 import { MeasurementProgressCard } from "./gui/MeasurementProgressCard";
 import { measurementProgress } from "./model/geom/measurementProgress";
 import type { StartCorner } from "./model/geom/measurements";
@@ -261,6 +263,7 @@ function Workspace({
   const [ghostLevel, setGhostLevel] = useState(storedSettings.ghostLevel);
   const [integrityChecks, setIntegrityChecks] = useState(storedSettings.integrityChecks);
   const [snapLines, setSnapLines] = useState(storedSettings.snapLines);
+  const [suggestionsShown, setSuggestionsShown] = useState(storedSettings.suggestions);
   const [editingTarget, setEditingTarget] = useState<EditableTarget>();
   // Whether the properties window can be left without losing work it asks about
   const leavePropertiesRef = useRef<() => boolean>(undefined);
@@ -372,6 +375,7 @@ function Workspace({
       integrityChecks,
       snapLines,
       measurementMethod,
+      suggestions: suggestionsShown,
     });
   }, [
     baseMapSettings.key,
@@ -382,6 +386,7 @@ function Workspace({
     integrityChecks,
     snapLines,
     measurementMethod,
+    suggestionsShown,
   ]);
   const [mapDraft, setMapDraft] = useState<JsonGeoreference>();
   const [mapPivot, setMapPivot] = useState<Point>({ x: 0, y: 0 });
@@ -1103,6 +1108,72 @@ function Workspace({
       : editedMeasurement?.id,
   };
 
+  const completeness = useMemo(
+    () => planCompleteness(plan),
+    // The version changes with every edit, as the plan's objects change in place
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [plan, planVersion],
+  );
+  const startSuggestion = (suggestion: JsonSuggestion) => {
+    const startTool = (next: PlanTool) => {
+      // A plan can be without the building or level that these need
+      if (!currentLevel) return setAddingBuilding(true);
+      setActiveViewId("plan-2d");
+      chooseTool(next);
+    };
+    switch (suggestion) {
+      case "walls":
+        return startTool("wall");
+      case "rooms":
+        return startTool("room");
+      case "openings":
+        return startTool("opening");
+      case "roof":
+        return startTool("roof");
+      case "lights":
+        return startTool("light");
+      case "cladding":
+        return openDefaults(plan, "exteriorWall.cladding.type");
+      case "linings":
+        return openDefaults(plan, hasWallLining(plan) ? "ceiling.lining.type" : "interiorWall.lining.type");
+      case "floorStructure":
+        return openDefaults(plan, "floor.structure.type");
+      case "floorCoverings":
+        return openDefaults(plan, "floor.covering.type");
+      case "location":
+        setPanelLayout((current) => ({ ...current, basemap: { open: true, collapsed: false } }));
+        setDrawerOpen(phone);
+        // Once the panel is there
+        requestAnimationFrame(() => {
+          const field = document.getElementById(latitudeFieldId);
+          field?.scrollIntoView({ block: "center" });
+          // A phone's drawer is still sliding in, and its keyboard would cover the button for the current location
+          if (!phone) field?.focus();
+        });
+    }
+  };
+  // It gives way to whatever else is being done, and on a phone to what covers the plan
+  const suggestion =
+    suggestionsShown &&
+    !tool &&
+    !mapDraft &&
+    !measured &&
+    !accuracyOpen &&
+    !(activeView.kind === "3d" && basicLightingOffer === "shown") &&
+    !(phone && (editingTarget || schedulesOpen))
+      ? completeness.next
+      : undefined;
+  const suggestionCard = suggestion && (
+    <SuggestionCard
+      completeness={completeness}
+      suggestion={suggestion}
+      view={activeView.kind}
+      onStart={() => startSuggestion(suggestion)}
+      onSkip={() => editPlan.skipSuggestion(suggestion)}
+      onHide={() => setSuggestionsShown(false)}
+    />
+  );
+
   const menuTarget = contextMenu?.target;
   const editableMenuTarget = menuTarget && canEdit(menuTarget) ? menuTarget : undefined;
   // Rooms and roofs hold their own settings, in their properties
@@ -1164,6 +1235,8 @@ function Workspace({
             onShowAccuracy={currentLevel && !mapDraft ? showAccuracy : undefined}
             schedulesOpen={schedulesOpen}
             onSchedulesOpenChange={setSchedulesOpen}
+            suggestionsShown={suggestionsShown}
+            onSuggestionsShownChange={completeness.next && setSuggestionsShown}
             phone={
               phone
                 ? {
@@ -1501,6 +1574,7 @@ function Workspace({
                     )}
                   </div>
                 )}
+                {suggestionCard}
               </Tabs.Content>
               <Tabs.Content className="view-panel" value="plan-3d">
                 <PlanView3D
@@ -1543,6 +1617,7 @@ function Workspace({
                     }}
                   />
                 )}
+                {suggestionCard}
               </Tabs.Content>
             </Tabs.Root>
           </section>

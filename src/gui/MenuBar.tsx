@@ -79,6 +79,9 @@ export type MenuBarProps = {
   /** Opens or closes the window of schedules: tables of the plan's rooms, doors, windows and walls. */
   schedulesOpen: boolean;
   onSchedulesOpenChange: (open: boolean) => void;
+  suggestionsShown: boolean;
+  /** Shows or hides suggestions of what to add next; left out when nothing is left to suggest. */
+  onSuggestionsShownChange?: (shown: boolean) => void;
   /** On a phone, the bar is compact: one menu, a button for the panels, a drop-down for the floor and a view switch. */
   phone?: {
     panelsOpen: boolean;
@@ -189,6 +192,8 @@ export const MenuBar = ({
   onShowAccuracy,
   schedulesOpen,
   onSchedulesOpenChange,
+  suggestionsShown,
+  onSuggestionsShownChange,
   phone,
   sync,
 }: MenuBarProps) => {
@@ -287,6 +292,16 @@ export const MenuBar = ({
       Schedules
     </CheckItem>
   );
+  const suggestionsItem = (
+    <CheckItem
+      checked={suggestionsShown}
+      disabled={!onSuggestionsShownChange}
+      onCheckedChange={(shown) => onSuggestionsShownChange?.(shown)}
+      hint={onSuggestionsShownChange ? "what to add next" : "nothing left to add"}
+    >
+      Suggestions
+    </CheckItem>
+  );
   const gridItems = (
     <>
       <Menubar.Label className="menu-label">2D grid</Menubar.Label>
@@ -351,6 +366,7 @@ export const MenuBar = ({
                     {resetViewItem}
                     {accuracyItem}
                     {schedulesItem}
+                    {suggestionsItem}
                   </>,
                 )}
                 {gridItems}
@@ -417,6 +433,7 @@ export const MenuBar = ({
           {resetViewItem}
           {accuracyItem}
           {schedulesItem}
+          {suggestionsItem}
           <Menubar.Separator className="menu-separator" />
           <Menubar.Label className="menu-label">Side panels</Menubar.Label>
           {panelIds.map((id) => (

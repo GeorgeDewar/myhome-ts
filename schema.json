@@ -55,6 +55,25 @@
       "items": { "$ref": "#/$defs/material" }
     },
     "defaults": { "$ref": "#/$defs/planDefaults" },
+    "skippedSuggestions": {
+      "type": "array",
+      "description": "Suggestions of what to add to the plan next that have been skipped, and so aren't made again for this plan",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "walls",
+          "rooms",
+          "openings",
+          "roof",
+          "cladding",
+          "linings",
+          "floorStructure",
+          "floorCoverings",
+          "lights",
+          "location"
+        ]
+      }
+    },
     "fences": {
       "type": "array",
       "items": {

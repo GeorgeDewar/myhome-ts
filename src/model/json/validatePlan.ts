@@ -24,6 +24,7 @@ import type {
   JsonRoofDefaults,
   JsonRoom,
   JsonRoomDefaults,
+  JsonSuggestion,
   JsonWall,
   JsonCeilingLight,
   JsonWallLight,
@@ -32,8 +33,9 @@ import type {
 
 type PlanShell = Omit<
   JsonPlan,
-  "buildings" | "fences" | "georeference" | "colours" | "materials" | "defaults" | "measurements"
+  "buildings" | "fences" | "georeference" | "colours" | "materials" | "defaults" | "measurements" | "skippedSuggestions"
 > & {
+  skippedSuggestions?: unknown[];
   measurements?: unknown[];
   buildings?: unknown[];
   fences?: unknown[];
@@ -81,6 +83,7 @@ const validatePlan = ajv.compile<PlanShell>({
     colours: { type: "array" },
     materials: { type: "array" },
     measurements: { type: "array" },
+    skippedSuggestions: { type: "array" },
     georeference: {},
     defaults: {},
   },
@@ -89,6 +92,7 @@ const validateDefaults = ajv.compile<JsonDefaults>({ ...schema.$defs.defaults, $
 const validatePlanDefaults = ajv.compile<JsonDefaults>({ ...schema.$defs.planDefaults, $defs: schema.$defs });
 const validateRoomDefaults = ajv.compile<JsonRoomDefaults>({ ...schema.$defs.roomDefaults, $defs: schema.$defs });
 const validateGeoreference = ajv.compile<JsonGeoreference>(schema.properties.georeference);
+const validateSuggestion = ajv.compile<JsonSuggestion>(schema.properties.skippedSuggestions.items);
 const validateColour = ajv.compile<JsonColour>(schema.properties.colours.items);
 const validateMaterial = ajv.compile<JsonMaterial>({ ...schema.$defs.material, $defs: schema.$defs });
 const validateFence = ajv.compile<JsonFence>({ ...schema.properties.fences.items, $defs: schema.$defs });
@@ -335,6 +339,13 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
     input.georeference !== undefined && isValid(validateGeoreference, input.georeference, "georeference", warnings)
       ? input.georeference
       : undefined;
+
+  // Checked one by one, so that one from a newer version of the app doesn't lose the plan
+  const skippedSuggestions: JsonSuggestion[] = [];
+  (input.skippedSuggestions ?? []).forEach((value, index) => {
+    if (!isValid(validateSuggestion, value, `skippedSuggestions[${index}]`, warnings)) return;
+    if (!skippedSuggestions.includes(value)) skippedSuggestions.push(value);
+  });
 
   const colours: JsonColour[] = [];
   const colourIds = new Set<string>();
@@ -659,6 +670,7 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
         georeference,
         colours,
         materials,
+        skippedSuggestions,
         fences,
         measurements: input.measurements === undefined ? undefined : measurements,
         buildings,

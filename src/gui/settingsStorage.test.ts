@@ -50,6 +50,7 @@ describe("local settings", () => {
       integrityChecks: { unsupportedJoists: true },
       snapLines: false,
       measurementMethod: "laser" as const,
+      suggestions: false,
     };
     saveSettings(settings);
     expect(loadSettings()).toEqual(settings);
@@ -91,6 +92,7 @@ describe("local settings", () => {
       integrityChecks: defaultIntegrityChecks,
       snapLines: true,
       measurementMethod: "tape",
+      suggestions: true,
     });
   });
 
@@ -128,6 +130,7 @@ describe("local settings", () => {
       integrityChecks: defaultIntegrityChecks,
       snapLines: true,
       measurementMethod: "tape",
+      suggestions: true,
     });
     expect(console.error).toHaveBeenCalled();
   });
@@ -154,6 +157,7 @@ describe("local settings", () => {
       integrityChecks: defaultIntegrityChecks,
       snapLines: true,
       measurementMethod: "tape",
+      suggestions: true,
     });
     saveSettings(settings);
     expect(console.error).toHaveBeenCalledTimes(2);

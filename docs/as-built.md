@@ -73,6 +73,16 @@ The Angles layer, in Annotations and off by default (2027-01-02), marks the angl
 
 Positions use integer millimetres in JSON and floating-point metres in memory. This includes wall and fence endpoints and opening offsets; widths and other dimensions may be fractional. Position edits must be integers that round-trip accurately through the in-memory representation.
 
+### Suggestions
+
+A card in the corner of the 2D plan and the 3D view suggests what to add to the plan next, for someone new to the app, and says how many steps are left and done (2027-01-02; `src/model/suggestions.ts`, `src/gui/SuggestionCard.tsx`). In order: walls, rooms, doors and windows, a roof, cladding, wall and ceiling linings, the floor structure, floor coverings, lights and the location on the map. Each comes after those it depends on, and then by how much it changes the look of the house: rooms are early, as a wall's face is exterior until a room is against it, and the location is last, as it mainly affects the sun and the basemap. Fences, more levels and measurements are left out, as a plan can be complete without them.
+
+- **Done:** one of something anywhere in the plan is enough, so a shed without lights isn't mentioned. Walls are done once they enclose an area, and a finish once any scope of defaults sets its type, even to none. An opening with nothing in it isn't a door or window.
+- **The button** starts the tool, in the 2D plan, or opens the plan's defaults at the setting, or the Basemap panel.
+- **Skip** is saved in the plan (`skippedSuggestions`), as an edit that can be undone. What is skipped is left out of the total.
+- **Hiding** the card is a setting of the device, for every plan, and View → Suggestions shows it again. The card goes once nothing is left to suggest, and the menu item is then unavailable.
+- It gives way to a tool in use, measuring, aligning the map and the offer of basic lighting, and on a phone to a properties window and the schedules. In the 3D view on a touch screen it is at the top, clear of the touch controls.
+
 ### Schedules
 
 View → Schedules opens a window over the 2D or 3D view (`src/gui/ScheduleWindow.tsx`) with a table of the plan's rooms, doors, windows or walls, for the whole plan or one building or level. Selecting a row selects the item in the plan, and the other way round. Tables can be sorted, copied, and exported as Excel workbooks or CSV files (`src/export`). `src/model/schedules` works out the rows and columns, for the window and the exports alike. See schedules.md.

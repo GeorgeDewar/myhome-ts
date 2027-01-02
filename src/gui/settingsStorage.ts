@@ -46,6 +46,8 @@ export type StoredSettings = {
   snapLines: boolean;
   /** What the last measurement entered was taken with. */
   measurementMethod: MeasurementMethod;
+  /** Whether what to add to the plan next is suggested. */
+  suggestions: boolean;
 };
 
 const isGhostLevel = (value: unknown): value is GhostLevel => {
@@ -116,6 +118,7 @@ export const loadSettings = (): StoredSettings => {
     integrityChecks: defaultIntegrityChecks,
     snapLines: true,
     measurementMethod: "tape",
+    suggestions: true,
   };
   try {
     const stored = window.localStorage.getItem(storageKey);
@@ -148,7 +151,9 @@ export const loadSettings = (): StoredSettings => {
       // Nor snapping
       (settings.snapLines !== undefined && typeof settings.snapLines !== "boolean") ||
       // Nor a measurement method
-      (settings.measurementMethod !== undefined && !isMethod(settings.measurementMethod))
+      (settings.measurementMethod !== undefined && !isMethod(settings.measurementMethod)) ||
+      // Nor suggestions
+      (settings.suggestions !== undefined && typeof settings.suggestions !== "boolean")
     ) {
       console.error("Some saved settings have an invalid format.");
     }
@@ -163,6 +168,7 @@ export const loadSettings = (): StoredSettings => {
         : defaults.integrityChecks,
       snapLines: typeof settings.snapLines === "boolean" ? settings.snapLines : defaults.snapLines,
       measurementMethod: isMethod(settings.measurementMethod) ? settings.measurementMethod : defaults.measurementMethod,
+      suggestions: typeof settings.suggestions === "boolean" ? settings.suggestions : defaults.suggestions,
     };
   } catch (error) {
     console.error("Could not load saved settings.", error);
