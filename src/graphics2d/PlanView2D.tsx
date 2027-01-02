@@ -14,7 +14,8 @@ import { floatingJoists } from "../model/geom/joistSupport";
 import { joistEnds } from "../model/geom/joistBearing";
 import { areasWithoutRooms, wallAreas, type WallArea } from "../model/geom/enclosedSpaces";
 import type { Level } from "../model/Level";
-import type { Measurement } from "../model/Measurement";
+import { Measurement } from "../model/Measurement";
+import { drawnEnds } from "../model/geom/openingMeasurements";
 import type { Roof } from "../model/Roof";
 import type { GhostLevel, ViewVisibility } from "../gui/layerVisibility";
 import { pointInPolygon } from "../model/geom/roomPolygon";
@@ -443,7 +444,9 @@ export const PlanView2D = ({
       layerVisibility.measurements || tool === "measure"
         ? [
             ...plan.buildings.flatMap((building) =>
-              building.levels.filter((candidate) => candidate.number === level).flatMap((item) => item.measurements),
+              building.levels
+                .filter((candidate) => candidate.number === level)
+                .flatMap((item) => [...item.measurements, ...item.openingMeasurements]),
             ),
             // Those to another level only while it shows too, as otherwise they would end at nothing
             ...plan.buildings
@@ -630,6 +633,8 @@ export const PlanView2D = ({
     const activeMeasurement =
       (!tool || (tool === "measure" && !onChooseStartCorner)) &&
       active?.kind === "measurement" &&
+      // One of an opening is always beside its wall
+      active.item instanceof Measurement &&
       measurements.includes(active.item)
         ? active.item
         : undefined;
@@ -2306,7 +2311,7 @@ export const PlanView2D = ({
     if (!canvas || !(activeItem || measuredSpan) || coveredFrom === undefined) return;
     const bounds = canvas.getBoundingClientRect();
     const height = coveredFrom - bounds.top;
-    const ends = measuredSpan && spanEnds(measuredSpan);
+    const ends = measuredSpan && drawnEnds(measuredSpan);
     const points = ends ? [ends.start, ends.end] : targetPoints(activeItem);
     if (points.length === 0 || height <= 0 || height >= bounds.height) return;
     const viewport = viewportRef.current;

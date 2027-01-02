@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import type { Level } from "../model/Level";
 import { itemPhrase, spanName } from "../model/itemNames";
-import type { Measurement } from "../model/Measurement";
+import type { PlanMeasurement } from "../model/Measurement";
 import { fitWalls, type WallsFit } from "../model/geom/crossChecks";
 import { measurementAccuracy, type ThicknessCheck } from "../model/geom/measurementNetwork";
-import { measurementHolds, planDistance } from "../model/geom/measurements";
+import { agreesWithPlan, distanceInPlan, openingsPutOut } from "../model/geom/openingMeasurements";
 import type { MeasurementProgress, SuggestedSpan } from "../model/geom/measurementProgress";
 import { describeCheck, describeGain } from "./describeCheck";
 import { WindowHeader } from "./WindowFrame";
@@ -69,7 +69,7 @@ export const AccuracyPanel = ({
   onFitWalls: () => string | undefined;
   onMeasure: (suggested: SuggestedSpan) => void;
   onStartMeasuring: () => void;
-  onOpenMeasurement: (measurement: Measurement) => void;
+  onOpenMeasurement: (measurement: PlanMeasurement) => void;
   onChangeCorner: () => void;
 }) => {
   const accuracy = useMemo(
@@ -79,6 +79,11 @@ export const AccuracyPanel = ({
   );
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   const fit = useMemo(() => level && fitWalls(level), [level, version]);
+  const putOut = useMemo(
+    () => (level && fit?.ok ? openingsPutOut(level, fit.changes) : []),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [level, fit, version],
+  );
   const [fitError, setFitError] = useState<string>();
   const header = (
     <WindowHeader title="Accuracy" context={level?.name} closeLabel="Close accuracy report" onClose={onClose} />
@@ -100,7 +105,8 @@ export const AccuracyPanel = ({
   }
   const { measurements, checks, disagreement } = accuracy;
   const thicknesses = accuracy.thicknesses.map((check) => ({ check, ...thicknessResult(check) }));
-  const broken = level.measurements.filter((measurement) => !measurementHolds(measurement));
+  const broken = level.measurements.filter((measurement) => !agreesWithPlan(measurement));
+  const brokenOpenings = level.openingMeasurements.filter((measurement) => !agreesWithPlan(measurement));
   const next = progress.next?.check && progress.next;
   return (
     <section className="measurement-panel accuracy-panel" aria-label="Measurement accuracy">
@@ -122,6 +128,12 @@ export const AccuracyPanel = ({
           {fit && (fit.ok ? fit.furthest > 0 : broken.length > 0) && (
             <>
               <p>{fit.ok ? describeFit(fit) : `The walls can't all be moved to fit. ${fit.error}`}</p>
+              {putOut.length > 0 && (
+                <p>
+                  {plural(putOut.length, "measurement")} of openings would then be out:{" "}
+                  {putOut.map(({ measurement }) => `${spanName(measurement)} (${measurement.distance})`).join("; ")}.
+                </p>
+              )}
               {fitError && <p role="alert">{fitError}</p>}
               {fit.ok && (
                 <button type="button" className="button" onClick={() => setFitError(onFitWalls())}>
@@ -143,7 +155,22 @@ export const AccuracyPanel = ({
                     <button type="button" className="link-button" onClick={() => onOpenMeasurement(measurement)}>
                       {spanName(measurement)}
                     </button>{" "}
-                    {measurement.distance}, plan {Math.round(planDistance(measurement) ?? 0)}
+                    {measurement.distance}, plan {Math.round(distanceInPlan(measurement) ?? 0)}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {brokenOpenings.length > 0 && (
+            <details open={brokenOpenings.length <= 5} key={`openings ${brokenOpenings.length <= 5}`}>
+              <summary>The plan is out from {plural(brokenOpenings.length, "measurement")} of openings</summary>
+              <ul>
+                {brokenOpenings.map((measurement) => (
+                  <li key={measurement.id}>
+                    <button type="button" className="link-button" onClick={() => onOpenMeasurement(measurement)}>
+                      {spanName(measurement)}
+                    </button>{" "}
+                    {measurement.distance}, plan {Math.round(distanceInPlan(measurement) ?? 0)}
                   </li>
                 ))}
               </ul>

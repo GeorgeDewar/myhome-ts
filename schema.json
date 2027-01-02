@@ -1214,6 +1214,24 @@
         "end": { "enum": ["start", "end"], "description": "Which end of the wall" }
       }
     },
+    "measuredOpeningSide": {
+      "type": "object",
+      "description": "A side of an opening in a wall that a measurement was taken to. Opposite sides of one opening measure its width or height. The left or right side can also be measured to or from the face of a wall, or the side of another opening, that faces along the opening's wall. The head and bottom can only be measured between openings in the same wall, or within one.",
+      "required": ["opening", "side"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "opening": { "type": "string", "description": "ID of the opening" },
+        "side": {
+          "enum": ["head", "left", "right", "bottom"],
+          "description": "Which side of the opening. Left and right follow the wall's start-to-end direction, viewed from face A."
+        },
+        "surface": {
+          "enum": ["finished", "core"],
+          "description": "The surface measured to: the finished surface of the opening's lining, which is the edge of the opening's own width and height, or the wall's core around the lining, such as its framing while it is open",
+          "default": "finished"
+        }
+      }
+    },
     "measuredPlace": {
       "description": "What an end of a measurement was taken to",
       "oneOf": [
@@ -1221,12 +1239,13 @@
         { "$ref": "#/$defs/measuredWallEnd" },
         { "$ref": "#/$defs/measuredFenceFace" },
         { "$ref": "#/$defs/measuredFenceEnd" },
-        { "$ref": "#/$defs/measuredCorner" }
+        { "$ref": "#/$defs/measuredCorner" },
+        { "$ref": "#/$defs/measuredOpeningSide" }
       ]
     },
     "measurement": {
       "type": "object",
-      "description": "A level distance measured between two places, which can be in different levels or buildings. Between two points (corners, ends of fences or points along faces), it is straight from one to the other, at any angle. From a point to a face as a whole, it is the shortest distance to that face. Between two faces as a whole, which must be parallel, it is straight across, midway along where they face each other. Walls and fences keep their own positions, which are compared with it. The two faces of one wall measure its thickness.",
+      "description": "A distance measured between two places, which can be in different levels or buildings. It is level, except between the heads or bottoms of openings, where it is straight up. Between two points (corners, ends of fences or points along faces), it is straight from one to the other, at any angle. From a point to a face as a whole, it is the shortest distance to that face. Between two faces as a whole, which must be parallel, it is straight across, midway along where they face each other. Walls, fences and openings keep their own positions and sizes, which are compared with it. The two faces of one wall measure its thickness.",
       "required": ["id", "from", "to", "distance"],
       "unevaluatedProperties": false,
       "properties": {

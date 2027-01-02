@@ -45,7 +45,7 @@ export const canMeasureBetween = (a: Wall, b: Wall) =>
   a === b || sine(lineOf(a).along, lineOf(b).along) <= PARALLEL_SINE;
 
 /** How far a measured surface is from its wall's line, towards face A, at a distance along the wall, in metres. */
-const surfaceOffset = ({ wall, face, surface }: MeasuredFace, along: number, length: number) => {
+export const surfaceOffset = ({ wall, face, surface }: MeasuredFace, along: number, length: number) => {
   // The room against a face is found by looking beside it, which finds nothing right at an end
   const inside = clamp(along, Math.min(0.01, length / 2), Math.max(length - 0.01, length / 2));
   const offset = surface === "core" ? wall.width.metres / 2 : wall.finishedOffset(face, inside);

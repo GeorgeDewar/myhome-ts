@@ -22,6 +22,7 @@ const remainder = ({ total, done, angled, broken }: MeasurementProgress) => {
 export function MeasurementProgressCard({
   levelName,
   progress,
+  openings,
   message,
   choosing,
   onMeasure,
@@ -31,6 +32,8 @@ export function MeasurementProgressCard({
 }: {
   levelName: string;
   progress: MeasurementProgress;
+  /** How many of the level's openings are measured, which is apart from its walls. */
+  openings: { total: number; done: number };
   /** Shown instead of where to measure, for a measurement already begun. */
   message?: string;
   /** Whether the corner to start from is being chosen on the plan. */
@@ -62,6 +65,11 @@ export function MeasurementProgressCard({
       >
         <div style={{ width: `${percent}%` }} />
       </div>
+      {openings.total > 0 && (
+        <div className="measurement-progress-openings">
+          Openings · {openings.done} of {openings.total} measured
+        </div>
+      )}
       <div className="measurement-progress-next">
         <div role="status">
           <strong>

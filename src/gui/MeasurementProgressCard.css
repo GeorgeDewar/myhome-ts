@@ -34,6 +34,10 @@
   height: 100%;
   background: #3fc1b0;
 }
+.measurement-progress-openings {
+  margin-bottom: 8px;
+  font-size: var(--text-note);
+}
 .measurement-progress-next,
 .measurement-progress-tools {
   display: flex;

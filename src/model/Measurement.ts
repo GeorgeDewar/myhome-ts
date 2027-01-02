@@ -7,6 +7,7 @@ import type {
   MeasurementMethod,
 } from "./json/Document";
 import type { Level } from "./Level";
+import type { Opening } from "./Opening";
 import type { Wall, WallFace } from "./Wall";
 
 /** How far out a measurement could be, either way, in millimetres, when neither it nor any defaults say. */
@@ -29,10 +30,6 @@ export type MeasuredFace = { wall: Wall; face: WallFace; surface: MeasuredSurfac
 /** What a measurement is between, and where: millimetres along the `from` wall, or midway along where they face. */
 export type MeasuredSpan = { from: MeasuredFace; to: MeasuredFace; distanceAlongWall?: number };
 
-/** What sets the defaults for measuring between two walls: their level or, on different levels, their building. */
-export const measuringScope = ({ from, to }: MeasuredSpan) =>
-  from.wall.level === to.wall.level ? from.wall.level : from.wall.level?.building;
-
 const faceToJson = ({ wall, face, surface }: MeasuredFace, distanceAlong?: number): JsonMeasuredFace => ({
   wall: wall.id,
   face,
@@ -40,60 +37,59 @@ const faceToJson = ({ wall, face, surface }: MeasuredFace, distanceAlong?: numbe
   ...(distanceAlong === undefined ? {} : { distanceAlong }),
 });
 
-/**
- * A distance measured in the house between two wall faces. It is a fact that the plan is compared with, so it stays as
- * it is when the walls move (`geom/measurements.ts`). The plan holds them all, whichever walls they are between.
- */
-export class Measurement implements MeasuredSpan {
+/** The left or right side of an opening that is measured to, by its wall's direction, viewed from face A. */
+export type MeasuredSide = { opening: Opening; side: "left" | "right"; surface: MeasuredSurface };
+
+/** What an opening is measured between: its two sides, or one of them and another opening's or the face of a wall. */
+export type OpeningSpan = { from: MeasuredSide | MeasuredFace; to: MeasuredSide | MeasuredFace };
+
+/** Anything that can be measured between. */
+export type AnySpan = MeasuredSpan | OpeningSpan;
+
+export const isOpeningSide = (end: MeasuredSide | MeasuredFace): end is MeasuredSide => "opening" in end;
+/** Whether a span is between faces of walls, rather than to an opening. */
+export const isWallSpan = (span: AnySpan): span is MeasuredSpan => !isOpeningSide(span.from) && !isOpeningSide(span.to);
+
+const wallOfEnd = (end: MeasuredSide | MeasuredFace) => (isOpeningSide(end) ? end.opening.wall : end.wall);
+
+/** What sets the defaults for measuring a span: the level it is in or, between levels, their building. */
+export const measuringScope = ({ from, to }: AnySpan) => {
+  const [level, other] = [wallOfEnd(from)?.level, wallOfEnd(to)?.level];
+  return level === other ? level : level?.building;
+};
+
+/** What was measured, whatever it is between. It is a fact that the plan is compared with. */
+export abstract class MeasurementRecord {
   public method?: MeasurementMethod;
   /** How far out it could be, in millimetres, overriding the default for its method. */
   public explicitTolerance?: number;
-  public distanceAlongWall?: number;
   /** When it was taken, as year-month-day. */
   public date?: string;
   public note?: string;
 
   constructor(
     public id: string,
-    public from: MeasuredFace,
-    public to: MeasuredFace,
     /** What was measured, in whole millimetres. */
     public distance: number,
   ) {}
 
-  /** The level it is in: the one that both its walls are on, while they are in the plan. None between levels. */
-  get level(): Level | undefined {
-    const { level } = this.from.wall;
-    return level === this.to.wall.level ? level : undefined;
-  }
+  /** What sets its tolerance when it doesn't. */
+  protected abstract get scope(): ReturnType<typeof measuringScope>;
 
   /** How far out it could be, either way, in millimetres. */
   get tolerance() {
-    return this.explicitTolerance ?? defaultTolerance(measuringScope(this), this.method);
+    return this.explicitTolerance ?? defaultTolerance(this.scope, this.method);
   }
 
-  static fromJson(json: JsonMeasurement, walls: ReadonlyMap<string, Wall>): Measurement {
-    const face = (place: JsonMeasuredPlace): MeasuredFace => {
-      if (!("wall" in place && "face" in place)) throw new Error(`Measurement '${json.id}' isn't between walls`);
-      const { wall: id, face, surface = "finished" } = place;
-      const wall = walls.get(id);
-      if (!wall) throw new Error(`Measurement '${json.id}' refers to unknown wall '${id}'`);
-      return { wall, face, surface };
-    };
-    const measurement = new Measurement(json.id, face(json.from), face(json.to), json.distance);
-    measurement.method = json.method;
-    measurement.explicitTolerance = json.tolerance;
-    if ("distanceAlong" in json.from) measurement.distanceAlongWall = json.from.distanceAlong;
-    measurement.date = json.date;
-    measurement.note = json.note;
-    return measurement;
+  protected loadValues(json: JsonMeasurement) {
+    this.method = json.method;
+    this.explicitTolerance = json.tolerance;
+    this.date = json.date;
+    this.note = json.note;
   }
 
-  toJson(): JsonMeasurement {
+  protected valuesToJson() {
     return {
-      id: this.id,
-      from: faceToJson(this.from, this.distanceAlongWall),
-      to: faceToJson(this.to),
       distance: this.distance,
       ...(this.method === undefined ? {} : { method: this.method }),
       ...(this.explicitTolerance === undefined ? {} : { tolerance: this.explicitTolerance }),
@@ -102,3 +98,108 @@ export class Measurement implements MeasuredSpan {
     };
   }
 }
+
+const loadFace = (id: string, place: JsonMeasuredPlace, walls: ReadonlyMap<string, Wall>): MeasuredFace => {
+  if (!("wall" in place && "face" in place)) throw new Error(`Measurement '${id}' isn't between walls`);
+  const wall = walls.get(place.wall);
+  if (!wall) throw new Error(`Measurement '${id}' refers to unknown wall '${place.wall}'`);
+  return { wall, face: place.face, surface: place.surface ?? "finished" };
+};
+
+/**
+ * A distance measured in the house between two wall faces. It stays as it is when the walls move
+ * (`geom/measurements.ts`). The plan holds them all, whichever walls they are between.
+ */
+export class Measurement extends MeasurementRecord implements MeasuredSpan {
+  public distanceAlongWall?: number;
+
+  constructor(
+    id: string,
+    public from: MeasuredFace,
+    public to: MeasuredFace,
+    distance: number,
+  ) {
+    super(id, distance);
+  }
+
+  /** The level it is in: the one that both its walls are on, while they are in the plan. None between levels. */
+  get level(): Level | undefined {
+    const { level } = this.from.wall;
+    return level === this.to.wall.level ? level : undefined;
+  }
+
+  protected get scope() {
+    return measuringScope(this);
+  }
+
+  static fromJson(json: JsonMeasurement, walls: ReadonlyMap<string, Wall>): Measurement {
+    const [from, to] = [json.from, json.to].map((place) => loadFace(json.id, place, walls));
+    const measurement = new Measurement(json.id, from, to, json.distance);
+    measurement.loadValues(json);
+    if ("distanceAlong" in json.from) measurement.distanceAlongWall = json.from.distanceAlong;
+    return measurement;
+  }
+
+  toJson(): JsonMeasurement {
+    return {
+      id: this.id,
+      from: faceToJson(this.from, this.distanceAlongWall),
+      to: faceToJson(this.to),
+      ...this.valuesToJson(),
+    };
+  }
+}
+
+/** A distance measured along a wall to an opening in it, or across one (`geom/openingMeasurements.ts`). */
+export class OpeningMeasurement extends MeasurementRecord implements OpeningSpan {
+  constructor(
+    id: string,
+    public from: OpeningSpan["from"],
+    public to: OpeningSpan["to"],
+    distance: number,
+  ) {
+    super(id, distance);
+  }
+
+  /** The wall that it is along, which its openings are in. */
+  get wall(): Wall | undefined {
+    return [this.from, this.to].find(isOpeningSide)?.opening.wall;
+  }
+
+  get level(): Level | undefined {
+    return this.wall?.level;
+  }
+
+  protected get scope() {
+    return measuringScope(this);
+  }
+
+  static fromJson(
+    json: JsonMeasurement,
+    walls: ReadonlyMap<string, Wall>,
+    openings: ReadonlyMap<string, Opening>,
+  ): OpeningMeasurement {
+    const load = (place: JsonMeasuredPlace): MeasuredSide | MeasuredFace => {
+      if (!("opening" in place)) return loadFace(json.id, place, walls);
+      const opening = openings.get(place.opening);
+      const { side, surface = "finished" } = place;
+      if (!opening) throw new Error(`Measurement '${json.id}' refers to unknown opening '${place.opening}'`);
+      if (side !== "left" && side !== "right") throw new Error(`Measurement '${json.id}' is of a height`);
+      return { opening, side, surface };
+    };
+    const measurement = new OpeningMeasurement(json.id, load(json.from), load(json.to), json.distance);
+    measurement.loadValues(json);
+    return measurement;
+  }
+
+  toJson(): JsonMeasurement {
+    const place = (end: MeasuredSide | MeasuredFace) =>
+      isOpeningSide(end)
+        ? { opening: end.opening.id, side: end.side, ...(end.surface === "finished" ? {} : { surface: end.surface }) }
+        : faceToJson(end);
+    return { id: this.id, from: place(this.from), to: place(this.to), ...this.valuesToJson() };
+  }
+}
+
+/** Any measurement in a plan. */
+export type PlanMeasurement = Measurement | OpeningMeasurement;

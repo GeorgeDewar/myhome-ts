@@ -5,8 +5,8 @@ import type { Point2D } from "../model/geom/Point2D";
 import { roomPolygon } from "../model/geom/roomPolygon";
 import { CeilingLight, type FixedLight } from "../model/Light";
 import type { Level } from "../model/Level";
-import type { Measurement } from "../model/Measurement";
-import { spanEnds } from "../model/geom/measurements";
+import type { PlanMeasurement } from "../model/Measurement";
+import { drawnEnds } from "../model/geom/openingMeasurements";
 import type { Roof } from "../model/Roof";
 import type { RoofEdgeWall } from "../model/RoofEdgeWall";
 import type { Room } from "../model/Room";
@@ -22,7 +22,7 @@ export type SelectionTarget =
   | { kind: "roof"; item: Roof }
   | { kind: "roofEdge"; item: RoofEdgeWall }
   | { kind: "light"; item: FixedLight }
-  | { kind: "measurement"; item: Measurement }
+  | { kind: "measurement"; item: PlanMeasurement }
   | { kind: "opening"; item: Opening }
   | { kind: "door"; item: StandardDoor; opening: Opening }
   | { kind: "slidingDoor"; item: SlidingDoor; opening: Opening }
@@ -76,7 +76,7 @@ export const targetPoints = (target: SelectionTarget): { x: number; y: number }[
     case "roof":
       return target.item.edges.flatMap(({ wall }) => [metres(wall.from), metres(wall.to)]);
     case "measurement": {
-      const { start, end } = spanEnds(target.item);
+      const { start, end } = drawnEnds(target.item);
       return [start, end];
     }
     case "light":

@@ -10,7 +10,7 @@ import type {
   JsonSuggestion,
 } from "./json/Document";
 import { PLAN_FORMAT_VERSION, upgradePlanJson } from "./json/upgrades";
-import { Measurement } from "./Measurement";
+import { Measurement, OpeningMeasurement, type PlanMeasurement } from "./Measurement";
 import { validatePlanJson } from "./json/validatePlan";
 
 export { PLAN_FORMAT_VERSION };
@@ -60,7 +60,8 @@ const samePlanJson = (a: unknown, b: unknown) => {
 export class Plan {
   public buildings: Building[];
   public fences: Fence[];
-  public measurements: Measurement[] = [];
+  /** Of walls and openings together, in the order they are saved. */
+  public measurements: PlanMeasurement[] = [];
   public colours: JsonColour[];
   public materials: JsonMaterial[];
   public defaults?: JsonDefaults;
@@ -99,7 +100,14 @@ export class Plan {
     plan.fences = (document.fences ?? []).map(Fence.fromJson);
     const walls = plan.buildings.flatMap((building) => building.levels.flatMap((level) => level.walls));
     const wallsById = new Map(walls.map((wall) => [wall.id, wall]));
-    plan.measurements = (document.measurements ?? []).map((item) => Measurement.fromJson(item, wallsById));
+    const openingsById = new Map(
+      walls.flatMap((wall) => wall.openings.map((opening) => [opening.id, opening] as const)),
+    );
+    plan.measurements = (document.measurements ?? []).map((item) =>
+      "opening" in item.from || "opening" in item.to
+        ? OpeningMeasurement.fromJson(item, wallsById, openingsById)
+        : Measurement.fromJson(item, wallsById),
+    );
     plan.colours = (document.colours ?? []).map((colour) => ({ ...colour }));
     plan.materials = structuredClone(document.materials ?? []);
     plan.skippedSuggestions = [...(document.skippedSuggestions ?? [])];

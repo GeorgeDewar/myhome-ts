@@ -348,13 +348,21 @@ export type JsonMeasurementDefaults = { [method in MeasurementMethod]?: { tolera
 export type MeasuredSurface = "finished" | "core";
 /** A face of a wall as a whole or, with `distanceAlong`, the point that far along it from the start of the wall. */
 export type JsonMeasuredFace = { wall: string; face: "A" | "B"; surface?: MeasuredSurface; distanceAlong?: number };
-/** What an end of a measurement was taken to. The app only reads faces of walls so far. */
+/** A side of an opening: left and right go by the wall's direction, viewed from face A. */
+export type JsonMeasuredOpeningSide = {
+  opening: string;
+  side: "head" | "left" | "right" | "bottom";
+  /** The opening's lining, or the wall's core around it. */
+  surface?: MeasuredSurface;
+};
+/** What an end of a measurement was taken to. The app only reads faces of walls and sides of openings so far. */
 export type JsonMeasuredPlace =
   | JsonMeasuredFace
   | { wall: string; end: "start" | "end" }
   | { fence: string; face: "A" | "B"; distanceAlong?: number }
   | { fence: string; end: "start" | "end" }
-  | { corner: [Omit<JsonMeasuredFace, "distanceAlong">, Omit<JsonMeasuredFace, "distanceAlong">] };
+  | { corner: [Omit<JsonMeasuredFace, "distanceAlong">, Omit<JsonMeasuredFace, "distanceAlong">] }
+  | JsonMeasuredOpeningSide;
 export type JsonMeasurement = {
   id: string;
   from: JsonMeasuredPlace;

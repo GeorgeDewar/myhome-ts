@@ -1,6 +1,6 @@
 import { useEffect, useRef, type MouseEvent } from "react";
 import type { Level } from "../model/Level";
-import type { Measurement } from "../model/Measurement";
+import type { PlanMeasurement } from "../model/Measurement";
 import type { Plan } from "../model/Plan";
 import {
   selectionTargetForOpeningItem,
@@ -107,7 +107,11 @@ export const PlanTree = ({
     };
   }, []);
 
-  const measurementGroup = (title: string, measurements: readonly Measurement[], names: ReadonlyMap<object, string>) =>
+  const measurementGroup = (
+    title: string,
+    measurements: readonly PlanMeasurement[],
+    names: ReadonlyMap<object, string>,
+  ) =>
     measurements.length > 0 && (
       <details className="tree-group tree-category">
         <summary className="tree-row">
@@ -253,7 +257,7 @@ export const PlanTree = ({
                     ))}
                   </details>
                 )}
-                {measurementGroup("Measurements", level.measurements, names)}
+                {measurementGroup("Measurements", [...level.measurements, ...level.openingMeasurements], names)}
                 {building.roofs.some((roof) => roof.level === level) && (
                   <details className="tree-group tree-category">
                     <summary className="tree-row">

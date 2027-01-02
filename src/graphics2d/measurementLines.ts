@@ -3,8 +3,6 @@ import {
   canMeasureBetween,
   faceTowards,
   linesToSurfaces,
-  measurementHolds,
-  planDistance,
   spanAcross,
   spanAlongSwipe,
   spanEnds,
@@ -12,10 +10,25 @@ import {
   type StartCorner,
 } from "../model/geom/measurements";
 import type { MeasurementProgress } from "../model/geom/measurementProgress";
-import type { MeasuredFace, MeasuredSpan, Measurement } from "../model/Measurement";
+import {
+  agreesWithPlan,
+  distanceInPlan,
+  drawnEnds,
+  openingSpanAlong,
+  widthSpanAt,
+} from "../model/geom/openingMeasurements";
+import {
+  isWallSpan,
+  Measurement,
+  type AnySpan,
+  type MeasuredFace,
+  type MeasuredSpan,
+  type PlanMeasurement,
+} from "../model/Measurement";
+import { Opening } from "../model/Opening";
 import type { Wall } from "../model/Wall";
 import { drawMoveArrow, formatMillimetres, HIT_RADIUS, STEP_METRES } from "./lineHandles";
-import { wallPositionAtPoint } from "./planView2DHelpers";
+import { openingPolygon, wallPositionAtPoint } from "./planView2DHelpers";
 import { toPoint } from "./renderPolygons";
 
 type Point = { x: number; y: number };
@@ -36,14 +49,14 @@ const ARROW_PIXELS = 23;
 export type MeasureStart = { face: MeasuredFace; distanceAlongWall: number };
 /** What a click with the Measure tool picks: a whole span, or the first of two faces. */
 export type MeasurePick =
-  { kind: "span"; span: MeasuredSpan } | { kind: "start"; start: MeasureStart } | { kind: "refused"; reason: string };
-/** A measurement being entered, with the walls that would move to fit it. */
+  { kind: "span"; span: AnySpan } | { kind: "start"; start: MeasureStart } | { kind: "refused"; reason: string };
+/** A measurement being entered, with the walls or openings that would change to fit it. */
 export type MeasurePreview = {
-  span: MeasuredSpan;
+  span: AnySpan;
   distance?: number;
-  moving: readonly Wall[];
+  moving: readonly (Wall | Opening)[];
   /** The measurement being changed, which this is drawn in place of. */
-  replaces?: Measurement;
+  replaces?: PlanMeasurement;
 };
 
 /**
@@ -67,6 +80,9 @@ export const measurePickAt = (
     const span = spanAcross(solid, point);
     return span && { kind: "span", span };
   }
+  // With a face picked already, an opening is in the way of the face to measure to
+  const width = start || solidGhosts.includes(hit.wall) ? undefined : widthSpanAt(hit.wall, hit.distance);
+  if (width) return { kind: "span", span: width };
   const face: MeasuredFace = { wall: hit.wall, face: faceTowards(hit.wall, point), surface: "finished" };
   if (!start) return { kind: "start", start: { face, distanceAlongWall: alongWall(hit.wall, point) } };
   const from = start.face;
@@ -96,6 +112,8 @@ export const measurePickAlong = (
   end: Point,
   { ghostWalls, tolerance }: { ghostWalls: readonly Wall[]; tolerance: number } = { ghostWalls: [], tolerance: 0 },
 ): MeasurePick => {
+  const opening = openingSpanAlong(walls, start, end, tolerance);
+  if (opening) return { kind: "span", span: opening };
   const [solid, solidGhosts] = [walls, ghostWalls].map((all) => all.filter((wall) => !wall.virtual));
   const ghostAt = (point: Point) =>
     wallPositionAtPoint(solid, point, tolerance) ? undefined : wallPositionAtPoint(solidGhosts, point, tolerance)?.wall;
@@ -156,7 +174,7 @@ const drawDimension = (
 /** Draws a measured span, with dashed lines back to the surfaces that it is measured past the ends of. */
 const drawSpan = (
   context: CanvasRenderingContext2D,
-  span: MeasuredSpan,
+  span: AnySpan,
   text: string,
   scale: number,
   style: { colour: string; bold?: boolean; dashed?: boolean },
@@ -167,27 +185,29 @@ const drawSpan = (
   // Short enough to see beside the ends of the measurement
   context.setLineDash([2.5 / scale, 2 / scale]);
   context.beginPath();
-  for (const { start, end } of linesToSurfaces(span)) {
+  for (const { start, end } of !isWallSpan(span) ? [] : linesToSurfaces(span)) {
     context.moveTo(start.x, start.y);
     context.lineTo(end.x, end.y);
   }
   context.stroke();
   context.restore();
-  drawDimension(context, spanEnds(span), text, scale, style);
+  drawDimension(context, drawnEnds(span), text, scale, style);
 };
 
 /** What a measurement says on the plan: its distance, and how much more or less that is than the plan's, if it is. */
-const measurementText = (measurement: Measurement) => {
-  const plan = planDistance(measurement);
+const measurementText = (measurement: PlanMeasurement) => {
+  const plan = distanceInPlan(measurement);
   if (plan === undefined) return `${measurement.distance} (not parallel)`;
-  const difference = Math.round(measurement.distance - plan);
+  const exact = measurement.distance - plan;
+  // The side of an opening with an odd width is at half a millimetre
+  const difference = Math.abs(exact) <= 0.5 ? 0 : Math.round(exact);
   if (difference === 0) return String(measurement.distance);
   return `${measurement.distance} (${difference > 0 ? "+" : "−"}${Math.abs(difference)})`;
 };
 
 export const drawMeasurements = (
   context: CanvasRenderingContext2D,
-  measurements: readonly Measurement[],
+  measurements: readonly PlanMeasurement[],
   selected: ReadonlySet<unknown>,
   scale: number,
 ) => {
@@ -195,7 +215,7 @@ export const drawMeasurements = (
   for (const bold of [false, true]) {
     for (const measurement of measurements) {
       if (selected.has(measurement) !== bold) continue;
-      const colour = measurementHolds(measurement) ? HOLDS_COLOUR : BROKEN_COLOUR;
+      const colour = agreesWithPlan(measurement) ? HOLDS_COLOUR : BROKEN_COLOUR;
       drawSpan(context, measurement, measurementText(measurement), scale, { colour, bold });
     }
   }
@@ -351,7 +371,7 @@ export const cornerAtPoint = (corners: readonly StartCorner[], point: Point, wit
     .at(0);
 };
 
-/** Tints the walls that would move, and draws what is being measured with its distance. */
+/** Tints the walls or openings that would change, and draws what is being measured with its distance. */
 export const drawMeasurePreview = (
   context: CanvasRenderingContext2D,
   { span, distance, moving }: MeasurePreview,
@@ -361,18 +381,17 @@ export const drawMeasurePreview = (
   context.fillStyle = "rgba(38, 128, 194, 0.3)";
   context.strokeStyle = PREVIEW_COLOUR;
   context.lineWidth = 1.5 / scale;
-  for (const wall of moving) {
+  for (const item of moving) {
     context.beginPath();
-    wall
-      .basicPolygon2D()
-      .map(toPoint)
-      .forEach(({ x, y }, index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
+    const outline: { x: number; y: number }[] =
+      item instanceof Opening ? (item.wall ? openingPolygon(item.wall, item) : []) : item.basicPolygon2D().map(toPoint);
+    outline.forEach(({ x, y }, index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
     context.closePath();
     context.fill();
     context.stroke();
   }
   context.restore();
-  const text = distance ?? Math.round(planDistance(span) ?? 0);
+  const text = distance ?? Math.round(distanceInPlan(span) ?? 0);
   drawSpan(context, span, String(text), scale, { colour: PREVIEW_COLOUR, bold: true, dashed: true });
 };
 
@@ -395,14 +414,14 @@ export const drawMeasureStart = (context: CanvasRenderingContext2D, { face }: Me
 
 /** The measurement whose line is at a point, the nearest where there are several. */
 export const measurementAtPoint = (
-  measurements: readonly Measurement[],
+  measurements: readonly PlanMeasurement[],
   point: Point,
   scale: number,
   extraPixels = 0,
-): Measurement | undefined => {
-  let best: { measurement: Measurement; distance: number } | undefined;
+): PlanMeasurement | undefined => {
+  let best: { measurement: PlanMeasurement; distance: number } | undefined;
   for (const measurement of measurements) {
-    const { start, end } = spanEnds(measurement);
+    const { start, end } = drawnEnds(measurement);
     const line = { x: end.x - start.x, y: end.y - start.y };
     const squared = line.x * line.x + line.y * line.y;
     const at = squared === 0 ? 0 : ((point.x - start.x) * line.x + (point.y - start.y) * line.y) / squared;

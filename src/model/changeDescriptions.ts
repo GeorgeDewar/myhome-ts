@@ -3,7 +3,7 @@ import { Building } from "./Building";
 import { itemPhrase, type NameableItem } from "./itemNames";
 import type { Fence } from "./Fence";
 import { Level } from "./Level";
-import type { Measurement } from "./Measurement";
+import type { PlanMeasurement } from "./Measurement";
 import type { Opening, OpeningItem } from "./Opening";
 import type { Plan } from "./Plan";
 import { Roof } from "./Roof";
@@ -45,7 +45,7 @@ export const lightName = (light: FixedLight) =>
   light instanceof CeilingLight
     ? `${named("ceiling light", light)}${onLevel(light.level)}`
     : `${named("wall light", light)}${light.wall ? ` on ${wallName(light.wall)}` : ""}`;
-export const measurementName = (measurement: Measurement) =>
+export const measurementName = (measurement: PlanMeasurement) =>
   `measurement of ${itemPhrase(measurement)}${onLevel(measurement.level)}`;
 export const openingName = (opening: Opening) => `${named("opening", opening)}${onLevel(opening.wall?.level)}`;
 

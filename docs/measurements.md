@@ -181,6 +181,7 @@ The user approved the schema on 2026-12-29. **Built (2026-12-29):** the storage,
 | Fence face     | `fence`, `face`, `distanceAlong`           | The same for a side of a fence, half its width from its line                       |
 | Corner         | `corner`: two wall faces                   | The point where the two faces meet, inside or outside                              |
 | End of a fence | `fence`, `end`                             | The middle of the fence at its `start` or `end`                                    |
+| Opening's side | `opening`, `side`, `surface`               | Its `left`, `right`, `head` or `bottom` (see Openings)                             |
 
 `distanceAlong` is in millimetres from the start of the wall or fence. It takes the place of the measurement's `distanceAlongWall`, so that either end can be a point (asked for by the user, to measure at an angle from a point on a wall).
 
@@ -221,6 +222,24 @@ Built on 2026-12-31, at the user's request, to measure from the outside wall dow
 - **It isn't part of either level's progress or accuracy.** Its tolerance comes from the building's defaults, or the plan's.
 - **It shows on either of its levels while the other is the ghost level,** and is listed under its building in the hierarchy, in Measurements between levels.
 
+## Openings
+
+The user approved the schema and the order on 2027-01-02. **Built (2027-01-02):** widths, and positions along walls, in the 2D plan.
+
+- **An end of a measurement can be a side of an opening,** `{ "opening": "frontDoor", "side": "left" }`. Left and right go by the wall's direction, viewed from face A, as for linings. Its surface is the inside of the lining, which is the edge of the opening's own size, or `core`, the framing around the lining. It is an addition, so the format version stays as it is: older versions of the app open such a plan, but don't save it.
+- **Two sides of one opening** measure its width. **A side and a wall's face, or another opening's side,** measure where it is. Both openings have to be in one wall, and the wall on their level and square to it.
+- **Walls never move to fit an opening.** A position moves the opening and keeps its width, unless its other side is already placed, when its width changes. A width keeps a side that is placed still, and otherwise the middle. Openings measured from one that moves go with it.
+- **Moving walls warns** when it would put a measured opening out by more than its tolerance, in the measurement's panel and in the accuracy report.
+- **Progress counts openings apart from walls:** one is measured once both of its sides are placed from walls. Nothing suggests which to measure next.
+- **Swiping along a wall from an opening** measures from its near side. Only a swipe that starts or ends on the opening itself does so, as one beside a wall is for measuring across the room.
+- **From outside,** a corner is measured to its outermost surface, as that is what can be reached.
+
+**Next:**
+
+- **Heights:** the format has `head` and `bottom`, so an opening's own height can be held already, but the app can't read it yet. Sill heights need the floor as a place to measure from, which has to say whether it is the finished or the structural floor.
+- **Measured defaults** (see Sizes that come from defaults), to avoid measuring every doorway.
+- **Architraves** aren't in the plan, so a measurement to the outer edge of one can't be recorded.
+
 ## Stages
 
 1. **Record and place (built):** the Measure tool, moving walls to fit, measurements on the 2D plan, and editing and deleting them.
@@ -228,7 +247,7 @@ Built on 2026-12-31, at the user's request, to measure from the outside wall dow
    - **From the start corner (built):** walls coloured by whether they are confirmed, a percentage for each level, and the next measurement to take.
    - **Next:** defaults marked as measured, and lining up one level with another.
 3. **Checking:** broken measurements, with putting the wall back or removing the measurement, and loops that don't add up.
-4. **Openings and heights:** positions, widths, heights and sills of openings, and ceiling heights. The House has 56 openings, so this could be more measuring than its walls, which is where measured defaults help most. Until then, 100% means wall positions only. When moving walls to fit a measurement would move or narrow an opening beyond the tolerance of its own measured position or size, a further warning has to say so (asked for on 2026-12-27). Until openings can be measured, there is nothing to compare with.
+4. **Openings and heights** (widths and positions built; see Openings): positions, widths, heights and sills of openings, and ceiling heights. The House has 56 openings, so this could be more measuring than its walls, which is where measured defaults help most. Until then, 100% means wall positions only. When moving walls to fit a measurement would move or narrow an opening beyond the tolerance of its own measured position or size, a further warning has to say so (asked for on 2026-12-27). Built on 2027-01-02.
 
 Later: walls at an angle (one on Floor 1), and diagonals to check that rooms are square.
 

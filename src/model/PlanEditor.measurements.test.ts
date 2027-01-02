@@ -12,6 +12,7 @@ import {
   spanMovedAlong,
   tiedWalls,
 } from "./geom/measurements";
+import { distanceInPlan } from "./geom/openingMeasurements";
 import { roofGeometry } from "./geom/roofGeometry";
 import { roomPolygon } from "./geom/roomPolygon";
 import type { JsonLevel, JsonMeasuredFace, JsonPlan } from "./json/Document";
@@ -568,7 +569,7 @@ describe("measuring between levels", () => {
     const second = measurePickAt(lower.walls, { x: 2, y: 1.84 }, 0.05, first.start, upper.walls);
     if (second?.kind !== "span") throw new Error("Expected a span");
     expect(second.span).toMatchObject({ from: { face: "B" }, to: { wall: { id: "upSouth" }, face: "B" } });
-    expect(planDistance(second.span)).toBe(1200);
+    expect(distanceInPlan(second.span)).toBe(1200);
   });
 
   it("records one, moving nothing and leaving each level's own measurements as they are", () => {

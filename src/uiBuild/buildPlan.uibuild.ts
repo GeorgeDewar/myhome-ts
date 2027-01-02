@@ -9,8 +9,8 @@ import type { JsonPlan } from "../model/json/Document";
 import planJson from "../testData/McKeefry.json";
 import { planDifferences } from "./compare";
 import { AppDriver } from "./driver";
-import { measurementHolds } from "../model/geom/measurements";
 import { measurementProgress } from "../model/geom/measurementProgress";
+import { agreesWithPlan } from "../model/geom/openingMeasurements";
 import { Plan } from "../model/Plan";
 import { isMeasured, planMeasurements, roughPlan } from "./measuring";
 import {
@@ -116,7 +116,7 @@ it("builds the test plan through the UI", async () => {
   const { measurements: _measurements, ...built } = withoutStartCorners(saved);
   const differences = planDifferences(withoutStartCorners(expected), built);
   const taken = Plan.fromJson(saved).measurements;
-  const broken = taken.filter((measurement) => !measurementHolds(measurement)).map(({ id }) => id);
+  const broken = taken.filter((measurement) => !agreesWithPlan(measurement)).map(({ id }) => id);
   fs.writeFileSync(path.join(os.tmpdir(), "myhome-ui-build-differences.txt"), differences.join("\n"));
   const report = [
     `Ends typed: ${app.typedEnds} of ${app.drawnEnds}`,

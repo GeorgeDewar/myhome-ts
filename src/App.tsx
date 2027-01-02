@@ -129,8 +129,8 @@ import { Room } from "./model/Room";
 import { roomPolygon } from "./model/geom/roomPolygon";
 import type { Opening } from "./model/Opening";
 import type { Wall } from "./model/Wall";
-import type { Measurement } from "./model/Measurement";
-import type { MeasuredSpan } from "./model/Measurement";
+import { isWallSpan, type AnySpan, type PlanMeasurement } from "./model/Measurement";
+import { openingProgress } from "./model/geom/openingMeasurements";
 import type { MeasurementMethod } from "./model/json/Document";
 import type { MeasurePick, MeasurePreview, MeasureStart } from "./graphics2d/measurementLines";
 import { AccuracyPanel } from "./gui/AccuracyPanel";
@@ -175,6 +175,7 @@ const targetLevel = (target: SelectionTarget | undefined, number: number): Level
     case "light":
       return target.item instanceof CeilingLight ? target.item.level : target.item.wall?.level;
     case "measurement": {
+      if (!isWallSpan(target.item)) return target.item.level;
       // One between levels shows on either
       const levels = [target.item.from, target.item.to].map(({ wall }) => wall.level);
       return levels.find((level) => level?.number === number) ?? levels[0];
@@ -322,7 +323,7 @@ function Workspace({
   // Whether the new room or roof over the areas picked is being named
   const [naming, setNaming] = useState(false);
   // With the Measure tool, the first of two faces picked, and then the span whose distance is being entered
-  const [measuring, setMeasuring] = useState<{ start?: MeasureStart; span?: MeasuredSpan }>();
+  const [measuring, setMeasuring] = useState<{ start?: MeasureStart; span?: AnySpan }>();
   // On a phone, whether a finger moves around the plan with the Measure tool, rather than measuring
   const [measurePans, setMeasurePans] = useState(false);
   // Whether the corner to measure from is being chosen, and the suggestions of what to measure next that were put off
@@ -642,7 +643,7 @@ function Workspace({
     if (tool !== "measure") chooseTool();
     setAccuracyOpen(true);
   };
-  const saveMeasurement = (saved: Measurement, method: MeasurementMethod | undefined) => {
+  const saveMeasurement = (saved: PlanMeasurement, method: MeasurementMethod | undefined) => {
     if (method) setMeasurementMethod(method);
     // The tool stays, ready for the next
     setMeasuring(undefined);
@@ -754,11 +755,12 @@ function Workspace({
   const deleteTarget = useCallback(
     (target: SelectionTarget) => {
       if (!canDelete(target)) return;
-      const lost = target.kind === "wall" ? editPlan.measurementsTo(target.item).length : 0;
+      const lost =
+        target.kind === "wall" || target.kind === "opening" ? editPlan.measurementsTo(target.item).length : 0;
       if (
         lost > 0 &&
         !window.confirm(
-          `Delete ${itemPhrase(target.item as Wall)}? ${lost === 1 ? "A measurement" : `${lost} measurements`} taken to it will be deleted too.`,
+          `Delete ${itemPhrase(target.item as Wall | Opening)}? ${lost === 1 ? "A measurement" : `${lost} measurements`} taken to it will be deleted too.`,
         )
       ) {
         setContextMenu(undefined);
@@ -1070,8 +1072,8 @@ function Workspace({
                 : phone
                   ? measurePans
                     ? "Drag to move around the plan"
-                    : "Swipe from any wall to another, or tap two walls"
-                  : `Measure — drag from one wall to another, even rooms away, or click in a room or on two walls${finish}`
+                    : "Swipe from any wall to another, or tap two walls or an opening"
+                  : `Measure — drag from one wall to another, even rooms away, or along one from an opening, or click in a room, on two walls or on an opening${finish}`
           : tool === "room" || tool === "roof" || tool === "outline"
             ? !roofPick
               ? tool === "room"
@@ -1106,14 +1108,19 @@ function Workspace({
   // The measurement being entered or changed, in the 2D plan
   const editedMeasurement = editingTarget?.kind === "measurement" ? editingTarget.item : undefined;
   const measuredWalls = measuring?.span ?? editedMeasurement;
-  const measured = measuredWalls?.from.wall.level && {
-    level: measuredWalls.from.wall.level,
-    span: measuredWalls,
-    measurement: measuring?.span ? undefined : editedMeasurement,
-    key: measuring?.span
-      ? [measuring.span.from, measuring.span.to].map(({ wall, face }) => `${wall.id}${face}`).join("-")
-      : editedMeasurement?.id,
-  };
+  const measuredEnd = measuredWalls?.from;
+  const measuredLevel = measuredEnd && ("opening" in measuredEnd ? measuredEnd.opening.wall : measuredEnd.wall)?.level;
+  const measured = measuredWalls &&
+    measuredLevel && {
+      level: measuredLevel,
+      span: measuredWalls,
+      measurement: measuring?.span ? undefined : editedMeasurement,
+      key: measuring?.span
+        ? [measuring.span.from, measuring.span.to]
+            .map((end) => ("opening" in end ? `${end.opening.id} ${end.side}` : `${end.wall.id}${end.face}`))
+            .join("-")
+        : editedMeasurement?.id,
+    };
 
   const completeness = useMemo(
     () => planCompleteness(plan),
@@ -1505,6 +1512,7 @@ function Workspace({
                   <MeasurementProgressCard
                     levelName={currentLevel.name}
                     progress={measureProgress}
+                    openings={openingProgress(currentLevel)}
                     // On a phone the card takes the place of the hint, but not of what went wrong
                     message={phone && measuring?.start ? "Tap the face to measure to" : undefined}
                     choosing={choosingCorner}
@@ -1534,7 +1542,9 @@ function Workspace({
                     ) : (
                       phone && (
                         <span>
-                          {measurePans ? "Drag to move around" : "Swipe from any wall to another, even rooms away"}
+                          {measurePans
+                            ? "Drag to move around"
+                            : "Swipe between walls, or along one from an opening. Tap an opening for its width"}
                         </span>
                       )
                     )}

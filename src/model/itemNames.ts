@@ -1,7 +1,15 @@
 import { Fence } from "./Fence";
 import type { Level } from "./Level";
 import { CeilingLight, WallLight, type FixedLight } from "./Light";
-import { Measurement, type MeasuredSpan } from "./Measurement";
+import {
+  isOpeningSide,
+  isWallSpan,
+  MeasurementRecord,
+  type AnySpan,
+  type MeasuredSpan,
+  type Measurement,
+  type PlanMeasurement,
+} from "./Measurement";
 import { Opening } from "./Opening";
 import type { Room } from "./Room";
 import { RoofEdgeWall } from "./RoofEdgeWall";
@@ -14,9 +22,11 @@ import { Wall, type WallFace } from "./Wall";
 
 /** An item that can go without a name; a measurement never has one. */
 export type NameableItem = Wall | Opening | FixedLight | Fence;
-type DescribedItem = NameableItem | Measurement;
+type DescribedItem = NameableItem | PlanMeasurement;
 
-const ownName = (item: DescribedItem) => (item instanceof Measurement ? undefined : item.name);
+const isMeasurement = (item: DescribedItem): item is PlanMeasurement => item instanceof MeasurementRecord;
+
+const ownName = (item: DescribedItem) => (isMeasurement(item) ? undefined : item.name);
 
 // Where along a wall to look for the rooms beside it, as a long one can pass several
 const SAMPLES = [0.1, 0.3, 0.5, 0.7, 0.9];
@@ -77,9 +87,15 @@ const describeLight = (light: FixedLight) => {
 
 /**
  * What a measurement is between: "Lounge: outside wall to Hallway wall", where walls without names are called after what
- * is on their other side, or for a wall's thickness, "Thickness of" and the wall.
+ * is on their other side, or for a wall's thickness, "Thickness of" and the wall. For an opening, "Width of" it, or
+ * "Kitchen door to Hallway wall".
  */
-export const spanName = ({ from, to }: MeasuredSpan): string => {
+export const spanName = (span: AnySpan): string => {
+  if (!isWallSpan(span)) {
+    const [from, to] = [span.from, span.to].map((end) => (isOpeningSide(end) ? end.opening : end.wall));
+    return from === to ? `Width of ${itemPhrase(from)}` : `${itemPhrase(from)} to ${itemPhrase(to)}`;
+  }
+  const { from, to } = span;
   if (from.wall === to.wall) return `Thickness of ${itemPhrase(from.wall)}`;
   if (from.wall.level !== to.wall.level) {
     const [first, second] = [from, to].map(({ wall }) => `${itemPhrase(wall)} (${wall.level?.name})`);
@@ -99,7 +115,7 @@ const describe = (item: DescribedItem): string => {
   if (item instanceof Wall) return describeWall(item);
   if (item instanceof Opening) return describeOpening(item);
   if (item instanceof Fence) return "Fence";
-  if (item instanceof Measurement) return capitalise(spanName(item));
+  if (isMeasurement(item)) return capitalise(spanName(item));
   return describeLight(item);
 };
 
@@ -127,6 +143,7 @@ export const levelItemNames = (level: Level): ReadonlyMap<object, string> =>
     ...namesOf(level.walls.flatMap((wall) => wall.openings)),
     ...namesOf([...level.ceilingLights, ...level.walls.flatMap((wall) => wall.lights)]),
     ...namesOf(level.measurements),
+    ...namesOf(level.openingMeasurements),
   ]);
 
 /** The names of the measurements between a building's levels. */
@@ -140,7 +157,8 @@ const siblingsOf = (item: DescribedItem): readonly DescribedItem[] => {
   if (item instanceof Fence) return item.plan?.fences ?? [];
   if (item instanceof Wall) return item.level?.walls ?? [];
   if (item instanceof Opening) return item.wall?.level?.walls.flatMap((wall) => wall.openings) ?? [];
-  if (item instanceof Measurement)
+  if (isMeasurement(item) && !isWallSpan(item)) return item.level?.openingMeasurements ?? [];
+  if (isMeasurement(item))
     return item.level?.measurements ?? item.from.wall.level?.building?.measurementsBetweenLevels ?? [];
   const level = item instanceof WallLight ? item.wall?.level : item.level;
   return level ? [...level.ceilingLights, ...level.walls.flatMap((wall) => wall.lights)] : [];
@@ -157,7 +175,5 @@ export const nameWithoutOwn = (item: NameableItem): string =>
 /** `itemName` for the middle of a sentence: "the wall between Lounge and Hallway" without "the". */
 export const itemPhrase = (item: DescribedItem): string => {
   const name = itemName(item);
-  return ownName(item) === undefined && !(item instanceof Measurement)
-    ? name.charAt(0).toLowerCase() + name.slice(1)
-    : name;
+  return ownName(item) === undefined && !isMeasurement(item) ? name.charAt(0).toLowerCase() + name.slice(1) : name;
 };

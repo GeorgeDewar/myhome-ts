@@ -1,6 +1,6 @@
 import { planCellOpenings } from "../model/geom/glazedWalls";
-import { spanEnds } from "../model/geom/measurements";
-import type { Measurement } from "../model/Measurement";
+import type { PlanMeasurement } from "../model/Measurement";
+import { drawnEnds } from "../model/geom/openingMeasurements";
 import type { FixedLight } from "../model/Light";
 import { lightAtPoint, lightPoint } from "./lightSymbols";
 import type { WallArea } from "../model/geom/enclosedSpaces";
@@ -86,7 +86,7 @@ const openingPoints = (wall: Wall, opening: Opening, item?: OpeningItem) => {
   return { direction, end, normal, start };
 };
 
-const openingPolygon = (wall: Wall, opening: Opening) => {
+export const openingPolygon = (wall: Wall, opening: Opening) => {
   const { end, normal, start } = openingPoints(wall, opening);
   const halfWallWidth = wall.width.metres / 2;
   return [
@@ -589,7 +589,7 @@ export const targetPoints = (target: SelectionTarget): Point[] => {
       return at ? [at] : [];
     }
     case "measurement": {
-      const { start, end } = spanEnds(target.item);
+      const { start, end } = drawnEnds(target.item);
       return [start, end];
     }
     default: {
@@ -660,7 +660,7 @@ export const selectionAtPoint = (
   scale: number,
   roofs: readonly RoofGeometry[] = [],
   lights: readonly FixedLight[] = [],
-  measurement?: Measurement,
+  measurement?: PlanMeasurement,
 ): SelectionState => {
   const hits = targetsAtPoint(point, walls, rooms, fences, { geometries: roofs, tolerance: 6 / scale });
   const light = lightAtPoint(lights, point, scale);

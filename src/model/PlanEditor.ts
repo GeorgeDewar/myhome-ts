@@ -73,7 +73,18 @@ import {
 } from "./Opening";
 import { fitMeasurement, fitWalls } from "./geom/crossChecks";
 import { startCorner, type FitChoice, type StartCorner } from "./geom/measurements";
-import { defaultTolerance, Measurement, type MeasuredSpan } from "./Measurement";
+import { applyOpeningChanges, fitOpeningMeasurement, type OpeningFitChoice } from "./geom/openingMeasurements";
+import {
+  defaultTolerance,
+  isOpeningSide,
+  isWallSpan,
+  Measurement,
+  MeasurementRecord,
+  OpeningMeasurement,
+  type AnySpan,
+  type MeasuredSpan,
+  type PlanMeasurement,
+} from "./Measurement";
 import { applyOpeningMove, openingMoveError, type OpeningMove } from "./geom/openingMove";
 import { placeOpeningOnWall } from "./geom/openingPlacement";
 import {
@@ -529,15 +540,15 @@ export class PlanEditor {
   }
 
   /** Changes the id of a door, window or post in an opening, or of a measurement. */
-  updateId(item: OpeningItem | Measurement, id: string): EditResult<"id"> {
+  updateId(item: OpeningItem | PlanMeasurement, id: string): EditResult<"id"> {
     if (!this.contains(item)) return { ok: false, error: "This item is no longer in the plan." };
-    const error = idError(this.plan, item instanceof Measurement ? "measurement" : "item", id, item);
+    const error = idError(this.plan, item instanceof MeasurementRecord ? "measurement" : "item", id, item);
     if (error) return { ok: false, field: "id", error };
     if (id === item.id) return { ok: true };
     const field = `ID (was ${item.id})`;
     item.id = id;
     this.onChange(
-      item instanceof Measurement
+      item instanceof MeasurementRecord
         ? change("Edit measurement", `Edit ${measurementName(item)}: ${field}`)
         : this.#itemEdit(item, [field]),
     );
@@ -596,8 +607,8 @@ export class PlanEditor {
     );
   }
 
-  contains(item: Building | Level | Room | Wall | Opening | OpeningItem | Fence | Roof | FixedLight | Measurement) {
-    if (item instanceof Measurement) return this.plan.measurements.includes(item);
+  contains(item: Building | Level | Room | Wall | Opening | OpeningItem | Fence | Roof | FixedLight | PlanMeasurement) {
+    if (item instanceof MeasurementRecord) return this.plan.measurements.includes(item);
     if (item instanceof CeilingLight || item instanceof WallLight) return this.ownsLight(item);
     if (item instanceof Level) return this.levels.includes(item);
     if (item instanceof RoofEdgeWall) return item.exists;
@@ -1204,16 +1215,37 @@ export class PlanEditor {
   /**
    * Records a measurement on a level and, with `fit`, moves the walls at that end of it, or changes the wall's width, so
    * that the plan matches it exactly. Both are one change. One of its walls can be on another level of the building, and
-   * then nothing moves to fit it.
+   * then nothing moves to fit it. One of an opening moves or resizes openings instead, and never walls.
    */
   addMeasurement(
     level: Level,
     span: MeasuredSpan,
     values: MeasurementUpdate & { distance: number },
     fit?: FitChoice,
-  ): AddResult<Measurement> | { ok: false; error: string; field: MeasurementField } {
+  ): AddResult<Measurement> | { ok: false; error: string; field: MeasurementField };
+  addMeasurement(
+    level: Level,
+    span: AnySpan,
+    values: MeasurementUpdate & { distance: number },
+    fit?: FitChoice,
+  ): AddResult<PlanMeasurement> | { ok: false; error: string; field: MeasurementField };
+  addMeasurement(
+    level: Level,
+    span: AnySpan,
+    values: MeasurementUpdate & { distance: number },
+    fit?: FitChoice,
+  ): AddResult<PlanMeasurement> | { ok: false; error: string; field: MeasurementField } {
     if (!this.levels.includes(level) || !this.#canMeasure(level, span)) {
-      return { ok: false, error: "These walls are no longer in the plan." };
+      return { ok: false, error: "What was measured is no longer in the plan." };
+    }
+    if (!isWallSpan(span)) {
+      const id = idWithoutName(this.plan, "measurement");
+      const measurement = new OpeningMeasurement(id, { ...span.from }, { ...span.to }, values.distance);
+      const result = this.#setMeasurement(level, measurement, values, fit);
+      if (!result.ok) return result;
+      this.plan.measurements.push(measurement);
+      this.onChange(change("Add measurement", `Add ${measurementName(measurement)}${result.moved}`));
+      return { ok: true, item: measurement };
     }
     const measurement = new Measurement(
       idWithoutName(this.plan, "measurement"),
@@ -1233,11 +1265,11 @@ export class PlanEditor {
   }
 
   updateMeasurement(
-    measurement: Measurement,
+    measurement: PlanMeasurement,
     update: MeasurementUpdate,
     fit?: FitChoice,
   ): EditResult<MeasurementField> {
-    const { level } = measurement.from.wall;
+    const level = measurement instanceof Measurement ? measurement.from.wall.level : measurement.level;
     if (!level || !this.contains(measurement) || !this.#canMeasure(level, measurement)) {
       return { ok: false, error: "This measurement is no longer in the plan." };
     }
@@ -1250,8 +1282,22 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  /** Whether both walls of a span are in the plan, one on the level given and the other on it or another in its building. */
-  #canMeasure(level: Level, { from, to }: MeasuredSpan) {
+  /**
+   * Whether both walls of a span are in the plan, one on the level given and the other on it or another in its building.
+   * Openings are measured within a level.
+   */
+  #canMeasure(level: Level, span: AnySpan) {
+    if (!isWallSpan(span)) {
+      return (
+        this.levels.includes(level) &&
+        [span.from, span.to].every((end) =>
+          isOpeningSide(end)
+            ? level.walls.some((wall) => wall.openings.includes(end.opening))
+            : level.walls.includes(end.wall),
+        )
+      );
+    }
+    const { from, to } = span;
     const levels = [from, to].map(({ wall }) => (wall.level?.walls.includes(wall) ? wall.level : undefined));
     return (
       levels.includes(level) &&
@@ -1262,7 +1308,7 @@ export class PlanEditor {
   /** Sets a measurement's values and fits the plan to it, or changes nothing if either can't be done. */
   #setMeasurement(
     level: Level,
-    measurement: Measurement,
+    measurement: PlanMeasurement,
     update: MeasurementUpdate,
     fit: FitChoice | undefined,
   ):
@@ -1276,7 +1322,18 @@ export class PlanEditor {
     }
     const surfaces = update.surfaces ?? { from: measurement.from.surface, to: measurement.to.surface };
     let moved = "";
-    if (fit) {
+    if (fit && measurement instanceof OpeningMeasurement) {
+      const span = {
+        from: { ...measurement.from, surface: surfaces.from },
+        to: { ...measurement.to, surface: surfaces.to },
+      };
+      const result = fitOpeningMeasurement(span, distance, fit as OpeningFitChoice, measurement);
+      if (!result.ok) return result;
+      if (result.changes.length > 0) {
+        moved = `, fitting ${listNames(result.changes.map(({ opening }) => itemPhrase(opening)))}`;
+        applyOpeningChanges(result.changes);
+      }
+    } else if (fit && measurement instanceof Measurement) {
       if (!measurement.level) return { ok: false, error: "Walls on different levels don't move to fit a measurement." };
       const span = {
         from: { ...measurement.from, surface: surfaces.from },
@@ -1322,7 +1379,7 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  deleteMeasurement(measurement: Measurement): EditResult {
+  deleteMeasurement(measurement: PlanMeasurement): EditResult {
     if (!this.contains(measurement)) return { ok: false, error: "This measurement is no longer in the plan." };
     const name = measurementName(measurement);
     this.plan.measurements = this.plan.measurements.filter((candidate) => candidate !== measurement);
@@ -1351,9 +1408,22 @@ export class PlanEditor {
     return { ok: true };
   }
 
-  /** The measurements taken to a wall, which are deleted with it. */
-  measurementsTo(wall: Wall): Measurement[] {
-    return this.plan.measurements.filter(({ from, to }) => from.wall === wall || to.wall === wall);
+  /** The measurements taken to a wall or its openings, or to an opening, which are deleted with it. */
+  measurementsTo(item: Wall | Opening): PlanMeasurement[] {
+    return this.plan.measurements.filter(({ from, to }) =>
+      [from, to].some((end) =>
+        isOpeningSide(end) ? end.opening === item || end.opening.wall === item : end.wall === item,
+      ),
+    );
+  }
+
+  /** Deletes the measurements taken to openings that are going, and says so for the description of the change. */
+  #deleteMeasurementsTo(openings: readonly Opening[]) {
+    const removed = openings.flatMap((opening) => this.measurementsTo(opening));
+    if (removed.length === 0) return "";
+    this.plan.measurements = this.plan.measurements.filter((measurement) => !removed.includes(measurement));
+    const count = new Set(removed).size;
+    return count === 1 ? ", and a measurement to it" : `, and ${count} measurements to it`;
   }
 
   deleteWall(wall: Wall): EditResult {
@@ -1722,6 +1792,7 @@ export class PlanEditor {
     retainedOpening.height = Distance.fromJson(merged.height);
     retainedOpening.shape = undefined;
     retainedOpening.contents = contents;
+    this.#deleteMeasurementsTo(openings.filter((opening) => opening !== retainedOpening));
     merged.wall.openings = merged.wall.openings.filter((opening) => {
       if (opening === retainedOpening || !openings.includes(opening)) return true;
       opening.wall = undefined;
@@ -1738,9 +1809,10 @@ export class PlanEditor {
 
     const name = openingName(opening);
     const phrase = itemPhrase(opening);
+    const measurements = this.#deleteMeasurementsTo([opening]);
     wall.openings = wall.openings.filter((candidate) => candidate !== opening);
     opening.wall = undefined;
-    this.onChange(change(`Delete ${phrase}`, `Delete ${name}`));
+    this.onChange(change(`Delete ${phrase}`, `Delete ${name}${measurements}`));
     return { ok: true };
   }
 
@@ -1825,6 +1897,7 @@ export class PlanEditor {
       if (wall.glazed) {
         wall.explicitStudCentreSpacing = undefined;
         wall.explicitBlockingRows = undefined;
+        this.#deleteMeasurementsTo(wall.openings);
         wall.openings = [];
       } else {
         wall.explicitMaterial = undefined;

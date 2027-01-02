@@ -13,6 +13,7 @@ import type {
   JsonFence,
   JsonGeoreference,
   JsonMeasuredFace,
+  JsonMeasuredOpeningSide,
   JsonMeasuredPlace,
   JsonMeasurement,
   JsonMeasurementStart,
@@ -121,18 +122,30 @@ const validateMeasurement = ajv.compile<Omit<JsonMeasurement, "from" | "to"> & {
   $defs: schema.$defs,
 });
 const placeValidator = (
-  kind: "measuredFace" | "measuredWallEnd" | "measuredFenceFace" | "measuredFenceEnd" | "measuredCorner",
+  kind:
+    | "measuredFace"
+    | "measuredWallEnd"
+    | "measuredFenceFace"
+    | "measuredFenceEnd"
+    | "measuredCorner"
+    | "measuredOpeningSide",
 ) => ajv.compile<JsonMeasuredPlace>({ ...schema.$defs[kind], $defs: schema.$defs });
 const placeValidators = {
   wall: { face: placeValidator("measuredFace"), end: placeValidator("measuredWallEnd") },
   fence: { face: placeValidator("measuredFenceFace"), end: placeValidator("measuredFenceEnd") },
   corner: placeValidator("measuredCorner"),
+  opening: placeValidator("measuredOpeningSide"),
 };
 const validatorOfPlace = (place: object) =>
   "corner" in place
     ? placeValidators.corner
-    : placeValidators["fence" in place ? "fence" : "wall"]["end" in place ? "end" : "face"];
+    : "opening" in place
+      ? placeValidators.opening
+      : placeValidators["fence" in place ? "fence" : "wall"]["end" in place ? "end" : "face"];
 const isWallFace = (place: JsonMeasuredPlace): place is JsonMeasuredFace => "wall" in place && "face" in place;
+/** The left or right side of an opening. Its head and bottom are for measuring heights, which isn't built. */
+const isUprightSide = (place: JsonMeasuredPlace): place is JsonMeasuredOpeningSide =>
+  "opening" in place && (place.side === "left" || place.side === "right");
 const validateMeasurementStart = ajv.compile<JsonMeasurementStart>({
   ...schema.$defs.measurementStart,
   $defs: schema.$defs,
@@ -654,6 +667,37 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
       building.levels.flatMap((level) => (level.walls ?? []).map(({ id }) => [id, building] as const)),
     ),
   );
+  const wallOfOpening = new Map(
+    buildings.flatMap((building) =>
+      building.levels.flatMap((level) =>
+        (level.walls ?? []).flatMap((wall) => (wall.openings ?? []).map(({ id }) => [id, { wall, level }] as const)),
+      ),
+    ),
+  );
+  /** Why a measurement with an opening at either end can't be read, or undefined if it can. */
+  const openingMeasurementProblem = (places: readonly [JsonMeasuredPlace, JsonMeasuredPlace]) => {
+    const sides = places.filter(isUprightSide);
+    const faces = places.filter(isWallFace);
+    if (sides.length + faces.length < 2 || faces.some(({ distanceAlong }) => distanceAlong !== undefined)) {
+      return "this version of the app can only read measurements of openings along their walls";
+    }
+    const unknown = sides.find(({ opening }) => !wallOfOpening.has(opening));
+    if (unknown) return `references unknown opening '${unknown.opening}'`;
+    const { wall, level } = wallOfOpening.get(sides[0].opening)!;
+    if (sides.some(({ opening }) => wallOfOpening.get(opening)!.wall !== wall)) {
+      return "this version of the app can only read measurements between openings in one wall";
+    }
+    if (sides.length === 2 && sides[0].opening === sides[1].opening && sides[0].side === sides[1].side) {
+      return "measures from a side to itself";
+    }
+    for (const face of faces) {
+      if (!buildingOfWall.has(face.wall)) return `references unknown wall '${face.wall}'`;
+      if (face.wall === wall.id) return "measures an opening from a face of its own wall";
+      if (!level.walls?.some(({ id }) => id === face.wall)) {
+        return "this version of the app can only measure openings from walls on their level";
+      }
+    }
+  };
   const measurements: JsonMeasurement[] = [];
   (input.measurements ?? []).forEach((value, index) => {
     const path = `measurements[${index}]`;
@@ -661,6 +705,16 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
     const { from, to } = value;
     if (!isValid(validatorOfPlace(from), from, `${path}.from`, warnings)) return;
     if (!isValid(validatorOfPlace(to), to, `${path}.to`, warnings)) return;
+    if ("opening" in from || "opening" in to) {
+      const problem = openingMeasurementProblem([from, to]);
+      if (problem) {
+        warnings.push(`${path}: ${problem}; ignored.`);
+        return;
+      }
+      if (duplicate(measurementIds, value.id, "measurement id", path, warnings)) return;
+      measurements.push({ ...value, from, to });
+      return;
+    }
     // Leaving it out also keeps the plan from being saved without it (`PlanFormat.incomplete`)
     if (!isWallFace(from) || !isWallFace(to) || to.distanceAlong !== undefined) {
       warnings.push(`${path}: this version of the app can only read measurements straight between walls; ignored.`);

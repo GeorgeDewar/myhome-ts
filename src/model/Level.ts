@@ -14,7 +14,7 @@ import {
   type FloorStructure,
 } from "./levelStructure";
 import { CeilingLight } from "./Light";
-import type { Measurement } from "./Measurement";
+import { Measurement, OpeningMeasurement } from "./Measurement";
 import { liningOuterRectangle } from "./geom/openingLining";
 import { faceSpansAlong } from "./geom/roofFinishes";
 import { ownGableWall } from "./geom/gableWalls";
@@ -114,7 +114,17 @@ export class Level {
 
   /** The plan's measurements between walls on this level. */
   get measurements(): readonly Measurement[] {
-    return (this.building?.plan?.measurements ?? []).filter((measurement) => measurement.level === this);
+    return (this.building?.plan?.measurements ?? []).filter(
+      (measurement): measurement is Measurement => measurement instanceof Measurement && measurement.level === this,
+    );
+  }
+
+  /** The plan's measurements of openings on this level: their widths, and where they are along their walls. */
+  get openingMeasurements(): readonly OpeningMeasurement[] {
+    return (this.building?.plan?.measurements ?? []).filter(
+      (measurement): measurement is OpeningMeasurement =>
+        measurement instanceof OpeningMeasurement && measurement.level === this,
+    );
   }
 
   defaultsScopes(): DefaultsScopes {
