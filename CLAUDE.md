@@ -13,7 +13,7 @@ Package manager is pnpm.
 - `pnpm build` — type-check and build
 - `pnpm format` / `pnpm format:check` — Prettier
 - `pnpm test:visual` — screenshot tests (docs/visual-tests.md); `-u` accepts changed images
-- `pnpm serve` (left running) — build the app for this PC and other devices, rebuilding on changes; refresh the page to see them. The main checkout's is at https://myhome.int.dewar.co.nz and port 5174, and must be running for the worktrees' to show. In a worktree it needs no port, and is at https://<worktree>.myhome.int.dewar.co.nz: give the user that address (docs/hosting.md)
+- `pnpm serve` (left running) — build the app for this PC and other devices, rebuilding on changes; refresh the page to see them. The main checkout's is at https://myhome.int.dewar.co.nz and port 5174, and runs as a background service on the user's PC, so don't start it there; restart it with `systemctl --user restart myhome-serve` after changing `scripts/serve.mjs`, `vite.config.ts` or the installed packages. In a worktree it needs no port, and is at https://<worktree>.myhome.int.dewar.co.nz: give the user that address (docs/hosting.md)
 - `pnpm render:serve` (left running) and `pnpm render` — capture views of a plan quickly, on the GPU under WSL (docs/rendering.md)
 
 Before finishing a change, run tests, lint, build and format check, and the visual tests if it could change what the 2D or 3D views look like. When reference images change, send the user each changed image, before and after, before committing.
