@@ -12,6 +12,7 @@ import type { Fence } from "../model/Fence";
 import { Opening, type OpeningItem, type SlidingDoor, type StandardDoor } from "../model/Opening";
 import type { Roof } from "../model/Roof";
 import { RoofEdgeWall } from "../model/RoofEdgeWall";
+import type { Level } from "../model/Level";
 import type { Room } from "../model/Room";
 import type { Wall } from "../model/Wall";
 import type { JsonGeoreference } from "../model/json/Document";
@@ -737,6 +738,24 @@ export const visibleWalls = (walls: Wall[], visibility: ViewVisibility<"2d">) =>
       ? (wall.virtual && visibility.virtualWalls) || (wall.attic && visibility.atticWalls)
       : visibility.normalWalls,
   );
+
+/**
+ * The edges of roofs below some levels that are shown there: all of them with their own layer, or only those that bound
+ * rooms with the virtual walls.
+ */
+export const visibleRoofEdges = (
+  levels: readonly Level[],
+  { roofEdges, virtualWalls }: Pick<ViewVisibility<"2d">, "roofEdges" | "virtualWalls">,
+): RoofEdgeWall[] => {
+  if (!roofEdges && !virtualWalls) return [];
+  const used = levels.flatMap((level) => level.rooms.flatMap((room) => room.walls));
+  return [
+    ...new Set([
+      ...used.filter((wall) => wall instanceof RoofEdgeWall),
+      ...(roofEdges ? levels.flatMap((level) => level.roofEdgeWalls) : []),
+    ]),
+  ];
+};
 
 export const drawSelection = (
   context: CanvasRenderingContext2D,

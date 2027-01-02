@@ -11,6 +11,8 @@ export const layers = [
   { id: "normalWalls", label: "Walls", group: "Structure", views: ["2d"] },
   { id: "virtualWalls", label: "Virtual walls", group: "Structure", views: ["2d"] },
   { id: "atticWalls", label: "Attic walls", group: "Structure", views: ["2d"] },
+  // All of them; those that bound a room are also among the virtual walls
+  { id: "roofEdges", label: "Roof edges", group: "Structure", views: ["2d"] },
   { id: "doors", label: "Doors", group: "Structure", views: ["2d"] },
   { id: "joists", label: "Joists", group: "Structure", views: ["2d"] },
   { id: "floorStructures", label: "Floor structure", group: "Structure", views: ["3d"] },
@@ -58,6 +60,7 @@ export const defaultLayerVisibility: LayerVisibility = {
   normalWalls: true,
   virtualWalls: false,
   atticWalls: false,
+  roofEdges: false,
   wallLinings: true,
   wallCladding: true,
   floorCoverings: true,

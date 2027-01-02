@@ -1,4 +1,5 @@
-import { targetsAtPoint } from "../graphics2d/planView2DHelpers";
+import { targetsAtPoint, visibleRoofEdges } from "../graphics2d/planView2DHelpers";
+import { lineDragMove, snapTargets, type LineHandle } from "../graphics2d/lineHandles";
 import { retarget } from "../gui/targetPaths";
 import { describe, expect, it, vi } from "vitest";
 import { areasWithin, wallAreas } from "./geom/enclosedSpaces";
@@ -158,6 +159,56 @@ describe("roofs' edges as walls on the level above", () => {
     expect(south).toHaveLength(1);
     expect(Math.max(...south[0].polygon.map(({ x }) => x))).toBeCloseTo(10.08);
     expect(outline(new Set([south[0].id]))?.walls.map(({ id }) => id)).toContain("gable");
+  });
+
+  it("are snapped to by walls extended to them, which then enclose an attic", () => {
+    const upperWalls = [
+      wall("gable", [10080, 100], [10080, 5900], { attic: true }),
+      wall("short", [5000, 1000], [5000, 300], { virtual: true }),
+    ];
+    const { upper, editor } = setUp({ rooms: [], upperWalls });
+    const drag = (id: string, handle: LineHandle, from: [number, number], to: [number, number]) => {
+      const item = upper.walls.find((candidate) => candidate.id === id)!;
+      const targets = snapTargets([...upper.walls, ...upper.roofEdgeWalls], item, handle, false);
+      const [start, cursor] = [from, to].map(([x, y]) => ({ x, y }));
+      return lineDragMove(item, handle, start, cursor, targets, 100, false).move;
+    };
+    const extend = (id: string, handle: LineHandle, from: [number, number], to: [number, number]) =>
+      expect(editor.moveLine(drag(id, handle, from, to)).ok).toBe(true);
+    extend("gable", { kind: "endArrow", end: "start" }, [10.08, 0.1], [10.08, -0.5]);
+    extend("gable", { kind: "endDot", end: "end" }, [10.08, 5.9], [10.05, 6.5]);
+    extend("short", { kind: "endArrow", end: "end" }, [5, 0.3], [5, -0.6]);
+    const ends = (id: string) => upper.toJson().walls!.find((candidate) => candidate.id === id);
+    expect(ends("gable")).toMatchObject({ start: [10080, -545], end: [10080, 6545] });
+    expect(ends("short")).toMatchObject({ end: [5000, -545] });
+    const { areas, outline } = wallAreas(upper, upper.roomBoundaries);
+    const east = areas.find(({ polygon }) => polygon.some(({ x }) => x > 10))!;
+    expect(outline(new Set([east.id]))?.walls.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(["gable", "short", "roof.gSouth", "roof.gNorth"]),
+    );
+  });
+
+  it("don't hold in place a gable's own wall that they run out to", () => {
+    const { upper } = setUp({ rooms: [], upperWalls: [wall("gable", [10080, 100], [10080, 5900], { attic: true })] });
+    const gable = upper.walls.find(({ id }) => id === "gable")!;
+    const handle: LineHandle = { kind: "perpendicular" };
+    const targets = snapTargets(upper.roofEdgeWalls, gable, handle, false);
+    const { move } = lineDragMove(gable, handle, { x: 10.08, y: 3 }, { x: 10.05, y: 3 }, targets, 100, false);
+    expect(move).toMatchObject({ delta: [-30, 0] });
+  });
+
+  it("show with the virtual walls where they bound a room, and all of them with their own layer", () => {
+    const shown = (rooms: unknown[], roofEdges: boolean, virtualWalls: boolean) =>
+      visibleRoofEdges([setUp({ rooms }).upper], { roofEdges, virtualWalls })
+        .map(({ id }) => id)
+        .sort();
+    const all = ["roof.gEast", "roof.gNorth", "roof.gSouth", "roof.gWest"];
+    const south = { id: "south", name: "South", walls: attic.walls.slice(0, 4) };
+    expect(shown([], false, true)).toEqual([]);
+    expect(shown([], true, false)).toEqual(all);
+    expect(shown([south], false, true)).toEqual(["roof.gEast", "roof.gSouth", "roof.gWest"]);
+    expect(shown([south], true, true)).toEqual(all);
+    expect(shown([south], false, false)).toEqual([]);
   });
 
   it("are selected as edges, not walls, and found again in another copy of the plan", () => {

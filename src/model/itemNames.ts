@@ -4,6 +4,7 @@ import { CeilingLight, WallLight, type FixedLight } from "./Light";
 import { Measurement, type MeasuredSpan } from "./Measurement";
 import { Opening } from "./Opening";
 import type { Room } from "./Room";
+import { RoofEdgeWall } from "./RoofEdgeWall";
 import { Wall, type WallFace } from "./Wall";
 
 /*
@@ -35,7 +36,8 @@ const roomBeside = (wall: Wall, face: WallFace): Room | undefined => {
 };
 
 const describeWall = (wall: Wall) => {
-  const kind = wall.virtual ? "Virtual wall" : wall.glazed ? "Glazed wall" : "Wall";
+  const kind =
+    wall instanceof RoofEdgeWall ? "Roof edge" : wall.virtual ? "Virtual wall" : wall.glazed ? "Glazed wall" : "Wall";
   const a = roomBeside(wall, "A");
   const b = roomBeside(wall, "B");
   if (a && b) return a === b ? `${kind} in ${a.name}` : `${kind} between ${a.name} and ${b.name}`;

@@ -28,7 +28,6 @@ import {
 import type { JsonPosition } from "../model/json/Document";
 import type { EditResult, PlanEditor } from "../model/PlanEditor";
 import type { Room } from "../model/Room";
-import { RoofEdgeWall } from "../model/RoofEdgeWall";
 import type { Opening } from "../model/Opening";
 import { Wall } from "../model/Wall";
 import { Fence } from "../model/Fence";
@@ -60,6 +59,7 @@ import {
   selectionAtPoint,
   targetsAtPoint,
   targetPoints,
+  visibleRoofEdges,
   visibleWalls,
   wallPositionAtPoint,
   type WallPosition,
@@ -414,11 +414,9 @@ export const PlanView2D = ({
     if (!context) return;
     const allWalls = plan.getWallsOnLevel(level);
     const walls = visibleWalls(allWalls, layerVisibility);
-    // The edges of roofs below that bound rooms here. They follow their roofs, so they can be selected but not moved
-    const roofEdges = visibleWalls(
-      [...new Set(plan.getRoomsOnLevel(level).flatMap((room) => room.walls))].filter(
-        (wall) => wall instanceof RoofEdgeWall,
-      ),
+    // They follow their roofs, so they can be selected and snapped to but not moved
+    const roofEdges = visibleRoofEdges(
+      plan.buildings.flatMap((building) => building.levels.filter((candidate) => candidate.number === level)),
       layerVisibility,
     );
     // What can be clicked, with the walls over the edges
@@ -765,13 +763,13 @@ export const PlanView2D = ({
     let lineTargets: SnapTargets | undefined;
     /** Where a wall or fence starts when the given point is clicked, snapping unless `free`. */
     const drawnStart = (point: Point, free: boolean) => {
-      lineTargets ??= lineSnapTargets([...walls, ...fences, ...ghostWalls]);
+      lineTargets ??= lineSnapTargets([...walls, ...(tool === "wall" ? roofEdges : []), ...fences, ...ghostWalls]);
       return drawnLineStart(point, lineTargets, viewport.scale, free || !snapLines);
     };
     /** Where the wall or fence being drawn ends, for the given point, snapping unless `free`. */
     const drawnEnd = (point: Point, free: boolean) => {
       const start = wallStartRef.current!;
-      lineTargets ??= lineSnapTargets([...walls, ...fences, ...ghostWalls]);
+      lineTargets ??= lineSnapTargets([...walls, ...(tool === "wall" ? roofEdges : []), ...fences, ...ghostWalls]);
       return drawnLineEnd(
         { x: start[0] / 1000, y: start[1] / 1000 },
         point,
@@ -1353,7 +1351,7 @@ export const PlanView2D = ({
             start: point,
             startClient: { x: event.clientX, y: event.clientY },
             targets: snapTargets(
-              [...walls, ...fences, ...ghostWalls],
+              [...walls, ...(activeLine instanceof Wall ? roofEdges : []), ...fences, ...ghostWalls],
               activeLine,
               handle,
               layerVisibility.measurements,
@@ -1846,7 +1844,7 @@ export const PlanView2D = ({
               // None beside the start, such as for the second click of a double click
               const drawn = drawnEnd(point, event.ctrlKey);
               // The next line starts where this one ends, unless it ends on another, as the last around a room does
-              const joined = drawn && meetsLine(drawn.end, tool === "wall" ? walls : [...walls, ...fences]);
+              const joined = drawn && meetsLine(drawn.end, [...walls, ...(tool === "wall" ? roofEdges : fences)]);
               if (drawn && onDrawLine(tool, start, drawn.end)) changeLineStart(joined ? undefined : drawn.end);
             }
             render();

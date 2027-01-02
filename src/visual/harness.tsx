@@ -34,6 +34,7 @@ export const allLayers: LayerVisibility = {
   normalWalls: true,
   virtualWalls: false,
   atticWalls: false,
+  roofEdges: false,
   wallLinings: true,
   wallCladding: true,
   roomLabels: true,

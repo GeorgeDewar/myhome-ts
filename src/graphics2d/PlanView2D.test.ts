@@ -223,6 +223,7 @@ describe("drawFences", () => {
       normalWalls: true,
       virtualWalls: false,
       atticWalls: false,
+      roofEdges: false,
       floorCoverings: true,
       wallLinings: true,
       wallCladding: true,

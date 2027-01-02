@@ -1,5 +1,6 @@
 import type { JsonPosition } from "../model/json/Document";
 import type { LineEnd, LineItem, LineMove } from "../model/geom/lineMove";
+import { RoofEdgeWall } from "../model/RoofEdgeWall";
 import { measuredPositions, type MeasuredPosition } from "../model/geom/measurements";
 import { draggedDirectionSnap, drawnDirectionSnap, type DirectionGuide } from "./lineDirections";
 import { toPoint } from "./renderPolygons";
@@ -189,7 +190,8 @@ export type SnapTargets = {
 
 /**
  * The ends and centrelines of the given lines, leaving out the line being dragged and the lines joined to the ends
- * that move with it, so that the drag doesn't snap to itself. `measurements` includes where the item's measurements put
+ * that move with it, so that the drag doesn't snap to itself. Edges of roofs stay where they are, so an end on one can
+ * snap back to it, but those that run out to a gable's own wall don't hold that wall in place. `measurements` includes where the item's measurements put
  * it, for when they are shown.
  */
 export const snapTargets = (
@@ -203,7 +205,15 @@ export const snapTargets = (
       ? [endPoint(item, handle.end)]
       : [endPoint(item, "start"), endPoint(item, "end")];
   const isMoving = (point: Point) => moving.some((candidate) => distance(candidate, point) < 1e-7);
-  const others = lines.filter((line) => line !== item && !isMoving(toPoint(line.from)) && !isMoving(toPoint(line.to)));
+  const movesEnd = handle.kind === "endDot" || handle.kind === "endArrow";
+  const others = lines.filter(
+    (line) =>
+      line !== item &&
+      ((movesEnd && line instanceof RoofEdgeWall) || (!isMoving(toPoint(line.from)) && !isMoving(toPoint(line.to)))),
+  );
+  const { from, normal } = lineFrame(item);
+  const isHeld = (line: LineItem, point: Point) =>
+    !movesEnd && line instanceof RoofEdgeWall && Math.abs(dot(subtract(point, from), normal)) < 0.0015;
   const isWall = "openings" in item;
   return {
     lines: lines.filter((line) => line !== item),
@@ -211,10 +221,11 @@ export const snapTargets = (
     joined: lines.filter(
       (line) =>
         line !== item &&
+        !(line instanceof RoofEdgeWall) &&
         (isWall ? "openings" in line && line.level === item.level : !("openings" in line)) &&
         (isMoving(toPoint(line.from)) || isMoving(toPoint(line.to))),
     ),
-    points: others.flatMap((line) => [toPoint(line.from), toPoint(line.to)]),
+    points: others.flatMap((line) => [toPoint(line.from), toPoint(line.to)].filter((point) => !isHeld(line, point))),
     segments: others.map((line) => ({ from: toPoint(line.from), to: toPoint(line.to) })),
     measured:
       measurements && "openings" in item && (handle.kind === "perpendicular" || handle.kind === "body")
