@@ -1,6 +1,6 @@
 import type { Opening } from "../Opening";
 import { Distance } from "./Distance";
-import { itemRectangle } from "./openingArrangement";
+import { itemRectangle, openingSize } from "./openingArrangement";
 
 /**
  * Something along a wall that openings are kept clear of: a wall meeting it, or its own end. `half` is half its
@@ -16,6 +16,8 @@ const TOUCHING_MM = 1;
 const LEAST_WIDTH = 0.5;
 // The narrowest that resizing an opening makes it, or a door or window in it, in millimetres
 const LEAST_ITEM_WIDTH_MM = 50;
+// The same for height
+const LEAST_ITEM_HEIGHT_MM = 50;
 
 type Placed = { opening: Opening; centre: number; width: number; least: number; high: number; low: number };
 
@@ -164,6 +166,35 @@ export const resizeOpening = (opening: Opening, width: number) => {
     for (const { item, x, width: size } of before) {
       item.x = x;
       item.width = size;
+    }
+  };
+};
+
+/** How low an opening can be made, in millimetres, for everything in it to keep some height. */
+export const leastOpeningHeight = (opening: Opening) => {
+  const { height } = openingSize(opening);
+  const lowest = Math.min(height, ...opening.contents.map((item) => itemRectangle(opening, item).height));
+  return lowest <= 0 ? height : height * Math.min(1, LEAST_ITEM_HEIGHT_MM / lowest);
+};
+
+/** Changes an opening's height, sharing the difference between its items, and returns a function that undoes it. */
+export const resizeOpeningHeight = (opening: Opening, height: number) => {
+  const before = opening.contents.map((item) => ({ item, y: item.y, height: item.height }));
+  const previous = opening.height;
+  const scale = height / openingSize(opening).height;
+  const items = opening.contents.map((item) => ({ item, ...itemRectangle(opening, item) }));
+  opening.height = Distance.fromJson(height);
+  for (const { item, y, height: size } of items) {
+    // Items are placed in whole millimetres
+    const [bottom, top] = [Math.round(y * scale), Math.round((y + size) * scale)];
+    if (item.y !== undefined) item.y = Distance.fromJson(bottom);
+    if (item.height !== undefined) item.height = Distance.fromJson(top - bottom);
+  }
+  return () => {
+    opening.height = previous;
+    for (const { item, y, height: size } of before) {
+      item.y = y;
+      item.height = size;
     }
   };
 };

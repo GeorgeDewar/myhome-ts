@@ -355,14 +355,17 @@ export type JsonMeasuredOpeningSide = {
   /** The opening's lining, or the wall's core around it. */
   surface?: MeasuredSurface;
 };
-/** What an end of a measurement was taken to. The app only reads faces of walls and sides of openings so far. */
+/** The floor below an opening, on one side of its wall: the top of its covering, or the bare structural floor. */
+export type JsonMeasuredFloor = { floor: "A" | "B"; surface?: MeasuredSurface };
+/** What an end of a measurement was taken to. The app only reads faces of walls, and openings and floors, so far. */
 export type JsonMeasuredPlace =
   | JsonMeasuredFace
   | { wall: string; end: "start" | "end" }
   | { fence: string; face: "A" | "B"; distanceAlong?: number }
   | { fence: string; end: "start" | "end" }
   | { corner: [Omit<JsonMeasuredFace, "distanceAlong">, Omit<JsonMeasuredFace, "distanceAlong">] }
-  | JsonMeasuredOpeningSide;
+  | JsonMeasuredOpeningSide
+  | JsonMeasuredFloor;
 export type JsonMeasurement = {
   id: string;
   from: JsonMeasuredPlace;

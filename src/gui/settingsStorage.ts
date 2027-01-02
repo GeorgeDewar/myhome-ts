@@ -1,4 +1,5 @@
 import { gridSpacings, type GridSpacing } from "../graphics2d/planView2DHelpers";
+import { suggestionTypes, type SuggestionType } from "../model/geom/measurementSuggestions";
 import type { MeasurementMethod } from "../model/json/Document";
 import {
   defaultGhostLevel,
@@ -48,6 +49,8 @@ export type StoredSettings = {
   measurementMethod: MeasurementMethod;
   /** Whether what to add to the plan next is suggested. */
   suggestions: boolean;
+  /** What the Measure tool suggests measuring. */
+  suggestionType: SuggestionType;
 };
 
 const isGhostLevel = (value: unknown): value is GhostLevel => {
@@ -67,6 +70,8 @@ const isIntegrityChecks = (value: unknown): value is IntegrityChecks =>
   typeof (value as Record<string, unknown>).unsupportedJoists === "boolean";
 
 const isMethod = (value: unknown): value is MeasurementMethod => value === "tape" || value === "laser";
+
+const isSuggestionType = (value: unknown): value is SuggestionType => suggestionTypes.includes(value as SuggestionType);
 
 const isGridSpacing = (value: unknown): value is GridSpacing => gridSpacings.includes(value as GridSpacing);
 
@@ -119,6 +124,7 @@ export const loadSettings = (): StoredSettings => {
     snapLines: true,
     measurementMethod: "tape",
     suggestions: true,
+    suggestionType: "everything",
   };
   try {
     const stored = window.localStorage.getItem(storageKey);
@@ -153,7 +159,9 @@ export const loadSettings = (): StoredSettings => {
       // Nor a measurement method
       (settings.measurementMethod !== undefined && !isMethod(settings.measurementMethod)) ||
       // Nor suggestions
-      (settings.suggestions !== undefined && typeof settings.suggestions !== "boolean")
+      (settings.suggestions !== undefined && typeof settings.suggestions !== "boolean") ||
+      // Nor a type of suggestion
+      (settings.suggestionType !== undefined && !isSuggestionType(settings.suggestionType))
     ) {
       console.error("Some saved settings have an invalid format.");
     }
@@ -169,6 +177,7 @@ export const loadSettings = (): StoredSettings => {
       snapLines: typeof settings.snapLines === "boolean" ? settings.snapLines : defaults.snapLines,
       measurementMethod: isMethod(settings.measurementMethod) ? settings.measurementMethod : defaults.measurementMethod,
       suggestions: typeof settings.suggestions === "boolean" ? settings.suggestions : defaults.suggestions,
+      suggestionType: isSuggestionType(settings.suggestionType) ? settings.suggestionType : defaults.suggestionType,
     };
   } catch (error) {
     console.error("Could not load saved settings.", error);

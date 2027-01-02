@@ -128,24 +128,26 @@ const placeValidator = (
     | "measuredFenceFace"
     | "measuredFenceEnd"
     | "measuredCorner"
-    | "measuredOpeningSide",
+    | "measuredOpeningSide"
+    | "measuredFloor",
 ) => ajv.compile<JsonMeasuredPlace>({ ...schema.$defs[kind], $defs: schema.$defs });
 const placeValidators = {
   wall: { face: placeValidator("measuredFace"), end: placeValidator("measuredWallEnd") },
   fence: { face: placeValidator("measuredFenceFace"), end: placeValidator("measuredFenceEnd") },
   corner: placeValidator("measuredCorner"),
   opening: placeValidator("measuredOpeningSide"),
+  floor: placeValidator("measuredFloor"),
 };
 const validatorOfPlace = (place: object) =>
   "corner" in place
     ? placeValidators.corner
     : "opening" in place
       ? placeValidators.opening
-      : placeValidators["fence" in place ? "fence" : "wall"]["end" in place ? "end" : "face"];
+      : "floor" in place
+        ? placeValidators.floor
+        : placeValidators["fence" in place ? "fence" : "wall"]["end" in place ? "end" : "face"];
 const isWallFace = (place: JsonMeasuredPlace): place is JsonMeasuredFace => "wall" in place && "face" in place;
-/** The left or right side of an opening. Its head and bottom are for measuring heights, which isn't built. */
-const isUprightSide = (place: JsonMeasuredPlace): place is JsonMeasuredOpeningSide =>
-  "opening" in place && (place.side === "left" || place.side === "right");
+const isOpeningSide = (place: JsonMeasuredPlace): place is JsonMeasuredOpeningSide => "opening" in place;
 const validateMeasurementStart = ajv.compile<JsonMeasurementStart>({
   ...schema.$defs.measurementStart,
   $defs: schema.$defs,
@@ -676,10 +678,19 @@ export const validatePlanJson = (input: unknown): { document: JsonPlan; warnings
   );
   /** Why a measurement with an opening at either end can't be read, or undefined if it can. */
   const openingMeasurementProblem = (places: readonly [JsonMeasuredPlace, JsonMeasuredPlace]) => {
-    const sides = places.filter(isUprightSide);
+    const sides = places.filter(isOpeningSide);
     const faces = places.filter(isWallFace);
-    if (sides.length + faces.length < 2 || faces.some(({ distanceAlong }) => distanceAlong !== undefined)) {
-      return "this version of the app can only read measurements of openings along their walls";
+    const floors = places.filter((place) => "floor" in place);
+    if (
+      sides.length + faces.length + floors.length < 2 ||
+      faces.some(({ distanceAlong }) => distanceAlong !== undefined)
+    ) {
+      return "this version of the app can only read measurements of openings along their walls, or up to them";
+    }
+    const isUp = (place: JsonMeasuredPlace) =>
+      "floor" in place || (isOpeningSide(place) && (place.side === "head" || place.side === "bottom"));
+    if (isUp(places[0]) !== isUp(places[1])) {
+      return "can't measure between the left or right of an opening and a head, bottom or floor";
     }
     const unknown = sides.find(({ opening }) => !wallOfOpening.has(opening));
     if (unknown) return `references unknown opening '${unknown.opening}'`;

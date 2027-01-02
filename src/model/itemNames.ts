@@ -2,6 +2,8 @@ import { Fence } from "./Fence";
 import type { Level } from "./Level";
 import { CeilingLight, WallLight, type FixedLight } from "./Light";
 import {
+  isFloor,
+  isHeightSpan,
   isOpeningSide,
   isWallSpan,
   MeasurementRecord,
@@ -87,12 +89,23 @@ const describeLight = (light: FixedLight) => {
 
 /**
  * What a measurement is between: "Lounge: outside wall to Hallway wall", where walls without names are called after what
- * is on their other side, or for a wall's thickness, "Thickness of" and the wall. For an opening, "Width of" it, or
- * "Kitchen door to Hallway wall".
+ * is on their other side, or for a wall's thickness, "Thickness of" and the wall. For an opening, "Width of" it,
+ * "Kitchen door to Hallway wall" or "Height of Kitchen window above the floor".
  */
 export const spanName = (span: AnySpan): string => {
   if (!isWallSpan(span)) {
-    const [from, to] = [span.from, span.to].map((end) => (isOpeningSide(end) ? end.opening : end.wall));
+    const ends = [span.from, span.to];
+    const sides = ends.flatMap((end) => (isOpeningSide(end) ? [end] : []));
+    if (isHeightSpan(span)) {
+      const [first, second] = sides;
+      if (!second)
+        return `Height of ${first.side === "head" ? "the head of " : ""}${itemPhrase(first.opening)} above the floor`;
+      if (first.opening === second.opening) return `Height of ${itemPhrase(first.opening)}`;
+      return sides.map(({ opening, side }) => `${side} of ${itemPhrase(opening)}`).join(" to ");
+    }
+    const [from, to] = ends.flatMap((end): (Opening | Wall)[] =>
+      isOpeningSide(end) ? [end.opening] : isFloor(end) ? [] : [end.wall],
+    );
     return from === to ? `Width of ${itemPhrase(from)}` : `${itemPhrase(from)} to ${itemPhrase(to)}`;
   }
   const { from, to } = span;

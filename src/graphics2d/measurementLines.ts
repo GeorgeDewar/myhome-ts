@@ -14,10 +14,12 @@ import {
   agreesWithPlan,
   distanceInPlan,
   drawnEnds,
+  openingAt,
   openingSpanAlong,
-  widthSpanAt,
 } from "../model/geom/openingMeasurements";
+import { openingMark } from "../model/geom/openingFigures";
 import {
+  isHeightSpan,
   isWallSpan,
   Measurement,
   type AnySpan,
@@ -26,7 +28,7 @@ import {
   type PlanMeasurement,
 } from "../model/Measurement";
 import { Opening } from "../model/Opening";
-import type { Wall } from "../model/Wall";
+import type { Wall, WallFace } from "../model/Wall";
 import { drawMoveArrow, formatMillimetres, HIT_RADIUS, STEP_METRES } from "./lineHandles";
 import { openingPolygon, wallPositionAtPoint } from "./planView2DHelpers";
 import { toPoint } from "./renderPolygons";
@@ -47,9 +49,12 @@ const ARROW_PIXELS = 23;
 
 /** The first face picked with the Measure tool, and where along its wall in millimetres. */
 export type MeasureStart = { face: MeasuredFace; distanceAlongWall: number };
-/** What a click with the Measure tool picks: a whole span, or the first of two faces. */
+/** What a click with the Measure tool picks: a whole span, an opening from one side, or the first of two faces. */
 export type MeasurePick =
-  { kind: "span"; span: AnySpan } | { kind: "start"; start: MeasureStart } | { kind: "refused"; reason: string };
+  | { kind: "span"; span: AnySpan }
+  | { kind: "opening"; opening: Opening; face: WallFace }
+  | { kind: "start"; start: MeasureStart }
+  | { kind: "refused"; reason: string };
 /** A measurement being entered, with the walls or openings that would change to fit it. */
 export type MeasurePreview = {
   span: AnySpan;
@@ -81,8 +86,8 @@ export const measurePickAt = (
     return span && { kind: "span", span };
   }
   // With a face picked already, an opening is in the way of the face to measure to
-  const width = start || solidGhosts.includes(hit.wall) ? undefined : widthSpanAt(hit.wall, hit.distance);
-  if (width) return { kind: "span", span: width };
+  const opening = start || solidGhosts.includes(hit.wall) ? undefined : openingAt(hit.wall, hit.distance);
+  if (opening) return { kind: "opening", opening, face: faceTowards(hit.wall, point) };
   const face: MeasuredFace = { wall: hit.wall, face: faceTowards(hit.wall, point), surface: "finished" };
   if (!start) return { kind: "start", start: { face, distanceAlongWall: alongWall(hit.wall, point) } };
   const from = start.face;
@@ -359,8 +364,8 @@ export const drawStartCorner = (
 };
 
 /** Draws where to measure next. */
-export const drawSuggestedSpan = (context: CanvasRenderingContext2D, span: MeasuredSpan, scale: number) =>
-  drawDimension(context, spanEnds(span), "", scale, { colour: PREVIEW_COLOUR, bold: true, dashed: true });
+export const drawSuggestedSpan = (context: CanvasRenderingContext2D, span: AnySpan, scale: number) =>
+  drawDimension(context, drawnEnds(span), "", scale, { colour: PREVIEW_COLOUR, bold: true, dashed: true });
 
 /** The corner nearest a point, within some distance of it. */
 export const cornerAtPoint = (corners: readonly StartCorner[], point: Point, within: number) => {
@@ -371,7 +376,14 @@ export const cornerAtPoint = (corners: readonly StartCorner[], point: Point, wit
     .at(0);
 };
 
-/** Tints the walls or openings that would change, and draws what is being measured with its distance. */
+/** Tints an opening that would be measured by clicking there. */
+export const drawOpeningHover = (context: CanvasRenderingContext2D, opening: Opening, face: WallFace, scale: number) =>
+  drawMeasurePreview(context, { span: openingMark(opening, face), moving: [opening] }, scale);
+
+/**
+ * Tints the walls or openings that would change, and draws what is being measured with its distance. A height can't be seen
+ * from above, so it only has its opening tinted.
+ */
 export const drawMeasurePreview = (
   context: CanvasRenderingContext2D,
   { span, distance, moving }: MeasurePreview,
@@ -391,6 +403,7 @@ export const drawMeasurePreview = (
     context.stroke();
   }
   context.restore();
+  if (isHeightSpan(span)) return;
   const text = distance ?? Math.round(distanceInPlan(span) ?? 0);
   drawSpan(context, span, String(text), scale, { colour: PREVIEW_COLOUR, bold: true, dashed: true });
 };

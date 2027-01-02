@@ -1216,7 +1216,7 @@
     },
     "measuredOpeningSide": {
       "type": "object",
-      "description": "A side of an opening in a wall that a measurement was taken to. Opposite sides of one opening measure its width or height. The left or right side can also be measured to or from the face of a wall, or the side of another opening, that faces along the opening's wall. The head and bottom can only be measured between openings in the same wall, or within one.",
+      "description": "A side of an opening in a wall that a measurement was taken to. Opposite sides of one opening measure its width or height. The left or right side can also be measured to or from the face of a wall, or the side of another opening, that faces along the opening's wall. The head and bottom can only be measured to the floor, between openings in the same wall, or within one.",
       "required": ["opening", "side"],
       "unevaluatedProperties": false,
       "properties": {
@@ -1232,6 +1232,23 @@
         }
       }
     },
+    "measuredFloor": {
+      "type": "object",
+      "description": "The floor directly below an opening that a measurement was taken to, on one side of the opening's wall. The other end of the measurement is the opening's head or bottom.",
+      "required": ["floor"],
+      "unevaluatedProperties": false,
+      "properties": {
+        "floor": {
+          "enum": ["A", "B"],
+          "description": "Which face of the opening's wall the floor is beside, as the floors either side can be at different heights"
+        },
+        "surface": {
+          "enum": ["finished", "core"],
+          "description": "The surface measured to: the top of the floor covering, if the floor has one, or the bare structural floor",
+          "default": "finished"
+        }
+      }
+    },
     "measuredPlace": {
       "description": "What an end of a measurement was taken to",
       "oneOf": [
@@ -1240,12 +1257,13 @@
         { "$ref": "#/$defs/measuredFenceFace" },
         { "$ref": "#/$defs/measuredFenceEnd" },
         { "$ref": "#/$defs/measuredCorner" },
-        { "$ref": "#/$defs/measuredOpeningSide" }
+        { "$ref": "#/$defs/measuredOpeningSide" },
+        { "$ref": "#/$defs/measuredFloor" }
       ]
     },
     "measurement": {
       "type": "object",
-      "description": "A distance measured between two places, which can be in different levels or buildings. It is level, except between the heads or bottoms of openings, where it is straight up. Between two points (corners, ends of fences or points along faces), it is straight from one to the other, at any angle. From a point to a face as a whole, it is the shortest distance to that face. Between two faces as a whole, which must be parallel, it is straight across, midway along where they face each other. Walls, fences and openings keep their own positions and sizes, which are compared with it. The two faces of one wall measure its thickness.",
+      "description": "A distance measured between two places, which can be in different levels or buildings. It is level, except from the head or bottom of an opening, where it is straight up or down. Between two points (corners, ends of fences or points along faces), it is straight from one to the other, at any angle. From a point to a face as a whole, it is the shortest distance to that face. Between two faces as a whole, which must be parallel, it is straight across, midway along where they face each other. Walls, fences and openings keep their own positions and sizes, which are compared with it. The two faces of one wall measure its thickness.",
       "required": ["id", "from", "to", "distance"],
       "unevaluatedProperties": false,
       "properties": {

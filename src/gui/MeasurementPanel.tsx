@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MeasurePreview } from "../graphics2d/measurementLines";
 import {
   fitChoices,
@@ -16,11 +16,14 @@ import {
   type OpeningFitChoice,
   type OpeningMeasurementFit,
 } from "../model/geom/openingMeasurements";
+import { openingSize } from "../model/geom/openingArrangement";
 import type { JsonPosition, MeasuredSurface, MeasurementMethod } from "../model/json/Document";
 import type { Level } from "../model/Level";
 import { itemPhrase, spanName } from "../model/itemNames";
 import {
   defaultTolerance,
+  isFloor,
+  isHeightSpan,
   isOpeningSide,
   isWallSpan,
   Measurement,
@@ -31,14 +34,10 @@ import {
 } from "../model/Measurement";
 import type { MeasurementField, PlanEditor } from "../model/PlanEditor";
 import { Advanced } from "./Advanced";
+import { measurementMethods, numberFrom, today, useSheetTop, useTypingPause } from "./measuringHelpers";
 import { NumberKeypad } from "./NumberKeypad";
 import { WindowHeader } from "./WindowFrame";
 import "./MeasurementPanel.css";
-
-const methods: readonly [MeasurementMethod, string][] = [
-  ["tape", "Tape"],
-  ["laser", "Laser"],
-];
 
 /** The room a span is across, when both of its ends are in the same one. */
 const spanRoom = (span: AnySpan) => {
@@ -62,8 +61,15 @@ const describeOpeningFit = (choice: FitChoice, span: AnySpan, fit: OpeningMeasur
   const change = fit.ok ? fit.changes.find((item) => item.opening === opening) : undefined;
   const resized = change && change.width !== opening.width.toJson();
   const name = itemPhrase(opening);
+  const heights = change?.heights;
   const others = fit.ok ? fit.changes.length - (change ? 1 : 0) : 0;
   const more = others > 0 ? ` and ${others} more` : "";
+  if (isHeightSpan(span)) {
+    const resizes = choice === "width" || (heights && heights.height !== openingSize(opening).height);
+    if (resizes) return `Change the height of ${name}${heights ? ` to ${heights.height} mm` : ""}${more}`;
+    const up = heights ? heights.bottom - (opening.distanceFromFloor?.toJson() ?? 0) : 0;
+    return `Move ${name}${up === 0 ? "" : ` ${up > 0 ? "up" : "down"} by ${Math.abs(up)} mm`}${more}`;
+  }
   if (resized || choice === "width")
     return `Change the width of ${name}${change ? ` to ${change.width} mm` : ""}${more}`;
   const by = change ? Math.abs(change.distanceAlongWall - opening.distanceAlongWall.toJson()) : 0;
@@ -104,14 +110,6 @@ const describeAdjustment = ({ opening, delta, narrowed, width }: OpeningAdjustme
 /** Warns of a measured opening that moving walls would put out. */
 const describePutOut = ({ measurement, by }: ReturnType<typeof openingsPutOut>[number]) =>
   `${spanName(measurement)} is measured as ${measurement.distance} mm, and would be ${by === undefined ? "" : `${by} mm `}out`;
-
-const today = () => {
-  const now = new Date();
-  const two = (value: number) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-};
-
-const numberFrom = (text: string) => (text.trim() === "" ? NaN : Number(text));
 
 type Choice = FitChoice | "leave";
 
@@ -156,7 +154,7 @@ export const MeasurementPanel = ({
   const [note, setNote] = useState(measurement?.note ?? "");
   const [id, setId] = useState(measurement?.id ?? "");
   const [chosen, setChosen] = useState<Choice>();
-  // Set by saving a distance that looked half typed, to choose what moves for it after all
+  // Set by saving a distance that looked half typed, or a pause in typing it, to choose what moves for it after all
   const [finished, setFinished] = useState(false);
   const [error, setError] = useState<{ field?: MeasurementField | "id"; text: string }>();
   const formRef = useRef<HTMLFormElement>(null);
@@ -185,6 +183,7 @@ export const MeasurementPanel = ({
   // The first digits of a distance would have walls moving by metres, so nothing is offered until it is about as long as
   // the plan's
   const typing = !finished && valid && plan !== undefined && measured < plan / 2;
+  useTypingPause(typing ? String(measured) : undefined, () => setFinished(true));
   const holds = valid && withinTolerance(plan, measured, allowed);
   const wallMeasurement = measurement instanceof Measurement ? measurement : undefined;
   const choices = useMemo<FitChoice[]>(
@@ -240,25 +239,7 @@ export const MeasurementPanel = ({
     distanceRef.current?.select();
   }, []);
 
-  useLayoutEffect(() => {
-    const form = formRef.current;
-    if (!phone || !form) return;
-    const report = () => {
-      const { top, width } = form.getBoundingClientRect();
-      onSheetTop(width >= window.innerWidth ? top : undefined);
-    };
-    const observer = new ResizeObserver(report);
-    observer.observe(form);
-    // The keyboard moves the sheet
-    const viewport = window.visualViewport;
-    const reportMoved = () => requestAnimationFrame(report);
-    viewport?.addEventListener("resize", reportMoved);
-    return () => {
-      viewport?.removeEventListener("resize", reportMoved);
-      observer.disconnect();
-      onSheetTop(undefined);
-    };
-  }, [phone, onSheetTop]);
+  useSheetTop(formRef, phone, onSheetTop);
 
   const save = () => {
     if (typing) {
@@ -292,7 +273,9 @@ export const MeasurementPanel = ({
   };
 
   const room = spanRoom(span);
-  const surface = surfaces.from === surfaces.to ? surfaces.from : "";
+  // For a height above the floor, it is which floor that matters
+  const floor = (["from", "to"] as const).find((end) => isFloor(span[end]));
+  const surface = floor ? surfaces[floor] : surfaces.from === surfaces.to ? surfaces.from : "";
   return (
     <form
       ref={formRef}
@@ -349,7 +332,7 @@ export const MeasurementPanel = ({
           <div className="measurement-row">
             <span id="measurement-method">With</span>
             <div className="measurement-methods" role="group" aria-labelledby="measurement-method">
-              {methods.map(([value, label]) => (
+              {measurementMethods.map(([value, label]) => (
                 <button key={value} type="button" aria-pressed={method === value} onClick={() => setMethod(value)}>
                   {label}
                 </button>
@@ -376,19 +359,19 @@ export const MeasurementPanel = ({
             </label>
           </div>
           <div className="measurement-row">
-            <label htmlFor="measurement-surface">Between</label>
+            <label htmlFor="measurement-surface">{floor ? "From" : "Between"}</label>
             <select
               id="measurement-surface"
               className="measurement-wide"
               value={surface}
               onChange={(event) => {
                 const value = event.target.value as MeasuredSurface;
-                setSurfaces({ from: value, to: value });
+                setSurfaces(floor ? { ...surfaces, [floor]: value } : { from: value, to: value });
               }}
             >
               {surface === "" && <option value="">A finished surface and framing</option>}
-              <option value="finished">Finished surfaces</option>
-              <option value="core">Bare framing</option>
+              <option value="finished">{floor ? "Finished floor" : "Finished surfaces"}</option>
+              <option value="core">{floor ? "Bare floor" : "Bare framing"}</option>
             </select>
           </div>
           {measurement && (

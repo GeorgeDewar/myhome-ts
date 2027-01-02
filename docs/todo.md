@@ -18,8 +18,7 @@ Agreed; see measurements.md. Stage 1, recording measurements and placing walls t
 - **Several measurements of one distance:** explore allowing measurements between the same walls at different heights and positions, to show how uneven the walls are. In the user's Laundry, one distance varied from 2543 to 2557 mm along the wall, and was larger at lintel height.
 - **Uneven walls:** explore how to store how uneven a wall is, which varies wall by wall. The user has decided that it won't be in the measurement itself. Cross-checks and the accuracy report are built without it.
 - **Checking:** putting a wall back where a measurement says.
-- **Heights of openings and ceilings,** and defaults marked as measured. Widths and positions of openings are built; see Openings in measurements.md.
-- **Suggesting which opening to measure next** (possible).
+- **Heights of ceilings,** and defaults marked as measured. Openings are built; see Openings in measurements.md.
 - **Dragging a wall that a virtual wall nearly carries on** leaves the virtual wall behind, which can stop a roof being drawn. Measurements already move them together (`tiedWalls`).
 
 ## Schedules

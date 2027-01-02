@@ -128,9 +128,11 @@ import type { Level } from "./model/Level";
 import { Room } from "./model/Room";
 import { roomPolygon } from "./model/geom/roomPolygon";
 import type { Opening } from "./model/Opening";
-import type { Wall } from "./model/Wall";
-import { isWallSpan, type AnySpan, type PlanMeasurement } from "./model/Measurement";
-import { openingProgress } from "./model/geom/openingMeasurements";
+import type { Wall, WallFace } from "./model/Wall";
+import { isFloor, isWallSpan, wallOfEnd, type AnySpan, type PlanMeasurement } from "./model/Measurement";
+import { openingProgress } from "./model/geom/openingFigures";
+import { isSuggestedOpening, measuringProgress, type SuggestionType } from "./model/geom/measurementSuggestions";
+import { OpeningMeasurementPanel } from "./gui/OpeningMeasurementPanel";
 import type { MeasurementMethod } from "./model/json/Document";
 import type { MeasurePick, MeasurePreview, MeasureStart } from "./graphics2d/measurementLines";
 import { AccuracyPanel } from "./gui/AccuracyPanel";
@@ -322,8 +324,13 @@ function Workspace({
   const [roofPick, setRoofPick] = useState<RoofPick>();
   // Whether the new room or roof over the areas picked is being named
   const [naming, setNaming] = useState(false);
-  // With the Measure tool, the first of two faces picked, and then the span whose distance is being entered
-  const [measuring, setMeasuring] = useState<{ start?: MeasureStart; span?: AnySpan }>();
+  // With the Measure tool, the first of two faces picked, and then the span whose distance is being entered, or the
+  // opening being measured, from one side of its wall
+  const [measuring, setMeasuring] = useState<{
+    start?: MeasureStart;
+    span?: AnySpan;
+    opening?: { opening: Opening; face: WallFace };
+  }>();
   // On a phone, whether a finger moves around the plan with the Measure tool, rather than measuring
   const [measurePans, setMeasurePans] = useState(false);
   // Whether the corner to measure from is being chosen, and the suggestions of what to measure next that were put off
@@ -334,6 +341,7 @@ function Workspace({
   const [scheduleView, setScheduleView] = useState(defaultScheduleView);
   // Kept apart from the properties sheet's, which opens over it and closes first
   const [scheduleTop, setScheduleTop] = useState<number>();
+  const [suggestionType, setSuggestionType] = useState<SuggestionType>(storedSettings.suggestionType);
   const measureProgress = useMemo(
     () =>
       (tool === "measure" || accuracyOpen) && currentLevel
@@ -342,6 +350,13 @@ function Workspace({
     // The version changes with every edit, as the plan's objects change in place
     // oxlint-disable-next-line react-hooks/exhaustive-deps
     [tool, accuracyOpen, currentLevel, skippedSpans, planVersion],
+  );
+  const measuringNow = useMemo(
+    () =>
+      tool === "measure" && currentLevel && measureProgress
+        ? measuringProgress(currentLevel, measureProgress, suggestionType, skippedSpans)
+        : undefined,
+    [tool, currentLevel, measureProgress, suggestionType, skippedSpans],
   );
   // Attic walls are measured to as well, so they show while measuring even when their layer is off
   const measuredLayers = useMemo(
@@ -379,6 +394,7 @@ function Workspace({
       snapLines,
       measurementMethod,
       suggestions: suggestionsShown,
+      suggestionType,
     });
   }, [
     baseMapSettings.key,
@@ -390,6 +406,7 @@ function Workspace({
     snapLines,
     measurementMethod,
     suggestionsShown,
+    suggestionType,
   ]);
   const [mapDraft, setMapDraft] = useState<JsonGeoreference>();
   const [mapPivot, setMapPivot] = useState<Point>({ x: 0, y: 0 });
@@ -617,7 +634,13 @@ function Workspace({
       }
       setToolMessage(undefined);
       setEditingTarget((current) => (current?.kind === "measurement" ? undefined : current));
-      setMeasuring(pick.kind === "span" ? { span: pick.span } : { start: pick.start });
+      setMeasuring(
+        pick.kind === "span"
+          ? { span: pick.span }
+          : pick.kind === "opening"
+            ? { opening: { opening: pick.opening, face: pick.face } }
+            : { start: pick.start },
+      );
     },
     [failTool],
   );
@@ -649,6 +672,22 @@ function Workspace({
     setMeasuring(undefined);
     setEditingTarget((current) => (current?.kind === "measurement" ? undefined : current));
     setSelection({ targets: [{ kind: "measurement", item: saved }], activeIndex: 0 });
+  };
+
+  const saveOpening = (
+    { opening, face }: { opening: Opening; face: WallFace },
+    method: MeasurementMethod | undefined,
+    goOn: boolean,
+  ) => {
+    if (method) setMeasurementMethod(method);
+    const level = opening.wall?.level;
+    const next = goOn && level ? openingProgress(level, skippedSpans, { opening, face }).next : undefined;
+    setMeasuring(
+      next && next.opening !== opening ? { opening: { opening: next.opening, face: next.face } } : undefined,
+    );
+    setSelection(
+      goOn ? { targets: [], activeIndex: -1 } : { targets: [{ kind: "opening", item: opening }], activeIndex: 0 },
+    );
   };
 
   const changeRoofPick = useCallback(
@@ -1056,7 +1095,7 @@ function Workspace({
   // Panels hide the plan on a phone, so they give way to whatever was opened from them
   const drawerShown = phone && drawerOpen && !editingTarget && !defaultsRequest;
   const click = phone ? "tap" : "click";
-  const finish = phone ? "" : " · Esc to finish";
+  const finish = phone ? "" : " · Shift-drag to pan · Esc to finish";
   const toolHint =
     tool === "opening"
       ? `Add opening — ${click} the wall where its centre should go${finish}`
@@ -1065,7 +1104,7 @@ function Workspace({
         : tool === "measure"
           ? choosingCorner
             ? "Click the corner to measure from · Esc to leave it"
-            : measuring?.span
+            : measuring?.span || measuring?.opening
               ? undefined
               : measuring?.start
                 ? `Measure — ${click} the face to measure to${phone ? "" : " · Esc to start elsewhere"}`
@@ -1108,8 +1147,8 @@ function Workspace({
   // The measurement being entered or changed, in the 2D plan
   const editedMeasurement = editingTarget?.kind === "measurement" ? editingTarget.item : undefined;
   const measuredWalls = measuring?.span ?? editedMeasurement;
-  const measuredEnd = measuredWalls?.from;
-  const measuredLevel = measuredEnd && ("opening" in measuredEnd ? measuredEnd.opening.wall : measuredEnd.wall)?.level;
+  const measuredEnd = measuredWalls && (isFloor(measuredWalls.from) ? measuredWalls.to : measuredWalls.from);
+  const measuredLevel = measuredEnd && wallOfEnd(measuredEnd)?.level;
   const measured = measuredWalls &&
     measuredLevel && {
       level: measuredLevel,
@@ -1117,10 +1156,22 @@ function Workspace({
       measurement: measuring?.span ? undefined : editedMeasurement,
       key: measuring?.span
         ? [measuring.span.from, measuring.span.to]
-            .map((end) => ("opening" in end ? `${end.opening.id} ${end.side}` : `${end.wall.id}${end.face}`))
+            .map((end) =>
+              "opening" in end
+                ? `${end.opening.id} ${end.side}`
+                : isFloor(end)
+                  ? `floor ${end.floor}`
+                  : `${end.wall.id}${end.face}`,
+            )
             .join("-")
         : editedMeasurement?.id,
     };
+
+  // The opening being measured, unless it has been deleted since, and how far through the level's openings it is
+  const measuredOpening = measuring?.opening && measuring.opening.opening.wall?.level ? measuring.opening : undefined;
+  const openingsMeasured =
+    measuredOpening && openingProgress(measuredOpening.opening.wall!.level!, skippedSpans, measuredOpening);
+  const isMeasuring = !!measured || !!measuredOpening;
 
   const completeness = useMemo(
     () => planCompleteness(plan),
@@ -1171,7 +1222,7 @@ function Workspace({
     suggestionsShown &&
     !tool &&
     !mapDraft &&
-    !measured &&
+    !isMeasuring &&
     !accuracyOpen &&
     !(activeView.kind === "3d" && basicLightingOffer === "shown") &&
     !(phone && (editingTarget || schedulesOpen))
@@ -1423,6 +1474,7 @@ function Workspace({
                   measurePreview={measurePreview}
                   onMeasurePick={pickMeasured}
                   measureProgress={measureProgress}
+                  measureNext={measuringNow ? measuringNow.next : measureProgress?.next}
                   onChooseStartCorner={choosingCorner ? chooseStartCorner : undefined}
                   roofPick={roofPick}
                   onRoofPickChange={changeRoofPick}
@@ -1478,7 +1530,27 @@ function Workspace({
                     onSheetTop={setSheetTop}
                   />
                 )}
-                {accuracyOpen && !measured && (
+                {measuredOpening && openingsMeasured && (
+                  <OpeningMeasurementPanel
+                    key={`${measuredOpening.opening.id}-${replacements}`}
+                    opening={measuredOpening.opening}
+                    face={measuredOpening.face}
+                    progress={
+                      openingsMeasured.done < openingsMeasured.total
+                        ? `${openingsMeasured.done + 1} of ${openingsMeasured.total}`
+                        : undefined
+                    }
+                    editPlan={editPlan}
+                    lastMethod={measurementMethod}
+                    phone={phone}
+                    hasNext={!!openingsMeasured.next && openingsMeasured.next.opening !== measuredOpening.opening}
+                    onSave={(method, next) => saveOpening(measuredOpening, method, next)}
+                    onClose={() => setMeasuring(undefined)}
+                    onPreview={setMeasurePreview}
+                    onSheetTop={setSheetTop}
+                  />
+                )}
+                {accuracyOpen && !isMeasuring && (
                   <AccuracyPanel
                     level={currentLevel}
                     progress={measureProgress}
@@ -1508,19 +1580,22 @@ function Workspace({
                     }}
                   />
                 )}
-                {tool === "measure" && measureProgress && currentLevel && !measured && !accuracyOpen && (
+                {measuringNow && currentLevel && !isMeasuring && !accuracyOpen && (
                   <MeasurementProgressCard
                     levelName={currentLevel.name}
-                    progress={measureProgress}
-                    openings={openingProgress(currentLevel)}
+                    progress={measuringNow}
+                    onChangeType={setSuggestionType}
                     // On a phone the card takes the place of the hint, but not of what went wrong
                     message={phone && measuring?.start ? "Tap the face to measure to" : undefined}
                     choosing={choosingCorner}
                     onMeasure={() => {
-                      if (measureProgress.next) pickMeasured({ kind: "span", span: measureProgress.next.span });
+                      const { next } = measuringNow;
+                      if (next && isSuggestedOpening(next)) {
+                        pickMeasured({ kind: "opening", opening: next.opening, face: next.face });
+                      } else if (next) pickMeasured({ kind: "span", span: next.span });
                     }}
                     onSkip={() => {
-                      const key = measureProgress.next?.key;
+                      const key = measuringNow.next?.key;
                       if (key) setSkippedSpans((keys) => [...keys.filter((other) => other !== key), key]);
                     }}
                     onCancelChoosing={() => setChoosingCorner(false)}
@@ -1544,7 +1619,7 @@ function Workspace({
                         <span>
                           {measurePans
                             ? "Drag to move around"
-                            : "Swipe between walls, or along one from an opening. Tap an opening for its width"}
+                            : "Swipe between walls, or along one from an opening. Tap an opening to measure it"}
                         </span>
                       )
                     )}

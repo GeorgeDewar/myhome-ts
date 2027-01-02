@@ -51,6 +51,7 @@ describe("local settings", () => {
       snapLines: false,
       measurementMethod: "laser" as const,
       suggestions: false,
+      suggestionType: "openings" as const,
     };
     saveSettings(settings);
     expect(loadSettings()).toEqual(settings);
@@ -93,6 +94,7 @@ describe("local settings", () => {
       snapLines: true,
       measurementMethod: "tape",
       suggestions: true,
+      suggestionType: "everything",
     });
   });
 
@@ -131,6 +133,7 @@ describe("local settings", () => {
       snapLines: true,
       measurementMethod: "tape",
       suggestions: true,
+      suggestionType: "everything",
     });
     expect(console.error).toHaveBeenCalled();
   });
@@ -158,6 +161,7 @@ describe("local settings", () => {
       snapLines: true,
       measurementMethod: "tape",
       suggestions: true,
+      suggestionType: "everything",
     });
     saveSettings(settings);
     expect(console.error).toHaveBeenCalledTimes(2);

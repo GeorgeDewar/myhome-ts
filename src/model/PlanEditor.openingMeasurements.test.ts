@@ -6,8 +6,8 @@ import {
   distanceInPlan,
   fitOpeningMeasurement,
   openingFitChoices,
-  openingProgress,
   openingsPutOut,
+  placedSides,
   type OpeningFitChoice,
 } from "./geom/openingMeasurements";
 import type { JsonMeasurement, JsonPlan } from "./json/Document";
@@ -80,7 +80,12 @@ const setup = (measurements?: JsonMeasurement[]) => {
     if (!result.ok) throw new Error(result.error);
     return result.item;
   };
-  return { plan, level, find, opening, swipe, placed, editor, add };
+  /** The openings placed along their wall, whatever their heights. */
+  const across = () =>
+    find("north")
+      .openings.filter((item) => placedSides(level)(item, "left") && placedSides(level)(item, "right"))
+      .map(({ id }) => id);
+  return { plan, level, across, find, opening, swipe, placed, editor, add };
 };
 
 const width = (opening: string) => ({
@@ -89,11 +94,10 @@ const width = (opening: string) => ({
 });
 
 describe("picking what to measure of an opening", () => {
-  it("measures the width of one that is clicked", () => {
+  it("picks one that is clicked, from the side it is clicked on", () => {
     const { level } = setup();
-    const pick = measurePickAt(level.walls, { x: 1.1, y: 0 }, 0.05);
-    expect(pick).toMatchObject({ kind: "span", span: { from: { side: "left" }, to: { side: "right" } } });
-    expect(pick?.kind === "span" && distanceInPlan(pick.span)).toBe(800);
+    const pick = measurePickAt(level.walls, { x: 1.1, y: 0.02 }, 0.05);
+    expect(pick).toMatchObject({ kind: "opening", opening: { id: "door" }, face: "A" });
   });
 
   it("measures to the nearest side from a corner inside, either way round", () => {
@@ -156,18 +160,18 @@ describe("fitting openings to measurements", () => {
   });
 
   it("takes the width from both sides being placed, and then has nothing left to change", () => {
-    const { swipe, placed, add, level } = setup();
+    const { swipe, placed, add, across } = setup();
     add(swipe([0.1, 0.1], [0.8, 0]), 545);
     add(swipe([1, 0], [5.9, 0.1]), 4565, "from");
     expect(placed("door")).toEqual([990, 780]);
-    expect(openingProgress(level)).toEqual({ total: 2, done: 1 });
+    expect(across()).toEqual(["door"]);
     const again = swipe([1, 0], [1.1, 0]) as OpeningSpan;
     expect(openingFitChoices(again)).toEqual(["width"]);
     expect(fitOpeningMeasurement(again, 800, "width").ok).toBe(false);
   });
 
   it("carries an opening measured from the one that moves", () => {
-    const { swipe, placed, add, level } = setup();
+    const { swipe, placed, add, across } = setup();
     add(swipe([1, 0], [4, 0]), 2000);
     add(swipe([0.1, 0.1], [0.8, 0]), 595, "from");
     expect([placed("door"), placed("window")]).toEqual([
@@ -175,11 +179,11 @@ describe("fitting openings to measurements", () => {
       [4050, 1200],
     ]);
     // Neither has its width measured
-    expect(openingProgress(level).done).toBe(0);
+    expect(across()).toEqual([]);
   });
 
   it("carries one linked through the width of the one that moves", () => {
-    const { swipe, placed, add, level } = setup();
+    const { swipe, placed, add, across } = setup();
     add(swipe([1, 0], [4, 0]), 2000);
     add(swipe([1, 0], [1.1, 0]), 800);
     add(swipe([0.1, 0.1], [0.8, 0]), 595, "from");
@@ -187,7 +191,7 @@ describe("fitting openings to measurements", () => {
       [1050, 800],
       [4050, 1200],
     ]);
-    expect(openingProgress(level).done).toBe(1);
+    expect(across()).toEqual(["door"]);
   });
 
   it("refuses to push one into another", () => {
@@ -202,6 +206,8 @@ describe("measurements of openings in a plan", () => {
     { id: "m1", from: width("door").from, to: { wall: "west", face: "A" }, distance: 545, method: "laser" },
     { id: "m2", from: { wall: "west", face: "A" }, to: { wall: "east", face: "A" }, distance: 5890 },
     { id: "m3", ...width("window"), distance: 1200, tolerance: 2, note: "At the sill" },
+    { id: "m4", from: { floor: "A", surface: "core" }, to: { opening: "door", side: "head" }, distance: 2100 },
+    { id: "m5", from: { opening: "window", side: "bottom" }, to: { opening: "window", side: "head" }, distance: 900 },
   ];
 
   it("are saved as they were read, in order among the others", () => {
@@ -209,12 +215,12 @@ describe("measurements of openings in a plan", () => {
     expect(plan.loadWarnings).toEqual([]);
     expect(plan.toJson().measurements).toEqual(saved);
     expect(losesDataOnSaving(plan)).toBe(false);
-    expect([level.measurements.length, level.openingMeasurements.length]).toEqual([1, 2]);
+    expect([level.measurements.length, level.openingMeasurements.length]).toEqual([1, 4]);
   });
 
   it("stop a plan being saved when they are of a kind that can't be read", () => {
     const from = { opening: "door", side: "bottom" as const };
-    const { plan } = setup([{ id: "m1", from, to: { opening: "door", side: "head" }, distance: 2000 }]);
+    const { plan } = setup([{ id: "m1", from, to: { opening: "door", side: "left" }, distance: 2000 }]);
     expect(plan.measurements).toEqual([]);
     expect(losesDataOnSaving(plan)).toBe(true);
   });
@@ -222,11 +228,11 @@ describe("measurements of openings in a plan", () => {
   it("go with the opening or wall they are of", () => {
     const first = setup(saved);
     expect(first.editor.deleteOpening(first.opening("door")).ok).toBe(true);
-    expect(first.plan.measurements.map(({ id }) => id)).toEqual(["m2", "m3"]);
+    expect(first.plan.measurements.map(({ id }) => id)).toEqual(["m2", "m3", "m5"]);
     const second = setup(saved);
-    expect(second.editor.measurementsTo(second.find("north"))).toHaveLength(2);
+    expect(second.editor.measurementsTo(second.find("north"))).toHaveLength(4);
     second.editor.deleteWall(second.find("west"));
-    expect(second.plan.measurements.map(({ id }) => id)).toEqual(["m3"]);
+    expect(second.plan.measurements.map(({ id }) => id)).toEqual(["m3", "m4", "m5"]);
   });
 
   it("are named in a warning when moving walls would put them out", () => {

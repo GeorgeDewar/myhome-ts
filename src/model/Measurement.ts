@@ -3,6 +3,7 @@ import type {
   JsonMeasuredFace,
   JsonMeasuredPlace,
   JsonMeasurement,
+  LiningSide,
   MeasuredSurface,
   MeasurementMethod,
 } from "./json/Document";
@@ -37,24 +38,38 @@ const faceToJson = ({ wall, face, surface }: MeasuredFace, distanceAlong?: numbe
   ...(distanceAlong === undefined ? {} : { distanceAlong }),
 });
 
-/** The left or right side of an opening that is measured to, by its wall's direction, viewed from face A. */
-export type MeasuredSide = { opening: Opening; side: "left" | "right"; surface: MeasuredSurface };
+/** A side of an opening that is measured to. Left and right go by its wall's direction, viewed from face A. */
+export type MeasuredSide = { opening: Opening; side: LiningSide; surface: MeasuredSurface };
 
-/** What an opening is measured between: its two sides, or one of them and another opening's or the face of a wall. */
-export type OpeningSpan = { from: MeasuredSide | MeasuredFace; to: MeasuredSide | MeasuredFace };
+/** The floor below an opening that is measured to, on one side of the opening's wall. */
+export type MeasuredFloor = { floor: WallFace; surface: MeasuredSurface };
+
+export type OpeningEnd = MeasuredSide | MeasuredFace | MeasuredFloor;
+
+/**
+ * What an opening is measured between: two of its sides, or one of them and another opening's, the face of a wall or, for
+ * its head and bottom, the floor.
+ */
+export type OpeningSpan = { from: OpeningEnd; to: OpeningEnd };
 
 /** Anything that can be measured between. */
 export type AnySpan = MeasuredSpan | OpeningSpan;
 
-export const isOpeningSide = (end: MeasuredSide | MeasuredFace): end is MeasuredSide => "opening" in end;
+export const isOpeningSide = (end: OpeningEnd): end is MeasuredSide => "opening" in end;
+export const isFloor = (end: OpeningEnd): end is MeasuredFloor => "floor" in end;
 /** Whether a span is between faces of walls, rather than to an opening. */
-export const isWallSpan = (span: AnySpan): span is MeasuredSpan => !isOpeningSide(span.from) && !isOpeningSide(span.to);
+export const isWallSpan = (span: AnySpan): span is MeasuredSpan => "wall" in span.from && "wall" in span.to;
+/** Whether a span is straight up, to an opening's head or bottom, rather than level. */
+export const isHeightSpan = (span: AnySpan) =>
+  [span.from, span.to].some((end) => isOpeningSide(end) && (end.side === "head" || end.side === "bottom"));
 
-const wallOfEnd = (end: MeasuredSide | MeasuredFace) => (isOpeningSide(end) ? end.opening.wall : end.wall);
+/** The wall that an end of a span is on, if it isn't a floor. */
+export const wallOfEnd = (end: OpeningEnd) =>
+  isOpeningSide(end) ? end.opening.wall : isFloor(end) ? undefined : end.wall;
 
 /** What sets the defaults for measuring a span: the level it is in or, between levels, their building. */
 export const measuringScope = ({ from, to }: AnySpan) => {
-  const [level, other] = [wallOfEnd(from)?.level, wallOfEnd(to)?.level];
+  const [level, other = level] = [from, to].filter((end) => !isFloor(end)).map((end) => wallOfEnd(end)?.level);
   return level === other ? level : level?.building;
 };
 
@@ -150,7 +165,7 @@ export class Measurement extends MeasurementRecord implements MeasuredSpan {
   }
 }
 
-/** A distance measured along a wall to an opening in it, or across one (`geom/openingMeasurements.ts`). */
+/** A distance measured to an opening: along its wall, across it, or up to it (`geom/openingMeasurements.ts`). */
 export class OpeningMeasurement extends MeasurementRecord implements OpeningSpan {
   constructor(
     id: string,
@@ -161,7 +176,7 @@ export class OpeningMeasurement extends MeasurementRecord implements OpeningSpan
     super(id, distance);
   }
 
-  /** The wall that it is along, which its openings are in. */
+  /** The wall that its openings are in. */
   get wall(): Wall | undefined {
     return [this.from, this.to].find(isOpeningSide)?.opening.wall;
   }
@@ -179,12 +194,12 @@ export class OpeningMeasurement extends MeasurementRecord implements OpeningSpan
     walls: ReadonlyMap<string, Wall>,
     openings: ReadonlyMap<string, Opening>,
   ): OpeningMeasurement {
-    const load = (place: JsonMeasuredPlace): MeasuredSide | MeasuredFace => {
+    const load = (place: JsonMeasuredPlace): OpeningEnd => {
+      if ("floor" in place) return { floor: place.floor, surface: place.surface ?? "finished" };
       if (!("opening" in place)) return loadFace(json.id, place, walls);
       const opening = openings.get(place.opening);
       const { side, surface = "finished" } = place;
       if (!opening) throw new Error(`Measurement '${json.id}' refers to unknown opening '${place.opening}'`);
-      if (side !== "left" && side !== "right") throw new Error(`Measurement '${json.id}' is of a height`);
       return { opening, side, surface };
     };
     const measurement = new OpeningMeasurement(json.id, load(json.from), load(json.to), json.distance);
@@ -193,10 +208,11 @@ export class OpeningMeasurement extends MeasurementRecord implements OpeningSpan
   }
 
   toJson(): JsonMeasurement {
-    const place = (end: MeasuredSide | MeasuredFace) =>
-      isOpeningSide(end)
-        ? { opening: end.opening.id, side: end.side, ...(end.surface === "finished" ? {} : { surface: end.surface }) }
-        : faceToJson(end);
+    const place = (end: OpeningEnd): JsonMeasuredPlace => {
+      const surface = end.surface === "finished" ? {} : { surface: end.surface };
+      if (isOpeningSide(end)) return { opening: end.opening.id, side: end.side, ...surface };
+      return isFloor(end) ? { floor: end.floor, ...surface } : faceToJson(end);
+    };
     return { id: this.id, from: place(this.from), to: place(this.to), ...this.valuesToJson() };
   }
 }

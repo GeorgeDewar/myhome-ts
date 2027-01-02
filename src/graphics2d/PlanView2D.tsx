@@ -1,4 +1,4 @@
-import { spanEnds, startCorners, type StartCorner } from "../model/geom/measurements";
+import { startCorners, type StartCorner } from "../model/geom/measurements";
 import type { MeasurementProgress } from "../model/geom/measurementProgress";
 import { roofFraming } from "../model/geom/roofFraming";
 import { roofGeometry } from "../model/geom/roofGeometry";
@@ -14,7 +14,7 @@ import { floatingJoists } from "../model/geom/joistSupport";
 import { joistEnds } from "../model/geom/joistBearing";
 import { areasWithoutRooms, wallAreas, type WallArea } from "../model/geom/enclosedSpaces";
 import type { Level } from "../model/Level";
-import { Measurement } from "../model/Measurement";
+import { isHeightSpan, Measurement, type AnySpan } from "../model/Measurement";
 import { drawnEnds } from "../model/geom/openingMeasurements";
 import type { Roof } from "../model/Roof";
 import type { GhostLevel, ViewVisibility } from "../gui/layerVisibility";
@@ -144,6 +144,7 @@ import {
   drawMeasurePreview,
   cornerAtPoint,
   drawMeasuredWalls,
+  drawOpeningHover,
   drawMeasureStart,
   drawStartCorner,
   drawSuggestedSpan,
@@ -232,6 +233,7 @@ export const PlanView2D = ({
   measurePans = false,
   onMeasurePick = () => {},
   measureProgress,
+  measureNext,
   onChooseStartCorner,
   roofPick,
   onRoofPickChange = () => {},
@@ -280,8 +282,10 @@ export const PlanView2D = ({
   measurePans?: boolean;
   /** Called with what is clicked with the Measure tool. */
   onMeasurePick?: (pick: MeasurePick) => void;
-  /** With the Measure tool, which walls of the current level are confirmed, and what to measure next. */
+  /** With the Measure tool, which walls of the current level are confirmed. */
   measureProgress?: MeasurementProgress;
+  /** What to measure next, which is pointed out. */
+  measureNext?: { key: string; span: AnySpan };
   /** While choosing the corner that measuring starts from, called with the one clicked. */
   onChooseStartCorner?: (corner: StartCorner) => void;
   /** With the roof tool, the areas picked for a roof, or to change an existing roof's outline to. */
@@ -446,7 +450,11 @@ export const PlanView2D = ({
             ...plan.buildings.flatMap((building) =>
               building.levels
                 .filter((candidate) => candidate.number === level)
-                .flatMap((item) => [...item.measurements, ...item.openingMeasurements]),
+                .flatMap((item) => [
+                  ...item.measurements,
+                  // Heights can't be seen from above
+                  ...item.openingMeasurements.filter((measurement) => !isHeightSpan(measurement)),
+                ]),
             ),
             // Those to another level only while it shows too, as otherwise they would end at nothing
             ...plan.buildings
@@ -559,6 +567,8 @@ export const PlanView2D = ({
     // The selected room label, when it is shown and can be moved
     const activeLabel = tool ? undefined : selectedLabelRef.current;
     let dragOrigin: Point | undefined;
+    // Where the pointer last was while moving around with the middle button or Shift
+    let panFrom: Point | undefined;
     let dragStart: Point | undefined;
     let hasPanned = false;
     let mapDragReference: JsonGeoreference | undefined;
@@ -1056,11 +1066,14 @@ export const PlanView2D = ({
       if (entered) drawMeasurePreview(context, entered, viewport.scale);
       if (tool === "measure" && !entered) {
         const from = measureStartRef.current;
-        if (measureProgress?.next && !from && !measureHover && !onChooseStartCorner) {
-          drawSuggestedSpan(context, measureProgress.next.span, viewport.scale);
+        if (measureNext && !from && !measureHover && !onChooseStartCorner) {
+          drawSuggestedSpan(context, measureNext.span, viewport.scale);
         }
         if (from) drawMeasureStart(context, from, viewport.scale);
         if (measureHover?.kind === "start") drawMeasureStart(context, measureHover.start, viewport.scale);
+        if (measureHover?.kind === "opening") {
+          drawOpeningHover(context, measureHover.opening, measureHover.face, viewport.scale);
+        }
         if (measureHover?.kind === "span") {
           drawMeasurePreview(context, { span: measureHover.span, moving: [] }, viewport.scale);
         }
@@ -1218,7 +1231,15 @@ export const PlanView2D = ({
       render();
       reportStatus();
     };
+    /**
+     * Whether a press moves around the plan whatever is under it: the middle button, or Shift with a tool, for touchpads.
+     * Shift rather than Space, as many touchpads are ignored while other keys are down.
+     */
+    const isPan = (event: MouseEvent) =>
+      !isTouch(event) && (event.button === 1 || (event.button === 0 && !!tool && event.shiftKey));
     const mouseDown = (event: MouseEvent) => {
+      // The middle button would scroll in some browsers, and the focus stays in a panel while moving around behind it
+      if (isPan(event)) event.preventDefault();
       if (event.button === 0 && event.detail % 2 === 1) doubleClickStartRef.current = selection;
     };
     const zoomAt = (point: Point, factor: number) => {
@@ -1270,6 +1291,13 @@ export const PlanView2D = ({
       if (lastPressTouch) {
         touchDown(event);
         if (pinchingRef.current) return;
+      }
+      if (isPan(event)) {
+        panFrom = { x: event.clientX, y: event.clientY };
+        pointerLeave();
+        canvas.style.cursor = "grabbing";
+        canvas.setPointerCapture(event.pointerId);
+        return;
       }
       if (event.button === 2) {
         if (tool || alignmentRef.current) return;
@@ -1432,6 +1460,14 @@ export const PlanView2D = ({
       canvas.setPointerCapture(event.pointerId);
     };
     const pointerMove = (event: PointerEvent) => {
+      if (panFrom) {
+        viewport.offsetX += event.clientX - panFrom.x;
+        viewport.offsetY += event.clientY - panFrom.y;
+        panFrom = { x: event.clientX, y: event.clientY };
+        render();
+        reportStatus();
+        return;
+      }
       cursor = worldPoint(event);
       if (isTouch(event)) {
         const change = touches.move(event);
@@ -1686,6 +1722,11 @@ export const PlanView2D = ({
       render();
     };
     const releasePointer = (event: PointerEvent) => {
+      if (panFrom) {
+        panFrom = undefined;
+        canvas.style.cursor = "";
+        return;
+      }
       if (cameraDrag && event.button === 2) {
         // On some platforms the context menu event follows the button release
         suppressContextMenu = true;
@@ -2107,6 +2148,7 @@ export const PlanView2D = ({
       pointerCancel();
     };
     const pointerCancel = () => {
+      panFrom = undefined;
       if (lineDrag || openingDrag || groupDrag || lightDrag || measurementMove) {
         cancelLineDrag();
         return;
@@ -2280,6 +2322,7 @@ export const PlanView2D = ({
     onMeasurePick,
     measurePans,
     measureProgress,
+    measureNext,
     onChooseStartCorner,
     roofPick,
     onRoofPickChange,
@@ -2325,7 +2368,7 @@ export const PlanView2D = ({
   }, [activeItem, measuredSpan, coveredFrom]);
 
   // Pans to what to measure next when it is out of sight, as after measuring at the other end of the house
-  const suggested = measureProgress?.next;
+  const suggested = measureNext;
   const suggestedKey = suggested?.key;
   const shownSuggestionRef = useRef<string>(undefined);
   useEffect(() => {
@@ -2333,7 +2376,7 @@ export const PlanView2D = ({
     if (!canvas || shownSuggestionRef.current === suggestedKey) return;
     shownSuggestionRef.current = suggestedKey;
     if (!suggested) return;
-    const { start, end } = spanEnds(suggested.span);
+    const { start, end } = drawnEnds(suggested.span);
     const viewport = viewportRef.current;
     const x = ((start.x + end.x) / 2) * viewport.scale + viewport.offsetX;
     const y = ((start.y + end.y) / 2) * viewport.scale + viewport.offsetY;

@@ -518,7 +518,7 @@ export class AppDriver {
   /** How many lines of walls the Measurement tool says are measured, and out of how many. */
   async measuredLines(): Promise<[number, number]> {
     const text = await this.page.locator(".measurement-progress-count").innerText();
-    const count = /(\d+) of (\d+) measured/.exec(text);
+    const count = /(\d+) of (\d+)/.exec(text);
     if (!count) throw new Error(`The progress card doesn't say how much is measured: ${text}`);
     return [Number(count[1]), Number(count[2])];
   }

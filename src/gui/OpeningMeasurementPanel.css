@@ -1,0 +1,202 @@
+/* Short and wide, to leave most of the plan showing */
+.measurement-panel.opening-measurement {
+  width: min(740px, calc(100% - 24px));
+}
+
+.opening-measurement .measurement-fields {
+  container-type: inline-size;
+}
+
+.opening-figures {
+  display: grid;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+@container (min-width: 690px) {
+  .opening-figures {
+    grid-template-columns: 184px minmax(0, 1fr);
+  }
+}
+
+.opening-figures-table {
+  display: grid;
+  align-items: center;
+  gap: 8px 10px;
+  grid-template-columns: minmax(0, 1fr) 64px 42px 104px auto 44px;
+}
+
+/* The headings */
+.opening-figures-table > span {
+  color: var(--muted);
+  font-size: var(--text-note);
+}
+
+.opening-figures-table > .opening-figures-unit {
+  padding-left: 16px;
+}
+
+.opening-figures-table > .opening-figures-update {
+  text-align: center;
+}
+
+.opening-figures-table > input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  text-align: right;
+}
+
+.opening-figures-table > .measurement-plan.is-out {
+  color: var(--error);
+}
+
+.opening-measurement .measurement-tolerance {
+  grid-template-columns: auto 46px auto;
+}
+
+.opening-figure-name {
+  display: grid;
+  align-content: center;
+  min-height: 34px;
+}
+
+.opening-figure-from {
+  color: var(--muted);
+  font-size: var(--text-note);
+}
+
+/* Easy to tap all around the box */
+.opening-figure-update {
+  display: grid;
+  align-self: stretch;
+  place-items: center;
+}
+
+.opening-figure-update input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+
+.opening-figure-with {
+  justify-self: start;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--ink);
+  background: white;
+  font: inherit;
+  font-size: var(--text-note);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.opening-figure-with[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  background: var(--accent-wash);
+}
+
+.opening-figure-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  grid-column: 1 / -1;
+  padding: 7px 10px;
+  border-radius: 5px;
+  background: var(--wash);
+}
+
+.opening-figure-options .measurement-methods button {
+  padding: 0 12px;
+}
+
+.opening-diagram {
+  width: 100%;
+  max-width: 184px;
+  justify-self: center;
+  fill: none;
+}
+
+.opening-diagram-wall {
+  stroke: var(--label);
+  stroke-width: 2;
+}
+
+.opening-diagram-opening {
+  fill: var(--wash);
+  stroke: var(--border);
+}
+
+.opening-diagram-door {
+  fill: #eceff1;
+  stroke: #8a8271;
+}
+
+.opening-diagram-glass {
+  fill: #cfe3ea;
+  stroke: #8a8271;
+}
+
+.opening-diagram-dimension {
+  stroke: var(--border);
+}
+
+.opening-diagram-dimension.is-active {
+  stroke: var(--highlight);
+  stroke-width: 2.5;
+}
+
+.opening-fit p {
+  margin: 0;
+}
+
+.opening-fit > div {
+  display: flex;
+  gap: 4px;
+}
+
+/* Taller than for one distance, as everything stays in view with options open */
+.is-phone .measurement-panel.opening-measurement {
+  width: 100%;
+  max-height: calc(var(--visual-height, 100dvh) * 0.92);
+}
+
+.is-phone .opening-figures-table {
+  grid-template-columns: minmax(0, 1fr) 54px 36px auto 40px;
+  column-gap: 6px;
+}
+
+.is-phone .opening-figures-table > input {
+  padding-inline: 6px;
+}
+
+.is-phone .opening-figure-update input {
+  width: 20px;
+  height: 20px;
+}
+
+/* Turned sideways, with the number keys beside the fields */
+@container (min-width: 480px) {
+  .is-phone .opening-figures {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+}
+
+.is-phone .opening-figure-with {
+  position: relative;
+}
+
+.is-phone .opening-figure-with::before {
+  position: absolute;
+  inset: -8px -4px;
+  content: "";
+}
+
+/* Easier to tap, without moving the fields apart */
+.is-phone .opening-measurement .link-button {
+  padding: 6px 0;
+  margin: -6px 0;
+}

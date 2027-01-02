@@ -73,14 +73,17 @@ import {
 } from "./Opening";
 import { fitMeasurement, fitWalls } from "./geom/crossChecks";
 import { startCorner, type FitChoice, type StartCorner } from "./geom/measurements";
+import { applyOpeningFigures, type EnteredFigure, type FigureKind, type FiguresFit } from "./geom/openingFigures";
 import { applyOpeningChanges, fitOpeningMeasurement, type OpeningFitChoice } from "./geom/openingMeasurements";
 import {
   defaultTolerance,
+  isFloor,
   isOpeningSide,
   isWallSpan,
   Measurement,
   MeasurementRecord,
   OpeningMeasurement,
+  wallOfEnd,
   type AnySpan,
   type MeasuredSpan,
   type PlanMeasurement,
@@ -1293,7 +1296,7 @@ export class PlanEditor {
         [span.from, span.to].every((end) =>
           isOpeningSide(end)
             ? level.walls.some((wall) => wall.openings.includes(end.opening))
-            : level.walls.includes(end.wall),
+            : isFloor(end) || level.walls.includes(end.wall),
         )
       );
     }
@@ -1367,6 +1370,50 @@ export class PlanEditor {
     return { ok: true, moved };
   }
 
+  /**
+   * Records what was measured of an opening together, and changes openings to fit it, as one change. Figures that they
+   * can't be changed to fit are recorded too, and then disagree with the plan.
+   */
+  measureOpening(
+    opening: Opening,
+    entries: readonly EnteredFigure[],
+    date: string,
+  ): EditResult<FigureKind | "tolerance"> {
+    const level = opening.wall?.level;
+    if (!level || !this.levels.includes(level) || !this.ownsOpening(opening)) {
+      return { ok: false, error: "This opening is no longer in the plan." };
+    }
+    for (const { figure, distance, tolerance } of entries) {
+      if (!this.#canMeasure(level, figure.span) || (figure.measurement && !this.contains(figure.measurement))) {
+        return { ok: false, field: figure.kind, error: "What was measured is no longer in the plan." };
+      }
+      if (distance !== undefined && (!isValidPositionInMillimetres(distance) || distance <= 0)) {
+        return { ok: false, field: figure.kind, error: "Enter a whole number of millimetres above zero." };
+      }
+      if (tolerance !== undefined && !(Number.isFinite(tolerance) && tolerance >= 0)) {
+        return { ok: false, field: "tolerance", error: "Enter zero or a positive number of millimetres." };
+      }
+    }
+    const name = itemPhrase(opening);
+    const saved = () => JSON.stringify(this.plan.measurements.map((measurement) => measurement.toJson()));
+    const before = saved();
+    const { changes } = applyOpeningFigures(this.plan, opening, entries, date);
+    if (changes.length > 0 || saved() !== before) {
+      const others = changes.filter((item) => item.opening !== opening).map((item) => itemPhrase(item.opening));
+      const fitted =
+        changes.length === 0 ? "" : `, fitting ${others.length > 0 ? `it and ${listNames(others)}` : "it"}`;
+      this.onChange(change("Measure opening", `Measure ${name}${fitted}`));
+    }
+    return { ok: true };
+  }
+
+  /** What `measureOpening` would change in the plan, which stays as it is. */
+  previewOpening(opening: Opening, entries: readonly EnteredFigure[], date: string): FiguresFit {
+    const { changes, problems, updates, undo } = applyOpeningFigures(this.plan, opening, entries, date);
+    undo();
+    return { changes, problems, updates };
+  }
+
   /** Moves where a measurement was taken along its walls, which leaves the walls where they are. */
   moveMeasurement(measurement: Measurement, distanceAlongWall: number): EditResult {
     if (!this.contains(measurement)) return { ok: false, error: "This measurement is no longer in the plan." };
@@ -1411,9 +1458,7 @@ export class PlanEditor {
   /** The measurements taken to a wall or its openings, or to an opening, which are deleted with it. */
   measurementsTo(item: Wall | Opening): PlanMeasurement[] {
     return this.plan.measurements.filter(({ from, to }) =>
-      [from, to].some((end) =>
-        isOpeningSide(end) ? end.opening === item || end.opening.wall === item : end.wall === item,
-      ),
+      [from, to].some((end) => (isOpeningSide(end) && end.opening === item) || wallOfEnd(end) === item),
     );
   }
 
